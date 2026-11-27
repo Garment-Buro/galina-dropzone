@@ -1,0 +1,96 @@
+import { z } from "zod";
+import { getModel } from "@/lib/catalog";
+import { isCheckoutPhone, paymentMethodIds } from "@/lib/checkout";
+import { sizes, garmentColors, inscriptionLimit, letteringFonts, letteringLimit, orderQuantityLimit, type GarmentDesign } from "@/lib/contracts";
+import { credentialsSchema, partnerDetailsSchema } from "@/lib/partner-account";
+import { RequestError } from "@/lib/server/errors";
+
+export const uuidSchema = z.uuid();
+export const slugSchema = z.string().max(80).regex(/^[a-z0-9-]+$/);
+const legacyLoginSchema = z.strictObject({ identityId: z.enum(["adult", "minor"]) });
+export const loginSchema = z.union([credentialsSchema, legacyLoginSchema]);
+const taxStatusSchema = z.enum(["person", "self", "ip"]);
+const verificationMethodSchema = z.enum(["bank", "gosuslugi", "support"]);
+const garmentColorSchema = z.enum(garmentColors.map((color) => color.id));
+
+const designSchema = z.object({
+  modelId: slugSchema,
+  color: garmentColorSchema,
+  size: z.enum(sizes),
+  inscription: z.string().trim().max(inscriptionLimit),
+});
+
+const utmField = z.string().trim().max(80);
+export const utmSchema = z.object({
+  utm_source: utmField,
+  utm_medium: utmField,
+  utm_campaign: utmField,
+});
+
+export const activationSchema = partnerDetailsSchema.extend({
+  verificationMethod: verificationMethodSchema,
+  taxStatus: taxStatusSchema,
+  offerConsent: z.boolean(),
+  dataConsent: z.boolean(),
+  parentConsent: z.boolean(),
+  selfEmployedVerified: z.boolean(),
+});
+
+export const profileUpdateSchema = z.strictObject({ action: z.literal("payout") });
+
+export const itemSchema = designSchema.extend({
+  id: uuidSchema.optional(),
+  name: z.string().trim().min(1).max(80),
+  status: z.enum(["draft", "published"]),
+});
+
+export const linkSchema = utmSchema.extend({ itemId: uuidSchema });
+export const visitSchema = utmSchema.partial().extend({
+  slug: slugSchema,
+  ref: uuidSchema.optional(),
+  viewId: uuidSchema,
+});
+
+const purchaseSchema = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("product"), slug: slugSchema, size: z.enum(sizes), visitId: uuidSchema.optional(),
+    customization: z.object({
+      color: garmentColorSchema,
+      lettering: z.array(z.object({
+        text: z.string().trim().min(1).max(inscriptionLimit),
+        font: z.enum(letteringFonts),
+        color: z.string().regex(/^#[0-9a-f]{6}$/i),
+        x: z.number().min(10).max(90),
+        y: z.number().min(10).max(90),
+        scale: z.number().min(.6).max(1.6),
+      })).max(letteringLimit),
+    }).optional(),
+  }),
+  z.object({ kind: z.literal("custom"), design: designSchema }),
+]);
+
+export const orderSchema = z.object({
+  requestId: uuidSchema,
+  items: z.array(z.object({ selection: purchaseSchema, quantity: z.int().min(1).max(orderQuantityLimit) })).min(1).max(30),
+  checkout: z.object({
+    delivery: z.discriminatedUnion("method", [
+      z.object({ method: z.literal("pickup") }),
+      z.object({ method: z.literal("courier"), address: z.string().trim().min(5).max(200) }),
+    ]),
+    recipient: z.object({
+      name: z.string().trim().min(2).max(100),
+      phone: z.string().trim().max(32).refine(isCheckoutPhone),
+    }),
+    payment: z.enum(paymentMethodIds),
+    offerAccepted: z.literal(true),
+    privacyAccepted: z.literal(true),
+  }).optional(),
+});
+
+export function requireModel(design: GarmentDesign) {
+  const model = getModel(design.modelId);
+  if (!model || !model.sizes.includes(design.size) || !model.colors.includes(design.color)) {
+    throw new RequestError("Модель, размер или цвет недоступны.");
+  }
+  return model;
+}

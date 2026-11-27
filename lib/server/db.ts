@@ -1,0 +1,163 @@
+import { mkdirSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+
+declare global {
+  var galinaDropzoneDatabase: DatabaseSync | undefined;
+}
+
+export function database() {
+  if (globalThis.galinaDropzoneDatabase) return globalThis.galinaDropzoneDatabase;
+
+  const path = resolve(/* turbopackIgnore: true */ process.env.DROPZONE_DB_PATH ?? ".data/dropzone.sqlite");
+  mkdirSync(dirname(path), { recursive: true });
+  const db = new DatabaseSync(path);
+
+  try {
+    db.exec(`
+      PRAGMA busy_timeout = 5000;
+      PRAGMA journal_mode = WAL;
+      PRAGMA foreign_keys = ON;
+
+      CREATE TABLE IF NOT EXISTS partners (
+        identity_id TEXT PRIMARY KEY,
+        verification_method TEXT NOT NULL,
+        tax_status TEXT NOT NULL,
+        offer_accepted_at TEXT NOT NULL,
+        data_accepted_at TEXT NOT NULL,
+        parent_consent INTEGER NOT NULL,
+        self_employed_verified INTEGER NOT NULL,
+        payout_last4 TEXT
+      ) STRICT;
+
+      CREATE TABLE IF NOT EXISTS partner_credentials (
+        partner_id TEXT PRIMARY KEY REFERENCES partners(identity_id),
+        email TEXT NOT NULL UNIQUE,
+        name TEXT NOT NULL,
+        birth_date TEXT NOT NULL,
+        password_hash TEXT NOT NULL
+      ) STRICT;
+
+      CREATE TABLE IF NOT EXISTS partner_sessions (
+        token_digest TEXT PRIMARY KEY,
+        partner_id TEXT NOT NULL REFERENCES partners(identity_id),
+        expires_at INTEGER NOT NULL
+      ) STRICT;
+
+      CREATE TABLE IF NOT EXISTS partner_items (
+        id TEXT PRIMARY KEY,
+        partner_id TEXT NOT NULL REFERENCES partners(identity_id),
+        slug TEXT NOT NULL UNIQUE,
+        name TEXT NOT NULL,
+        model_id TEXT NOT NULL,
+        color TEXT NOT NULL,
+        size TEXT NOT NULL,
+        inscription TEXT NOT NULL,
+        status TEXT NOT NULL CHECK (status IN ('draft', 'published')),
+        updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+      ) STRICT;
+      CREATE INDEX IF NOT EXISTS partner_items_owner ON partner_items(partner_id);
+
+      CREATE TABLE IF NOT EXISTS partner_links (
+        id TEXT PRIMARY KEY,
+        item_id TEXT NOT NULL REFERENCES partner_items(id),
+        utm_source TEXT NOT NULL,
+        utm_medium TEXT NOT NULL,
+        utm_campaign TEXT NOT NULL,
+        UNIQUE (item_id, utm_source, utm_medium, utm_campaign)
+      ) STRICT;
+
+      CREATE TABLE IF NOT EXISTS visits (
+        id TEXT PRIMARY KEY,
+        view_id TEXT NOT NULL UNIQUE,
+        shopper_id TEXT NOT NULL,
+        item_id TEXT NOT NULL REFERENCES partner_items(id),
+        link_id TEXT REFERENCES partner_links(id),
+        utm_source TEXT NOT NULL,
+        utm_medium TEXT NOT NULL,
+        utm_campaign TEXT NOT NULL,
+        visited_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+      ) STRICT;
+      CREATE INDEX IF NOT EXISTS visits_item ON visits(item_id);
+
+      CREATE TABLE IF NOT EXISTS orders (
+        id TEXT PRIMARY KEY,
+        request_id TEXT NOT NULL UNIQUE,
+        request_body TEXT NOT NULL,
+        shopper_id TEXT NOT NULL,
+        status TEXT NOT NULL CHECK (status IN ('pending', 'paid')),
+        total INTEGER NOT NULL CHECK (total > 0),
+        checkout TEXT,
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        paid_at TEXT
+      ) STRICT;
+
+      CREATE TABLE IF NOT EXISTS order_items (
+        id INTEGER PRIMARY KEY,
+        order_id TEXT NOT NULL REFERENCES orders(id),
+        product_slug TEXT,
+        model_id TEXT NOT NULL,
+        name TEXT NOT NULL,
+        image TEXT NOT NULL,
+        color TEXT NOT NULL,
+        size TEXT NOT NULL,
+        inscription TEXT NOT NULL,
+        lettering TEXT,
+        quantity INTEGER NOT NULL CHECK (quantity BETWEEN 1 AND 10),
+        price INTEGER NOT NULL CHECK (price > 0),
+        partner_id TEXT REFERENCES partners(identity_id),
+        partner_item_id TEXT REFERENCES partner_items(id),
+        visit_id TEXT REFERENCES visits(id),
+        link_id TEXT REFERENCES partner_links(id),
+        utm_source TEXT NOT NULL,
+        utm_medium TEXT NOT NULL,
+        utm_campaign TEXT NOT NULL,
+        commission INTEGER NOT NULL CHECK (commission >= 0)
+      ) STRICT;
+      CREATE INDEX IF NOT EXISTS order_items_order ON order_items(order_id);
+      CREATE INDEX IF NOT EXISTS order_items_partner_item ON order_items(partner_item_id);
+
+      CREATE TABLE IF NOT EXISTS commissions (
+        order_id TEXT NOT NULL REFERENCES orders(id),
+        partner_id TEXT NOT NULL REFERENCES partners(identity_id),
+        amount INTEGER NOT NULL CHECK (amount > 0),
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (order_id, partner_id)
+      ) STRICT;
+    `);
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      const columns = db.prepare("PRAGMA table_info(order_items)").all();
+      if (!columns.some(({ name }) => name === "lettering")) {
+        db.exec("ALTER TABLE order_items ADD COLUMN lettering TEXT");
+      }
+      const orderColumns = db.prepare("PRAGMA table_info(orders)").all();
+      if (!orderColumns.some(({ name }) => name === "checkout")) {
+        db.exec("ALTER TABLE orders ADD COLUMN checkout TEXT");
+      }
+      db.exec("COMMIT");
+    } catch (error) {
+      db.exec("ROLLBACK");
+      throw error;
+    }
+  } catch (error) {
+    db.close();
+    throw error;
+  }
+
+  globalThis.galinaDropzoneDatabase = db;
+  return db;
+}
+
+export function transaction<T>(work: (db: DatabaseSync) => T): T {
+  const db = database();
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    const result = work(db);
+    db.exec("COMMIT");
+    return result;
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
+}

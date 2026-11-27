@@ -1,0 +1,85 @@
+import { Minus, Plus, Trash2 } from "lucide-react";
+import { GarmentPhoto } from "@/components/commerce/garment-photo";
+import { Button } from "@/components/ui/button";
+import { models } from "@/lib/catalog";
+import { garmentColors, orderQuantityLimit, type CartItem } from "@/lib/contracts";
+import { formatMoney } from "@/lib/utils";
+
+export function OrderLines({
+  items,
+  onQuantityChange,
+}: {
+  items: CartItem[];
+  onQuantityChange?: (id: string, delta: number | null) => void;
+}) {
+  return (
+    <ul className="divide-y divide-border border-y border-border">
+      {items.map((item) => {
+        const size = item.selection.kind === "product" ? item.selection.size : item.selection.design.size;
+        const color = garmentColors.find((candidate) => candidate.id === item.color);
+        const model = models.find((candidate) => candidate.image === item.image);
+
+        return (
+          <li key={item.id} className="grid grid-cols-[4rem_minmax(0,1fr)] gap-3 py-4 sm:grid-cols-[5.5rem_minmax(0,1fr)_auto] sm:gap-4">
+            <div className="relative min-h-[82px] self-start overflow-hidden rounded-lg border border-border bg-card sm:min-h-24">
+              <GarmentPhoto
+                src={item.image}
+                alt=""
+                color={item.color}
+                originalColor={model?.defaultColor ?? item.color}
+                className="absolute inset-0 size-full object-contain p-2"
+              />
+            </div>
+            <div className="grid content-start gap-1 break-words">
+              <h2 className="font-extrabold">{item.name}</h2>
+              <p className="text-xs text-muted-foreground">{color?.name} · Размер {size}</p>
+              {item.inscription && <p className="text-xs text-muted-foreground">Надпись «{item.inscription}»</p>}
+              <p className="text-xs font-semibold text-muted-foreground">{formatMoney(item.price)} за шт.</p>
+            </div>
+            <div className="col-start-2 flex flex-wrap items-center justify-between gap-2 sm:col-start-3 sm:flex-col sm:items-end">
+              <strong className="whitespace-nowrap text-base font-extrabold">{formatMoney(item.price * item.quantity)}</strong>
+              {onQuantityChange ? (
+                <div className="flex items-center gap-1">
+                  <div className="flex items-center rounded-lg border border-border">
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="size-9 hover:bg-muted"
+                      aria-label={`Уменьшить количество: ${item.name}`}
+                      disabled={item.quantity <= 1}
+                      onClick={() => onQuantityChange(item.id, -1)}
+                    >
+                      <Minus aria-hidden="true" />
+                    </Button>
+                    <output className="min-w-6 text-center font-mono text-xs">{item.quantity}</output>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="size-9 hover:bg-muted"
+                      aria-label={`Увеличить количество: ${item.name}`}
+                      disabled={item.quantity >= orderQuantityLimit}
+                      onClick={() => onQuantityChange(item.id, 1)}
+                    >
+                      <Plus aria-hidden="true" />
+                    </Button>
+                  </div>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="size-9 hover:bg-muted"
+                    aria-label={`Убрать из корзины: ${item.name}`}
+                    onClick={() => onQuantityChange(item.id, null)}
+                  >
+                    <Trash2 aria-hidden="true" />
+                  </Button>
+                </div>
+              ) : (
+                <span className="whitespace-nowrap text-xs text-muted-foreground">{item.quantity} шт.</span>
+              )}
+            </div>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}

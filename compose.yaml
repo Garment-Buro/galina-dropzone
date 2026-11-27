@@ -1,0 +1,26 @@
+name: galina-dropzone
+
+services:
+  app:
+    build: .
+    init: true
+    restart: unless-stopped
+    environment:
+      DROPZONE_PUBLIC_ORIGIN: "${DROPZONE_PUBLIC_ORIGIN:-}"
+    ports:
+      - "127.0.0.1:${DROPZONE_PORT:-3000}:3000"
+    volumes:
+      - data:/app/data
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/api/health').then(r => { if (!r.ok) process.exit(1); }).catch(() => process.exit(1))"
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      start_period: 10s
+
+volumes:
+  data:
