@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import hoodieClosed from "@/assets/hoodie-opening/closed.webp";
-import hoodieEmbroidered from "@/assets/hoodie-opening/closed-embroidered.webp";
 import { routes } from "@/lib/contracts";
 import { AboutDrawer } from "./about-drawer";
 import { HoodInscription } from "./hood-inscription";
@@ -18,7 +17,6 @@ const partnerOpeningTimeout = 3600;
 const staticOpeningDuration = 220;
 const aboutEntry = "dropzoneAbout";
 const photoSizes = "(width < 640px) 100vw, (width < 768px) 445px, 371px";
-const croppedEmbroideryMedia = "(width < 480px) and (pointer: coarse) and (height < calc(132vw + 76px))";
 const actions = [
   { href: routes.constructor, direction: "left", label: ["Создать", "вещь"] },
   { href: routes.about, direction: "right", label: ["Стать", "партнёром"] },
@@ -203,10 +201,7 @@ export function StorefrontHero() {
       <div className={`dz-grid ${styles.heroStudio}`}>
         <div className={styles.heroPhoto}>
           <div className={styles.heroPhotograph} data-opening={opening || undefined}>
-            <picture>
-              <source media={croppedEmbroideryMedia} srcSet={hoodieClosed.src} />
-              <Image src={hoodieEmbroidered} alt="Графитовое худи на молнии" fill sizes={photoSizes} fetchPriority="high" loading="eager" unoptimized />
-            </picture>
+            <Image src={hoodieClosed} alt="Графитовое худи на молнии" fill sizes={photoSizes} fetchPriority="high" loading="eager" unoptimized />
             {actions.map(({ direction }) => (
               <video
                 key={direction}

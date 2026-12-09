@@ -223,12 +223,12 @@
 .heroAction {
   position: absolute;
   inset-block: 0;
+  -webkit-tap-highlight-color: transparent;
   text-decoration: none;
 }
 
 .heroAction[data-direction="left"] {
-  --hero-action-label-x: 46%;
-  --hero-action-label-width: calc(98 * var(--hero-unit));
+  --hero-action-label-x: 40.125%;
   inset-inline: 0 48%;
   clip-path: polygon(
     100% .6%, 99.42% 20%, 96.15% 32%, 95.77% 53%, 95.77% 100%,
@@ -238,8 +238,7 @@
 }
 
 .heroAction[data-direction="right"] {
-  --hero-action-label-x: 54%;
-  --hero-action-label-width: calc(128 * var(--hero-unit));
+  --hero-action-label-x: 58.436%;
   inset-inline: 49.8% 0;
   clip-path: polygon(
     4.38% .6%, 3.78% 20%, .4% 32%, 0 53%, 0 100%,
@@ -248,29 +247,21 @@
   );
 }
 
-@media (hover: hover) {
-  .heroAction:hover { background-color: rgb(255 255 255 / 5%); text-decoration: none; }
-}
-
-.heroAction:focus-visible {
-  background-color: rgb(255 255 255 / 6%);
-  outline: none;
-}
-
-.heroAction:active { background-color: rgb(255 255 255 / 10%); }
+.heroAction:focus-visible { outline: none; }
 
 .heroActionLabel {
   position: absolute;
-  inset-block-start: 72.7%;
+  inset-block-start: 72.2%;
   inset-inline-start: var(--hero-action-label-x);
   display: flex;
-  width: var(--hero-action-label-width);
-  min-height: max(44px, calc(50 * var(--hero-unit)));
+  width: max-content;
+  min-height: max(44px, calc(44 * var(--hero-unit)));
   align-items: center;
   justify-content: center;
-  transform: translate(-50%, -50%);
+  padding-inline: calc(12 * var(--hero-unit));
+  transform: translateX(-50%);
   border-radius: var(--radius-xs);
-  color: transparent;
+  color: var(--primary-foreground);
   font-size: max(1rem, calc(20 * var(--hero-unit)));
   font-weight: 800;
   line-height: 1.08;
@@ -698,13 +689,12 @@
 
   /* Keep the inscription aligned to the original photo crop if the hem is clipped. */
   .heroPhoto { min-height: calc(678 * var(--hero-unit)); }
+  .heroActionLabel { inset-block-start: min(72.2%, calc(var(--hero-height-limit) * .722)); }
 }
 
 @media (width < 480px) and (pointer: coarse) and (height < calc(132vw + 76px)) {
-  .heroActionLabel {
-    inset-block-start: min(85%, calc(var(--hero-height-limit) * .85));
-    color: var(--primary-foreground);
-  }
+  .heroAction[data-direction="left"] { --hero-action-label-x: 47.5%; }
+  .heroAction[data-direction="right"] { --hero-action-label-x: 50%; }
 }
 
 @media (max-height: 430px) {
