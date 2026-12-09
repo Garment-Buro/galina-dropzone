@@ -66,6 +66,7 @@ async function handle(request: NextRequest, context: RouteContext) {
     switch (key) {
       case "GET partner/session":
         return json({ partner: getPartner(token) });
+      case "GET partner/me":
       case "GET partner/storefront-profile":
         return json({ profile: getStorefrontProfile(getPartner(token)) });
       case "GET partner/legacy":

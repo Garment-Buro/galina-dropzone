@@ -37,8 +37,8 @@ async function request<T>(path: string, body?: object, method = body ? "POST" : 
 
 export const api = {
   session: () => request<{ partner: PartnerProfile | null }>("partner/session"),
-  storefrontProfile: (signal?: AbortSignal) =>
-    request<{ profile: StorefrontProfile | null }>("partner/storefront-profile", undefined, "GET", signal),
+  me: (signal?: AbortSignal) =>
+    request<{ profile: StorefrontProfile | null }>("partner/me", undefined, "GET", signal),
   activate: (input: PartnerActivation) => request<{ partner: PartnerProfile }>("partner/activate", input),
   login: (input: PartnerCredentials) => request<{ partner: PartnerProfile }>("partner/login", input),
   requestPartnerEmailCode: (email: string, signal?: AbortSignal) =>
