@@ -8,7 +8,7 @@ import { garmentColors, routes, type PartnerDashboard, type PartnerItem, type Pa
 import { partnerEmailHref } from "@/lib/partner-email-route";
 import { formatMoney } from "@/lib/utils";
 import { LinkAttribution } from "./analytics";
-import { CabinetIcon } from "./cabinet-shell";
+import { CabinetIcon, CabinetPanel } from "./cabinet-shell";
 import { CabinetLink } from "./cabinet-link";
 import { count } from "./cabinet-metrics";
 import { CabinetProductImage } from "./product-image";
@@ -85,8 +85,8 @@ export function PartnerProducts({ data, loadError, onManage }:
   const needsProfileDetails = Boolean(data?.partner.verifiedEmail && !data.partner.profileComplete);
   return (
     <div className={styles.products}>
-      <div className={styles.salesBanner}>
-        <div>
+      <CabinetPanel tone="dark" className={styles.salesBanner}>
+        <div className={styles.salesSummary}>
           <div>
             <h2>{data && !needsProfileDetails ? "Продажи открыты" : "Открой продажи"}</h2>
             <p>{needsProfileDetails ? "Сохраняй вещи в черновиках. Заполни профиль, чтобы открыть продажи."
@@ -101,7 +101,7 @@ export function PartnerProducts({ data, loadError, onManage }:
           {needsProfileDetails ? "Заполнить данные партнёра"
             : data ? (hasPayout ? "К аналитике" : "Настроить выплаты") : "Зарегистрироваться"} <ArrowRight aria-hidden="true" />
         </Button>
-      </div>
+      </CabinetPanel>
       {loadError && <p className={partnerStyles.error} role="alert">{loadError}</p>}
       <div className={styles.productGrid}>
         <Link id="partner-create-item" href={routes.partnerConstructor} className={styles.createTile}>

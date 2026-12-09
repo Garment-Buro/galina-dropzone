@@ -179,7 +179,6 @@ function PartnerOffer({ open, onClose, trigger }: {
     <Dialog.Root open={open} onOpenChange={(nextOpen) => { if (!nextOpen) onClose(); }}>
       <Dialog.Portal>
         <Dialog.Backdrop ref={backdrop} className={styles.backdrop} />
-        <div className={styles.backdropEdge} aria-hidden="true" />
         <Dialog.Viewport ref={fitViewport} className={styles.viewport}>
           <Dialog.Popup ref={popup} aria-modal="true" className={styles.offer} finalFocus={trigger}>
             <div className={styles.body} ref={body}>
