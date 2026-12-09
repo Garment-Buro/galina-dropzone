@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, ChevronRight, CreditCard, MapPin, UserRound, X } from "lucide-react";
+import { ArrowRight, ChevronRight, CreditCard, MapPin, ShoppingBag, UserRound, X } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -331,16 +331,12 @@ export function CartCheckout({ overlay }: { overlay?: "history" | "catalog" }) {
   ) : items.length === 0 ? (
     busy ? <p role="status" className={styles.empty}>Открываем тестовую оплату…</p> : (
       <div className={styles.emptyCart}>
-        <div className={`dz-grid ${styles.emptyArt}`} aria-hidden="true">
-          <div className={styles.emptyBag}>
-            <Image src="/storefront/bag.png" alt="" width={64} height={64} />
-          </div>
-        </div>
+        <span className={styles.emptyIcon} aria-hidden="true"><ShoppingBag strokeWidth={1.6} /></span>
         <div className={styles.emptyCopy}>
           <h2>Пока пусто</h2>
           <p>Выбери вещь из каталога, с надписью или без.</p>
         </div>
-        <Button className={styles.emptyAction} render={<Link href={routes.catalog} ref={emptyActionRef} />}>
+        <Button className={styles.emptyAction} render={<Link href={routes.home} ref={emptyActionRef} />}>
           Перейти в каталог <ArrowRight aria-hidden="true" />
         </Button>
       </div>
