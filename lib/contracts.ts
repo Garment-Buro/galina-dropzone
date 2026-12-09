@@ -208,7 +208,7 @@ export interface Order {
 
 export const routes = {
   home: "/",
-  catalog: "/#catalog",
+  catalog: "/",
   about: "/?about=1",
   register: "/partner/register",
   partnerGuestRegistration: "/partner/register?from=cabinet",

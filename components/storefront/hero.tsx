@@ -27,6 +27,16 @@ const actions = [
 type HeroAction = (typeof actions)[number];
 type Direction = HeroAction["direction"];
 
+function normalizeCatalogLocation() {
+  const location = new URL(window.location.href);
+  if (location.pathname === routes.home && location.hash === "#catalog") {
+    // Keep an old catalog fragment from restoring an anchor scroll when About closes.
+    location.hash = "";
+    window.history.replaceState(window.history.state, "", location);
+  }
+  return location;
+}
+
 export function StorefrontHero() {
   const router = useRouter();
   const [aboutOpen, setAboutOpen] = useState(false);
@@ -50,7 +60,8 @@ export function StorefrontHero() {
     }
 
     function syncLocation() {
-      setAboutOpen(window.location.pathname === routes.home && new URLSearchParams(window.location.search).get("about") === "1");
+      const location = normalizeCatalogLocation();
+      setAboutOpen(location.pathname === routes.home && location.searchParams.get("about") === "1");
       setOpening(null);
       clearPendingNavigation();
     }
@@ -98,7 +109,7 @@ export function StorefrontHero() {
   }
 
   function showAbout() {
-    const location = new URL(window.location.href);
+    const location = normalizeCatalogLocation();
     if (location.pathname !== routes.home) {
       setOpening(null);
       return;

@@ -50,7 +50,7 @@ function CatalogProductTile({ product }: { product: Product }) {
 
 export function CatalogGrid() {
   return (
-    <section id="catalog" className={styles.catalog} aria-labelledby="catalog-title">
+    <section className={styles.catalog} aria-labelledby="catalog-title">
       <CatalogHeader count={homeProducts.length} />
       <ul className={styles.catalogGrid}>
         <li className={`${styles.catalogTile} ${styles.catalogCreateTile}`}>

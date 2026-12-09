@@ -287,6 +287,7 @@
 :global(html):has(.home) { overscroll-behavior-y: none; }
 
 .home {
+  --catalog-sticky-offset: env(safe-area-inset-top, 0px);
   padding-block-end: env(safe-area-inset-bottom, 0px);
   background: var(--page-surface);
 }
@@ -317,9 +318,7 @@
 }
 
 .catalog {
-  --catalog-sticky-offset: env(safe-area-inset-top, 0px);
   border-inline: 1px solid var(--border);
-  scroll-margin-block-start: var(--catalog-sticky-offset);
 }
 
 .catalogHeader {
@@ -336,7 +335,23 @@
 }
 
 @supports (-webkit-touch-callout: none) {
-  .catalog { --catalog-sticky-offset: max(12px, env(safe-area-inset-top, 0px)); }
+  .home { --catalog-sticky-offset: max(12px, env(safe-area-inset-top, 0px)); }
+}
+
+.catalogTopSurface {
+  position: fixed;
+  z-index: 20;
+  inset: 0 0 auto;
+  height: var(--catalog-sticky-offset);
+  display: none;
+  background-color: var(--background);
+  pointer-events: none;
+}
+
+.home:has(.catalogHeader[data-pinned]) > .catalogTopSurface { display: block; }
+
+@media (pointer: coarse) {
+  .catalogHeader[data-pinned] { background-color: var(--background); }
 }
 
 .catalogTitle {

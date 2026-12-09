@@ -19,8 +19,9 @@ export function CatalogHeader({ count }: { count: number }) {
     const viewport = window.visualViewport;
     const measure = () => {
       frame = 0;
-      // The sticky row moves away from its original position inside the catalog.
-      setPinned(row.getBoundingClientRect().top - catalog.getBoundingClientRect().top > 0.5);
+      const top = row.getBoundingClientRect().top;
+      const stickyOffset = Number.parseFloat(getComputedStyle(row).insetBlockStart);
+      setPinned(Math.abs(top - stickyOffset) <= 1 && top - catalog.getBoundingClientRect().top > 0.5);
     };
 
     function queueMeasure() {
