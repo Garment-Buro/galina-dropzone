@@ -5,6 +5,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { garmentColors, routes, type PartnerDashboard, type PartnerItem, type PartnerLink } from "@/lib/contracts";
+import { partnerEmailHref } from "@/lib/partner-email-route";
 import { formatMoney } from "@/lib/utils";
 import { LinkAttribution } from "./analytics";
 import { CabinetIcon } from "./cabinet-shell";
@@ -81,20 +82,24 @@ export function PartnerProducts({ data, loadError, onManage }:
     viewsByItem.set(itemId, (viewsByItem.get(itemId) ?? 0) + visits);
   }
   const hasPayout = Boolean(data?.partner.payoutLast4);
+  const needsProfileDetails = Boolean(data?.partner.verifiedEmail && !data.partner.profileComplete);
   return (
     <div className={styles.products}>
       <div className={styles.salesBanner}>
         <div>
           <div>
-            <h2>{data ? "Продажи открыты" : "Открой продажи"}</h2>
-            <p>{data ? "Публикуй товары и получай вознаграждение за продажи." : "Зарегистрируйся, чтобы публиковать товары и получать доход."}</p>
+            <h2>{data && !needsProfileDetails ? "Продажи открыты" : "Открой продажи"}</h2>
+            <p>{needsProfileDetails ? "Сохраняй вещи в черновиках. Заполни профиль, чтобы открыть продажи."
+              : data ? "Публикуй товары и получай вознаграждение за продажи." : "Зарегистрируйся, чтобы публиковать товары и получать доход."}</p>
           </div>
           <CabinetIcon name="open-sales" />
         </div>
-        <Button className={styles.orangeAction} render={data
-          ? <CabinetLink href={hasPayout ? routes.partnerAnalytics : routes.partnerFinance} />
-          : <Link href={routes.partnerGuestRegistration} />}>
-          {data ? (hasPayout ? "К аналитике" : "Настроить выплаты") : "Зарегистрироваться"} <ArrowRight aria-hidden="true" />
+        <Button className={styles.orangeAction} render={needsProfileDetails
+          ? <Link href={routes.register} />
+          : data ? <CabinetLink href={hasPayout ? routes.partnerAnalytics : routes.partnerFinance} />
+            : <Link href={partnerEmailHref()} />}>
+          {needsProfileDetails ? "Заполнить данные партнёра"
+            : data ? (hasPayout ? "К аналитике" : "Настроить выплаты") : "Зарегистрироваться"} <ArrowRight aria-hidden="true" />
         </Button>
       </div>
       {loadError && <p className={partnerStyles.error} role="alert">{loadError}</p>}

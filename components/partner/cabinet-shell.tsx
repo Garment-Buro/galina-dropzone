@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useState, type CSSProperties, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { routes, type PartnerDashboard } from "@/lib/contracts";
+import { partnerEmailHref } from "@/lib/partner-email-route";
 import { cn } from "@/lib/utils";
 import { CabinetLink } from "./cabinet-link";
 import { PartnerSheet } from "./partner-ui";
@@ -88,14 +89,14 @@ function CabinetHeader({ back, showNavigation, guest, onNotifications, profileCu
       {showNavigation && (
         <div className={styles.headerActions}>
           <Button variant="ghost" size="icon-lg" className={styles.headerAction} onClick={onNotifications} aria-label="Уведомления"
-            aria-haspopup={guest ? undefined : "dialog"} render={guest ? <Link href={routes.partnerGuestRegistration} /> : undefined}
+            aria-haspopup={guest ? undefined : "dialog"} render={guest ? <Link href={partnerEmailHref()} /> : undefined}
           >
             <CabinetIcon name="bell" />
           </Button>
           <Button
             variant="ghost" size="icon-lg" className={styles.headerAction} aria-label="Профиль"
             aria-current={profileCurrent ? "page" : undefined}
-            render={guest ? <Link href={routes.partnerGuestRegistration} /> : <CabinetLink href={routes.partnerProfile} />}
+            render={guest ? <Link href={partnerEmailHref("profile")} /> : <CabinetLink href={routes.partnerProfile} />}
           >
             <UserRound aria-hidden="true" />
           </Button>
@@ -130,7 +131,9 @@ export function CabinetShell({ title, hideTitle, back, profileCurrent, section, 
       {data && (
         <PartnerSheet title={notifications ? "Уведомления" : null} onClose={() => setNotifications(false)} desktopCentered>
           <p>Партнёрский аккаунт активирован.</p>
-          {!data.partner.payoutLast4 && <CabinetLink className="underline" href={routes.partnerFinance} onClick={() => setNotifications(false)}>Подключить тестовый счёт</CabinetLink>}
+          {!data.partner.profileComplete
+            ? <Link className="underline" href={routes.register}>Заполнить данные партнёра</Link>
+            : !data.partner.payoutLast4 && <CabinetLink className="underline" href={routes.partnerFinance} onClick={() => setNotifications(false)}>Подключить тестовый счёт</CabinetLink>}
         </PartnerSheet>
       )}
     </div>

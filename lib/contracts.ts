@@ -72,14 +72,16 @@ export const taxStatuses = { person: "Физлицо", self: "Самозанят
 export type TaxStatus = keyof typeof taxStatuses;
 export interface PartnerProfile {
   identityId: string;
-  name: string;
+  name: string | null;
   email: string | null;
+  verifiedEmail: boolean;
+  profileComplete: boolean;
   birthDate: string | null;
-  age: number;
-  verificationMethod: VerificationMethod;
-  taxStatus: TaxStatus;
-  offerAcceptedAt: string;
-  dataAcceptedAt: string;
+  age: number | null;
+  verificationMethod: VerificationMethod | null;
+  taxStatus: TaxStatus | null;
+  offerAcceptedAt: string | null;
+  dataAcceptedAt: string | null;
   parentConsent: boolean;
   selfEmployedVerified: boolean;
   payoutLast4: string | null;
@@ -100,7 +102,8 @@ export interface PartnerPayoutDetails {
   accountNumber: string;
 }
 
-export interface PartnerActivation extends PartnerDetails {
+export interface PartnerActivation extends Omit<PartnerDetails, "password"> {
+  password?: string;
   verificationMethod: VerificationMethod;
   taxStatus: TaxStatus;
   offerConsent: boolean;

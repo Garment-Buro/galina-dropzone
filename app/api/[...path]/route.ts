@@ -2,18 +2,19 @@ import { NextRequest, NextResponse } from "next/server";
 import type { ZodType } from "zod";
 import { createOrder, getOrder, payOrder, recordVisit } from "@/lib/server/commerce";
 import { RequestError } from "@/lib/server/errors";
+import { requestPartnerEmailCode, verifyPartnerEmailCode } from "@/lib/server/partner-email-code";
 import {
   activatePartner, createPartnerLink, getDashboard, getLegacyProfiles, getPartner, loginLegacyPartner, loginPartner, logoutPartner,
-  connectPayout, requirePartner, savePartnerItem, sessionMaxAge,
+  connectPayout, partnerSessionCookie, requirePartner, savePartnerItem, sessionMaxAge,
 } from "@/lib/server/partners";
 import {
-  activationSchema, itemSchema, linkSchema, loginSchema, orderSchema, profileUpdateSchema, uuidSchema, visitSchema,
+  activationSchema, emailCodeRequestSchema, emailCodeVerifySchema, itemSchema, linkSchema, loginSchema, orderSchema, profileUpdateSchema, uuidSchema, visitSchema,
 } from "@/lib/server/validation";
 
 export const runtime = "nodejs";
 
 type RouteContext = { params: Promise<{ path: string[] }> };
-const partnerCookie = "dropzone_partner";
+const partnerCookie = partnerSessionCookie;
 const shopperCookie = "dropzone_shopper";
 const publicOrigin = process.env.DROPZONE_PUBLIC_ORIGIN
   ? new URL(process.env.DROPZONE_PUBLIC_ORIGIN).origin
@@ -62,8 +63,20 @@ async function handle(request: NextRequest, context: RouteContext) {
       case "GET partner/legacy":
         return json({ profiles: getLegacyProfiles() });
       case "POST partner/activate": {
-        const { partner, token: newToken } = await activatePartner(await read(request, activationSchema), token);
-        return withCookie({ partner }, partnerCookie, newToken, sessionMaxAge, 201);
+        const partner = activatePartner(await read(request, activationSchema), token);
+        return json({ partner }, 201);
+      }
+      case "POST partner/email-code/request": {
+        const { email } = await read(request, emailCodeRequestSchema);
+        // The public Nginx endpoint overwrites X-Real-IP. Never trust a client-supplied forwarding chain.
+        const address = publicOrigin ? request.headers.get("x-real-ip") : null;
+        return json(await requestPartnerEmailCode(email, address));
+      }
+      case "POST partner/email-code/verify": {
+        const { challengeId, code } = await read(request, emailCodeVerifySchema);
+        const address = publicOrigin ? request.headers.get("x-real-ip") : null;
+        const { partner: account, token: newToken } = verifyPartnerEmailCode(challengeId, code, address, token);
+        return withCookie({ account }, partnerCookie, newToken, sessionMaxAge);
       }
       case "POST partner/login": {
         const input = await read(request, loginSchema);

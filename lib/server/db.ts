@@ -27,7 +27,8 @@ export function database() {
         data_accepted_at TEXT NOT NULL,
         parent_consent INTEGER NOT NULL,
         self_employed_verified INTEGER NOT NULL,
-        payout_last4 TEXT
+        payout_last4 TEXT,
+        verified_email TEXT
       ) STRICT;
 
       CREATE TABLE IF NOT EXISTS partner_credentials (
@@ -43,6 +44,27 @@ export function database() {
         partner_id TEXT NOT NULL REFERENCES partners(identity_id),
         expires_at INTEGER NOT NULL
       ) STRICT;
+
+      CREATE TABLE IF NOT EXISTS partner_email_codes (
+        id TEXT PRIMARY KEY,
+        email TEXT NOT NULL,
+        ip_key TEXT NOT NULL,
+        code_digest TEXT NOT NULL,
+        requested_at INTEGER NOT NULL,
+        expires_at INTEGER NOT NULL,
+        attempts INTEGER NOT NULL DEFAULT 0,
+        status TEXT NOT NULL CHECK (status IN ('pending', 'sent', 'closed'))
+      ) STRICT;
+      CREATE INDEX IF NOT EXISTS partner_email_codes_by_email ON partner_email_codes(email, requested_at);
+      CREATE INDEX IF NOT EXISTS partner_email_codes_by_ip ON partner_email_codes(ip_key, requested_at);
+
+      CREATE TABLE IF NOT EXISTS partner_email_code_attempts (
+        ip_key TEXT NOT NULL,
+        email_key TEXT,
+        attempted_at INTEGER NOT NULL
+      ) STRICT;
+      CREATE INDEX IF NOT EXISTS partner_email_attempts_by_ip ON partner_email_code_attempts(ip_key, attempted_at);
+      CREATE INDEX IF NOT EXISTS partner_email_attempts_by_email ON partner_email_code_attempts(email_key, attempted_at);
 
       CREATE TABLE IF NOT EXISTS partner_items (
         id TEXT PRIMARY KEY,
@@ -127,6 +149,11 @@ export function database() {
     `);
     db.exec("BEGIN IMMEDIATE");
     try {
+      const partnerColumns = db.prepare("PRAGMA table_info(partners)").all();
+      if (!partnerColumns.some(({ name }) => name === "verified_email")) {
+        db.exec("ALTER TABLE partners ADD COLUMN verified_email TEXT");
+      }
+      db.exec("CREATE UNIQUE INDEX IF NOT EXISTS partner_verified_email ON partners(verified_email)");
       const columns = db.prepare("PRAGMA table_info(order_items)").all();
       if (!columns.some(({ name }) => name === "lettering")) {
         db.exec("ALTER TABLE order_items ADD COLUMN lettering TEXT");

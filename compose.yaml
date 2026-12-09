@@ -7,6 +7,8 @@ services:
     restart: unless-stopped
     environment:
       DROPZONE_PUBLIC_ORIGIN: "${DROPZONE_PUBLIC_ORIGIN:-}"
+      DROPZONE_SMTP_URL: "${DROPZONE_SMTP_URL:-}"
+      DROPZONE_EMAIL_CODE_SECRET: "${DROPZONE_EMAIL_CODE_SECRET:-}"
     ports:
       - "127.0.0.1:${DROPZONE_PORT:-3000}:3000"
     volumes:

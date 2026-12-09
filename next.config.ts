@@ -5,7 +5,7 @@ const config: NextConfig = {
   devIndicators: false,
   poweredByHeader: false,
   output: process.env.DROPZONE_STANDALONE === "1" ? "standalone" : undefined,
-  serverExternalPackages: ["pdfkit"],
+  serverExternalPackages: ["nodemailer", "pdfkit"],
   turbopack: { root: __dirname },
 };
 

@@ -1,4 +1,5 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
+import type { DatabaseSync } from "node:sqlite";
 import { getModel, partnerLinkPath } from "@/lib/catalog";
 import {
   legacyIdentities,
@@ -10,19 +11,23 @@ import { partnerAge } from "@/lib/partner-account";
 import { database, transaction } from "@/lib/server/db";
 import { RequestError } from "@/lib/server/errors";
 import { getPartnerMetrics } from "@/lib/server/partner-metrics";
-import { hashPartnerPassword, verifyPartnerPassword } from "@/lib/server/passwords";
+import { verifyPartnerPassword } from "@/lib/server/passwords";
 import type { ItemRow } from "@/lib/server/products";
 import { requireModel } from "@/lib/server/validation";
 
 export const sessionMaxAge = 60 * 60 * 24 * 30;
+export const partnerSessionCookie = "dropzone_partner";
+const disabledPassword = "disabled:email-code";
+const profileRequired = "Заполни данные партнёра в профиле.";
 
 interface PartnerRow {
   identity_id: string;
   name: string | null;
   birth_date: string | null;
   email: string | null;
-  verification_method: VerificationMethod;
-  tax_status: TaxStatus;
+  verified_email: string | null;
+  verification_method: VerificationMethod | "";
+  tax_status: TaxStatus | "";
   offer_accepted_at: string;
   data_accepted_at: string;
   parent_consent: number;
@@ -39,14 +44,16 @@ function serializePartner(row: PartnerRow): PartnerProfile {
   const legacy = legacyIdentities.find((entry) => entry.id === row.identity_id);
   return {
     identityId: row.identity_id,
-    name: row.name ?? legacy!.name,
+    name: row.name ?? legacy?.name ?? null,
     email: row.email,
+    verifiedEmail: Boolean(row.verified_email),
+    profileComplete: Boolean((row.birth_date || legacy) && row.offer_accepted_at && row.data_accepted_at),
     birthDate: row.birth_date,
-    age: row.birth_date ? partnerAge(row.birth_date) : legacy!.age,
-    verificationMethod: row.verification_method,
-    taxStatus: row.tax_status,
-    offerAcceptedAt: row.offer_accepted_at.replace(" ", "T") + "Z",
-    dataAcceptedAt: row.data_accepted_at.replace(" ", "T") + "Z",
+    age: row.birth_date ? partnerAge(row.birth_date) : legacy?.age ?? null,
+    verificationMethod: row.verification_method || null,
+    taxStatus: row.tax_status || null,
+    offerAcceptedAt: row.offer_accepted_at ? row.offer_accepted_at.replace(" ", "T") + "Z" : null,
+    dataAcceptedAt: row.data_accepted_at ? row.data_accepted_at.replace(" ", "T") + "Z" : null,
     parentConsent: Boolean(row.parent_consent),
     selfEmployedVerified: Boolean(row.self_employed_verified),
     payoutLast4: row.payout_last4,
@@ -58,7 +65,7 @@ function digest(token: string) {
 }
 
 const partnerSelect = `
-  SELECT p.*, c.name, c.birth_date, c.email FROM partners p
+  SELECT p.*, c.name, c.birth_date, COALESCE(p.verified_email, c.email) AS email FROM partners p
   LEFT JOIN partner_credentials c ON c.partner_id = p.identity_id
 `;
 
@@ -101,17 +108,65 @@ export function getLegacyProfiles() {
 }
 
 export function loginLegacyPartner(identityId: LegacyIdentityId, previousToken?: string) {
-  const partner = partnerByIdentity(identityId);
-  if (!partner) throw new RequestError("Этот тестовый профиль ещё не активирован.", 404);
-  return transaction(() => login(partner, previousToken));
+  return transaction(() => {
+    const partner = partnerByIdentity(identityId);
+    if (!partner || partner.verifiedEmail) throw new RequestError("Этот тестовый профиль недоступен для входа.", 404);
+    return login(partner, previousToken);
+  });
 }
 
 export async function loginPartner(input: PartnerCredentials, previousToken?: string) {
-  const credential = database().prepare("SELECT partner_id, password_hash FROM partner_credentials WHERE email = ?")
+  const credential = database().prepare(`
+    SELECT c.partner_id, c.password_hash
+    FROM partner_credentials c JOIN partners p ON p.identity_id = c.partner_id
+    WHERE c.email = ? AND p.verified_email IS NULL
+  `)
     .get(input.email) as { partner_id: string; password_hash: string } | undefined;
   const matches = await verifyPartnerPassword(input.password, credential?.password_hash);
   if (!credential || !matches) throw new RequestError("Неверный email или пароль.", 401);
-  return transaction(() => login(partnerByIdentity(credential.partner_id)!, previousToken));
+  return transaction((db) => {
+    // Code verification can disable this password while its asynchronous check is running.
+    const current = db.prepare("SELECT password_hash FROM partner_credentials WHERE partner_id = ?")
+      .get(credential.partner_id);
+    const partner = partnerByIdentity(credential.partner_id);
+    if (current?.password_hash !== credential.password_hash || !partner || partner.verifiedEmail) {
+      throw new RequestError("Неверный email или пароль.", 401);
+    }
+    return login(partner, previousToken);
+  });
+}
+
+// The caller must consume a valid email challenge in the same transaction.
+export function signInVerifiedPartner(db: DatabaseSync, email: string, previousToken?: string) {
+  const verified = db.prepare("SELECT identity_id FROM partners WHERE verified_email = ?").get(email) as
+    { identity_id: string } | undefined;
+  if (verified) return login(partnerByIdentity(verified.identity_id)!, previousToken);
+
+  const legacy = db.prepare(`
+    SELECT c.partner_id FROM partner_credentials c JOIN partners p ON p.identity_id = c.partner_id
+    WHERE lower(trim(c.email)) = ? AND p.verified_email IS NULL LIMIT 2
+  `)
+    .all(email) as { partner_id: string }[];
+  if (legacy.length > 1) throw new RequestError("Не удалось привязать почту. Обратитесь в поддержку.", 409);
+
+  const legacyIdentity = legacy[0]?.partner_id;
+  if (legacyIdentity && getPartner(previousToken)?.identityId !== legacyIdentity) {
+    throw new RequestError("Сначала войдите в прежний аккаунт с паролем, затем подтвердите почту в профиле.", 409);
+  }
+  const identityId = legacyIdentity ?? randomUUID();
+  if (legacyIdentity) {
+    db.prepare("UPDATE partners SET verified_email = ? WHERE identity_id = ?").run(email, identityId);
+    db.prepare("UPDATE partner_credentials SET password_hash = ? WHERE partner_id = ?").run(disabledPassword, identityId);
+    db.prepare("DELETE FROM partner_sessions WHERE partner_id = ?").run(identityId);
+  } else {
+    // Empty values preserve the old schema's NOT NULL constraints until profile completion.
+    db.prepare(`
+      INSERT INTO partners (identity_id, verified_email, verification_method, tax_status, offer_accepted_at,
+        data_accepted_at, parent_consent, self_employed_verified)
+      VALUES (?, ?, '', '', '', '', 0, 0)
+    `).run(identityId, email);
+  }
+  return login(partnerByIdentity(identityId)!, previousToken);
 }
 
 function checkTaxStatus(age: number, taxStatus: TaxStatus, selfEmployedVerified: boolean) {
@@ -119,36 +174,38 @@ function checkTaxStatus(age: number, taxStatus: TaxStatus, selfEmployedVerified:
   if (taxStatus === "self" && !selfEmployedVerified) throw new RequestError("Подтвердите самозанятость в демо.");
 }
 
-export async function activatePartner(input: PartnerActivation, previousToken?: string) {
-  const age = partnerAge(input.birthDate);
-  if (!input.offerConsent || !input.dataConsent) throw new RequestError("Подтвердите оба согласия.");
-  if (age < 18 && !input.parentConsent) throw new RequestError("Требуется согласие родителя для пилота.");
-  checkTaxStatus(age, input.taxStatus, input.selfEmployedVerified);
-  const passwordHash = await hashPartnerPassword(input.password);
-
+export function activatePartner(input: PartnerActivation, previousToken?: string) {
   return transaction((db) => {
-    if (db.prepare("SELECT 1 FROM partner_credentials WHERE email = ?").get(input.email)) {
-      throw new RequestError("На этот email уже зарегистрирован профиль. Войдите через «Кабинет».", 409);
+    const partner = getPartner(previousToken);
+    if (!partner?.verifiedEmail || partner.email !== input.email) {
+      throw new RequestError("Подтвердите эту почту кодом перед заполнением данных.", 403);
     }
+    if (partner.profileComplete) return partner;
 
-    const identityId = randomUUID();
+    const age = partnerAge(input.birthDate);
+    if (!input.offerConsent || !input.dataConsent) throw new RequestError("Подтвердите оба согласия.");
+    if (age < 18 && !input.parentConsent) throw new RequestError("Требуется согласие родителя для пилота.");
+    checkTaxStatus(age, input.taxStatus, input.selfEmployedVerified);
     db.prepare(`
-      INSERT INTO partners (identity_id, verification_method, tax_status, offer_accepted_at, data_accepted_at,
-        parent_consent, self_employed_verified, payout_last4)
-      VALUES (?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, ?, ?, ?)
+      UPDATE partners SET verification_method = ?, tax_status = ?, offer_accepted_at = CURRENT_TIMESTAMP,
+        data_accepted_at = CURRENT_TIMESTAMP, parent_consent = ?, self_employed_verified = ?,
+        payout_last4 = COALESCE(?, payout_last4)
+      WHERE identity_id = ?
     `).run(
-      identityId, input.verificationMethod, input.taxStatus, Number(age < 18 && input.parentConsent),
+      input.verificationMethod, input.taxStatus, Number(age < 18 && input.parentConsent),
       Number(input.taxStatus === "self" && input.selfEmployedVerified),
       input.payoutDetails?.accountNumber.slice(-4) ?? null,
+      partner.identityId,
     );
     db.prepare(`
       INSERT INTO partner_credentials (partner_id, email, name, birth_date, password_hash) VALUES (?, ?, ?, ?, ?)
-    `).run(identityId, input.email, input.name, input.birthDate, passwordHash);
-    return login(partnerByIdentity(identityId)!, previousToken);
+    `).run(partner.identityId, input.email, input.name, input.birthDate, disabledPassword);
+    return partnerByIdentity(partner.identityId)!;
   });
 }
 
 export function connectPayout(partner: PartnerProfile) {
+  if (!partner.profileComplete) throw new RequestError(profileRequired, 403);
   database().prepare("UPDATE partners SET payout_last4 = '0024' WHERE identity_id = ? AND payout_last4 IS NULL")
     .run(partner.identityId);
   return partnerByIdentity(partner.identityId)!;
@@ -193,11 +250,15 @@ export function savePartnerItem(partner: PartnerProfile, input: PartnerItemInput
     if (id) {
       const current = partnerItem(id, partner.identityId);
       const status = current.status === "published" ? "published" : input.status;
+      if (current.status !== "published" && status === "published" && !partner.profileComplete) {
+        throw new RequestError(profileRequired, 403);
+      }
       db.prepare(`
         UPDATE partner_items SET name = ?, model_id = ?, color = ?, size = ?, inscription = ?,
           status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?
       `).run(input.name, input.modelId, input.color, input.size, input.inscription, status, id);
     } else {
+      if (input.status === "published" && !partner.profileComplete) throw new RequestError(profileRequired, 403);
       id = input.draftRequestId ?? randomUUID();
       db.prepare(`
         INSERT INTO partner_items (id, partner_id, slug, name, model_id, color, size, inscription, status)

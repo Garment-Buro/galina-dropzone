@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import hoodieClosed from "@/assets/hoodie-opening/closed.webp";
 import { routes } from "@/lib/contracts";
+import { partnerEmailDestination } from "@/lib/partner-email-route";
 import { AboutDrawer } from "./about-drawer";
 import { HoodInscription } from "./hood-inscription";
 import styles from "./storefront.module.css";
@@ -38,6 +39,7 @@ function normalizeCatalogLocation() {
 export function StorefrontHero() {
   const router = useRouter();
   const [aboutOpen, setAboutOpen] = useState(false);
+  const [emailReturn, setEmailReturn] = useState<string | null>(null);
   const [opening, setOpening] = useState<Direction | null>(null);
   const [playing, setPlaying] = useState<Direction | null>(null);
   const partnerTrigger = useRef<HTMLAnchorElement>(null);
@@ -59,7 +61,11 @@ export function StorefrontHero() {
 
     function syncLocation() {
       const location = normalizeCatalogLocation();
-      setAboutOpen(location.pathname === routes.home && location.searchParams.get("about") === "1");
+      const about = location.pathname === routes.home && location.searchParams.get("about") === "1";
+      setAboutOpen(about);
+      setEmailReturn(about && location.searchParams.get("step") === "email"
+        ? partnerEmailDestination(location.searchParams.get("next"))
+        : null);
       setOpening(null);
       clearPendingNavigation();
     }
@@ -114,6 +120,7 @@ export function StorefrontHero() {
     }
     location.searchParams.set("about", "1");
     window.history.pushState({ [aboutEntry]: true }, "", location);
+    setEmailReturn(null);
     setAboutOpen(true);
   }
 
@@ -192,6 +199,10 @@ export function StorefrontHero() {
     } else {
       const location = new URL(window.location.href);
       location.searchParams.delete("about");
+      if (emailReturn) {
+        location.searchParams.delete("step");
+        location.searchParams.delete("next");
+      }
       window.history.replaceState(null, "", location);
     }
   }
@@ -247,7 +258,13 @@ export function StorefrontHero() {
           <span className={styles.heroTitleEnd}>КОЛЛАБА</span>
         </h1>
       </div>
-      <AboutDrawer open={aboutOpen} onClose={closeAbout} trigger={partnerTrigger} />
+      <AboutDrawer
+        open={aboutOpen}
+        onClose={closeAbout}
+        trigger={partnerTrigger}
+        startWithEmail={emailReturn !== null}
+        returnAfterEmail={emailReturn ?? undefined}
+      />
     </section>
   );
 }

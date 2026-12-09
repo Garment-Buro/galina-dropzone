@@ -1,6 +1,7 @@
 "use client";
 
 import { ArrowDownToLine, ArrowRight, FileText } from "lucide-react";
+import Link from "next/link";
 import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { routes, type PartnerDashboard, type PartnerDayMetrics, type PartnerProfile } from "@/lib/contracts";
@@ -75,9 +76,15 @@ export function PartnerFinance({ data, loadError, onUpdate }: {
               </div>
               <CabinetIcon name="coins" />
             </div>
-            <PayoutAction partner={partner} onUpdate={onUpdate} className={styles.orangeAction}>
-              {partner.payoutLast4 ? "Управлять тестовым счётом" : "Подключить тестовый счёт"}
-            </PayoutAction>
+            {partner.profileComplete ? (
+              <PayoutAction partner={partner} onUpdate={onUpdate} className={styles.orangeAction}>
+                {partner.payoutLast4 ? "Управлять тестовым счётом" : "Подключить тестовый счёт"}
+              </PayoutAction>
+            ) : (
+              <Button className={styles.orangeAction} render={<Link href={routes.partnerFinanceRegistration} />}>
+                Заполнить данные для выплат
+              </Button>
+            )}
           </CabinetPanel>
           <dl className={styles.stats} aria-label="Показатели финансов">
             <CabinetStat label="Начислено" value={formatMoney(accrued.commission)} tone="dark" />

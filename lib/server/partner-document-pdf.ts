@@ -17,6 +17,7 @@ export async function downloadPartnerDocument(partner: PartnerProfile, id: strin
 
   const { title } = documents[entry.id];
   const text = getDocumentText(entry.id, !partner.email);
+  const partnerLabel = partner.name ?? partner.email ?? "—";
   const margin = 54;
   const pdf = new PDFDocument({
     size: "A4",
@@ -38,14 +39,14 @@ export async function downloadPartnerDocument(partner: PartnerProfile, id: strin
   const nameColumn = margin + contentWidth / 2 + 16;
   const columnWidth = contentWidth / 2 - 32;
   pdf.font(bold).fontSize(14);
-  const summaryHeight = Math.max(68, 44 + pdf.heightOfString(partner.name, { width: columnWidth }));
+  const summaryHeight = Math.max(68, 44 + pdf.heightOfString(partnerLabel, { width: columnWidth }));
   pdf.rect(margin, summaryY, contentWidth, summaryHeight).fillAndStroke("#f4f4f1", border);
   pdf.font(regular).fontSize(10).fillColor(muted);
   pdf.text("Дата принятия", dateColumn, summaryY + 13, { width: columnWidth });
   pdf.text("Партнёр", nameColumn, summaryY + 13, { width: columnWidth });
   pdf.font(bold).fontSize(14).fillColor(ink);
   pdf.text(formatDocumentDate(entry.acceptedAt), dateColumn, summaryY + 31, { width: columnWidth });
-  pdf.text(partner.name, nameColumn, summaryY + 31, { width: columnWidth });
+  pdf.text(partnerLabel, nameColumn, summaryY + 31, { width: columnWidth });
 
   pdf.font(regular).fontSize(12).text(text, margin, summaryY + summaryHeight + 23, { width: contentWidth, lineGap: 4 });
   if (entry.id === "parentalConsent") {

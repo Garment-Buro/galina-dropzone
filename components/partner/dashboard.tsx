@@ -13,6 +13,7 @@ import {
 } from "@/lib/contracts";
 import { formatPartnerAge, partnerPasswordMaxLength } from "@/lib/partner-account";
 import { saveGuestPartnerDraft } from "@/lib/guest-partner-draft";
+import { partnerEmailHref } from "@/lib/partner-email-route";
 import { PartnerAnalytics, utmFields } from "./analytics";
 import { navigateCabinet } from "./cabinet-link";
 import { GuestAnalytics, GuestFinance } from "./cabinet-preview";
@@ -64,11 +65,18 @@ function PartnerLogin({ onLogin, withDraft }: { onLogin: () => Promise<void>; wi
 
   return (
     <div className={styles.loginPage}>
-      <form className={styles.accountForm} onSubmit={submit}>
-        <AccountField label="Email" name="email" type="email" autoComplete="username" maxLength={254} required />
-        <AccountField label="Пароль" name="password" type="password" autoComplete="current-password" maxLength={partnerPasswordMaxLength} required />
-        <PrimaryAction type="submit" disabled={pending}>{pending ? "Входим…" : "Войти"}</PrimaryAction>
-      </form>
+      <Button className="dz-primary w-full" render={<Link href={partnerEmailHref(withDraft ? "draft" : undefined)} />}>
+        Войти по коду из письма
+      </Button>
+      <details className={styles.legacyProfiles}>
+        <summary>Вход с паролем</summary>
+        <p className={styles.muted}>Для аккаунтов, в которых почта ещё не подтверждена кодом.</p>
+        <form className={styles.accountForm} onSubmit={submit}>
+          <AccountField label="Email" name="email" type="email" autoComplete="username" maxLength={254} required />
+          <AccountField label="Пароль" name="password" type="password" autoComplete="current-password" maxLength={partnerPasswordMaxLength} required />
+          <PrimaryAction type="submit" disabled={pending}>{pending ? "Входим…" : "Войти"}</PrimaryAction>
+        </form>
+      </details>
       {legacyProfiles.length > 0 && (
         <details className={styles.legacyProfiles}>
           <summary>Ранее созданные демо-профили</summary>
@@ -78,7 +86,6 @@ function PartnerLogin({ onLogin, withDraft }: { onLogin: () => Promise<void>; wi
         </details>
       )}
       {error && <p className={styles.error} role="alert">{error}</p>}
-      <Link className={styles.textLink} href={withDraft ? routes.partnerDraftRegistration : routes.partnerGuestRegistration}>Стать партнёром</Link>
     </div>
   );
 }
@@ -295,11 +302,11 @@ export function PartnerDashboardView() {
 
   useEffect(() => {
     if (!ready || loadError) return;
-    if (!data && privateView) router.replace(routes.partnerGuestRegistration);
+    if (!data && privateView) router.replace(partnerEmailHref(view.kind === "analytics" ? undefined : "profile"));
     if (data && (login || offerOpen)) {
       navigateCabinet(pendingDraft ? routes.partnerSaveDraft : routes.partner, { replace: true });
     }
-  }, [data, loadError, login, offerOpen, pendingDraft, privateView, ready, router]);
+  }, [data, loadError, login, offerOpen, pendingDraft, privateView, ready, router, view.kind]);
 
   const finishSaving = useCallback((item: PartnerItem | null) => {
     if (item && data) setSavedDraft({ name: item.name, owner: data.partner.identityId });

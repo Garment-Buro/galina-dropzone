@@ -91,6 +91,7 @@
 .accountField input { min-height: 2.65rem; }
 .accountField small { font-size: .72rem; color: var(--muted-foreground); }
 .legacyProfiles { margin-bottom: 1rem; font-size: .82rem; }
+.loginPage > .legacyProfiles:first-of-type { margin-top: .75rem; }
 .legacyProfiles summary { cursor: pointer; padding-block: .45rem; }
 
 .optionMark {

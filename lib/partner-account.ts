@@ -24,11 +24,13 @@ export function formatPartnerAge(age: number) {
   return `${age} ${unit}`;
 }
 
+export const partnerEmailSchema = z.string().trim().toLowerCase()
+  .min(1, "Введи электронную почту.")
+  .max(254, "В адресе почты должно быть не больше 254 символов.")
+  .pipe(z.email({ error: "Введи почту в формате name@example.com." }));
+
 export const credentialsSchema = z.strictObject({
-  email: z.string().trim().toLowerCase()
-    .min(1, "Введи электронную почту.")
-    .max(254, "В адресе почты должно быть не больше 254 символов.")
-    .pipe(z.email({ error: "Введи почту в формате name@example.com." })),
+  email: partnerEmailSchema,
   password: z.string().min(1).max(partnerPasswordMaxLength),
 });
 

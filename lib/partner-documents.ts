@@ -38,14 +38,13 @@ export function getDocumentText(id: DocumentId, legacy = false) {
 }
 
 export function getProfileDocuments(partner: PartnerProfile): ProfileDocument[] {
-  const accepted: ProfileDocument[] = [
-    { id: "offer", acceptedAt: partner.offerAcceptedAt },
-    { id: "signing", acceptedAt: partner.offerAcceptedAt },
-    { id: "data", acceptedAt: partner.dataAcceptedAt },
-  ];
-  if (partner.parentConsent) {
-    // The parent confirmation is recorded in the same activation as the data consent.
-    accepted.push({ id: "parentalConsent", acceptedAt: partner.dataAcceptedAt });
+  const accepted: ProfileDocument[] = [];
+  if (partner.offerAcceptedAt) {
+    accepted.push({ id: "offer", acceptedAt: partner.offerAcceptedAt }, { id: "signing", acceptedAt: partner.offerAcceptedAt });
+  }
+  if (partner.dataAcceptedAt) {
+    accepted.push({ id: "data", acceptedAt: partner.dataAcceptedAt });
+    if (partner.parentConsent) accepted.push({ id: "parentalConsent", acceptedAt: partner.dataAcceptedAt });
   }
   return [...accepted, { id: "privacy" }, { id: "cookies" }];
 }

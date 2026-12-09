@@ -1,12 +1,11 @@
 "use client";
 
 import {
-  ArrowRight, BriefcaseBusiness, CheckCircle2, ChevronLeft, Clock3, ExternalLink, Eye, EyeOff, FileText,
+  ArrowRight, BriefcaseBusiness, CheckCircle2, ChevronLeft, Clock3, ExternalLink, FileText,
   LockKeyhole, ReceiptText, RotateCcw, ShieldCheck, UserRound, X,
 } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { preload } from "react-dom";
 import { Button } from "@/components/ui/button";
@@ -15,11 +14,7 @@ import {
   demoCommissionRate, routes, type PartnerDetails, type PartnerPayoutDetails, type PartnerProfile, type TaxStatus,
   type VerificationMethod,
 } from "@/lib/contracts";
-import { saveGuestPartnerDraft } from "@/lib/guest-partner-draft";
-import {
-  formatPartnerAge, partnerAge, partnerDetailsSchema, partnerPasswordMaxLength,
-  partnerPasswordMinLength, payoutDetailsSchema,
-} from "@/lib/partner-account";
+import { formatPartnerAge, partnerAge, partnerDetailsSchema, payoutDetailsSchema } from "@/lib/partner-account";
 import { documents, type DocumentId } from "@/lib/partner-documents";
 import { cn } from "@/lib/utils";
 import {
@@ -33,9 +28,10 @@ import {
 } from "./registration-ui";
 import styles from "./registration.module.css";
 
-type Stage = "status" | "verification" | "details" | "account" | "payout" | "terms" | "complete";
+type Stage = "status" | "verification" | "details" | "payout" | "terms" | "complete";
+type RegistrationIdentity = Omit<PartnerDetails, "password">;
 type DemoTaxDetails = { inn: string; ogrnip: string };
-type FieldName = keyof PartnerDetails | keyof PartnerPayoutDetails | "demo-inn" | "demo-ogrnip" | "signingCode";
+type FieldName = "name" | "birthDate" | keyof PartnerPayoutDetails | "demo-inn" | "demo-ogrnip" | "signingCode";
 type FieldError = { field: FieldName; message: string };
 type Sheet = Exclude<DocumentId, "parentalConsent" | "cookies"> | "calculation"
   | "parent" | "minorIp" | "self" | "selfApply" | "receipts" | "method" | "signingCode";
@@ -65,8 +61,7 @@ function fieldProgress(value: string, fullLength: number) {
   return Math.min(1, value.trim().length / fullLength);
 }
 
-export function PartnerRegistration({ backHref, withDraft }: { backHref: string; withDraft: boolean }) {
-  const router = useRouter();
+export function PartnerRegistration({ backHref, email }: { backHref: string; email: string }) {
   preload("/ui-kit/InterVariable.woff2", { as: "font", type: "font/woff2", crossOrigin: "anonymous" });
 
   const [stage, setStage] = useState<Stage>("status");
@@ -74,10 +69,10 @@ export function PartnerRegistration({ backHref, withDraft }: { backHref: string;
   const [taxStatus, setTaxStatus] = useState<TaxStatus | null>(null);
   const [method, setMethod] = useState<VerificationMethod>("bank");
   const [methodDraft, setMethodDraft] = useState<VerificationMethod>("bank");
-  const [draft, setDraft] = useState<PartnerDetails>({ name: "", email: "", birthDate: "", password: "" });
+  const [name, setName] = useState("");
   const [birthDateText, setBirthDateText] = useState("");
   const [demoTaxDetails, setDemoTaxDetails] = useState(demoTaxDefaults);
-  const [identity, setIdentity] = useState<PartnerDetails | null>(null);
+  const [identity, setIdentity] = useState<RegistrationIdentity | null>(null);
   const [offerConsent, setOfferConsent] = useState(false);
   const [dataConsent, setDataConsent] = useState(false);
   const [parentConsent, setParentConsent] = useState(false);
@@ -86,17 +81,15 @@ export function PartnerRegistration({ backHref, withDraft }: { backHref: string;
   const [demoReceipts, setDemoReceipts] = useState(false);
   const [code, setCode] = useState("");
   const [partner, setPartner] = useState<PartnerProfile | null>(null);
-  const [draftResult, setDraftResult] = useState<"saved" | "retry">();
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
   const [fieldError, setFieldError] = useState<FieldError | null>(null);
-  const [showPassword, setShowPassword] = useState(false);
   const [methodConfirmed, setMethodConfirmed] = useState(false);
+  const [advanceAfterSelfCheck, setAdvanceAfterSelfCheck] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const payoutAction = useRef<HTMLButtonElement>(null);
   const previousStage = useRef<Stage>(stage);
   const activationInFlight = useRef(false);
-  const cabinetHref = draftResult === "retry" ? routes.partnerSaveDraft : routes.partner;
   const age = identity ? partnerAge(identity.birthDate) : null;
   const currentStatus = taxStatus === null ? null : partnerStatusOptions[taxStatus];
   const isSigning = sheet === "signingCode";
@@ -107,8 +100,7 @@ export function PartnerRegistration({ backHref, withDraft }: { backHref: string;
   const dataProgress = {
     status: 0,
     verification: .12 + .08 * Number(methodConfirmed),
-    details: .22 + .13 * (fieldProgress(draft.name, 12) + fieldProgress(birthDateText.replace(/\D/g, ""), 8)),
-    account: .5 + .12 * (fieldProgress(draft.email, 15) + fieldProgress(draft.password, partnerPasswordMinLength)),
+    details: .22 + .24 * (fieldProgress(name, 12) + fieldProgress(birthDateText.replace(/\D/g, ""), 8)),
     payout: .76 + .08 * (fieldProgress(payoutDetails.bankBik, 9) + fieldProgress(payoutDetails.accountNumber, 20))
       + .04 * Number(demoReceipts),
     terms: 1,
@@ -123,15 +115,6 @@ export function PartnerRegistration({ backHref, withDraft }: { backHref: string;
     : dataProgress;
 
   useEffect(() => {
-    if (!withDraft) return;
-    let active = true;
-    void api.session().then(({ partner }) => {
-      if (active && partner && !activationInFlight.current) router.replace(routes.partnerSaveDraft);
-    }).catch(() => {});
-    return () => { active = false; };
-  }, [router, withDraft]);
-
-  useEffect(() => {
     if (previousStage.current === stage) return;
     previousStage.current = stage;
     heading.current?.focus({ preventScroll: true });
@@ -140,22 +123,21 @@ export function PartnerRegistration({ backHref, withDraft }: { backHref: string;
   function goTo(next: Stage) {
     setError("");
     setFieldError(null);
-    setShowPassword(false);
     setStage(next);
   }
 
   function goBack() {
     if (stage === "verification") goTo("status");
     if (stage === "details") goTo(taxStatus === "ip" ? "verification" : "status");
-    if (stage === "account") goTo("details");
-    if (stage === "payout") goTo("account");
+    if (stage === "payout") goTo("details");
     if (stage === "terms") goTo("payout");
   }
 
-  function openSheet(next: Sheet) {
+  function openSheet(next: Sheet, advance = false) {
     setError("");
     if (next === "signingCode") setFieldError(null);
     if (next === "method") setMethodDraft(method);
+    if (next === "self") setAdvanceAfterSelfCheck(advance);
     setSheet(next);
   }
 
@@ -177,9 +159,9 @@ export function PartnerRegistration({ backHref, withDraft }: { backHref: string;
     setCode("");
   }
 
-  function updateField(field: keyof PartnerDetails, value: string) {
-    setDraft((previous) => ({ ...previous, [field]: value }));
-    if (fieldError?.field === field) setFieldError(null);
+  function updateName(value: string) {
+    setName(value);
+    if (fieldError?.field === "name") setFieldError(null);
   }
 
   function updateDemoTaxField(field: keyof DemoTaxDetails, value: string) {
@@ -238,28 +220,9 @@ export function PartnerRegistration({ backHref, withDraft }: { backHref: string;
       return;
     }
 
-    setDraft((previous) => ({ ...previous, ...result.data }));
-    goTo("account");
-  }
-
-  function saveAccount(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    const result = partnerDetailsSchema.safeParse({
-      name: draft.name,
-      birthDate: draft.birthDate,
-      email: form.get("email"),
-      password: form.get("password"),
-    });
-    if (!result.success) {
-      const issue = result.error.issues[0];
-      showFieldError(event.currentTarget, issue.path[0] === "password" ? "password" : "email", issue.message);
-      return;
-    }
-
-    const next = result.data;
+    const next = { ...result.data, email };
     const changedIdentity = identity !== null
-      && (next.name !== identity.name || next.birthDate !== identity.birthDate || next.email !== identity.email);
+      && (next.name !== identity.name || next.birthDate !== identity.birthDate);
     if (changedIdentity) {
       setOfferConsent(false);
       setDataConsent(false);
@@ -271,12 +234,11 @@ export function PartnerRegistration({ backHref, withDraft }: { backHref: string;
       }
       setCode("");
     }
-    setDraft(next);
+    setName(next.name);
     setIdentity(next);
 
-    setShowPassword(false);
     if (taxStatus === "self" && (!selfEmployedVerified || changedIdentity)) {
-      openSheet("self");
+      openSheet("self", true);
     } else {
       setMethodConfirmed(true);
       goTo("payout");
@@ -286,7 +248,7 @@ export function PartnerRegistration({ backHref, withDraft }: { backHref: string;
   function confirmSelfEmployment() {
     setSelfEmployedVerified(true);
     closeSheet();
-    if (stage === "account") {
+    if (advanceAfterSelfCheck) {
       setMethodConfirmed(true);
       goTo("payout");
     }
@@ -329,15 +291,9 @@ export function PartnerRegistration({ backHref, withDraft }: { backHref: string;
         offerConsent, dataConsent, parentConsent, selfEmployedVerified,
         ...(payoutEntered ? { payoutDetails } : {}),
       });
-      if (withDraft) {
-        await saveGuestPartnerDraft().then((item) => {
-          if (item) setDraftResult("saved");
-        }).catch(() => setDraftResult("retry"));
-      }
       setPartner(partner);
       setSheet(null);
       setCode("");
-      setDraft((previous) => ({ ...previous, password: "" }));
       setPayoutDetails(emptyPayoutDetails);
       setIdentity(null);
       goTo("complete");
@@ -416,16 +372,11 @@ export function PartnerRegistration({ backHref, withDraft }: { backHref: string;
     ? documents[sheet as DocumentId].title
     : sheetTitles[sheet as Exclude<Sheet, DocumentId>];
   const stageCopy = {
-    status: { title: "Стать партнёром", description: "Оформи партнёрство и получай вознаграждение за свои вещи." },
+    status: { title: "Данные партнёра", description: "Выбери статус для договора и выплат." },
     verification: { title: "Подтверди своё ИП", description: "Выбери способ подтверждения. Заполнишь данные на следующем шаге.", navigation: "Данные ИП" },
     details: {
       title: currentStatus?.detailsTitle, description: currentStatus?.detailsDescription,
       navigation: taxStatus === "ip" ? "Данные ИП" : taxStatus === "self" ? "Данные самозанятого" : "Данные партнёра",
-    },
-    account: {
-      title: "Настрой вход в кабинет",
-      description: "Укажи почту и придумай пароль. Они понадобятся при следующем входе.",
-      navigation: "Данные для входа",
     },
     payout: {
       title: taxStatus === "self" ? "Счёт и чеки" : "Счёт для выплат",
@@ -451,7 +402,7 @@ export function PartnerRegistration({ backHref, withDraft }: { backHref: string;
             {stageCopy.navigation && <span>{isSigning ? "Подписание договора" : stageCopy.navigation}</span>}
             <Button
               variant="secondary" size="icon-lg" className={styles.close} aria-label="Закрыть регистрацию"
-              render={<Link href={stage === "complete" ? cabinetHref : backHref} />}
+              render={<Link href={stage === "complete" ? routes.partner : backHref} />}
             ><X aria-hidden="true" /></Button>
           </header>
           {stage !== "status" && stage !== "complete" && (
@@ -472,13 +423,15 @@ export function PartnerRegistration({ backHref, withDraft }: { backHref: string;
             </div>
             {stage === "status" && (
               <RegistrationStep footer={
-                <RegistrationFooter caption={<>Договор подпишешь перед открытием продаж · <Link href={withDraft ? routes.partnerDraftLogin : routes.partnerLogin}>Уже есть кабинет</Link></>}>
+                <RegistrationFooter>
                   <PrimaryAction className={styles.primary} disabled={!taxStatus} onClick={() => goTo(taxStatus === "ip" ? "verification" : "details")}>Продолжить</PrimaryAction>
                 </RegistrationFooter>
               }>
                 <PartnerStatusChoices value={taxStatus} onChange={chooseStatus} />
                 <div className={styles.statusNote}>
-                  <RegistrationNote icon={ShieldCheck}>Подтверди данные один раз.<br />При возврате данные сохранятся.</RegistrationNote>
+                  <RegistrationNote icon={CheckCircle2} success>
+                    Подтверждённая почта<br /><span className="break-all">{email}</span>
+                  </RegistrationNote>
                 </div>
               </RegistrationStep>
             )}
@@ -494,7 +447,7 @@ export function PartnerRegistration({ backHref, withDraft }: { backHref: string;
                 <RegistrationCard className={styles.detailCard}>
                   <RegistrationDetailRow
                     icon={UserRound} title="Профиль и ИП — за один вход"
-                    caption="Для договора проверим данные и создадим профиль в демо."
+                    caption="Подтверждение данных для договора проходит в демо."
                   />
                   <RegistrationDetailRow
                     icon={FileText} title="Данные можно проверить и изменить"
@@ -509,7 +462,9 @@ export function PartnerRegistration({ backHref, withDraft }: { backHref: string;
             {stage === "details" && currentStatus && (
               <RegistrationStep onSubmit={savePersonalDetails} footer={
                 <RegistrationFooter>
-                  <PrimaryAction className={styles.primary} type="submit">К данным для входа</PrimaryAction>
+                  <PrimaryAction className={styles.primary} type="submit">
+                    {taxStatus === "self" ? "К счёту и чекам" : "К реквизитам для выплат"}
+                  </PrimaryAction>
                 </RegistrationFooter>
               }>
                 <RegistrationCard className={styles.identityCard}>
@@ -518,7 +473,7 @@ export function PartnerRegistration({ backHref, withDraft }: { backHref: string;
                     label="Фамилия, имя и отчество" name="name" layout="name" editOnBlur
                     autoComplete="name" maxLength={100} placeholder="Введи ФИО" required
                     error={fieldMessage("name")}
-                    value={draft.name} onChange={(event) => updateField("name", event.target.value)}
+                    value={name} onChange={(event) => updateName(event.target.value)}
                   />
                   {taxStatus !== "person" && (
                     <RegistrationField
@@ -566,42 +521,6 @@ export function PartnerRegistration({ backHref, withDraft }: { backHref: string;
                     </RegistrationDetailRow>
                   </RegistrationCard>
                 )}
-              </RegistrationStep>
-            )}
-            {stage === "account" && (
-              <RegistrationStep onSubmit={saveAccount} footer={
-                <RegistrationFooter>
-                  <PrimaryAction className={styles.primary} type="submit">
-                    {taxStatus === "self" ? "К счёту и чекам" : "К реквизитам для выплат"}
-                  </PrimaryAction>
-                </RegistrationFooter>
-              }>
-                <RegistrationCard className={styles.accountCard}>
-                  <RegistrationField
-                    label="Электронная почта" name="email" type="email" layout="credential" autoComplete="username"
-                    autoCapitalize="none" spellCheck={false} maxLength={254} placeholder="name@example.com" required
-                    error={fieldMessage("email")}
-                    value={draft.email} onChange={(event) => updateField("email", event.target.value)}
-                  />
-                  <RegistrationField
-                    label="Пароль" name="password" type={showPassword ? "text" : "password"} layout="credential"
-                    autoComplete="new-password" autoCapitalize="none" spellCheck={false} required
-                    minLength={partnerPasswordMinLength} maxLength={partnerPasswordMaxLength}
-                    hint={`Минимум ${partnerPasswordMinLength} символов`}
-                    error={fieldMessage("password")}
-                    value={draft.password} onChange={(event) => updateField("password", event.target.value)}
-                    suffix={
-                      <button
-                        type="button" className={styles.fieldSuffix}
-                        aria-label="Показать пароль" aria-pressed={showPassword}
-                        onClick={() => setShowPassword((visible) => !visible)}
-                      >
-                        {showPassword ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
-                      </button>
-                    }
-                  />
-                </RegistrationCard>
-                <RegistrationNote icon={LockKeyhole}>Для демо используй тестовые данные.</RegistrationNote>
               </RegistrationStep>
             )}
             {stage === "payout" && identity && (
@@ -701,16 +620,14 @@ export function PartnerRegistration({ backHref, withDraft }: { backHref: string;
             {stage === "complete" && partner && (
               <RegistrationStep footer={
                 <RegistrationFooter caption={<Link href={routes.partnerDocuments}>Мои документы</Link>}>
-                  <Button className={styles.primary} render={<Link href={cabinetHref} />}>
+                  <Button className={styles.primary} render={<Link href={routes.partner} />}>
                     Открыть кабинет <ArrowRight aria-hidden="true" />
                   </Button>
                 </RegistrationFooter>
               }>
                 <ul className={styles.completedItems}>
-                  <li><RegistrationNote icon={CheckCircle2} success>Аккаунт партнёра активирован</RegistrationNote></li>
+                  <li><RegistrationNote icon={CheckCircle2} success>Данные партнёра заполнены</RegistrationNote></li>
                   <li><RegistrationNote icon={CheckCircle2} success>Договор подписан в демо и сохранён</RegistrationNote></li>
-                  {draftResult === "saved" && <li><RegistrationNote icon={CheckCircle2} success>Вещь сохранена в черновиках</RegistrationNote></li>}
-                  {draftResult === "retry" && <li><p role="status">Черновик можно досохранить в кабинете.</p></li>}
                   {partner.selfEmployedVerified && <li><RegistrationNote icon={CheckCircle2} success>Самозанятость подтверждена в демо</RegistrationNote></li>}
                   {demoReceipts && <li><RegistrationNote icon={CheckCircle2} success>Подключение чеков проверено в демо</RegistrationNote></li>}
                   {partner.payoutLast4 && (
@@ -741,7 +658,7 @@ export function PartnerRegistration({ backHref, withDraft }: { backHref: string;
   );
 }
 
-function IdentitySummary({ identity, age }: { identity: PartnerDetails; age: number | null }) {
+function IdentitySummary({ identity, age }: { identity: RegistrationIdentity; age: number | null }) {
   return (
     <div className={styles.identity}>
       <strong>{identity.name}</strong>

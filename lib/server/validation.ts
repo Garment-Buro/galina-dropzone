@@ -2,13 +2,18 @@ import { z } from "zod";
 import { getModel } from "@/lib/catalog";
 import { isCheckoutPhone, paymentMethodIds } from "@/lib/checkout";
 import { sizes, garmentColors, inscriptionLimit, letteringFonts, letteringLimit, orderQuantityLimit, type GarmentDesign } from "@/lib/contracts";
-import { credentialsSchema, partnerDetailsSchema, payoutDetailsSchema } from "@/lib/partner-account";
+import { credentialsSchema, partnerDetailsSchema, partnerEmailSchema, payoutDetailsSchema } from "@/lib/partner-account";
 import { RequestError } from "@/lib/server/errors";
 
 export const uuidSchema = z.uuid();
 export const slugSchema = z.string().max(80).regex(/^[a-z0-9-]+$/);
 const legacyLoginSchema = z.strictObject({ identityId: z.enum(["adult", "minor"]) });
 export const loginSchema = z.union([credentialsSchema, legacyLoginSchema]);
+export const emailCodeRequestSchema = z.strictObject({ email: partnerEmailSchema });
+export const emailCodeVerifySchema = z.strictObject({
+  challengeId: z.uuidv4(),
+  code: z.string().regex(/^[0-9]{6}$/),
+});
 const taxStatusSchema = z.enum(["person", "self", "ip"]);
 const verificationMethodSchema = z.enum(["bank", "gosuslugi", "support"]);
 const garmentColorSchema = z.enum(garmentColors.map((color) => color.id));
@@ -28,6 +33,7 @@ export const utmSchema = z.object({
 });
 
 export const activationSchema = partnerDetailsSchema.extend({
+  password: partnerDetailsSchema.shape.password.optional(),
   verificationMethod: verificationMethodSchema,
   taxStatus: taxStatusSchema,
   offerConsent: z.boolean(),

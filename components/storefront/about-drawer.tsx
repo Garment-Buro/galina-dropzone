@@ -1,15 +1,16 @@
 "use client";
 
-import Link from "next/link";
 import {
   AppWindow, ArrowRight, Layers3, Lightbulb, Link as LinkIcon, type LucideIcon, Package, Share2, Truck, createLucideIcon,
 } from "lucide-react";
-import { type KeyboardEvent, type RefObject, useEffect, useRef, useState } from "react";
+import { type KeyboardEvent, type RefObject, type TouchEvent, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { Button } from "@/components/ui/button";
 import {
   Drawer, DrawerClose, DrawerDescription, DrawerFooter, DrawerHeader, DrawerPanel, DrawerPopup, DrawerTitle,
 } from "@/components/ui/drawer";
 import { routes } from "@/lib/contracts";
+import { AboutEmailSignIn } from "./about-email-sign-in";
 import { AboutWave } from "./about-wave";
 import styles from "./storefront.module.css";
 
@@ -70,13 +71,21 @@ export function AboutDrawer({
   open,
   onClose,
   trigger,
+  startWithEmail = false,
+  returnAfterEmail = routes.partner,
 }: {
   open: boolean;
   onClose: () => void;
   trigger: RefObject<HTMLAnchorElement | null>;
+  startWithEmail?: boolean;
+  returnAfterEmail?: string;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
   const closing = useRef(false);
+  const [session, setSession] = useState({ open, id: 0 });
+
+  // A fresh session can start before the previous closing transition unmounts.
+  if (open !== session.open) setSession({ open, id: session.id + Number(open) });
 
   useEffect(() => {
     if (open) closing.current = false;
@@ -113,39 +122,88 @@ export function AboutDrawer({
         finalFocus={trigger}
         onKeyDown={keepTabInAbout}
       >
-        <AboutSteps open={open} heading={heading} />
+        <AboutSteps key={session.id} open={open} heading={heading} startWithEmail={startWithEmail} returnAfterEmail={returnAfterEmail} />
       </DrawerPopup>
     </Drawer>
   );
 }
 
-function AboutSteps({ open, heading }: { open: boolean; heading: RefObject<HTMLHeadingElement | null> }) {
-  const [wasOpen, setWasOpen] = useState(open);
-  const [stepIndex, setStepIndex] = useState(0);
-  const cabinetLink = useRef<HTMLAnchorElement>(null);
+function AboutSteps({ open, heading, startWithEmail, returnAfterEmail }: {
+  open: boolean;
+  heading: RefObject<HTMLHeadingElement | null>;
+  startWithEmail: boolean;
+  returnAfterEmail: string;
+}) {
+  const [stepIndex, setStepIndex] = useState(startWithEmail ? steps.length - 1 : 0);
+  const [emailOpen, setEmailOpen] = useState(startWithEmail);
+  const emailInput = useRef<HTMLInputElement>(null);
+  const next = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
+  const swipe = useRef<{ id: number; x: number; y: number; horizontal?: boolean } | null>(null);
   const step = steps[stepIndex];
   const lastStep = stepIndex === steps.length - 1;
 
-  // The drawer can reopen before the closing animation unmounts its contents.
-  if (open !== wasOpen) {
-    setWasOpen(open);
-    if (open) setStepIndex(0);
-  }
-
-  useEffect(() => {
-    if (lastStep) cabinetLink.current?.focus({ preventScroll: true });
-  }, [lastStep]);
-
-  function advance() {
+  function moveStep(direction: number) {
+    const index = stepIndex + direction;
+    if (index === steps.length) {
+      enterEmail(false);
+      return;
+    }
+    if (index < 0) return;
     const viewport = panel.current?.closest<HTMLElement>('[data-slot="scroll-area-viewport"]');
     if (viewport) viewport.scrollTop = 0;
-    setStepIndex(stepIndex + 1);
+    setStepIndex(index);
+  }
+
+  const swipeHandlers = {
+    "data-base-ui-swipe-ignore": "x",
+    onTouchStart(event: TouchEvent<HTMLElement>) {
+      const touch = event.touches[0];
+      swipe.current = event.touches.length === 1 ? { id: touch.identifier, x: touch.clientX, y: touch.clientY } : null;
+    },
+    onTouchMove(event: TouchEvent<HTMLElement>) {
+      const gesture = swipe.current;
+      if (!gesture || gesture.horizontal !== undefined) return;
+      const touch = event.touches[0];
+      if (event.touches.length !== 1 || touch.identifier !== gesture.id) {
+        swipe.current = null;
+        return;
+      }
+      const x = Math.abs(touch.clientX - gesture.x);
+      const y = Math.abs(touch.clientY - gesture.y);
+      if (Math.max(x, y) >= 10) gesture.horizontal = x > y + 4;
+    },
+    onTouchEnd(event: TouchEvent<HTMLElement>) {
+      const gesture = swipe.current;
+      swipe.current = null;
+      const touch = event.changedTouches[0];
+      if (!gesture?.horizontal || touch?.identifier !== gesture.id) return;
+      const x = touch.clientX - gesture.x;
+      const y = touch.clientY - gesture.y;
+      if (Math.abs(x) < 48 || Math.abs(x) < Math.abs(y) * 1.3) return;
+      if (event.cancelable) event.preventDefault();
+      moveStep(x < 0 ? 1 : -1);
+    },
+    onTouchCancel() { swipe.current = null; },
+  };
+
+  function enterEmail(focusField: boolean) {
+    flushSync(() => setEmailOpen(true));
+    (focusField ? emailInput.current : heading.current)?.focus({ preventScroll: true });
+  }
+
+  function returnToIntro() {
+    flushSync(() => setEmailOpen(false));
+    next.current?.focus({ preventScroll: true });
+  }
+
+  if (emailOpen) {
+    return <AboutEmailSignIn open={open} heading={heading} input={emailInput} onBack={returnToIntro} returnAfterEmail={returnAfterEmail} />;
   }
 
   return (
     <>
-      <div className={styles.aboutArt} aria-hidden="true">
+      <div className={styles.aboutArt} aria-hidden="true" {...swipeHandlers}>
         {steps.map(({ graphic }, index) => (
           <div key={graphic} className={styles.aboutSlide} data-active={index === stepIndex}>
             <AboutWave graphic={graphic} playing={open && index === stepIndex} />
@@ -160,7 +218,7 @@ function AboutSteps({ open, heading }: { open: boolean; heading: RefObject<HTMLH
         <DrawerTitle ref={heading} tabIndex={-1}>{step.title}</DrawerTitle>
         <DrawerDescription>{step.description}</DrawerDescription>
       </DrawerHeader>
-      <DrawerPanel ref={panel} className={styles.aboutPanel} scrollFade={false}>
+      <DrawerPanel ref={panel} className={styles.aboutPanel} scrollFade={false} {...swipeHandlers}>
         {steps.map(({ title, description, features }, index) => {
           const active = index === stepIndex;
           return (
@@ -175,19 +233,24 @@ function AboutSteps({ open, heading }: { open: boolean; heading: RefObject<HTMLH
           );
         })}
       </DrawerPanel>
-      <DrawerFooter variant="bare" className={styles.aboutFooter}>
+      <DrawerFooter variant="bare" className={styles.aboutFooter} {...swipeHandlers}>
         <div className={styles.aboutProgress} aria-hidden="true">
           {steps.map(({ title }, index) => <span key={title} data-active={index === stepIndex} />)}
         </div>
-        {lastStep ? (
-          <Button render={<Link ref={cabinetLink} href={routes.partnerIntro} />} className={styles.aboutNext} data-about-action>
-            Начать <ArrowRight className={`size-[18px] opacity-100 ${styles.aboutArrow}`} aria-hidden="true" />
-          </Button>
-        ) : (
-          <Button onClick={advance} className={styles.aboutNext} data-about-action>
-            Дальше <ArrowRight className={`size-[18px] opacity-100 ${styles.aboutArrow}`} aria-hidden="true" />
-          </Button>
-        )}
+        <Button
+          ref={next}
+          onClick={lastStep ? () => enterEmail(true) : () => moveStep(1)}
+          onKeyDown={(event) => {
+            if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+              event.preventDefault();
+              moveStep(event.key === "ArrowLeft" ? -1 : 1);
+            }
+          }}
+          className={styles.aboutNext}
+          data-about-action
+        >
+          {lastStep ? "Начать" : "Дальше"} <ArrowRight className={`size-[18px] opacity-100 ${styles.aboutArrow}`} aria-hidden="true" />
+        </Button>
       </DrawerFooter>
     </>
   );
