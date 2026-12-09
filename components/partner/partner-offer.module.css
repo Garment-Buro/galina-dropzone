@@ -1,39 +1,56 @@
+.backdrop {
+  position: fixed;
+  z-index: 52;
+  inset: 0;
+  background: rgb(0 0 0 / 32%);
+  touch-action: none;
+}
+
+.viewport {
+  position: fixed;
+  z-index: 53;
+  inset: 0;
+  inset-block: var(--offer-viewport-top, 0px) var(--offer-viewport-bottom, 0px);
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  place-items: center;
+  padding-block: max(12px, env(safe-area-inset-top, 0px)) max(12px, env(safe-area-inset-bottom, 0px));
+  padding-inline: max(12px, env(safe-area-inset-left, 0px)) max(12px, env(safe-area-inset-right, 0px));
+  pointer-events: none;
+}
+
 .offer {
   --offer-paper: #fafafa;
   --offer-text: #23262c;
   --offer-muted: #656971;
   --offer-track: #cdd1d6;
   --offer-thumb: 23px;
+  position: relative;
+  display: flex;
+  flex-direction: column;
   width: min(100%, 390px);
-  max-height: min(100%, calc(100dvh - env(safe-area-inset-top, 0px) - 8px));
-  margin-inline: auto;
+  max-height: 100%;
+  min-height: 0;
   overflow: hidden;
-  border: 0;
+  outline: none;
   border-radius: 24px;
-  background: var(--drawer-bottom-surface-color);
+  background: #f0edec;
+  box-shadow: 0 12px 30px #0000000d;
   color: var(--offer-text);
   font: normal 13px/1.3 "Atelier Inter", Arial, sans-serif;
 }
 
-.offer::after { display: none; }
+.offer[data-open] { pointer-events: auto; }
+
 .offer .body {
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior-y: contain;
-  touch-action: pan-y;
-  padding: 0 0 max(6px, env(safe-area-inset-bottom, 0px));
+  padding-bottom: 6px;
+  scroll-padding: 8px 0;
 }
 
-:global([data-slot="drawer-backdrop"]):has(+ :global([data-slot="drawer-viewport"]) .offer) {
-  backdrop-filter: none;
-}
-
-:global([data-slot="drawer-viewport"]):has(.offer) {
-  --drawer-bottom-surface-color: #f0edec;
-  --drawer-dialog-gutter: 16px;
-}
-
-.header { padding: 20px 46px 0 26px; }
+.header { position: relative; padding: 20px 46px 0 26px; }
 .eyebrow { color: var(--offer-muted); font-weight: 700; font-size: 9px; text-transform: uppercase; }
 .title { margin: 7px 0 0; color: inherit; font: 700 24px/1.2 "Atelier Inter", Arial, sans-serif; letter-spacing: 0; }
 .description { margin-top: 5px; font-size: 12px; color: var(--offer-muted); }
@@ -51,7 +68,7 @@
 
 .photo {
   position: relative;
-  width: min(calc(100% - 32px), clamp(124px, calc(100dvh - 465px), 358px));
+  width: min(calc(100% - 32px), clamp(124px, calc(var(--offer-viewport-height, 100dvh) - 465px), 358px));
   margin: 12px auto 0;
   container-type: inline-size;
 }
@@ -84,6 +101,7 @@
 }
 
 .calculator { margin-inline: 6px; padding: 14px 18px 8px; border-radius: 22px; background: var(--offer-paper); }
+.pricing { margin-top: 15px; }
 .price, .salesHeading { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; color: var(--offer-muted); }
 .price strong { margin-inline-end: 8px; color: #080808; font-size: 16px; white-space: nowrap; }
 .priceSlider {
@@ -141,7 +159,6 @@
 .breakdown dd { font-size: 17px; font-weight: 700; white-space: nowrap; }
 .breakdown > div:last-child dd { font-size: 19px; }
 
-.sales { margin-top: 13px; }
 .salesHeading { font-size: 12px; }
 .salesHeading output { font-weight: 700; color: var(--offer-text); }
 .quantities { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 11px; }
@@ -175,10 +192,10 @@
 .actions .create:hover { background: #383b42; }
 .create > img { position: absolute; right: 13px; }
 
-@media (min-width: 640px) {
-  .offer { max-height: 100%; margin: 0; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .offer { transition: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .backdrop { transition: opacity .2s ease-out; }
+  .offer { transition: opacity .2s ease-out, transform .2s ease-out; }
+  .backdrop:is([data-starting-style], [data-ending-style]),
+  .offer:is([data-starting-style], [data-ending-style]) { opacity: 0; }
+  .offer:is([data-starting-style], [data-ending-style]) { transform: scale(.98); }
 }
