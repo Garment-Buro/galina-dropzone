@@ -1,32 +1,34 @@
 "use client";
 
-import { ArrowUpRight, ChartNoAxesColumnIncreasing, Check, ChevronRight, Copy, Plus, RefreshCw } from "lucide-react";
+import { Check, Copy } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { GarmentPhoto } from "@/components/commerce/garment-photo";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { api } from "@/lib/api";
-import { getModel } from "@/lib/catalog";
 import {
-  garmentColors, routes, type PartnerDashboard,
+  routes, type PartnerDashboard, type PartnerProfile,
   type LegacyIdentityId, type PartnerCredentials, type PartnerItem, type PartnerLink, type Utm,
 } from "@/lib/contracts";
 import { formatPartnerAge, partnerPasswordMaxLength } from "@/lib/partner-account";
-import { formatMoney } from "@/lib/utils";
-import { AnalyticsSummary, LinkAttribution, PartnerItemAnalytics, utmFields } from "./analytics";
+import { saveGuestPartnerDraft } from "@/lib/guest-partner-draft";
+import { PartnerAnalytics, utmFields } from "./analytics";
+import { navigateCabinet } from "./cabinet-link";
+import { GuestAnalytics, GuestFinance } from "./cabinet-preview";
+import { CabinetShell, type CabinetSection } from "./cabinet-shell";
+import { cabinetPageTitles, readCabinetView } from "./cabinet-routing";
 import { PartnerDocumentsView } from "./documents-view";
+import { PartnerFinance } from "./finance-view";
+import { PartnerProducts, ProductActions } from "./products-view";
 import { PartnerProfileView } from "./profile-view";
-import {
-  AccountField, Option, PartnerHeader, PartnerSheet, PrimaryAction,
-} from "./partner-ui";
+import { PartnerOffer } from "./partner-offer";
+import { AccountField, Option, PartnerSheet, PrimaryAction } from "./partner-ui";
 import styles from "./partner.module.css";
-
-type PartnerView = { kind: "overview" } | { kind: "profile" } | { kind: "documents"; documentId?: string } | { kind: "itemAnalytics"; itemId: string };
 
 const emptyUtm: Utm = { utm_source: "", utm_medium: "", utm_campaign: "" };
 
-function PartnerLogin({ onLogin }: { onLogin: () => Promise<void> }) {
+function PartnerLogin({ onLogin, withDraft }: { onLogin: () => Promise<void>; withDraft: boolean }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [legacyProfiles, setLegacyProfiles] = useState<Awaited<ReturnType<typeof api.legacyProfiles>>["profiles"]>([]);
@@ -61,8 +63,7 @@ function PartnerLogin({ onLogin }: { onLogin: () => Promise<void> }) {
   }
 
   return (
-    <main className={`dz-page ${styles.loginPage}`}>
-      <h1 className={styles.title}>Войти в кабинет</h1>
+    <div className={styles.loginPage}>
       <form className={styles.accountForm} onSubmit={submit}>
         <AccountField label="Email" name="email" type="email" autoComplete="username" maxLength={254} required />
         <AccountField label="Пароль" name="password" type="password" autoComplete="current-password" maxLength={partnerPasswordMaxLength} required />
@@ -77,62 +78,28 @@ function PartnerLogin({ onLogin }: { onLogin: () => Promise<void> }) {
         </details>
       )}
       {error && <p className={styles.error} role="alert">{error}</p>}
-      <Link className={styles.textLink} href={routes.register}>Стать партнёром</Link>
-    </main>
+      <Link className={styles.textLink} href={withDraft ? routes.partnerDraftRegistration : routes.partnerGuestRegistration}>Стать партнёром</Link>
+    </div>
   );
 }
 
-export function PartnerDashboardView({ view = { kind: "overview" } }: { view?: PartnerView }) {
-  const revision = useRef(0);
-  const [data, setData] = useState<PartnerDashboard | null>(null);
-  const [ready, setReady] = useState(false);
-  const [refreshing, setRefreshing] = useState(false);
-  const [loadError, setLoadError] = useState("");
-  const [linkItem, setLinkItem] = useState<PartnerItem | null>(null);
+function PartnerProductsContent({ data, loadError, onLinkCreated }: {
+  data: PartnerDashboard;
+  loadError: string;
+  onLinkCreated: (itemId: string, link: PartnerLink) => void;
+}) {
+  const [itemSheet, setItemSheet] = useState<{ id: string; kind: "manage" | "link" } | null>(null);
   const [sheetError, setSheetError] = useState("");
   const [pending, setPending] = useState(false);
   const [utm, setUtm] = useState<Utm>(emptyUtm);
   const [createdLink, setCreatedLink] = useState<PartnerLink | null>(null);
   const [copiedLink, setCopiedLink] = useState<string | null>(null);
   const [copyFallback, setCopyFallback] = useState<PartnerLink | null>(null);
-  const [itemFilter, setItemFilter] = useState("");
-
-  const refresh = useCallback(async (checkSession = false) => {
-    const current = ++revision.current;
-    setRefreshing(true);
-    setLoadError("");
-    try {
-      if (checkSession && !(await api.session()).partner) {
-        if (current === revision.current) setData(null);
-        return;
-      }
-      const dashboard = await api.dashboard();
-      if (current === revision.current) setData(dashboard);
-    } catch (reason) {
-      if (current === revision.current) setLoadError((reason as Error).message);
-    } finally {
-      if (current === revision.current) {
-        setReady(true);
-        setRefreshing(false);
-      }
-    }
-  }, []);
-
-  useEffect(() => {
-    const reload = () => { if (document.visibilityState === "visible") void refresh(true); };
-    void refresh(true);
-    window.addEventListener("focus", reload);
-    document.addEventListener("visibilitychange", reload);
-    return () => {
-      revision.current++;
-      window.removeEventListener("focus", reload);
-      document.removeEventListener("visibilitychange", reload);
-    };
-  }, [refresh]);
+  const sheetItem = itemSheet && data.items.find(({ id }) => id === itemSheet.id);
 
   function closeSheet() {
     if (pending) return;
-    setLinkItem(null);
+    setItemSheet(null);
     setSheetError("");
   }
 
@@ -141,7 +108,7 @@ export function PartnerDashboardView({ view = { kind: "overview" } }: { view?: P
     setCopiedLink(null);
     setCreatedLink(null);
     setCopyFallback(null);
-    setLinkItem(item);
+    setItemSheet({ id: item.id, kind: "link" });
   }
 
   async function createLink(event: FormEvent<HTMLFormElement>, itemId: string) {
@@ -151,15 +118,9 @@ export function PartnerDashboardView({ view = { kind: "overview" } }: { view?: P
     setSheetError("");
     try {
       const { link } = await api.createLink(itemId, utm);
-      setData((previous) => previous && {
-        ...previous,
-        items: previous.items.map((item) => item.id === itemId && !item.links.some((existing) => existing.id === link.id)
-          ? { ...item, links: [...item.links, link] }
-          : item),
-      });
+      onLinkCreated(itemId, link);
       setCreatedLink(link);
       setUtm(emptyUtm);
-      void refresh();
     } catch (reason) {
       setSheetError((reason as Error).message);
     } finally {
@@ -197,154 +158,20 @@ export function PartnerDashboardView({ view = { kind: "overview" } }: { view?: P
     return <Input aria-label="Ссылка для копирования" readOnly value={absoluteLink(link)} onFocus={(event) => event.target.select()} />;
   }
 
-  if (!ready || !data) {
-    return (
-      <>
-        <PartnerHeader />
-        {ready && !loadError ? <PartnerLogin onLogin={refresh} /> : (
-          <main className={`dz-page ${styles.loginPage}`}>
-            <h1 className={styles.title}>Кабинет партнёра</h1>
-            {loadError ? (
-              <><p className={styles.error} role="alert">{loadError}</p><Button onClick={() => void refresh(true)}>Повторить</Button></>
-            ) : <p className={styles.muted} role="status">Загружаем кабинет…</p>}
-          </main>
-        )}
-      </>
-    );
-  }
-
-  if (view.kind === "documents") {
-    return <PartnerDocumentsView partner={data.partner} documentId={view.documentId} />;
-  }
-
-  if (view.kind === "profile") {
-    return <PartnerProfileView partner={data.partner} loadError={loadError} onUpdate={(partner) => {
-      setData((previous) => previous?.partner.identityId === partner.identityId ? { ...previous, partner } : previous);
-      void refresh();
-    }} />;
-  }
-
-  if (view.kind === "itemAnalytics") {
-    return <PartnerItemAnalytics data={data} itemId={view.itemId} refreshing={refreshing} loadError={loadError} onRefresh={() => void refresh()} />;
-  }
-
-  const { items, analytics } = data;
-  const rows = itemFilter ? analytics.filter((row) => row.itemId === itemFilter) : analytics;
-  const paidOrders = itemFilter ? (data.paidOrderCounts.byItem[itemFilter] ?? 0) : data.paidOrderCounts.all;
-
   return (
-    <div className={styles.dashboard}>
-      <PartnerHeader />
-      <main className={`dz-page ${styles.dashboardMain}`}>
-        <div className={styles.dashboardIntro}>
-          <div>
-            <h1 className={styles.title}>Кабинет партнёра</h1>
-            <p className={styles.muted}>Создавай вещи, делись ссылками и следи за продажами.</p>
-          </div>
-          <Button className="dz-primary" render={<Link href={routes.partnerConstructor} />}><Plus aria-hidden /> Создать вещь</Button>
-        </div>
-
-        {loadError && <p className={styles.error} role="alert">{loadError}</p>}
-        <div className={styles.dashboardGrid}>
-          <nav className={styles.workspaceNav} aria-label="Разделы кабинета">
-            <div className={styles.workspaceNavGroup}>
-              <ul>
-                <li><Link href={routes.partnerProfile}>Профиль <ChevronRight size={15} aria-hidden /></Link></li>
-                <li><Link href={routes.partnerDocuments}>Документы и политики <ChevronRight size={15} aria-hidden /></Link></li>
-              </ul>
-            </div>
-          </nav>
-          <div className={styles.dashboardContent}>
-            <section aria-labelledby="partner-items">
-              <div className={styles.sectionHeading}>
-                <h2 className={styles.sectionTitle} id="partner-items">Мои вещи</h2>
-                <span className="dz-label text-muted-foreground">{items.length}</span>
-              </div>
-              {items.length === 0 ? (
-                <div className={styles.empty}>
-                  <p>Здесь появятся твои черновики и опубликованные вещи.</p>
-                  <Link className={styles.textLink} href={routes.partnerConstructor}>Создать первую вещь →</Link>
-                </div>
-              ) : (
-                <div className={styles.itemList}>
-                  {items.map((item) => (
-                    <article key={item.id} className={styles.item}>
-                      <div className={styles.itemSummary}>
-                        <div className={styles.itemThumbnail}>
-                          <GarmentPhoto
-                            src={item.image}
-                            alt=""
-                            color={item.color}
-                            originalColor={getModel(item.modelId)?.defaultColor ?? item.color}
-                            className={styles.itemImage}
-                            loading="lazy"
-                          />
-                        </div>
-                        <div>
-                          <p className="dz-label text-muted-foreground">{item.status === "published" ? "Опубликована" : "Черновик"}</p>
-                          <h3>{item.name}</h3>
-                          <p className={styles.muted}>{garmentColors.find((color) => color.id === item.color)?.name} · {item.size} · {formatMoney(item.price)}</p>
-                        </div>
-                      </div>
-                      <div className={styles.itemActions}>
-                        <Button variant="outline" className="min-h-10" render={<Link href={routes.editItem(item.id)} />}>
-                          Редактировать
-                        </Button>
-                        <Button variant="outline" className="min-h-10" render={<Link href={routes.partnerItemAnalytics(item.id)} />}>
-                          <ChartNoAxesColumnIncreasing aria-hidden /> Аналитика
-                        </Button>
-                        {item.status === "published" && (
-                          <>
-                            <Button variant="outline" className="min-h-10" render={<Link href={routes.product(item.slug)} />}>
-                              Открыть вещь <ArrowUpRight aria-hidden />
-                            </Button>
-                            <Button className="min-h-10" onClick={() => openLinks(item)}>Создать UTM-ссылку</Button>
-                          </>
-                        )}
-                      </div>
-                      {item.links.length > 0 && (
-                        <ul className={styles.savedLinks} aria-label={`Ссылки для вещи ${item.name}`}>
-                          {item.links.map((link) => (
-                            <li key={link.id}>
-                              <div className={styles.savedLinkRow}><LinkAttribution utm={link} />{copyButton(link)}</div>
-                              {copyFallbackField(link)}
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-                    </article>
-                  ))}
-                </div>
-              )}
-            </section>
-
-            <section aria-labelledby="partner-analytics">
-              <div className={styles.sectionHeading}>
-                <h2 className={styles.sectionTitle} id="partner-analytics">Аналитика</h2>
-                <Button type="button" variant="outline" disabled={refreshing} onClick={() => void refresh()}>
-                  <RefreshCw aria-hidden /> Обновить
-                </Button>
-              </div>
-              {items.length > 1 && (
-                <label className={styles.analyticsFilter}>
-                  Вещь
-                  <select value={itemFilter} onChange={(event) => setItemFilter(event.target.value)}>
-                    <option value="">Все вещи</option>
-                    {items.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-                  </select>
-                </label>
-              )}
-              <AnalyticsSummary rows={rows} paidOrders={paidOrders} />
-            </section>
-          </div>
-        </div>
-      </main>
+    <>
+      <PartnerProducts
+        data={data} loadError={loadError} onManage={(item) => setItemSheet({ id: item.id, kind: "manage" })}
+      />
       <div className="sr-only" role="status">{copiedLink && "Ссылка скопирована"}</div>
-      <PartnerSheet title={linkItem ? "Создать UTM-ссылку" : null} onClose={closeSheet}>
-        {linkItem && (
+      <PartnerSheet title={sheetItem ? (itemSheet.kind === "link" ? "Создать UTM-ссылку" : sheetItem.name) : null} onClose={closeSheet}>
+        {sheetItem && itemSheet.kind === "manage" && (
+          <ProductActions item={sheetItem} onCreateLink={openLinks} copyButton={copyButton} copyFallbackField={copyFallbackField} />
+        )}
+        {sheetItem && itemSheet.kind === "link" && (
           <>
-            <p>Вещь <b>{linkItem.name}</b></p>
-            <form className={styles.utmForm} onSubmit={(event) => void createLink(event, linkItem.id)}>
+            <p>Вещь <b>{sheetItem.name}</b></p>
+            <form className={styles.utmForm} onSubmit={(event) => void createLink(event, sheetItem.id)}>
               {utmFields.map(({ key, label, placeholder }) => (
                 <label key={key} className={styles.utmInput}>
                   <span>{label} <code>{key}</code></span>
@@ -368,10 +195,215 @@ export function PartnerDashboardView({ view = { kind: "overview" } }: { view?: P
                 {copyButton(createdLink)}
               </div>
             )}
+            <Button type="button" variant="outline" onClick={() => setItemSheet({ id: sheetItem.id, kind: "manage" })} disabled={pending}>
+              К управлению товаром
+            </Button>
           </>
         )}
         {sheetError && <p className={styles.error} role="alert">{sheetError}</p>}
       </PartnerSheet>
+    </>
+  );
+}
+
+function PendingPartnerDraft({ onSaved }: { onSaved: (item: PartnerItem | null) => void }) {
+  const task = useRef<ReturnType<typeof saveGuestPartnerDraft> | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    task.current ??= saveGuestPartnerDraft();
+    void task.current.then((item) => {
+      if (active) onSaved(item);
+    }).catch(() => {
+      if (active) setFailed(true);
+    });
+    return () => { active = false; };
+  }, [attempt, onSaved]);
+
+  if (!failed) return <p className={styles.muted} role="status">Сохраняем черновик…</p>;
+
+  return (
+    <div className="mb-3 grid justify-items-start gap-2">
+      <p className={styles.error} role="alert">Черновик пока не сохранился. Попробуй ещё раз.</p>
+      <Button variant="outline" onClick={() => {
+        task.current = null;
+        setFailed(false);
+        setAttempt((previous) => previous + 1);
+      }}>Повторить сохранение</Button>
     </div>
+  );
+}
+
+export function PartnerCabinetLoading() {
+  return (
+    <CabinetShell title={cabinetPageTitles.products}>
+      <p className={styles.muted} role="status">Загружаем кабинет…</p>
+    </CabinetShell>
+  );
+}
+
+export function PartnerDashboardView() {
+  const router = useRouter();
+  const pathname = usePathname();
+  const query = useSearchParams();
+  const view = readCabinetView(pathname, query);
+  const login = view.kind === "products" && query.get("login") === "1";
+  const pendingDraft = view.kind === "products" && query.get("save") === "draft";
+  const offerOpen = view.kind === "products" && query.get("intro") === "1";
+  const privateView = view.kind === "documents" || view.kind === "profile" || (view.kind === "analytics" && Boolean(view.itemId));
+  const titleKey = view.kind === "analytics" && view.itemId ? "itemAnalytics" : view.kind;
+  const pageTitle = cabinetPageTitles[titleKey];
+  const revision = useRef(0);
+  const [data, setData] = useState<PartnerDashboard | null>(null);
+  const [ready, setReady] = useState(false);
+  const [loadError, setLoadError] = useState("");
+  const [savedDraft, setSavedDraft] = useState<{ name: string; owner: string }>();
+  const refresh = useCallback(async (checkSession = false) => {
+    const current = ++revision.current;
+    setLoadError("");
+    try {
+      if (checkSession && !(await api.session()).partner) {
+        if (current === revision.current) setData(null);
+        return;
+      }
+      const dashboard = await api.dashboard();
+      if (current === revision.current) setData(dashboard);
+    } catch (reason) {
+      if (current === revision.current) setLoadError((reason as Error).message);
+    } finally {
+      if (current === revision.current) setReady(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    const reload = () => { if (document.visibilityState === "visible") void refresh(true); };
+    void refresh(true);
+    window.addEventListener("focus", reload);
+    document.addEventListener("visibilitychange", reload);
+    return () => {
+      revision.current++;
+      window.removeEventListener("focus", reload);
+      document.removeEventListener("visibilitychange", reload);
+    };
+  }, [refresh]);
+
+  useEffect(() => {
+    document.title = pageTitle + " — Ателье Коллаба";
+  }, [pageTitle]);
+
+  useEffect(() => {
+    if (!ready || loadError) return;
+    if (!data && privateView) router.replace(routes.partnerGuestRegistration);
+    if (data && (login || offerOpen)) {
+      navigateCabinet(pendingDraft ? routes.partnerSaveDraft : routes.partner, { replace: true });
+    }
+  }, [data, loadError, login, offerOpen, pendingDraft, privateView, ready, router]);
+
+  const finishSaving = useCallback((item: PartnerItem | null) => {
+    if (item && data) setSavedDraft({ name: item.name, owner: data.partner.identityId });
+    navigateCabinet(routes.partner, { replace: true, scroll: false });
+    if (item) void refresh();
+  }, [data, refresh]);
+
+  if (!ready) return <PartnerCabinetLoading />;
+
+  if (!data) {
+    if (loadError) {
+      return (
+        <CabinetShell title={pageTitle} back={{ href: routes.home, label: "На главную" }}>
+          <p className={styles.error} role="alert">{loadError}</p>
+          <Button onClick={() => void refresh(true)}>Повторить</Button>
+        </CabinetShell>
+      );
+    }
+    if (privateView) return <PartnerCabinetLoading />;
+    if (login || pendingDraft) {
+      return (
+        <CabinetShell title="Войти в кабинет" back={{ href: routes.partner, label: "В кабинет" }}>
+          <PartnerLogin onLogin={refresh} withDraft={pendingDraft} />
+        </CabinetShell>
+      );
+    }
+    const section: CabinetSection = view.kind === "analytics" || view.kind === "finance" ? view.kind : "products";
+    const guestTitles = { products: "Товары", analytics: "Аналитика", finance: "Финансы" };
+    return (
+      <CabinetShell title={guestTitles[section]} hideTitle={section === "products"} section={section} preview
+        back={{ href: routes.home, label: "На главную" }}
+      >
+        {section === "analytics" && <GuestAnalytics />}
+        {section === "finance" && <GuestFinance />}
+        {section === "products" && (
+          <>
+            <PartnerProducts />
+            <Link className={styles.textLink} href={routes.partnerLogin}>Уже есть аккаунт? Войти</Link>
+            <PartnerOffer open={offerOpen} onClose={() => navigateCabinet(routes.partner, { replace: true, scroll: false })} />
+          </>
+        )}
+      </CabinetShell>
+    );
+  }
+
+  function updateProfile(partner: PartnerProfile) {
+    setData((previous) => previous?.partner.identityId === partner.identityId ? { ...previous, partner } : previous);
+    void refresh();
+  }
+
+  function updateLinks(itemId: string, link: PartnerLink) {
+    setData((previous) => previous?.partner.identityId === data?.partner.identityId && previous ? {
+      ...previous,
+      items: previous.items.map((item) => item.id === itemId && !item.links.some((existing) => existing.id === link.id)
+        ? { ...item, links: [...item.links, link] }
+        : item),
+    } : previous);
+    void refresh();
+  }
+
+  let title: string;
+  let content: ReactNode;
+  switch (view.kind) {
+    case "documents":
+      title = cabinetPageTitles.documents;
+      content = <PartnerDocumentsView partner={data.partner} documentId={view.documentId} />;
+      break;
+    case "profile":
+      title = "Профиль";
+      content = <PartnerProfileView partner={data.partner} loadError={loadError} onUpdate={updateProfile} />;
+      break;
+    case "analytics":
+      title = "Аналитика";
+      content = (
+        <PartnerAnalytics
+          data={data} itemId={view.itemId} period={view.period} loadError={loadError}
+          onRetry={() => void refresh(true)}
+        />
+      );
+      break;
+    case "finance":
+      title = "Финансы";
+      content = <PartnerFinance data={data} loadError={loadError} onUpdate={updateProfile} />;
+      break;
+    case "products":
+      title = "Товары";
+      content = <PartnerProductsContent data={data} loadError={loadError} onLinkCreated={updateLinks} />;
+      break;
+  }
+
+  return (
+    <CabinetShell
+      title={title}
+      hideTitle={view.kind === "products"}
+      back={view.kind === "documents" ? { href: routes.partnerProfile, label: "К профилю" }
+        : view.kind === "profile" ? { href: routes.partner, label: "К товарам" } : undefined}
+      profileCurrent={view.kind === "profile"}
+      section={view.kind === "documents" || view.kind === "profile" ? undefined : view.kind}
+      data={data}
+    >
+      {view.kind === "products" && savedDraft?.owner === data.partner.identityId &&
+        <p className={styles.muted} role="status">Черновик «{savedDraft.name}» сохранён.</p>}
+      {pendingDraft && !login && <PendingPartnerDraft onSaved={finishSaving} />}
+      {content}
+    </CabinetShell>
   );
 }

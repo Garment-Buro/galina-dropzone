@@ -1,11 +1,11 @@
-import Link from "next/link";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
 import { routes, taxStatuses, type PartnerProfile, type VerificationMethod } from "@/lib/contracts";
 import { formatPartnerAge } from "@/lib/partner-account";
 import { formatDocumentDate } from "@/lib/partner-documents";
-import { PartnerHeader, PartnerSheet, PrimaryAction } from "./partner-ui";
+import { PayoutAction } from "./payout-account";
+import { CabinetLink } from "./cabinet-link";
 import styles from "./partner.module.css";
 
 const verificationNames: Record<VerificationMethod, string> = {
@@ -17,51 +17,26 @@ export function PartnerProfileView({ partner, loadError, onUpdate }: {
   loadError: string;
   onUpdate: (profile: PartnerProfile) => void;
 }) {
-  const [payoutOpen, setPayoutOpen] = useState(false);
-  const [pending, setPending] = useState<"payout" | "logout" | null>(null);
+  const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
-
-  function closePayout() {
-    if (pending) return;
-    setPayoutOpen(false);
-    setError("");
-  }
-
-  async function connectPayout() {
-    if (pending) return;
-    setPending("payout");
-    setError("");
-    try {
-      const { partner: updated } = await api.connectPayout();
-      onUpdate(updated);
-      setPayoutOpen(false);
-    } catch (reason) {
-      setError((reason as Error).message);
-    } finally {
-      setPending(null);
-    }
-  }
 
   async function logout() {
     if (pending) return;
-    setPending("logout");
+    setPending(true);
     setError("");
     try {
       await api.logout();
-      window.location.replace(routes.partner);
+      window.location.replace(routes.partnerLogin);
     } catch (reason) {
       setError((reason as Error).message);
-      setPending(null);
+      setPending(false);
     }
   }
 
-  const pageError = loadError || (!payoutOpen && error);
+  const pageError = loadError || error;
 
   return (
-    <div className={styles.dashboard}>
-      <PartnerHeader backToCabinet />
-      <main className={`dz-page ${styles.dashboardMain}`}>
-        <h1 className={`${styles.title} ${styles.workspaceTitle}`}>Профиль</h1>
+    <div>
         {pageError && <p className={styles.error} role="alert">{pageError}</p>}
         <div className={styles.profileLayout}>
           <section className={styles.profilePanel} aria-labelledby="personal-details">
@@ -83,27 +58,18 @@ export function PartnerProfileView({ partner, loadError, onUpdate }: {
               <div><dt>Реквизиты для выплат</dt><dd>{partner.payoutLast4 ? `•• ${partner.payoutLast4} · подключён` : "Добавить позже"}</dd></div>
             </dl>
             <div className={styles.profileActions}>
-              <Button variant="outline" className="min-h-11" disabled={pending !== null} onClick={() => { setError(""); setPayoutOpen(true); }}>
+              <PayoutAction partner={partner} onUpdate={onUpdate} variant="outline" className="min-h-11" disabled={pending}>
                 Реквизиты для выплат
-              </Button>
-              <Button variant="outline" className="min-h-11" render={<Link href={routes.partnerDocuments} />}>
+              </PayoutAction>
+              <Button variant="outline" className="min-h-11" render={<CabinetLink href={routes.partnerDocuments} />}>
                 Документы и политики
               </Button>
-              <Button variant="ghost" className="min-h-11" disabled={pending !== null} onClick={() => void logout()}>
+              <Button variant="ghost" className="min-h-11" disabled={pending} onClick={() => void logout()}>
                 Выйти из кабинета
               </Button>
             </div>
           </section>
         </div>
-      </main>
-      <PartnerSheet title={payoutOpen ? "Реквизиты для выплат" : null} onClose={closePayout}>
-        <p>В демо подключается вымышленный банковский счёт партнёра.</p>
-        <div className={styles.taxDescription}><b>Тестовый счёт •• 0024</b></div>
-        <PrimaryAction disabled={pending !== null} onClick={() => void connectPayout()}>
-          {partner.payoutLast4 ? "Сохранить счёт" : "Подключить тестовый счёт"}
-        </PrimaryAction>
-        {error && <p className={styles.error} role="alert">{error}</p>}
-      </PartnerSheet>
     </div>
   );
 }

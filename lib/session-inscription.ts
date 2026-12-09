@@ -10,7 +10,7 @@ function subscribe(listener: () => void) {
   return () => { listeners.delete(listener); };
 }
 
-function readInscription() {
+export function readSessionInscription() {
   if (fallbackInscription !== undefined) return fallbackInscription;
 
   try {
@@ -35,6 +35,6 @@ function writeInscription(value: string) {
 }
 
 export function useSessionInscription() {
-  const inscription = useSyncExternalStore(subscribe, readInscription, () => "");
+  const inscription = useSyncExternalStore(subscribe, readSessionInscription, () => "");
   return [inscription, writeInscription] as const;
 }

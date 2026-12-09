@@ -1,16 +1,17 @@
 "use client";
 
 import { ChevronRight, CreditCard, MapPin, ShoppingBag, UserRound, X } from "lucide-react";
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { CheckoutItems } from "@/components/commerce/checkout-items";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Drawer, DrawerClose, DrawerHeader, DrawerPanel, DrawerPopup, DrawerTitle } from "@/components/ui/drawer";
 import { Input } from "@/components/ui/input";
 import { api } from "@/lib/api";
-import { cartChanged, getCart, saveCart } from "@/lib/cart";
+import { cartChanged, cartRemovalDelay, getCart, saveCart, type CartEntry } from "@/lib/cart";
 import { courierPrice, isCheckoutPhone, paymentMethodIds, paymentMethods, pickupPoint, type CheckoutInput, type DeliveryMethod, type PaymentMethod } from "@/lib/checkout";
 import { orderQuantityLimit, routes, type CartItem } from "@/lib/contracts";
 import { formatMoney } from "@/lib/utils";
@@ -19,7 +20,7 @@ import styles from "./checkout.module.css";
 const checkoutPolicies = {
   offer: {
     title: "Публичная оферта",
-    text: "Заказ в Galina DropZone демонстрирует покупку с выбранными параметрами изделия и доставки. Оплата подтверждается в тестовом режиме. Деньги не списываются, отправление не создаётся.",
+    text: "Заказ в «Ателье Коллаба» демонстрирует покупку с выбранными параметрами изделия и доставки. Оплата подтверждается в тестовом режиме. Деньги не списываются, отправление не создаётся.",
   },
   privacy: {
     title: "Политика конфиденциальности",
@@ -27,10 +28,17 @@ const checkoutPolicies = {
   },
 } as const;
 
-function useCart() {
-  const [items, setItems] = useState<CartItem[] | null>(null);
+function useCart(focusAfterRemoval: RefObject<boolean>) {
+  const [items, setItems] = useState<CartEntry[] | null>(null);
   useEffect(() => {
-    const sync = () => setItems(getCart());
+    const sync = () => {
+      const current = getCart();
+      const focusedUndo = (document.activeElement as HTMLElement | null)?.dataset.cartUndo;
+      if (focusedUndo && !current.some((item) => item.id === focusedUndo && item.removeAt)) {
+        focusAfterRemoval.current = true;
+      }
+      setItems(current);
+    };
     sync();
     window.addEventListener(cartChanged, sync);
     window.addEventListener("storage", sync);
@@ -38,7 +46,7 @@ function useCart() {
       window.removeEventListener(cartChanged, sync);
       window.removeEventListener("storage", sync);
     };
-  }, []);
+  }, [focusAfterRemoval]);
   return items;
 }
 
@@ -80,22 +88,61 @@ function Choice({ name, value, checked, onChange, title, hint }: {
   );
 }
 
-function SettingSummary({ icon, title, hint }: { icon: ReactNode; title: string; hint?: string }) {
+function CheckoutSetting({ icon, title, hint, detailsRef, children }: {
+  icon: ReactNode; title: string; hint?: string; detailsRef?: RefObject<HTMLDetailsElement | null>; children: ReactNode;
+}) {
   return (
-    <summary className={styles.settingSummary}>
-      <span className={styles.settingIcon} aria-hidden>{icon}</span>
-      <span className={styles.settingCopy}><b>{title}</b>{hint && <small>{hint}</small>}</span>
-      <ChevronRight size={15} aria-hidden />
-    </summary>
+    <details className={styles.setting} ref={detailsRef}>
+      <summary className={styles.settingSummary}>
+        <span className={styles.settingIcon} aria-hidden>{icon}</span>
+        <span className={styles.settingCopy}><b>{title}</b>{hint && <small>{hint}</small>}</span>
+        <ChevronRight className={styles.settingChevron} size={15} aria-hidden />
+      </summary>
+      <div className={styles.fields}>{children}</div>
+    </details>
   );
 }
 
-export function CartCheckout({ overlay = false }: { overlay?: boolean }) {
+function CheckoutCostRow({ label, value, total = false }: { label: string; value: string; total?: boolean }) {
+  return (
+    <div className={total ? styles.grandTotal : undefined}>
+      <dt>{label}</dt>
+      <dd aria-live={total ? "polite" : undefined}>{value}</dd>
+    </div>
+  );
+}
+
+function CheckoutConsent({ checkbox, name, checked, visible, onChange, onToggle, prefix, link }: {
+  checkbox: RefObject<HTMLElement | null>;
+  name: string;
+  checked: boolean;
+  visible: boolean;
+  onChange: (checked: boolean) => void;
+  onToggle: () => void;
+  prefix: string;
+  link: string;
+}) {
+  const id = useId();
+  return (
+    <div>
+      <Checkbox ref={checkbox} id={id} aria-label={name} className={styles.checkbox} checked={checked} onCheckedChange={onChange} />
+      <span>
+        <label htmlFor={id}>{prefix}</label>{" "}
+        <button type="button" aria-expanded={visible} onClick={onToggle}>{link}</button>
+      </span>
+    </div>
+  );
+}
+
+export function CartCheckout({ overlay }: { overlay?: "history" | "catalog" }) {
   const router = useRouter();
-  const items = useCart();
+  const focusAfterRemoval = useRef(false);
+  const items = useCart(focusAfterRemoval);
   const formId = useId();
-  const offerId = useId();
-  const privacyId = useId();
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const emptyActionRef = useRef<HTMLAnchorElement>(null);
+  const payRef = useRef<HTMLButtonElement>(null);
   const [delivery, setDelivery] = useState<DeliveryMethod>("pickup");
   const [address, setAddress] = useState("");
   const [recipient, setRecipient] = useState({ name: "", phone: "" });
@@ -106,6 +153,7 @@ export function CartCheckout({ overlay = false }: { overlay?: boolean }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const creating = useRef(false);
+  const dismissing = useRef(false);
   const previousAttempt = useRef<CheckoutAttempt>(null);
   const deliveryDetails = useRef<HTMLDetailsElement>(null);
   const recipientDetails = useRef<HTMLDetailsElement>(null);
@@ -114,22 +162,45 @@ export function CartCheckout({ overlay = false }: { overlay?: boolean }) {
   const phoneInput = useRef<HTMLInputElement>(null);
   const consentOffer = useRef<HTMLElement>(null);
   const consentPrivacy = useRef<HTMLElement>(null);
-  const productsTotal = items?.reduce((sum, item) => sum + item.price * item.quantity, 0) ?? 0;
+  const activeItems = items?.filter((item) => !item.removeAt) ?? [];
+  const productsTotal = activeItems.reduce((sum, item) => sum + item.price * item.quantity, 0);
   const deliveryPrice = delivery === "courier" ? courierPrice : 0;
+  const total = productsTotal + deliveryPrice;
 
-  function changeQuantity(id: string, delta: number | null) {
+  useLayoutEffect(() => {
+    if (!focusAfterRemoval.current) return;
+    focusAfterRemoval.current = false;
+    if (document.activeElement === document.body) {
+      (emptyActionRef.current ?? titleRef.current)?.focus({ preventScroll: true });
+    }
+  }, [items]);
+
+  function updateCartItem(id: string, update: (item: CartEntry) => CartEntry) {
     if (creating.current) return;
-    const current = getCart();
     try {
-      saveCart(delta === null
-        ? current.filter((item) => item.id !== id)
-        : current.map((item) => item.id === id
-          ? { ...item, quantity: Math.max(1, Math.min(orderQuantityLimit, item.quantity + delta)) }
-          : item));
+      saveCart(getCart().map((item) => item.id === id ? update(item) : item));
       setError("");
     } catch {
       setError("Не удалось обновить корзину. Проверьте настройки браузера.");
     }
+  }
+
+  function changeQuantity(id: string, delta: number) {
+    updateCartItem(id, (item) => {
+      if (item.removeAt) return item;
+      const quantity = item.quantity + delta;
+      return quantity < 1
+        ? { ...item, removeAt: Date.now() + cartRemovalDelay }
+        : { ...item, quantity: Math.min(orderQuantityLimit, quantity) };
+    });
+  }
+
+  function restoreQuantity(id: string) {
+    updateCartItem(id, (item) => {
+      const restored = { ...item };
+      delete restored.removeAt;
+      return restored;
+    });
   }
 
   function selectDelivery(value: DeliveryMethod) {
@@ -145,7 +216,7 @@ export function CartCheckout({ overlay = false }: { overlay?: boolean }) {
 
   async function createOrder(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const current = getCart();
+    const current = getCart().filter((item) => !item.removeAt);
     if (creating.current || !current.length) return;
 
     const cleanAddress = address.trim();
@@ -202,15 +273,54 @@ export function CartCheckout({ overlay = false }: { overlay?: boolean }) {
     }
   }
 
-  const closeIcon = <X size={17} strokeWidth={1.75} aria-hidden />;
+  function dismissCheckout(nextOpen: boolean) {
+    if (nextOpen || creating.current || dismissing.current) return;
+    dismissing.current = true;
+    if (overlay === "history") router.back();
+    else router.replace(routes.catalog);
+  }
+
+  function keepTabInCheckout(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.key !== "Tab" || event.defaultPrevented) return;
+    if (busy) {
+      event.preventDefault();
+      return;
+    }
+    const close = closeRef.current;
+    const emptyAction = emptyActionRef.current;
+    const first = close?.getClientRects().length
+      ? close
+      : emptyAction ?? event.currentTarget.querySelector<HTMLButtonElement>('[data-slot="drawer-panel"] button:not(:disabled)');
+    if (!first) return;
+
+    const undoButtons = event.currentTarget.querySelectorAll<HTMLButtonElement>("[data-cart-undo]");
+    const last = payRef.current ?? emptyAction ?? undoButtons[undoButtons.length - 1] ?? first;
+
+    // Wrap at the controls immediately, including when Tab repeats in one frame.
+    if (event.target === titleRef.current) {
+      event.preventDefault();
+      (event.shiftKey ? last : first).focus();
+    } else if (event.shiftKey && event.target === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && event.target === last) {
+      event.preventDefault();
+      first.focus();
+    } else if (!event.shiftKey && event.target === close && emptyAction) {
+      event.preventDefault();
+      emptyAction.focus();
+    }
+  }
+
+  const closeIcon = <X className={styles.closeIcon} size={17} strokeWidth={1.75} aria-hidden />;
   const title = overlay ? (
     <DrawerHeader className={styles.header}>
-      <DrawerTitle className={styles.title}>Оформление заказа</DrawerTitle>
-      <DrawerClose render={<Button className={styles.close} variant="secondary" size="icon" aria-label="Закрыть" disabled={busy} />}>{closeIcon}</DrawerClose>
+      <DrawerTitle ref={titleRef} tabIndex={-1} className={styles.title}>Оформление заказа</DrawerTitle>
+      <DrawerClose ref={closeRef} render={<Button className={styles.close} variant="secondary" size="icon" aria-label="Закрыть" disabled={busy} />}>{closeIcon}</DrawerClose>
     </DrawerHeader>
   ) : (
     <header className={styles.header}>
-      <h1 className={styles.title}>Оформление заказа</h1>
+      <h1 ref={titleRef} tabIndex={-1} className={styles.title}>Оформление заказа</h1>
       <Button className={styles.close} variant="secondary" size="icon" render={<Link href={routes.catalog} aria-label="В каталог" />}>{closeIcon}</Button>
     </header>
   );
@@ -222,98 +332,95 @@ export function CartCheckout({ overlay = false }: { overlay?: boolean }) {
       <div className={styles.empty}>
         <ShoppingBag size={25} strokeWidth={1.5} aria-hidden />
         <p>Корзина пока пуста.</p>
-        <Button render={<Link href={routes.catalog} />}>Перейти в каталог</Button>
+        <Button render={<Link href={routes.catalog} ref={emptyActionRef} />}>Перейти в каталог</Button>
       </div>
     )
   ) : (
     <form id={formId} className={styles.form} noValidate onSubmit={createOrder}>
       <fieldset disabled={busy} className={styles.sections}>
-        <CheckoutItems items={items} onQuantityChange={changeQuantity} />
-        <section className={styles.section} aria-labelledby="cart-delivery-heading">
-          <h2 id="cart-delivery-heading">Доставка</h2>
-          <div className={styles.deliveryChoices} role="group" aria-label="Способ доставки">
-            <Choice name="delivery" value="pickup" checked={delivery === "pickup"} onChange={() => selectDelivery("pickup")} title="Пункт выдачи" hint="Бесплатно, 2–4 дня" />
-            <Choice name="delivery" value="courier" checked={delivery === "courier"} onChange={() => selectDelivery("courier")} title="Курьер" hint={`${formatMoney(courierPrice)}, 1–3 дня`} />
-          </div>
-          <details className={styles.setting} ref={deliveryDetails}>
-            <SettingSummary icon={<MapPin size={16} />} title={delivery === "pickup" ? pickupPoint.name : "Адрес доставки"}
-              hint={delivery === "pickup" ? pickupPoint.address : address.trim() || "Укажите улицу и дом"} />
-            <div className={styles.fields}>
-              {delivery === "pickup" ? <p className={styles.hint}>Пункт выдачи для тестового заказа.</p> : (
-                <label>Адрес курьерской доставки
-                  <Input ref={addressInput} value={address} maxLength={200} autoComplete="street-address"
-                    placeholder="Город, улица, дом, квартира" onChange={(event) => { setAddress(event.target.value); setError(""); }} />
-                </label>
-              )}
-            </div>
-          </details>
-        </section>
-        <section className={styles.section} aria-labelledby="cart-recipient-heading">
-          <h2 id="cart-recipient-heading">Получатель</h2>
-          <details className={styles.setting} ref={recipientDetails}>
-            <SettingSummary icon={<UserRound size={16} />} title={recipient.name.trim() || "Укажите получателя"}
-              hint={recipient.phone.trim() || "Имя и телефон"} />
-            <div className={styles.fields}>
-              <label>Имя получателя<Input ref={nameInput} value={recipient.name} maxLength={100} autoComplete="name"
-                onChange={(event) => updateRecipient("name", event.target.value)} /></label>
-              <label>Телефон<Input ref={phoneInput} value={recipient.phone} type="tel" maxLength={32} autoComplete="tel"
-                placeholder="+7 900 000-00-00" onChange={(event) => updateRecipient("phone", event.target.value)} /></label>
-              <p className={styles.hint}>Для демозаказа можно указать тестовые данные.</p>
-            </div>
-          </details>
-        </section>
-        <section className={`${styles.section} ${styles.payment}`} aria-labelledby="cart-payment-heading">
-          <h2 id="cart-payment-heading">Способ оплаты</h2>
-          <details className={styles.setting}>
-            <SettingSummary icon={<CreditCard size={16} />} title={paymentMethods[payment]} />
-            <div className={styles.fields}>
-              <div className={styles.deliveryChoices} role="group" aria-label="Варианты оплаты">
-                {paymentMethodIds.map((id) => <Choice key={id} name="payment" value={id} checked={payment === id}
-                  onChange={() => setPayment(id)} title={paymentMethods[id]} />)}
+        <CheckoutItems items={items} onQuantityChange={changeQuantity} onRestore={restoreQuantity} />
+        {activeItems.length > 0 && (
+          <>
+            <section className={`${styles.section} ${styles.delivery}`} aria-labelledby="cart-delivery-heading">
+              <h2 id="cart-delivery-heading">Доставка</h2>
+              <div className={styles.deliveryChoices} role="group" aria-label="Способ доставки">
+                <Choice name="delivery" value="pickup" checked={delivery === "pickup"} onChange={() => selectDelivery("pickup")} title="Пункт выдачи" hint="Бесплатно, 2–4 дня" />
+                <Choice name="delivery" value="courier" checked={delivery === "courier"} onChange={() => selectDelivery("courier")} title="Курьер" hint={`${formatMoney(courierPrice)}, 1–3 дня`} />
               </div>
-              <p className={styles.hint}>Тестовая оплата без списания денег.</p>
-            </div>
-          </details>
-        </section>
-        <section className={styles.totals} aria-label="Стоимость заказа">
-          <dl>
-            <div><dt>Товар</dt><dd>{formatMoney(productsTotal)}</dd></div>
-            <div><dt>Доставка</dt><dd>{deliveryPrice ? formatMoney(deliveryPrice) : "Бесплатно"}</dd></div>
-            <div className={styles.grandTotal}><dt>Итого</dt><dd aria-live="polite">{formatMoney(productsTotal + deliveryPrice)}</dd></div>
-          </dl>
-          <div className={styles.consents}>
-            <div><Checkbox ref={consentOffer} id={offerId} aria-label="Согласие с публичной офертой" className={styles.checkbox}
-              checked={offerAccepted} onCheckedChange={(checked) => { setOfferAccepted(checked); setError(""); }} />
-              <span><label htmlFor={offerId}>Я соглашаюсь с условиями</label>{" "}
-                <button type="button" aria-expanded={policy === "offer"} onClick={() => setPolicy(policy === "offer" ? null : "offer")}>публичной оферты</button>
-              </span>
-            </div>
-            <div><Checkbox ref={consentPrivacy} id={privacyId} aria-label="Согласие с политикой конфиденциальности" className={styles.checkbox}
-              checked={privacyAccepted} onCheckedChange={(checked) => { setPrivacyAccepted(checked); setError(""); }} />
-              <span><label htmlFor={privacyId}>Я принимаю</label>{" "}
-                <button type="button" aria-expanded={policy === "privacy"} onClick={() => setPolicy(policy === "privacy" ? null : "privacy")}>политику конфиденциальности</button>
-              </span>
-            </div>
-          </div>
-          {policy && <div className={styles.policy}><h3>{checkoutPolicies[policy].title}</h3><p>{checkoutPolicies[policy].text}</p></div>}
-        </section>
+              <CheckoutSetting detailsRef={deliveryDetails} icon={<MapPin size={16} />} title={delivery === "pickup" ? pickupPoint.name : "Адрес доставки"}
+                hint={delivery === "pickup" ? pickupPoint.address : address.trim() || "Укажите улицу и дом"}>
+                {delivery === "pickup" ? <p className={styles.hint}>Пункт выдачи для тестового заказа.</p> : (
+                  <label>Адрес курьерской доставки
+                    <Input ref={addressInput} value={address} maxLength={200} autoComplete="street-address"
+                      placeholder="Город, улица, дом, квартира" onChange={(event) => { setAddress(event.target.value); setError(""); }} />
+                  </label>
+                )}
+              </CheckoutSetting>
+            </section>
+            <section className={`${styles.section} ${styles.recipient}`} aria-labelledby="cart-recipient-heading">
+              <h2 id="cart-recipient-heading">Получатель</h2>
+              <CheckoutSetting detailsRef={recipientDetails} icon={<UserRound size={16} />} title={recipient.name.trim() || "Укажите получателя"}
+                hint={recipient.phone.trim() || "Имя и телефон"}>
+                <label>Имя получателя<Input ref={nameInput} value={recipient.name} maxLength={100} autoComplete="name"
+                  onChange={(event) => updateRecipient("name", event.target.value)} /></label>
+                <label>Телефон<Input ref={phoneInput} value={recipient.phone} type="tel" maxLength={32} autoComplete="tel"
+                  placeholder="+7 900 000-00-00" onChange={(event) => updateRecipient("phone", event.target.value)} /></label>
+                <p className={styles.hint}>Для демозаказа можно указать тестовые данные.</p>
+              </CheckoutSetting>
+            </section>
+            <section className={`${styles.section} ${styles.payment}`} aria-labelledby="cart-payment-heading">
+              <h2 id="cart-payment-heading">Способ оплаты</h2>
+              <CheckoutSetting icon={<CreditCard size={16} />} title={paymentMethods[payment]}>
+                <div className={styles.deliveryChoices} role="group" aria-label="Варианты оплаты">
+                  {paymentMethodIds.map((id) => <Choice key={id} name="payment" value={id} checked={payment === id}
+                    onChange={() => setPayment(id)} title={paymentMethods[id]} />)}
+                </div>
+                <p className={styles.hint}>Тестовая оплата без списания денег.</p>
+              </CheckoutSetting>
+            </section>
+            <section className={styles.totals} aria-label="Стоимость заказа">
+              <dl>
+                <CheckoutCostRow label="Товар" value={formatMoney(productsTotal)} />
+                <CheckoutCostRow label="Доставка" value={deliveryPrice ? formatMoney(deliveryPrice) : "Бесплатно"} />
+                <CheckoutCostRow label="Итого" value={formatMoney(total)} total />
+              </dl>
+              <div className={styles.consents}>
+                <CheckoutConsent checkbox={consentOffer} name="Согласие с публичной офертой" checked={offerAccepted} visible={policy === "offer"}
+                  onChange={(checked) => { setOfferAccepted(checked); setError(""); }} onToggle={() => setPolicy(policy === "offer" ? null : "offer")}
+                  prefix="Я соглашаюсь с условиями" link="публичной оферты" />
+                <CheckoutConsent checkbox={consentPrivacy} name="Согласие с политикой конфиденциальности" checked={privacyAccepted} visible={policy === "privacy"}
+                  onChange={(checked) => { setPrivacyAccepted(checked); setError(""); }} onToggle={() => setPolicy(policy === "privacy" ? null : "privacy")}
+                  prefix="Я принимаю" link="политику конфиденциальности" />
+              </div>
+              {policy && <div className={styles.policy}><h3>{checkoutPolicies[policy].title}</h3><p>{checkoutPolicies[policy].text}</p></div>}
+            </section>
+          </>
+        )}
       </fieldset>
     </form>
   );
 
-  const footer = (Boolean(items?.length) || error) && (
+  const footer = (activeItems.length > 0 || error) && (
     <footer className={styles.footer}>
       {error && <p role="alert" className={styles.error}>{error}</p>}
-      {!!items?.length && <Button className={styles.pay} type="submit" form={formId} loading={busy}>
-        <img alt="" src="/storefront/product/buy.svg" width={20} height={20} /> Оплатить {formatMoney(productsTotal + deliveryPrice)}
+      {activeItems.length > 0 && <Button ref={payRef} className={styles.pay} type="submit" form={formId} loading={busy} aria-label={`Оплатить ${formatMoney(total)}`}>
+        <Image src="/storefront/product/buy.svg" className={styles.payIcon} alt="" width={20} height={20} />
+        Оплатить {total.toLocaleString("ru-RU")}
       </Button>}
     </footer>
   );
 
   if (overlay) {
     return (
-      <Drawer open onOpenChange={(next) => { if (!next && !creating.current) router.back(); }}>
-        <DrawerPopup className={`${styles.shell} ${styles.sheet}`}>
+      <Drawer open onOpenChange={dismissCheckout}>
+        <DrawerPopup
+          className={`${styles.shell} ${styles.sheet}`}
+          variant="responsive"
+          bottomSurface="var(--checkout-surface)"
+          initialFocus={titleRef}
+          finalFocus={() => document.querySelector<HTMLElement>("[data-cart-entry]") ?? true}
+          onKeyDown={keepTabInCheckout}
+        >
           {title}
           <DrawerPanel className={styles.body} scrollFade={false}>{content}</DrawerPanel>
           {footer}
@@ -322,5 +429,9 @@ export function CartCheckout({ overlay = false }: { overlay?: boolean }) {
     );
   }
 
-  return <main className={styles.page}><article className={styles.shell}>{title}<div className={styles.body}>{content}</div>{footer}</article></main>;
+  return (
+    <main className={styles.page} data-page-surface="commerce">
+      <article className={styles.shell}>{title}<div className={styles.body}>{content}</div>{footer}</article>
+    </main>
+  );
 }

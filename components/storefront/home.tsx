@@ -1,17 +1,15 @@
-import { AboutDrawer } from "./about-drawer";
 import { CatalogGrid } from "./catalog-grid";
-import { StorefrontHeader } from "./header";
 import { StorefrontHero } from "./hero";
+import styles from "./storefront.module.css";
 
-export function StorefrontHome({ aboutOpen }: { aboutOpen: boolean }) {
+export function StorefrontHome() {
   return (
     <>
-      <StorefrontHeader home />
-      <main className="dz-shell">
+      <main className={`dz-shell ${styles.home}`} data-page-surface="storefront">
         <StorefrontHero />
         <CatalogGrid />
       </main>
-      <AboutDrawer open={aboutOpen} />
+      <div className={styles.safariBottomProbe} aria-hidden="true" />
     </>
   );
 }

@@ -1,44 +1,65 @@
 import Image from "next/image";
 import Link from "next/link";
 import { catalog } from "@/lib/catalog";
-import { routes } from "@/lib/contracts";
+import { routes, type Product } from "@/lib/contracts";
 import { formatMoney } from "@/lib/utils";
+import { CatalogHeader } from "./catalog-header";
+import { StorefrontIcon } from "./storefront-icon";
 import styles from "./storefront.module.css";
+
+const homeTileSlugs = new Set([
+  "rhinestone-denim",
+  "cropped-zip-hoodie",
+  "workwear-jacket",
+  "drop-shoulder-hoodie",
+  "quarter-zip",
+]);
+const homeProducts = catalog.filter(({ slug }) => homeTileSlugs.has(slug));
+const homeTileImageSizes = "(width < 640px) 33vw, (width < 1184px) 19vw, 160px";
+
+function CatalogProductTile({ product }: { product: Product }) {
+  const imageBase = `/storefront/catalog/${product.slug}`;
+
+  return (
+    <li className={styles.catalogTile}>
+      <Link href={routes.product(product.slug)} className={styles.tileLink} data-product={product.slug} prefetch={false}>
+        <span className={styles.tilePreview}>
+          <picture className={styles.tileArt}>
+            <source
+              type="image/webp"
+              srcSet={`${imageBase}-400.webp 400w, ${imageBase}-800.webp 800w`}
+              sizes={homeTileImageSizes}
+            />
+            <Image
+              src={product.image}
+              alt=""
+              fill
+              loading="eager"
+              unoptimized
+            />
+          </picture>
+        </span>
+        <span className={styles.tileCaption}>
+          <span className={styles.tileName}>{product.name}</span>
+          <span className={styles.tilePrice}>{formatMoney(product.price)}</span>
+        </span>
+      </Link>
+    </li>
+  );
+}
 
 export function CatalogGrid() {
   return (
     <section id="catalog" className={styles.catalog} aria-labelledby="catalog-title">
-      <div className={styles.catalogHeader}>
-        <h2 id="catalog-title" className={styles.catalogTitle}>Все <span>({catalog.length})</span></h2>
-        <Link href={routes.cart} scroll={false} className={styles.bag} aria-label="Корзина">
-          <Image src="/storefront/bag.png" alt="" width={30} height={30} />
-        </Link>
-      </div>
+      <CatalogHeader count={homeProducts.length} />
       <ul className={styles.catalogGrid}>
-        <li className={styles.catalogTile}>
+        <li className={`${styles.catalogTile} ${styles.catalogCreateTile}`}>
           <Link href={routes.constructor} className={`${styles.tileLink} ${styles.createTile}`}>
-            <Image src="/storefront/catalog-plus.svg" alt="" width={45} height={41} />
+            <StorefrontIcon name="catalog-plus" />
             <span>Создать вещь</span>
           </Link>
         </li>
-        {catalog.map((product) => (
-          <li className={styles.catalogTile} key={product.slug}>
-            <Link href={routes.product(product.slug)} className={styles.tileLink} data-product={product.slug}>
-              <div className={styles.tileArt}>
-                <Image
-                  src={product.image}
-                  alt=""
-                  fill
-                  sizes="(max-width: 640px) 50vw, (max-width: 1184px) 33vw, 395px"
-                />
-              </div>
-              <span className={styles.tileCaption}>
-                <span className={styles.tileName}>{product.name}</span>
-                <span className={styles.tilePrice}>{formatMoney(product.price)}</span>
-              </span>
-            </Link>
-          </li>
-        ))}
+        {homeProducts.map((product) => <CatalogProductTile key={product.slug} product={product} />)}
       </ul>
     </section>
   );

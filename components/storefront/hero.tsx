@@ -1,157 +1,247 @@
 "use client";
 
-import { Pencil } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { flushSync } from "react-dom";
-import hoodieClosed from "@/assets/hoodie-opening/01-closed.png";
-import hoodieOpeningLeft from "@/assets/hoodie-opening/opening-left.webp";
-import hoodieOpeningRight from "@/assets/hoodie-opening/opening.webp";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { inscriptionLimit, routes } from "@/lib/contracts";
-import { useSessionInscription } from "@/lib/session-inscription";
+import hoodieClosed from "@/assets/hoodie-opening/closed.webp";
+import hoodieEmbroidered from "@/assets/hoodie-opening/closed-embroidered.webp";
+import { routes } from "@/lib/contracts";
+import { AboutDrawer } from "./about-drawer";
+import { HoodInscription } from "./hood-inscription";
 import styles from "./storefront.module.css";
 
-// Total playback time of either WebP animation in milliseconds.
-const openingDuration = 853;
-const openingLoadTimeout = 3000;
-const photoSizes = "(max-width: 639px) 100vw, 395px";
+const openingDuration = 520;
+const partnerStartupTimeout = 1100;
+const partnerPlaybackGrace = 1300;
+const partnerOpeningTimeout = 3600;
+const staticOpeningDuration = 220;
+const aboutEntry = "dropzoneAbout";
+const photoSizes = "(width < 640px) 100vw, (width < 768px) 445px, 371px";
+const croppedEmbroideryMedia = "(width < 480px) and (pointer: coarse) and (height < calc(132vw + 76px))";
 const actions = [
-  { href: routes.constructor, direction: "left", frames: hoodieOpeningLeft, label: ["Создать", "вещь"] },
-  { href: routes.register, direction: "right", frames: hoodieOpeningRight, label: ["Стать", "партнёром"] },
+  { href: routes.constructor, direction: "left", label: ["Создать", "вещь"] },
+  { href: routes.about, direction: "right", label: ["Стать", "партнёром"] },
 ] as const;
 
 type HeroAction = (typeof actions)[number];
+type Direction = HeroAction["direction"];
 
 export function StorefrontHero() {
   const router = useRouter();
-  const [opening, setOpening] = useState<HeroAction | null>(null);
-  const [inscription, setInscription] = useSessionInscription();
-  const [editingInscription, setEditingInscription] = useState(false);
-  const inscriptionInput = useRef<HTMLInputElement>(null);
-  const inscriptionTrigger = useRef<HTMLButtonElement>(null);
-  const pending = useRef<{ href: string; timer: number } | null>(null);
-  const inscriptionPreview = inscription.trim();
+  const [aboutOpen, setAboutOpen] = useState(false);
+  const [opening, setOpening] = useState<Direction | null>(null);
+  const [playing, setPlaying] = useState<Direction | null>(null);
+  const partnerTrigger = useRef<HTMLAnchorElement>(null);
+  const videos = useRef<Record<Direction, HTMLVideoElement | null>>({ left: null, right: null });
+  const createNavigation = useRef<number | null>(null);
+  const pendingAbout = useRef<{ timer: number; started: boolean; deadline: number } | null>(null);
 
-  useEffect(() => () => {
-    if (pending.current) window.clearTimeout(pending.current.timer);
+  useEffect(() => {
+    function clearPendingNavigation() {
+      if (createNavigation.current !== null) {
+        window.clearTimeout(createNavigation.current);
+        createNavigation.current = null;
+      }
+      if (pendingAbout.current) {
+        window.clearTimeout(pendingAbout.current.timer);
+        pendingAbout.current = null;
+      }
+    }
+
+    function syncLocation() {
+      setAboutOpen(window.location.pathname === routes.home && new URLSearchParams(window.location.search).get("about") === "1");
+      setOpening(null);
+      clearPendingNavigation();
+    }
+
+    syncLocation();
+    window.addEventListener("popstate", syncLocation);
+    return () => {
+      window.removeEventListener("popstate", syncLocation);
+      clearPendingNavigation();
+    };
   }, []);
 
-  function openInscription() {
-    flushSync(() => setEditingInscription(true));
-    inscriptionInput.current?.focus();
+  useEffect(() => {
+    router.prefetch(routes.partnerIntro);
+  }, [router]);
+
+  useEffect(() => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    for (const video of Object.values(videos.current)) {
+      if (!video) continue;
+      video.preload = "auto";
+      video.load();
+    }
+  }, []);
+
+  useEffect(() => {
+    if (opening === null) {
+      for (const video of Object.values(videos.current)) video?.pause();
+    }
+  }, [opening]);
+
+  function playOpening(direction: Direction, onUnavailable?: () => void) {
+    setOpening(direction);
+    setPlaying(null);
+    const video = videos.current[direction];
+    if (!video) {
+      onUnavailable?.();
+      return;
+    }
+
+    video.muted = true;
+    if (video.currentTime > 0) video.currentTime = 0;
+    // The still image remains in place if playback is blocked.
+    void video.play().catch(() => onUnavailable?.());
   }
 
-  function finishInscription() {
-    setInscription(inscriptionPreview);
-    setEditingInscription(false);
-    requestAnimationFrame(() => inscriptionTrigger.current?.focus());
+  function showAbout() {
+    const location = new URL(window.location.href);
+    if (location.pathname !== routes.home) {
+      setOpening(null);
+      return;
+    }
+    location.searchParams.set("about", "1");
+    window.history.pushState({ [aboutEntry]: true }, "", location);
+    setAboutOpen(true);
   }
 
-  function scheduleNavigation(delay: number) {
-    const next = pending.current;
-    if (!next) return;
+  function finishPartnerOpening(ended = false) {
+    const attempt = pendingAbout.current;
+    if (!attempt) return;
+    window.clearTimeout(attempt.timer);
+    pendingAbout.current = null;
 
-    window.clearTimeout(next.timer);
-    next.timer = window.setTimeout(() => {
-      pending.current = null;
-      router.push(next.href);
-    }, delay);
+    if (!ended) {
+      videos.current.right?.pause();
+      setOpening(null);
+    }
+    showAbout();
+  }
+
+  function onOpeningPlaying(direction: Direction, video: HTMLVideoElement) {
+    setPlaying(direction);
+    const attempt = pendingAbout.current;
+    if (direction !== "right" || !attempt) return;
+
+    attempt.started = true;
+    window.clearTimeout(attempt.timer);
+    const remainingPlayback = Number.isFinite(video.duration)
+      ? Math.max(0, video.duration - video.currentTime) * 1000
+      : openingDuration;
+    // A resumed clip gets time to finish, while repeated buffering still has a deadline.
+    const timeout = Math.min(remainingPlayback + partnerPlaybackGrace, attempt.deadline - performance.now());
+    attempt.timer = window.setTimeout(
+      () => finishPartnerOpening(),
+      Math.max(0, timeout),
+    );
   }
 
   function startOpening(event: { preventDefault: () => void }, action: HeroAction) {
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (action.direction === "right") {
+      event.preventDefault();
+      if (aboutOpen || opening || pendingAbout.current) return;
+      if (reduceMotion) {
+        showAbout();
+        return;
+      }
 
+      const attempt = {
+        timer: window.setTimeout(() => finishPartnerOpening(), partnerStartupTimeout),
+        started: false,
+        deadline: performance.now() + partnerOpeningTimeout,
+      };
+      pendingAbout.current = attempt;
+      playOpening("right", () => {
+        if (pendingAbout.current !== attempt || attempt.started) return;
+        window.clearTimeout(attempt.timer);
+        attempt.timer = window.setTimeout(() => finishPartnerOpening(), staticOpeningDuration);
+      });
+      return;
+    }
+
+    if (reduceMotion) return;
     event.preventDefault();
-    if (pending.current || opening) return;
+    if (opening || aboutOpen) return;
 
-    pending.current = { href: action.href, timer: 0 };
-    scheduleNavigation(openingLoadTimeout);
-    setOpening(action);
+    playOpening("left");
+    createNavigation.current = window.setTimeout(() => {
+      createNavigation.current = null;
+      router.push(action.href);
+    }, openingDuration);
+  }
+
+  function closeAbout() {
+    if (!aboutOpen) return;
+    setAboutOpen(false);
+    setOpening(null);
+    if (window.history.state?.[aboutEntry]) {
+      window.history.back();
+    } else {
+      const location = new URL(window.location.href);
+      location.searchParams.delete("about");
+      window.history.replaceState(null, "", location);
+    }
   }
 
   return (
-    <section className={`dz-grid ${styles.hero}`} aria-labelledby="home-title">
-      <div className={styles.heroPhoto}>
-        <div className={styles.heroPhotograph}>
-          <Image src={hoodieClosed} alt="Графитовое худи на молнии" fill sizes={photoSizes} preload unoptimized />
-          {opening && (
-            <Image
-              src={opening.frames}
-              alt=""
-              fill
-              sizes={photoSizes}
-              loading="eager"
-              unoptimized
-              data-opening={opening.direction}
-              onLoad={() => scheduleNavigation(openingDuration)}
-              onError={() => scheduleNavigation(0)}
-            />
-          )}
-        </div>
-        <div className={styles.heroLabel}>
-          <Image className={styles.heroLabelBase} src="/storefront/hero-label-base.svg" alt="" width={64} height={86} />
-          <Image className={styles.heroLabelFace} src="/storefront/hero-label.png" alt="" width={51} height={51} />
-        </div>
-        {inscriptionPreview && opening?.direction !== "right" && (
-          <span className={styles.heroInscription}>{inscriptionPreview}</span>
-        )}
-        <div className={styles.heroActions}>
+    <section className={styles.hero} aria-labelledby="home-title">
+      <div className={`dz-grid ${styles.heroStudio}`}>
+        <div className={styles.heroPhoto}>
+          <div className={styles.heroPhotograph} data-opening={opening || undefined}>
+            <picture>
+              <source media={croppedEmbroideryMedia} srcSet={hoodieClosed.src} />
+              <Image src={hoodieEmbroidered} alt="Графитовое худи на молнии" fill sizes={photoSizes} fetchPriority="high" loading="eager" unoptimized />
+            </picture>
+            {actions.map(({ direction }) => (
+              <video
+                key={direction}
+                ref={(video) => { videos.current[direction] = video; }}
+                src={`/storefront/hoodie-open-${direction}.mp4`}
+                preload="none"
+                muted
+                playsInline
+                aria-hidden="true"
+                data-playing={opening === direction && playing === direction ? true : undefined}
+                onPlaying={(event) => onOpeningPlaying(direction, event.currentTarget)}
+                onEnded={direction === "right" ? () => finishPartnerOpening(true) : undefined}
+              />
+            ))}
+          </div>
+          {!opening && !aboutOpen && <HoodInscription />}
           {actions.map((action) => (
             <Link
               key={action.direction}
               href={action.href}
+              ref={action.direction === "right" ? partnerTrigger : undefined}
+              scroll={action.direction === "right" ? false : undefined}
+              prefetch={action.direction === "right" ? false : undefined}
+              aria-label={action.label.join(" ")}
+              aria-haspopup={action.direction === "right" ? "dialog" : undefined}
+              aria-expanded={action.direction === "right" ? aboutOpen : undefined}
+              tabIndex={0}
               className={styles.heroAction}
+              data-direction={action.direction}
               onNavigate={(event) => startOpening(event, action)}
             >
-              <span>{action.label[0]}<br />{action.label[1]}</span>
+              <span className={styles.heroActionLabel} aria-hidden="true">
+                <span>{action.label[0]}<br />{action.label[1]}</span>
+              </span>
             </Link>
           ))}
         </div>
       </div>
-      <h1 id="home-title" className={styles.heroTitle}>Galina DropZone</h1>
-      {editingInscription ? (
-        <form
-          className={styles.inscriptionEditor}
-          onSubmit={(event) => {
-            event.preventDefault();
-            finishInscription();
-          }}
-          onKeyDown={(event) => {
-            if (event.key === "Escape" && !event.nativeEvent.isComposing) {
-              finishInscription();
-            }
-          }}
-        >
-          <label htmlFor="hero-inscription" className="sr-only">Надпись на худи</label>
-          <Input
-            id="hero-inscription"
-            ref={inscriptionInput}
-            value={inscription}
-            maxLength={inscriptionLimit}
-            onChange={(event) => setInscription(event.target.value)}
-            placeholder="Ваша надпись"
-            enterKeyHint="done"
-          />
-          <Button type="submit">Готово</Button>
-        </form>
-      ) : (
-        <Button
-          ref={inscriptionTrigger}
-          type="button"
-          variant="secondary"
-          className={styles.inscriptionLink}
-          onClick={openInscription}
-        >
-          {inscriptionPreview ? <Pencil aria-hidden="true" /> : (
-            <Image src="/storefront/inscription-plus.svg" alt="" width={11} height={11} />
-          )}
-          {inscriptionPreview ? "Изменить надпись" : "Добавить надпись"}
-        </Button>
-      )}
+      <div className={styles.heroCopy}>
+        <h1 id="home-title" className={styles.heroTitle} aria-label="Ателье Коллаба">
+          <span>АТЕЛЬЕ</span>{" "}
+          <span className={styles.heroTitleBar} aria-hidden="true" />
+          <span className={styles.heroTitleEnd}>КОЛЛАБА</span>
+        </h1>
+      </div>
+      <AboutDrawer open={aboutOpen} onClose={closeAbout} trigger={partnerTrigger} />
     </section>
   );
 }

@@ -1,5 +1,13 @@
 @import "tailwindcss";
 
+@font-face {
+  font-family: "Atelier Inter";
+  src: url("/ui-kit/InterVariable.woff2") format("woff2");
+  font-display: swap;
+  font-style: normal;
+  font-weight: 100 900;
+}
+
 :root {
   color-scheme: light;
   --background: #fff;
@@ -23,8 +31,36 @@
   --destructive-foreground: #982119;
   --success: #e8f3ea;
   --success-foreground: #1d5b38;
+  --registration-surface: #f8f8fb;
+  --commerce-surface: #eeeeef;
+  --checkout-surface: #f7f6f4;
+  --cabinet-surface: #f7f7f8;
+  --storefront-desktop-width: min(80rem, calc(100% - 2 * clamp(24px, 4vw, 64px)));
+  --storefront-header-height: 56px;
+  --partner-orange: #fe7733;
+  --page-surface: var(--background);
+  --page-top-inset: env(safe-area-inset-top, 0px);
+  --page-max-bottom-inset: env(safe-area-max-inset-bottom, 0px);
+  --page-left-inset: env(safe-area-inset-left, 0px);
+  --page-right-inset: env(safe-area-inset-right, 0px);
   --radius: .625rem;
 }
+
+/* Full-bleed pages reserve their own safe space for controls. */
+html:has([data-page-surface="storefront"], [data-page-surface="registration"]) {
+  --page-top-inset: 0px;
+}
+
+html:has([data-page-surface="storefront"]) { --page-surface: var(--card); }
+
+html:has([data-page-surface="registration"]) {
+  --page-surface: var(--registration-surface);
+  --page-left-inset: 0px;
+  --page-right-inset: 0px;
+}
+
+html:has([data-page-surface="commerce"]) { --page-surface: var(--commerce-surface); }
+html:has([data-page-surface="cabinet"]) { --page-surface: var(--cabinet-surface); }
 
 @theme inline {
   --font-sans: "Manrope Variable", Arial, sans-serif;
@@ -65,10 +101,15 @@
 
 @layer base {
   * { border-color: var(--border); }
+  html, body { background: var(--page-surface); }
+
   body {
     min-width: 320px;
+    min-height: 100dvh;
+    padding-block-start: var(--page-top-inset);
+    padding-left: var(--page-left-inset);
+    padding-right: var(--page-right-inset);
     color: var(--foreground);
-    background: var(--background);
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
   }
@@ -76,6 +117,73 @@
 }
 
 @layer components {
+  @media (max-width: 639px) {
+    [data-slot="drawer-viewport"] { --drawer-bottom-surface-min-height: 12px; }
+  }
+
+  [data-slot="drawer-bottom-surface"] {
+    /* A solid fixed element lets Safari extend the sheet into its bottom toolbar. */
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 2;
+    display: var(--drawer-bottom-surface-display, block);
+    height: max(var(--drawer-bottom-surface-min-height, 0px), env(safe-area-inset-bottom, 0px));
+    background-color: var(--drawer-bottom-surface-color, var(--popover));
+    pointer-events: none;
+  }
+
+  [data-slot="drawer-viewport"]:has(> [data-slot="drawer-popup"][data-closed])
+    > [data-slot="drawer-bottom-surface"] {
+    display: none;
+  }
+
+  [data-slot="drawer-popup"][data-swipe-direction="down"][data-swiping]:not([data-starting-style], [data-ending-style], [data-nested-drawer-open]) {
+    /* Base UI sets an inline transform during a drag, including upward resistance. */
+    transform: translateY(max(0px, calc(var(--keyboard-snap-offset, 0px) + var(--drawer-swipe-movement-y, 0px)))) !important;
+  }
+
+  [data-slot="page-bottom-surface"] { display: none; }
+
+  @supports (background-clip: text) {
+    @media (pointer: coarse) {
+      [data-slot="drawer-viewport"] { --drawer-bottom-surface-min-height: 12px; }
+
+      [data-slot="drawer-viewport"]:has(> [data-slot="drawer-popup"][data-open]:not([data-nested-drawer-open]) ~ [data-slot="drawer-bottom-surface"]) {
+        --drawer-edge-layer: 52;
+      }
+
+      [data-slot="page-bottom-surface"] {
+        /* WebKit can sample the solid color while the empty text clip paints nothing. */
+        position: fixed;
+        z-index: 51;
+        inset: auto 0 0;
+        display: block;
+        height: 12px;
+        background-color: var(--page-surface);
+        -webkit-background-clip: text;
+        background-clip: text;
+        pointer-events: none;
+        animation: refresh-page-bottom-surface 80ms step-end;
+      }
+
+      body:has([data-slot="drawer-popup"][data-open] ~ [data-slot="drawer-bottom-surface"])
+        > [data-slot="page-bottom-surface"] {
+        height: 11px;
+        animation: none;
+      }
+
+      body:has([data-page-surface="storefront"]) > [data-slot="page-bottom-surface"] {
+        display: none;
+      }
+    }
+  }
+
+  @keyframes refresh-page-bottom-surface {
+    /* A geometry change prompts Safari to sample the page again after closing. */
+    from { height: 13px; }
+    to { height: 12px; }
+  }
+
   .dz-shell { width: min(100%, 74rem); margin-inline: auto; }
   .dz-page { width: min(100%, 66rem); margin-inline: auto; padding: clamp(1rem, 4vw, 2.5rem); }
   .dz-panel { border: 1px solid var(--border); border-radius: var(--radius-xl); background: var(--card); }
@@ -90,5 +198,47 @@
     background-color: var(--card);
     background-image: linear-gradient(to right, #dededb80 1px, transparent 1px), linear-gradient(to bottom, #dededb80 1px, transparent 1px);
     background-size: 24px 24px;
+  }
+}
+
+@utility responsive-drawer-popup {
+  & > :has(> [data-slot="scroll-area-viewport"]) {
+    display: grid;
+    grid-template-rows: minmax(0, 1fr);
+
+    & > [data-slot="scroll-area-viewport"] {
+      height: auto;
+      min-height: 0;
+    }
+  }
+}
+
+@utility centered-drawer-viewport {
+  --drawer-bottom-surface-display: none;
+  --drawer-edge-layer: 50;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  place-items: center;
+  padding: var(--drawer-dialog-gutter, 18px 16px);
+
+  & > [data-slot="drawer-popup"] {
+    grid-row: 1;
+    margin: 0;
+    padding-bottom: 0;
+    transition: opacity .18s ease, transform .18s ease;
+  }
+
+  & > [data-slot="drawer-popup"]::after,
+  & > [data-slot="drawer-popup"] > [data-slot="drawer-bar"] {
+    display: none;
+  }
+
+  & > [data-slot="drawer-popup"]:is([data-starting-style], [data-ending-style]) {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    & > [data-slot="drawer-popup"] { transition: none; }
   }
 }

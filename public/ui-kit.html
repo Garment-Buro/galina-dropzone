@@ -1,0 +1,2839 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Типографика — Atelier Collaba UI Kit</title>
+  <style>
+    @font-face {
+      font-family: Inter;
+      src: url("./ui-kit/InterVariable.woff2") format("woff2");
+      font-style: normal;
+      font-weight: 100 900;
+      font-display: swap;
+    }
+
+    :root {
+      color-scheme: light;
+      --atelier-font: Inter, Arial, sans-serif;
+      --atelier-mono: ui-monospace, SFMono-Regular, Consolas, monospace;
+      --atelier-color-text-primary: #23262c;
+      --atelier-color-text-secondary: #5c616a;
+      --atelier-color-text-inverse: #fbfbfb;
+      --atelier-color-text-inverse-secondary: #d1d5db;
+      --atelier-color-text-accent: #0010fc;
+      --atelier-color-accent-hover: #000aaf;
+      --atelier-color-surface-light: #fbfbfb;
+      --atelier-color-surface-dark: #23262c;
+      --atelier-color-surface-purchase: #ff961d;
+      --atelier-color-surface-muted: #f0f0ee;
+      --atelier-color-destructive: #ae241d;
+      --atelier-color-error-surface: #f9eae8;
+      --atelier-color-success: #1d5b38;
+      --atelier-color-success-surface: #e8f3ea;
+      --atelier-color-border: #dededb;
+      --atelier-color-border-strong: #898c91;
+      --atelier-space-4: .25rem;
+      --atelier-space-8: .5rem;
+      --atelier-space-16: 1rem;
+      --atelier-radius: .75rem;
+      --atelier-type-page: 700 2rem/2.375rem var(--atelier-font);
+      --atelier-type-section: 700 1.5rem/1.875rem var(--atelier-font);
+      --atelier-type-item: 700 1.25rem/1.625rem var(--atelier-font);
+      --atelier-type-body: 400 1rem/1.5rem var(--atelier-font);
+      --atelier-type-small: 400 .875rem/1.25rem var(--atelier-font);
+      --atelier-type-label: 600 .875rem/1.25rem var(--atelier-font);
+      --atelier-type-action-large: 600 1rem/1.5rem var(--atelier-font);
+      --atelier-type-caption: 400 .75rem/1rem var(--atelier-font);
+      --atelier-type-metric: 700 2.625rem/3rem var(--atelier-font);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font: var(--atelier-type-body);
+      color: var(--atelier-color-text-primary);
+      background: #fff;
+    }
+
+    :where(h1, h2, h3, h4, p, dl, dd, ul) { margin: 0; }
+
+    :where(a, button):focus-visible {
+      outline: 2px solid var(--atelier-color-text-accent);
+      outline-offset: 3px;
+      border-radius: 2px;
+    }
+
+    .type-page { font: var(--atelier-type-page); }
+    .type-section { font: var(--atelier-type-section); }
+    .type-item { font: var(--atelier-type-item); }
+    .type-body { font: var(--atelier-type-body); }
+    .type-small { font: var(--atelier-type-small); }
+    .type-label { font: var(--atelier-type-label); }
+    .type-action-large { font: var(--atelier-type-action-large); }
+    .type-caption { font: var(--atelier-type-caption); }
+    .type-metric {
+      font: var(--atelier-type-metric);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .muted { color: var(--atelier-color-text-secondary); }
+    .accent { color: var(--atelier-color-text-accent); }
+
+    .text-underline,
+    .text-link {
+      text-decoration-line: underline;
+      text-decoration-thickness: .075em;
+      text-underline-offset: .18em;
+    }
+
+    .text-link {
+      --link-tone: var(--atelier-color-text-accent);
+      --link-hover-tone: var(--atelier-color-accent-hover);
+      color: var(--link-color, var(--link-tone));
+    }
+
+    .text-link:hover { color: var(--link-hover-color, var(--link-color, var(--link-hover-tone))); }
+
+    .text-link[data-tone="ink"] {
+      --link-tone: var(--atelier-color-text-primary);
+      --link-hover-tone: var(--atelier-color-text-accent);
+    }
+
+    .text-link[data-tone="muted"] {
+      --link-tone: var(--atelier-color-text-secondary);
+      --link-hover-tone: var(--atelier-color-text-primary);
+    }
+
+    .text-link[data-tone="inverse"] {
+      --link-tone: var(--atelier-color-text-inverse);
+      --link-hover-tone: var(--atelier-color-text-inverse-secondary);
+    }
+
+    .text-link[data-tone="inverse"]:focus-visible { outline-color: var(--atelier-color-text-inverse); }
+
+    .icon-text {
+      display: inline-flex;
+      align-items: baseline;
+      gap: var(--atelier-space-8);
+      max-inline-size: 100%;
+    }
+
+    .icon {
+      flex: none;
+      inline-size: 1em;
+      block-size: 1em;
+      align-self: center;
+      color: var(--icon-color, inherit);
+      stroke-width: var(--icon-stroke-width, 1.75);
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .kit-button[aria-expanded="true"] .disclosure-icon { transform: rotate(180deg); }
+
+    .heading-block {
+      display: grid;
+      gap: var(--atelier-space-8);
+      overflow-wrap: anywhere;
+    }
+
+    .label-value,
+    .metric {
+      display: grid;
+      gap: var(--atelier-space-4);
+      overflow-wrap: anywhere;
+    }
+
+    .metric {
+      padding: var(--atelier-space-16);
+      border-radius: var(--atelier-radius);
+      background: var(--atelier-color-surface-light);
+      border: 1px solid var(--atelier-color-border);
+    }
+
+    .metric--dark {
+      color: var(--atelier-color-text-inverse);
+      background: var(--atelier-color-surface-dark);
+      border-color: transparent;
+    }
+
+    .metric--dark .muted { color: var(--atelier-color-text-inverse-secondary); }
+
+    .shell {
+      inline-size: min(100%, 70rem);
+      margin-inline: auto;
+      padding-inline: clamp(1rem, 4vw, 2.5rem);
+    }
+
+    .masthead { border-block-end: 1px solid var(--atelier-color-border); }
+
+    .masthead-inner {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      column-gap: 2rem;
+      row-gap: var(--atelier-space-4);
+      padding-block: .75rem;
+    }
+
+    .nav {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0 var(--atelier-space-16);
+    }
+
+    .nav .text-link {
+      display: inline-flex;
+      align-items: center;
+      min-block-size: 2.75rem;
+    }
+
+    main {
+      display: grid;
+      gap: clamp(2.5rem, 6vw, 4rem);
+      padding-block: 2rem 4rem;
+    }
+
+    .kit-section {
+      display: grid;
+      gap: var(--atelier-space-16);
+      scroll-margin-block-start: var(--atelier-space-16);
+    }
+
+    .section-heading {
+      padding-block-end: var(--atelier-space-8);
+      border-block-end: 1px solid var(--atelier-color-text-primary);
+    }
+
+    .type-row {
+      display: grid;
+      grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr);
+      align-items: center;
+      gap: var(--atelier-space-16);
+      min-block-size: 4.5rem;
+      padding-block: .75rem;
+      border-block-end: 1px solid var(--atelier-color-border);
+      overflow-wrap: anywhere;
+    }
+
+    .type-role {
+      display: grid;
+      gap: var(--atelier-space-4);
+    }
+
+    code {
+      font: .75rem/1rem var(--atelier-mono);
+      color: var(--atelier-color-text-secondary);
+    }
+
+    .colors {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+      gap: var(--atelier-space-8);
+      list-style: none;
+      padding: 0;
+    }
+
+    .swatch {
+      display: grid;
+      gap: var(--atelier-space-4);
+      padding: .75rem;
+      border: 1px solid var(--atelier-color-border);
+      border-radius: var(--atelier-radius);
+      background: var(--atelier-color-surface-light);
+    }
+
+    .swatch--dark {
+      color: var(--atelier-color-text-inverse);
+      border-color: transparent;
+      background: var(--atelier-color-surface-dark);
+    }
+
+    .swatch--purchase {
+      border-color: transparent;
+      background: var(--atelier-color-surface-purchase);
+    }
+
+    .swatch--dark code { color: var(--atelier-color-text-inverse-secondary); }
+    .swatch--purchase code { color: inherit; }
+
+    .example-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: var(--atelier-space-16);
+    }
+
+    .example {
+      display: grid;
+      align-content: start;
+      gap: var(--atelier-space-8);
+      min-inline-size: 0;
+      padding: var(--atelier-space-16);
+      border: 1px solid var(--atelier-color-border);
+      border-radius: var(--atelier-radius);
+      background: var(--atelier-color-surface-light);
+    }
+
+    .example > .text-link {
+      justify-self: start;
+      align-items: center;
+      min-block-size: 2.75rem;
+    }
+
+    .example > .kit-button[data-variant="text"] {
+      --button-padding: 0rem;
+      justify-self: start;
+      text-align: start;
+    }
+
+    .link-colors,
+    .button-samples {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+      gap: var(--atelier-space-8);
+    }
+
+    .link-sample {
+      display: grid;
+      align-content: start;
+      padding-inline: .75rem;
+      padding-block-start: .625rem;
+      border: 1px solid var(--atelier-color-border);
+      border-radius: var(--atelier-radius);
+    }
+
+    .link-sample .text-link {
+      justify-self: start;
+      align-items: center;
+      min-block-size: 2.75rem;
+    }
+
+    .link-sample--dark {
+      color: var(--atelier-color-text-inverse);
+      border-color: transparent;
+      background: var(--atelier-color-surface-dark);
+    }
+
+    .link-sample--dark code { color: var(--atelier-color-text-inverse-secondary); }
+
+    .kit-button {
+      --button-bg: var(--atelier-color-surface-dark);
+      --button-ink: var(--atelier-color-text-inverse);
+      --button-stroke: transparent;
+      --button-inverse-ink: var(--button-bg);
+      --button-hover: color-mix(in srgb, var(--button-bg), var(--button-ink) 8%);
+      --button-soft-hover: color-mix(in srgb, var(--button-bg), white 12%);
+      --button-active: color-mix(in srgb, var(--button-bg), var(--button-ink) 14%);
+      --button-feedback-duration: 220ms;
+      --button-icon-progress: 0%;
+      --button-icon-angle: 0deg;
+      --button-height: 2.75rem;
+      --button-padding: 1rem;
+      --button-font: var(--atelier-type-label);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: var(--atelier-space-8);
+      min-inline-size: 0;
+      max-inline-size: 100%;
+      min-block-size: var(--button-height);
+      padding: .375rem var(--button-padding);
+      border: 1px solid var(--button-stroke);
+      border-radius: .625rem;
+      font: var(--button-font);
+      color: var(--button-ink);
+      text-align: center;
+      background-color: var(--button-bg);
+      cursor: pointer;
+      transition:
+        background-color var(--button-feedback-duration) ease-out,
+        border-color var(--button-feedback-duration) ease-out,
+        color var(--button-feedback-duration) ease-out;
+    }
+
+    .kit-button span { overflow-wrap: anywhere; }
+
+    .kit-button[data-tone="blue"] {
+      --button-bg: var(--atelier-color-text-accent);
+      --button-hover: #2432ff;
+      --button-active: #0b1bdc;
+    }
+
+    .kit-button[data-tone="orange"] {
+      --button-bg: var(--atelier-color-surface-purchase);
+      --button-ink: var(--atelier-color-text-primary);
+      --button-soft-hover: #ffab43;
+      --button-active: #ffa033;
+      --button-feedback-duration: 280ms;
+    }
+
+    .kit-button[data-variant="secondary"] {
+      --button-bg: var(--atelier-color-surface-muted);
+      --button-ink: var(--atelier-color-text-primary);
+    }
+
+    .kit-button[data-variant="outline"] {
+      --button-bg: var(--atelier-color-surface-light);
+      --button-ink: var(--atelier-color-text-primary);
+      --button-stroke: var(--atelier-color-border-strong);
+      --button-hover: var(--button-bg);
+      --button-active: var(--button-bg);
+      --button-hover-stroke: var(--atelier-color-text-secondary);
+      --button-active-stroke: var(--atelier-color-text-primary);
+    }
+
+    .kit-button[data-variant="ghost"] {
+      --button-bg: transparent;
+      --button-ink: var(--atelier-color-text-primary);
+      --button-hover: var(--atelier-color-surface-muted);
+      --button-active: var(--atelier-color-border);
+    }
+
+    .kit-button[data-variant="text"] {
+      --button-bg: transparent;
+      --button-ink: var(--atelier-color-text-accent);
+      --button-hover: transparent;
+      --button-active: transparent;
+      --button-underline: transparent;
+    }
+
+    .kit-button:is([data-variant="ghost"], [data-variant="text"]) {
+      --button-inverse-ink: var(--atelier-color-surface-light);
+    }
+
+    .kit-button[data-variant="text"] > span {
+      text-decoration-line: underline;
+      text-decoration-color: var(--button-underline);
+      text-underline-offset: .18em;
+      transition: text-decoration-color var(--button-feedback-duration) ease-out;
+    }
+
+    .kit-button[data-variant="destructive"] { --button-bg: var(--atelier-color-destructive); }
+
+    .kit-button[data-hover="invert"] {
+      --button-hover: var(--button-ink);
+      --button-hover-ink: var(--button-inverse-ink);
+      --button-hover-stroke: var(--button-inverse-ink);
+      --button-active: color-mix(in srgb, var(--button-ink), var(--button-inverse-ink) 8%);
+      --button-active-ink: var(--button-inverse-ink);
+      --button-active-stroke: var(--button-inverse-ink);
+    }
+
+    .kit-button[data-hover="darken"] {
+      --button-hover: color-mix(in srgb, var(--button-bg), black 16%);
+      --button-active: color-mix(in srgb, var(--button-bg), black 24%);
+    }
+
+    .kit-button[data-hover="translucent"] {
+      --button-hover: color-mix(in srgb, var(--button-bg) 77%, transparent);
+      --button-active: color-mix(in srgb, var(--button-bg) 87%, transparent);
+    }
+
+    .kit-button[data-hover="soft"] { --button-hover: var(--button-soft-hover); }
+
+    .kit-button[data-size="sm"] {
+      --button-height: 2.25rem;
+      --button-padding: .75rem;
+    }
+
+    .kit-button[data-size="lg"] {
+      --button-height: 3.25rem;
+      --button-padding: 1.25rem;
+      --button-font: var(--atelier-type-action-large);
+    }
+
+    .kit-button[data-icon-only] {
+      inline-size: var(--button-height);
+      padding-inline: 0;
+    }
+
+    .kit-button :is(.icon, .button-icon) {
+      inline-size: 1rem;
+      block-size: 1rem;
+    }
+
+    .kit-button .icon {
+      color: color-mix(in srgb,
+        var(--icon-color, currentColor) calc(100% - var(--button-icon-progress)),
+        var(--icon-hover-color, var(--icon-color, currentColor)));
+      transition:
+        color var(--button-feedback-duration) ease-out,
+        opacity var(--button-feedback-duration) ease-out,
+        transform var(--button-feedback-duration) ease-out;
+    }
+
+    .kit-button[data-icon-hover~="rotate"] > :is(.icon, .button-icon) {
+      transform: rotate(var(--button-icon-angle));
+    }
+
+    .button-icon {
+      display: inline-grid;
+      flex: none;
+      place-items: center;
+      transition: transform var(--button-feedback-duration) ease-out;
+    }
+
+    .button-icon .icon { grid-area: 1 / 1; }
+    .button-icon .icon-default { opacity: calc(100% - var(--button-icon-progress)); }
+    .button-icon .icon-alternate { opacity: var(--button-icon-progress); }
+
+    .kit-button:not(:disabled, [aria-disabled="true"]):is(:focus-visible, [data-demo-state="hover"]) {
+      --button-icon-progress: 100%;
+      --button-icon-angle: var(--icon-hover-rotate, 90deg);
+    }
+
+    .kit-button:not(:disabled, [aria-disabled="true"])[data-demo-state="hover"] {
+      color: var(--button-hover-ink, var(--button-ink));
+      background-color: var(--button-hover);
+      border-color: var(--button-hover-stroke, var(--button-stroke));
+    }
+
+    @media (hover: hover) {
+      .kit-button:not(:disabled, [aria-disabled="true"]):hover {
+        --button-underline: currentColor;
+        --button-icon-progress: 100%;
+        --button-icon-angle: var(--icon-hover-rotate, 90deg);
+        color: var(--button-hover-ink, var(--button-ink));
+        background-color: var(--button-hover);
+        border-color: var(--button-hover-stroke, var(--button-stroke));
+      }
+    }
+
+    .kit-button:not(:disabled, [aria-disabled="true"]):is(:active, [data-demo-state="active"]) {
+      --button-underline: currentColor;
+      color: var(--button-active-ink, var(--button-ink));
+      background-color: var(--button-active);
+      border-color: var(--button-active-stroke, var(--button-stroke));
+    }
+
+    .kit-button:is(:focus-visible, [data-demo-state="focus"]) {
+      outline: 2px solid var(--atelier-color-text-accent);
+      outline-offset: 3px;
+    }
+
+    .kit-button:disabled {
+      opacity: .46;
+      cursor: default;
+    }
+
+    .kit-button[aria-busy="true"] {
+      opacity: 1;
+      cursor: progress;
+    }
+
+    .button-spinner {
+      display: none;
+    }
+
+    .kit-button[aria-busy="true"] .button-spinner {
+      display: block;
+      animation: button-spin .8s linear infinite;
+    }
+
+    .kit-button[aria-busy="true"] .loading-icon { display: none; }
+
+    @keyframes button-spin { to { transform: rotate(1turn); } }
+
+    @media (prefers-reduced-motion: reduce) {
+      .kit-button,
+      .kit-button .icon,
+      .button-icon,
+      .kit-button[data-variant="text"] > span { transition: none; }
+
+      .kit-button[aria-busy="true"] .button-spinner { animation: none; }
+    }
+
+    @media (pointer: coarse) {
+      .kit-button[data-size="sm"] { --button-height: 2.75rem; }
+    }
+
+    .button-group {
+      display: grid;
+      gap: .75rem;
+    }
+
+    .button-sample {
+      display: grid;
+      align-content: start;
+      justify-items: start;
+      gap: .75rem;
+      min-inline-size: 0;
+      padding: .75rem;
+      border: 1px solid var(--atelier-color-border);
+      border-radius: var(--atelier-radius);
+    }
+
+    .button-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: .75rem;
+    }
+
+    .hover-toggle {
+      display: flex;
+      align-items: center;
+      gap: var(--atelier-space-8);
+      justify-self: start;
+      min-block-size: 2.75rem;
+    }
+
+    .hover-toggle input { accent-color: var(--atelier-color-text-accent); }
+
+    .input-samples {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: var(--atelier-space-16);
+    }
+
+    .field-label {
+      display: inline-flex;
+      align-items: baseline;
+      gap: var(--atelier-space-4);
+      justify-self: start;
+      font: var(--atelier-type-label);
+    }
+
+    .field-required { color: var(--atelier-color-destructive); }
+
+    .field-error { color: var(--atelier-color-destructive); }
+
+    .input-control {
+      --input-border: var(--atelier-color-border-strong);
+      --input-ring: var(--atelier-color-text-accent);
+      display: flex;
+      align-items: center;
+      min-inline-size: 0;
+      min-block-size: 2.875rem;
+      border: 1px solid var(--input-border);
+      border-radius: .625rem;
+      background: #fff;
+    }
+
+    .input-control:has(.input[aria-invalid="true"]) {
+      --input-border: var(--atelier-color-destructive);
+      --input-ring: var(--atelier-color-destructive);
+    }
+
+    .input-control:focus-within {
+      border-color: var(--input-ring);
+      outline: 2px solid var(--input-ring);
+      outline-offset: 1px;
+    }
+
+    .input {
+      flex: 1;
+      min-inline-size: 0;
+      min-block-size: 2.75rem;
+      padding: .5rem .75rem;
+      border: 0;
+      border-radius: inherit;
+      outline: none;
+      color: var(--atelier-color-text-primary);
+      background: transparent;
+      font: var(--atelier-type-body);
+    }
+
+    .input::placeholder {
+      color: var(--atelier-color-text-secondary);
+      opacity: 1;
+    }
+
+    .input[type="search"]::-webkit-search-cancel-button {
+      -webkit-appearance: none;
+    }
+
+    .input-control:has(.input-prefix) .input { padding-inline-start: var(--atelier-space-8); }
+    .input-control:has(.input-suffix:not([hidden])) .input { padding-inline-end: var(--atelier-space-8); }
+
+    .input-prefix,
+    .input-suffix {
+      flex: none;
+      color: var(--atelier-color-text-secondary);
+    }
+
+    .input-prefix {
+      display: flex;
+      padding-inline-start: .75rem;
+    }
+
+    .input-suffix { padding-inline-end: .75rem; }
+
+    .input-action {
+      inline-size: 2.75rem;
+      block-size: 2.75rem;
+      padding: 0;
+      border: 0;
+      border-radius: inherit;
+      background: transparent;
+      font: var(--atelier-type-body);
+      cursor: pointer;
+    }
+
+    .input-action:not([hidden]) {
+      display: grid;
+      place-items: center;
+    }
+
+    .input-action:focus-visible { outline-offset: -3px; }
+
+    @media (hover: hover) {
+      .input-action:hover {
+        color: var(--atelier-color-text-primary);
+        background: var(--atelier-color-surface-muted);
+      }
+    }
+
+    .selection-demo {
+      display: flex;
+      flex-direction: column;
+      gap: var(--atelier-space-16);
+    }
+
+    .choice-fieldset {
+      min-inline-size: 0;
+      margin: 0;
+      padding: 0;
+      border: 0;
+    }
+
+    .choice-fieldset > legend { margin-block-end: var(--atelier-space-8); }
+
+    .delivery-options,
+    .selection-field {
+      display: grid;
+      gap: var(--atelier-space-8);
+    }
+
+    .delivery-option,
+    .consent-option {
+      display: flex;
+      align-items: flex-start;
+      gap: var(--atelier-space-8);
+      cursor: pointer;
+    }
+
+    .delivery-option {
+      padding: .75rem;
+      border: 1px solid var(--atelier-color-border);
+      border-radius: .625rem;
+      background: #fff;
+    }
+
+    .delivery-option:has(input:checked) {
+      border-color: var(--atelier-color-text-primary);
+      background: var(--atelier-color-surface-muted);
+    }
+
+    .delivery-option input,
+    .consent-option input {
+      flex: none;
+      inline-size: 1.125rem;
+      block-size: 1.125rem;
+      margin: .0625rem 0 0;
+      accent-color: var(--atelier-color-text-primary);
+      cursor: inherit;
+    }
+
+    .delivery-option span {
+      display: grid;
+      gap: var(--atelier-space-4);
+    }
+
+    .consent-option {
+      align-items: center;
+      min-block-size: 2.75rem;
+    }
+
+    .consent-option input { margin: 0; }
+
+    .select-control { position: relative; }
+
+    .select-trigger {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--atelier-space-8);
+      inline-size: 100%;
+      text-align: start;
+      cursor: pointer;
+    }
+
+    .select-control:has([aria-expanded="true"]) > .input-control { outline: 2px solid var(--atelier-color-text-accent); outline-offset: 1px; }
+    .select-trigger[aria-expanded="true"] > .icon { transform: rotate(180deg); }
+
+    .select-options {
+      position: absolute;
+      z-index: 2;
+      inset-inline: 0;
+      inset-block-start: calc(100% + .375rem);
+      max-block-size: 17.5rem;
+      margin: 0;
+      padding: var(--atelier-space-4);
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      border: 1px solid var(--atelier-color-border);
+      border-radius: .75rem;
+      background: #fff;
+      box-shadow: 0 8px 24px #23262c1a;
+      list-style: none;
+    }
+
+    .select-control[data-side="top"] .select-options {
+      inset-block-start: auto;
+      inset-block-end: calc(100% + .375rem);
+    }
+
+    .select-option {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: var(--atelier-space-8);
+      min-block-size: 2.75rem;
+      padding: var(--atelier-space-8) .75rem;
+      border-radius: .5rem;
+      cursor: pointer;
+    }
+
+    .select-option[data-active] { background: var(--atelier-color-surface-muted); }
+    .select-option[aria-selected="true"] { font: var(--atelier-type-label); }
+    .select-option .icon { visibility: hidden; }
+    .select-option[aria-selected="true"] .icon { visibility: visible; }
+
+    .choice-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: var(--atelier-space-8);
+    }
+
+    .choice-input {
+      position: absolute;
+      inline-size: 1px;
+      block-size: 1px;
+      margin: 0;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+
+    .fabric-option,
+    .segment-option {
+      display: flex;
+      align-items: center;
+      min-block-size: 2.75rem;
+      cursor: pointer;
+    }
+
+    .fabric-option {
+      gap: var(--atelier-space-8);
+      padding: .375rem .5rem;
+      border: 1px solid var(--atelier-color-border);
+      border-radius: .625rem;
+      background: #fff;
+      overflow-wrap: anywhere;
+    }
+
+    .fabric-option:has(input:checked) { border-color: var(--atelier-color-text-primary); }
+
+    .fabric-swatch {
+      display: grid;
+      flex: none;
+      place-items: center;
+      inline-size: 1.25rem;
+      block-size: 1.25rem;
+      border: 1px solid var(--atelier-color-border-strong);
+      border-radius: 50%;
+      color: var(--fabric-ink, var(--atelier-color-text-primary));
+      background: var(--fabric-color);
+    }
+
+    .fabric-swatch .icon {
+      inline-size: .75rem;
+      block-size: .75rem;
+      visibility: hidden;
+    }
+
+    .fabric-option:has(input:checked) .fabric-swatch .icon { visibility: visible; }
+
+    .segments {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: var(--atelier-space-4);
+      padding: var(--atelier-space-4);
+      border-radius: .75rem;
+      background: var(--atelier-color-surface-muted);
+    }
+
+    .segment-option {
+      justify-content: center;
+      padding: .375rem;
+      border-radius: .5rem;
+      text-align: center;
+    }
+
+    .segment-option:has(input:checked) {
+      color: var(--atelier-color-text-inverse);
+      background: var(--atelier-color-surface-dark);
+    }
+
+    .delivery-option:has(input:focus-visible),
+    .consent-option:has(input:focus-visible),
+    .fabric-option:has(input:focus-visible),
+    .segment-option:has(input:focus-visible),
+    .price-range:focus-visible {
+      outline: 2px solid var(--atelier-color-text-accent);
+      outline-offset: 2px;
+    }
+
+    .quantity-row,
+    .selection-line {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--atelier-space-8);
+    }
+
+    .quantity-controls {
+      display: flex;
+      align-items: center;
+      gap: var(--atelier-space-4);
+    }
+
+    .quantity-controls output {
+      display: grid;
+      min-inline-size: 2rem;
+      overflow: hidden;
+      text-align: center;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .quantity-controls output > span { grid-area: 1 / 1; }
+
+    .selection-result {
+      display: grid;
+      gap: var(--atelier-space-4);
+      margin-block-start: auto;
+      padding: .75rem;
+      border: 1px solid var(--atelier-color-border);
+      border-radius: .625rem;
+      background: #fff;
+    }
+
+    .selection-result--dark {
+      color: var(--atelier-color-text-inverse);
+      border-color: transparent;
+      background: var(--atelier-color-surface-dark);
+    }
+
+    .selection-result--dark .muted { color: var(--atelier-color-text-inverse-secondary); }
+    .selection-result output { font-variant-numeric: tabular-nums; }
+
+    .price-range {
+      --range-progress: 32.5%;
+      --range-track: linear-gradient(to right, var(--atelier-color-surface-purchase) var(--range-progress), var(--atelier-color-border) var(--range-progress));
+      --range-thumb-size: 1.25rem;
+      appearance: none;
+      inline-size: 100%;
+      block-size: 2.75rem;
+      margin: 0;
+      border-radius: .5rem;
+      background: transparent;
+      cursor: pointer;
+    }
+
+    .price-range::-webkit-slider-runnable-track {
+      block-size: .375rem;
+      border-radius: 999px;
+      background: var(--range-track);
+    }
+
+    .price-range::-moz-range-track {
+      block-size: .375rem;
+      border-radius: 999px;
+      background: var(--range-track);
+    }
+
+    .price-range::-webkit-slider-thumb {
+      appearance: none;
+      inline-size: var(--range-thumb-size);
+      block-size: var(--range-thumb-size);
+      margin-block-start: calc((.375rem - var(--range-thumb-size)) / 2);
+      border: 0;
+      border-radius: 50%;
+      background: var(--atelier-color-surface-dark);
+      transition: inline-size 180ms ease-out, block-size 180ms ease-out, margin-block-start 180ms ease-out;
+    }
+
+    .price-range::-moz-range-thumb {
+      box-sizing: border-box;
+      inline-size: var(--range-thumb-size);
+      block-size: var(--range-thumb-size);
+      border: 0;
+      border-radius: 50%;
+      background: var(--atelier-color-surface-dark);
+      transition: inline-size 180ms ease-out, block-size 180ms ease-out;
+    }
+
+    @media (hover: hover) {
+      .price-range:hover { --range-thumb-size: 1.4375rem; }
+    }
+
+    .price-range:is(:active, :focus-visible, [data-dragging]) { --range-thumb-size: 1.625rem; }
+
+    @media (prefers-reduced-motion: reduce) {
+      .price-range::-webkit-slider-thumb { transition: none; }
+      .price-range::-moz-range-thumb { transition: none; }
+    }
+
+    .price-range:dir(rtl) {
+      --range-track: linear-gradient(to left, var(--atelier-color-surface-purchase) var(--range-progress), var(--atelier-color-border) var(--range-progress));
+    }
+
+    @media (forced-colors: active) {
+      .price-range { appearance: auto; }
+    }
+
+    html:has(.kit-dialog[open]) { overflow: hidden; }
+
+    .kit-dialog {
+      --dialog-padding: clamp(1rem, 3vw, 1.5rem);
+      position: fixed;
+      inset: 0;
+      inline-size: min(calc(100% - 2rem), 29rem);
+      max-inline-size: none;
+      max-block-size: calc(100dvh - 2rem);
+      margin: auto;
+      padding: 0;
+      overflow: hidden;
+      border: 1px solid var(--atelier-color-border);
+      border-radius: 1.125rem;
+      color: var(--atelier-color-text-primary);
+      background: var(--atelier-color-surface-light);
+      box-shadow: 0 16px 48px #23262c2e;
+    }
+
+    .kit-dialog::backdrop { background: #23262c80; }
+    .kit-dialog[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); }
+
+    .dialog-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--atelier-space-8);
+      padding: var(--dialog-padding) var(--dialog-padding) var(--atelier-space-8);
+    }
+
+    .dialog-header > .kit-button { flex: none; }
+
+    .dialog-body {
+      display: grid;
+      align-content: start;
+      gap: var(--atelier-space-16);
+      min-block-size: 0;
+      padding: var(--atelier-space-8) var(--dialog-padding) var(--dialog-padding);
+      overflow-y: auto;
+      overscroll-behavior: contain;
+    }
+
+    .dialog-footer {
+      display: grid;
+      gap: var(--atelier-space-8);
+      padding: .875rem var(--dialog-padding) var(--dialog-padding);
+      border-block-start: 1px solid var(--atelier-color-border);
+    }
+
+    .dialog-feedback:empty {
+      position: absolute;
+      inline-size: 1px;
+      block-size: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+    .checkout-dialog { inline-size: min(calc(100% - 2rem), 34rem); }
+    .checkout-dialog[open] { grid-template-rows: auto minmax(0, 1fr) auto; }
+    .sheet-handle { display: none; }
+
+    .checkout-summary {
+      display: grid;
+      gap: var(--atelier-space-8);
+    }
+
+    .checkout-summary dd {
+      font: var(--atelier-type-label);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .demo-width-controls {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: var(--atelier-space-8) var(--atelier-space-16);
+    }
+
+    .demo-width-controls > legend { float: inline-start; margin: .875rem var(--atelier-space-16) .5rem 0; }
+    .demo-width-controls .segments { inline-size: min(100%, 24rem); }
+
+    .navigation-preview {
+      container: navigation-preview / inline-size;
+      display: grid;
+      gap: var(--atelier-space-16);
+      justify-self: center;
+      inline-size: 100%;
+      min-inline-size: 0;
+    }
+
+    .navigation-preview[data-preview-width="390"] { max-inline-size: 390px; }
+    .navigation-preview[data-preview-width="560"] { max-inline-size: 560px; }
+
+    .navigation-example { gap: .75rem; }
+
+    .category-strip {
+      display: flex;
+      gap: .375rem;
+      overflow-x: auto;
+      scrollbar-width: thin;
+      padding: 3px 3px .375rem;
+      scroll-snap-type: inline proximity;
+      scroll-padding-inline: 3px;
+    }
+
+    .category-strip .kit-button {
+      --button-padding: .625rem;
+      flex: none;
+      border-radius: 999px;
+      white-space: nowrap;
+      scroll-snap-align: start;
+    }
+
+    .category-strip .kit-button[aria-pressed="true"] {
+      --button-bg: var(--atelier-color-surface-dark);
+      --button-ink: var(--atelier-color-text-inverse);
+      --button-stroke: var(--atelier-color-surface-dark);
+      --button-hover-stroke: var(--atelier-color-surface-dark);
+      --button-active-stroke: var(--atelier-color-surface-dark);
+    }
+
+    .category-products {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: var(--atelier-space-8);
+      padding: 0;
+      list-style: none;
+    }
+
+    .category-product:not([hidden]) {
+      display: flex;
+      align-items: center;
+      gap: var(--atelier-space-8);
+      min-inline-size: 0;
+      min-block-size: 3.375rem;
+      padding: var(--atelier-space-4);
+      border: 1px solid var(--atelier-color-border);
+      border-radius: .625rem;
+      background: #fff;
+      overflow-wrap: anywhere;
+    }
+
+    .category-product img {
+      flex: none;
+      inline-size: 2rem;
+      block-size: 2rem;
+      object-fit: contain;
+      border-radius: .25rem;
+    }
+
+    .cabinet-demo {
+      display: grid;
+      grid-template-areas: "content" "navigation";
+      overflow: hidden;
+      border: 1px solid var(--atelier-color-border);
+      border-radius: var(--atelier-radius);
+      background: #fff;
+    }
+
+    .cabinet-content {
+      grid-area: content;
+      min-inline-size: 0;
+      min-block-size: 8rem;
+      padding: var(--atelier-space-16);
+      overflow-wrap: anywhere;
+    }
+
+    .cabinet-pane:not([hidden]) { display: grid; align-content: start; gap: var(--atelier-space-8); }
+
+    .cabinet-navigation {
+      grid-area: navigation;
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      align-content: start;
+      gap: 2px;
+      padding: var(--atelier-space-4);
+      border-block-start: 1px solid var(--atelier-color-border);
+      background: var(--atelier-color-surface-light);
+    }
+
+    .cabinet-navigation a {
+      display: grid;
+      align-content: center;
+      justify-items: center;
+      gap: var(--atelier-space-4);
+      min-inline-size: 0;
+      min-block-size: 3.375rem;
+      padding: .375rem .125rem;
+      border-radius: .5rem;
+      color: var(--atelier-color-text-secondary);
+      text-align: center;
+      text-decoration: none;
+      overflow-wrap: anywhere;
+    }
+
+    .cabinet-navigation a .icon { inline-size: 1.125rem; block-size: 1.125rem; }
+
+    .cabinet-navigation a[aria-current="page"] {
+      color: var(--atelier-color-text-primary);
+      background: var(--atelier-color-surface-muted);
+      font-weight: 600;
+    }
+
+    .cabinet-navigation a:focus-visible { outline-offset: -2px; }
+
+    .partner-steps {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: var(--atelier-space-8);
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    .partner-step {
+      display: grid;
+      justify-items: start;
+      gap: var(--atelier-space-8);
+      min-inline-size: 0;
+      padding-block-start: .625rem;
+      border-block-start: .25rem solid var(--atelier-color-border);
+      color: var(--atelier-color-text-secondary);
+      overflow-wrap: anywhere;
+    }
+
+    .partner-step:is([aria-current="step"], [data-completed]) {
+      border-color: var(--atelier-color-surface-purchase);
+      color: var(--atelier-color-text-primary);
+    }
+
+    .partner-step-number {
+      display: grid;
+      place-items: center;
+      inline-size: 1.75rem;
+      block-size: 1.75rem;
+      border-radius: 50%;
+      background: var(--atelier-color-surface-muted);
+    }
+
+    .partner-step[aria-current="step"] .partner-step-number { background: var(--atelier-color-surface-purchase); }
+    .partner-step[data-completed] .partner-step-number { background: var(--atelier-color-success-surface); color: var(--atelier-color-success); }
+    .partner-step:not([data-completed]) .partner-step-number .icon,
+    .partner-step[data-completed] .partner-step-number [data-step-number] { display: none; }
+
+    .state-examples {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: var(--atelier-space-8);
+    }
+
+    .state-example {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      align-items: start;
+      gap: .75rem;
+      padding: .75rem;
+      border: 1px solid var(--atelier-color-border);
+      border-radius: .625rem;
+      background: #fff;
+    }
+
+    .state-symbol {
+      display: grid;
+      place-items: center;
+      inline-size: 2.25rem;
+      block-size: 2.25rem;
+      border-radius: .5rem;
+      color: var(--atelier-color-text-primary);
+      background: var(--atelier-color-surface-muted);
+    }
+
+    .state-symbol > .icon { inline-size: 1.125rem; block-size: 1.125rem; }
+    .state-example[data-state="loading"] .state-symbol .icon { animation: button-spin .9s linear infinite; }
+
+    .state-example[data-state="error"] .state-symbol {
+      color: var(--atelier-color-destructive);
+      background: var(--atelier-color-error-surface);
+    }
+
+    .state-example[data-state="success"] .state-symbol {
+      color: var(--atelier-color-success);
+      background: var(--atelier-color-success-surface);
+    }
+
+    .state-copy { display: grid; gap: var(--atelier-space-4); overflow-wrap: anywhere; }
+    .state-copy .kit-button { justify-self: start; margin-inline-start: -1rem; }
+    .state-copy .text-link { justify-self: start; display: inline-flex; align-items: center; min-block-size: 2.75rem; }
+
+    @media (prefers-reduced-motion: reduce) {
+      .state-example[data-state="loading"] .state-symbol .icon { animation: none; }
+    }
+
+    @container navigation-preview (min-width: 44rem) {
+      .category-strip { flex-wrap: wrap; overflow: visible; }
+      .category-products { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .cabinet-demo { grid-template-areas: "navigation content"; grid-template-columns: 12rem minmax(0, 1fr); }
+      .cabinet-navigation {
+        grid-template-columns: minmax(0, 1fr);
+        padding: var(--atelier-space-8);
+        border-block-start: 0;
+        border-inline-end: 1px solid var(--atelier-color-border);
+      }
+
+      .cabinet-navigation a {
+        grid-template-columns: auto minmax(0, 1fr);
+        align-items: center;
+        justify-items: start;
+        min-block-size: 2.75rem;
+        padding-inline: var(--atelier-space-8);
+        font-size: .875rem;
+        text-align: start;
+      }
+
+      .cabinet-content { padding: 1.25rem; }
+      .state-examples { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
+    @media (max-width: 799px) {
+      .checkout-dialog {
+        inset-block-start: auto;
+        margin: 0 auto;
+        inline-size: 100%;
+        max-block-size: calc(100dvh - max(1rem, env(safe-area-inset-top)));
+        border-radius: 1.25rem 1.25rem 0 0;
+        transform: translateY(var(--sheet-offset, 0px));
+      }
+
+      .checkout-dialog[open] { grid-template-rows: auto auto minmax(0, 1fr) auto; }
+      .checkout-dialog .dialog-header { padding-block-start: 0; }
+      .checkout-dialog .dialog-footer { padding-block-end: max(var(--dialog-padding), env(safe-area-inset-bottom)); }
+
+      .sheet-handle {
+        display: grid;
+        place-items: center;
+        block-size: 2.75rem;
+        touch-action: none;
+        cursor: grab;
+        user-select: none;
+      }
+
+      .sheet-handle::before {
+        content: "";
+        inline-size: 2.75rem;
+        block-size: .25rem;
+        border-radius: 999px;
+        background: var(--atelier-color-border-strong);
+      }
+    }
+
+    #button-feedback { min-block-size: 1.25rem; }
+
+    #order-details {
+      padding-block-start: var(--atelier-space-8);
+      border-block-start: 1px solid var(--atelier-color-border);
+    }
+
+    @media (max-width: 26rem) {
+      .type-row {
+        grid-template-columns: minmax(0, 1fr);
+        gap: var(--atelier-space-8);
+      }
+    }
+
+    @media (min-width: 26rem) and (max-width: 45.99rem) {
+      .hover-color-samples { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
+    @media (min-width: 46rem) {
+      .type-row { grid-template-columns: 14rem minmax(0, 1fr); }
+      .example-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .example-grid--blocks { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .button-samples--variants { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    }
+
+    @media (min-width: 60rem) {
+      .input-samples { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
+  </style>
+</head>
+<body>
+  <svg width="0" height="0" aria-hidden="true" focusable="false" style="position: absolute">
+    <symbol id="icon-arrow-right" viewBox="0 0 24 24">
+      <path d="M5 12h14M12 5l7 7-7 7"></path>
+    </symbol>
+    <symbol id="icon-info" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="10"></circle>
+      <path d="M12 16v-4m0-4h.01"></path>
+    </symbol>
+    <symbol id="icon-chevron-down" viewBox="0 0 24 24">
+      <path d="m6 9 6 6 6-6"></path>
+    </symbol>
+    <symbol id="icon-plus" viewBox="0 0 24 24">
+      <path d="M12 5v14M5 12h14"></path>
+    </symbol>
+    <symbol id="icon-minus" viewBox="0 0 24 24">
+      <path d="M5 12h14"></path>
+    </symbol>
+    <symbol id="icon-check" viewBox="0 0 24 24">
+      <path d="m5 12 4 4L19 6"></path>
+    </symbol>
+    <symbol id="icon-circle-arrow-right" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="10"></circle>
+      <path d="M8 12h8m-4-4 4 4-4 4"></path>
+    </symbol>
+    <symbol id="icon-refresh" viewBox="0 0 24 24">
+      <path d="M20 11a8 8 0 0 0-13.6-5.7L4 8m0-4v4h4m-4 5a8 8 0 0 0 13.6 5.7L20 16m0 4v-4h-4"></path>
+    </symbol>
+    <symbol id="icon-loader" viewBox="0 0 24 24">
+      <path d="M21 12a9 9 0 1 1-9-9"></path>
+    </symbol>
+    <symbol id="icon-search" viewBox="0 0 24 24">
+      <circle cx="11" cy="11" r="7"></circle>
+      <path d="m16 16 4 4"></path>
+    </symbol>
+    <symbol id="icon-x" viewBox="0 0 24 24">
+      <path d="m6 6 12 12M18 6 6 18"></path>
+    </symbol>
+    <symbol id="icon-box" viewBox="0 0 24 24">
+      <path d="M4 7 12 3l8 4v10l-8 4-8-4V7Zm0 0 8 4 8-4m-8 4v10"></path>
+    </symbol>
+    <symbol id="icon-chart" viewBox="0 0 24 24">
+      <path d="M4 4v16h16M8 16v-3m5 3V9m5 7V6"></path>
+    </symbol>
+    <symbol id="icon-wallet" viewBox="0 0 24 24">
+      <path d="M20 8V6a2 2 0 0 0-2-2H6a3 3 0 0 0 0 6h13a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H6a3 3 0 0 1-3-3V7m18 6h-4a2 2 0 0 0 0 4h4"></path>
+    </symbol>
+    <symbol id="icon-profile" viewBox="0 0 24 24">
+      <circle cx="12" cy="8" r="3.5"></circle>
+      <path d="M5 20v-1a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v1"></path>
+    </symbol>
+    <symbol id="icon-alert" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="9"></circle>
+      <path d="M12 8v5m0 3h.01"></path>
+    </symbol>
+  </svg>
+
+  <header class="masthead">
+    <div class="shell masthead-inner">
+      <p class="type-label">Atelier Collaba · UI Kit</p>
+      <nav class="nav type-label" aria-label="Разделы UI-кита">
+        <a class="text-link" href="#scale">Шкала</a>
+        <a class="text-link" href="#colors">Цвета</a>
+        <a class="text-link" href="#inline-text">Ссылки и иконки</a>
+        <a class="text-link" href="#buttons">Кнопки</a>
+        <a class="text-link" href="#inputs">Поля ввода</a>
+        <a class="text-link" href="#selection-controls">Выбор</a>
+        <a class="text-link" href="#dialog-demos">Окна</a>
+        <a class="text-link" href="#navigation-states">Навигация</a>
+        <a class="text-link" href="#text-blocks">Блоки</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="shell">
+    <header class="heading-block">
+      <h1 class="type-page">Типографика</h1>
+      <p class="muted">Inter · Regular, Semi Bold и Bold</p>
+    </header>
+
+    <section class="kit-section" id="scale" aria-labelledby="scale-title">
+      <h2 class="section-heading type-section" id="scale-title">Текстовые стили</h2>
+      <dl>
+        <div class="type-row">
+          <dt class="type-role"><span class="type-label">Заголовок страницы</span><code>32 / 38 · Bold</code></dt>
+          <dd class="type-page">Открыть продажи</dd>
+        </div>
+        <div class="type-row">
+          <dt class="type-role"><span class="type-label">Заголовок раздела</span><code>24 / 30 · Bold</code></dt>
+          <dd class="type-section">Динамика продаж</dd>
+        </div>
+        <div class="type-row">
+          <dt class="type-role"><span class="type-label">Заголовок карточки</span><code>20 / 26 · Bold</code></dt>
+          <dd class="type-item">Худи Atelier Collaba</dd>
+        </div>
+        <div class="type-row">
+          <dt class="type-role"><span class="type-label">Основной текст</span><code>16 / 24 · Regular</code></dt>
+          <dd class="type-body">Настрой размер, цвет и надпись.</dd>
+        </div>
+        <div class="type-row">
+          <dt class="type-role"><span class="type-label">Малый текст</span><code>14 / 20 · Regular</code></dt>
+          <dd class="type-small">Выбери удобный способ доставки.</dd>
+        </div>
+        <div class="type-row">
+          <dt class="type-role"><span class="type-label">Метка и действие</span><code>14 / 20 · Semi Bold</code></dt>
+          <dd class="type-label">Добавить надпись</dd>
+        </div>
+        <div class="type-row">
+          <dt class="type-role"><span class="type-label">Крупное действие</span><code>16 / 24 · Semi Bold</code></dt>
+          <dd class="type-action-large">Продолжить</dd>
+        </div>
+        <div class="type-row">
+          <dt class="type-role"><span class="type-label">Подпись</span><code>12 / 16 · Regular</code></dt>
+          <dd class="type-caption muted">Ожидает начисления</dd>
+        </div>
+        <div class="type-row">
+          <dt class="type-role"><span class="type-label">Крупная метрика</span><code>42 / 48 · Bold</code></dt>
+          <dd class="type-metric">39 000 ₽</dd>
+        </div>
+      </dl>
+    </section>
+
+    <section class="kit-section" id="colors" aria-labelledby="colors-title">
+      <h2 class="section-heading type-section" id="colors-title">Цвет текста</h2>
+      <ul class="colors">
+        <li class="swatch"><span class="type-label">Основной</span><code>#23262C</code></li>
+        <li class="swatch"><span class="type-label muted">Вторичный</span><code>#5C616A</code></li>
+        <li class="swatch swatch--dark"><span class="type-label">На тёмном</span><code>#FBFBFB</code></li>
+        <li class="swatch"><span class="type-label accent">Синий акцент</span><code>#0010FC</code></li>
+        <li class="swatch swatch--purchase"><span class="type-label">На оранжевом</span><code>фон #FF961D</code></li>
+      </ul>
+    </section>
+
+    <section class="kit-section" id="inline-text" aria-labelledby="inline-title">
+      <h2 class="section-heading type-section" id="inline-title">Подчёркивание, ссылки и иконки</h2>
+      <div class="example-grid">
+        <article class="example">
+          <h3 class="type-label">Подчёркнутый текст</h3>
+          <p>Выбери <span class="text-underline">удобный способ доставки</span>.</p>
+        </article>
+        <article class="example">
+          <h3 class="type-label">Текст с иконкой</h3>
+          <p class="icon-text">
+            <svg class="icon" fill="none" stroke="currentColor" aria-hidden="true" focusable="false"><use href="#icon-info"></use></svg>
+            <span>Выплаты доступны после проверки.</span>
+          </p>
+        </article>
+        <article class="example">
+          <h3 class="type-label">Ссылка со стрелкой</h3>
+          <a class="text-link icon-text" data-tone="ink" href="#text-blocks">
+            <span>Перейти к примерам блоков</span>
+            <svg class="icon" fill="none" stroke="currentColor" aria-hidden="true" focusable="false"><use href="#icon-arrow-right"></use></svg>
+          </a>
+        </article>
+        <article class="example">
+          <h3 class="type-label">Текстовая кнопка</h3>
+          <button class="kit-button" data-variant="text" id="details-toggle" type="button" aria-expanded="false" aria-controls="order-details">
+            <span>Показать детали заказа</span>
+            <svg class="icon disclosure-icon" fill="none" stroke="currentColor" aria-hidden="true" focusable="false"><use href="#icon-chevron-down"></use></svg>
+          </button>
+          <p class="type-small muted" id="order-details" hidden>Худи Atelier Collaba, графит, размер M.</p>
+        </article>
+      </div>
+      <div class="button-group" id="link-colors">
+        <h3 class="type-item">Цвет ссылки</h3>
+        <div class="link-colors">
+          <div class="link-sample">
+            <p class="type-label">Синий</p>
+            <a class="text-link type-small" href="#buttons">К кнопкам</a>
+          </div>
+          <div class="link-sample">
+            <p class="type-label">Графитовый</p>
+            <a class="text-link type-small" data-tone="ink" href="#buttons">К кнопкам</a>
+          </div>
+          <div class="link-sample">
+            <p class="type-label">Серый</p>
+            <a class="text-link type-small" data-tone="muted" href="#buttons">К кнопкам</a>
+          </div>
+          <div class="link-sample link-sample--dark">
+            <p class="type-label">На тёмном фоне</p>
+            <a class="text-link type-small" data-tone="inverse" href="#buttons">К кнопкам</a>
+          </div>
+        </div>
+        <p class="type-small muted">Укажите <code>data-tone</code> или задайте <code>--link-color</code> для отдельной ссылки. Цвет стрелки меняется вместе с текстом.</p>
+      </div>
+    </section>
+
+    <section class="kit-section" id="buttons" aria-labelledby="buttons-title">
+      <h2 class="section-heading type-section" id="buttons-title">Кнопки</h2>
+      <div class="button-group">
+        <h3 class="type-item">Варианты</h3>
+        <div class="button-samples button-samples--variants">
+          <div class="button-sample">
+            <p class="type-caption muted">Основная</p>
+            <button type="button" class="kit-button" data-hover="invert"><span>Создать вещь</span></button>
+          </div>
+          <div class="button-sample">
+            <p class="type-caption muted">Синий акцент</p>
+            <button type="button" class="kit-button" data-tone="blue" data-hover="darken"><span>Начать</span></button>
+          </div>
+          <div class="button-sample">
+            <p class="type-caption muted">Покупка</p>
+            <button type="button" class="kit-button" data-tone="orange" data-hover="soft"><span>Купить</span></button>
+          </div>
+          <div class="button-sample">
+            <p class="type-caption muted">Второстепенная</p>
+            <button type="button" class="kit-button" data-variant="secondary"><span>Позже</span></button>
+          </div>
+          <div class="button-sample">
+            <p class="type-caption muted">С рамкой</p>
+            <button type="button" class="kit-button" data-variant="outline"><span>Отмена</span></button>
+          </div>
+          <div class="button-sample">
+            <p class="type-caption muted">Прозрачная</p>
+            <button type="button" class="kit-button" data-variant="ghost"><span>Закрыть</span></button>
+          </div>
+          <div class="button-sample">
+            <p class="type-caption muted">Текстовая</p>
+            <button type="button" class="kit-button" data-variant="text"><span>Изменить</span></button>
+          </div>
+          <div class="button-sample">
+            <p class="type-caption muted">Удаление</p>
+            <button type="button" class="kit-button" data-variant="destructive"><span>Удалить черновик</span></button>
+          </div>
+        </div>
+      </div>
+
+      <div class="example-grid">
+        <div class="example">
+          <h3 class="type-item">Размеры</h3>
+          <div class="button-row">
+            <button type="button" class="kit-button" data-size="sm"><span>Малая</span></button>
+            <button type="button" class="kit-button"><span>Средняя</span></button>
+            <button type="button" class="kit-button" data-size="lg"><span>Большая</span></button>
+          </div>
+        </div>
+        <div class="example">
+          <h3 class="type-item">Иконки</h3>
+          <div class="button-row">
+            <button type="button" class="kit-button" data-variant="outline">
+              <svg class="icon" fill="none" stroke="currentColor" aria-hidden="true" focusable="false"><use href="#icon-plus"></use></svg>
+              <span>Добавить</span>
+            </button>
+            <button type="button" class="kit-button">
+              <span>Продолжить</span>
+              <svg class="icon" fill="none" stroke="currentColor" aria-hidden="true" focusable="false"><use href="#icon-arrow-right"></use></svg>
+            </button>
+            <button type="button" class="kit-button" data-variant="outline" data-icon-only aria-label="Добавить вещь">
+              <svg class="icon" fill="none" stroke="currentColor" aria-hidden="true" focusable="false"><use href="#icon-plus"></use></svg>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="button-group" id="hover-effects">
+        <h3 class="type-item">Эффекты наведения</h3>
+        <label class="hover-toggle type-small">
+          <input type="checkbox" id="show-hover-effects">
+          Показать эффекты без наведения
+        </label>
+        <div class="button-samples hover-color-samples">
+          <div class="button-sample">
+            <p class="type-caption muted">Инверсия</p>
+            <button type="button" class="kit-button" data-hover="invert" data-hover-example>
+              <span>Создать вещь</span>
+            </button>
+          </div>
+          <div class="button-sample">
+            <p class="type-caption muted">Затемнение</p>
+            <button type="button" class="kit-button" data-tone="blue" data-hover="darken" data-hover-example>
+              <span>Начать</span>
+            </button>
+          </div>
+          <div class="button-sample">
+            <p class="type-caption muted">Прозрачность фона</p>
+            <button type="button" class="kit-button" data-hover="translucent" data-hover-example>
+              <span>Сохранить</span>
+            </button>
+          </div>
+          <div class="button-sample">
+            <p class="type-caption muted">Осветление</p>
+            <button type="button" class="kit-button" data-tone="orange" data-hover="soft" data-hover-example>
+              <span>Купить</span>
+            </button>
+          </div>
+        </div>
+        <div class="button-samples">
+          <div class="button-sample">
+            <p class="type-caption muted">Замена иконки</p>
+            <button type="button" class="kit-button" data-variant="outline" data-hover-example>
+              <span>Открыть</span>
+              <span class="button-icon" aria-hidden="true">
+                <svg class="icon icon-default" fill="none" stroke="currentColor" focusable="false"><use href="#icon-arrow-right"></use></svg>
+                <svg class="icon icon-alternate" fill="none" stroke="currentColor" focusable="false"><use href="#icon-circle-arrow-right"></use></svg>
+              </span>
+            </button>
+          </div>
+          <div class="button-sample">
+            <p class="type-caption muted">Поворот иконки</p>
+            <button type="button" class="kit-button" data-variant="outline" data-icon-hover="rotate" data-hover-example style="--icon-hover-rotate: 180deg">
+              <svg class="icon" fill="none" stroke="currentColor" aria-hidden="true" focusable="false"><use href="#icon-refresh"></use></svg>
+              <span>Обновить</span>
+            </button>
+          </div>
+          <div class="button-sample">
+            <p class="type-caption muted">Цвет обводки иконки</p>
+            <button type="button" class="kit-button" data-variant="outline" data-hover-example style="--icon-color: #5c616a; --icon-hover-color: #0010fc; --icon-stroke-width: 2">
+              <svg class="icon" fill="none" stroke="currentColor" aria-hidden="true" focusable="false"><use href="#icon-plus"></use></svg>
+              <span>Добавить</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="button-group">
+        <h3 class="type-item">Состояния</h3>
+        <div class="button-samples">
+          <div class="button-sample">
+            <p class="type-caption muted">Наведение</p>
+            <button type="button" class="kit-button" data-demo-state="hover"><span>Сохранить</span></button>
+          </div>
+          <div class="button-sample">
+            <p class="type-caption muted">Фокус</p>
+            <button type="button" class="kit-button" data-demo-state="focus"><span>Сохранить</span></button>
+          </div>
+          <div class="button-sample">
+            <p class="type-caption muted">Нажатие</p>
+            <button type="button" class="kit-button" data-demo-state="active"><span>Сохранить</span></button>
+          </div>
+          <div class="button-sample">
+            <p class="type-caption muted">Отключена</p>
+            <button type="button" class="kit-button" disabled><span>Сохранить</span></button>
+          </div>
+          <div class="button-sample">
+            <p class="type-caption muted">Загрузка</p>
+            <button type="button" class="kit-button" disabled aria-busy="true">
+              <svg class="icon button-spinner" fill="none" stroke="currentColor" aria-hidden="true" focusable="false"><use href="#icon-loader"></use></svg>
+              <span>Загрузка…</span>
+            </button>
+          </div>
+        </div>
+        <div class="button-row">
+          <button type="button" class="kit-button" data-variant="outline" id="loading-demo">
+            <svg class="icon button-spinner" fill="none" stroke="currentColor" aria-hidden="true" focusable="false"><use href="#icon-loader"></use></svg>
+            <svg class="icon loading-icon" fill="none" stroke="currentColor" aria-hidden="true" focusable="false"><use href="#icon-check"></use></svg>
+            <span>Проверить загрузку</span>
+          </button>
+          <div class="type-small muted" id="button-feedback" role="status"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="kit-section" id="inputs" aria-labelledby="inputs-title">
+      <h2 class="section-heading type-section" id="inputs-title">Поля ввода</h2>
+      <div class="input-samples">
+        <div class="example field">
+          <label class="field-label" for="catalog-search">Поиск по каталогу</label>
+          <div class="input-control">
+            <span class="input-prefix" aria-hidden="true">
+              <svg class="icon" fill="none" stroke="currentColor" focusable="false"><use href="#icon-search"></use></svg>
+            </span>
+            <input class="input" type="search" id="catalog-search" placeholder="Например, худи" value="Худи" autocomplete="off">
+            <button type="button" class="input-suffix input-action" id="clear-catalog-search" aria-label="Очистить поиск">
+              <svg class="icon" fill="none" stroke="currentColor" aria-hidden="true" focusable="false"><use href="#icon-x"></use></svg>
+            </button>
+          </div>
+        </div>
+        <div class="example field">
+          <label class="field-label" for="domain-name">Домен</label>
+          <div class="input-control">
+            <input class="input" type="text" id="domain-name" value="atelier" placeholder="Имя домена" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="domain-suffix">
+            <span class="input-suffix type-body" id="domain-suffix">.com</span>
+          </div>
+        </div>
+        <div class="example field" data-validate>
+          <label class="field-label" for="item-name">Название вещи <span class="field-required" aria-hidden="true">*</span></label>
+          <div class="input-control">
+            <input class="input" type="text" id="item-name" placeholder="Например, Худи Nord" minlength="3" required aria-invalid="true" aria-describedby="item-name-hint item-name-error">
+          </div>
+          <p class="type-small muted" id="item-name-hint" data-field-hint>Название будет видно покупателям в каталоге.</p>
+          <p class="type-small field-error" id="item-name-error" data-field-error>Заполните обязательное поле.</p>
+        </div>
+      </div>
+
+      <h3 class="type-item" id="input-masks">Маски ввода</h3>
+      <div class="input-samples">
+        <div class="example field" data-validate>
+          <label class="field-label" for="masked-phone">Телефон <span class="field-required" aria-hidden="true">*</span></label>
+          <div class="input-control">
+            <span class="input-prefix type-body" aria-hidden="true">+7</span>
+            <input class="input" type="tel" id="masked-phone" data-mask="phone" inputmode="tel" autocomplete="tel-national" placeholder="(999) 123-45-67" required aria-describedby="masked-phone-hint">
+          </div>
+          <p class="type-small muted" id="masked-phone-hint" data-field-hint>Введите 10 цифр после +7.</p>
+          <p class="type-small field-error" id="masked-phone-error" data-field-error hidden></p>
+        </div>
+        <div class="example field" data-validate>
+          <label class="field-label" for="masked-date">Дата рождения</label>
+          <div class="input-control">
+            <input class="input" type="text" id="masked-date" data-mask="date" inputmode="numeric" placeholder="ДД.ММ.ГГГГ" aria-describedby="masked-date-hint">
+          </div>
+          <p class="type-small muted" id="masked-date-hint" data-field-hint>День, месяц и год четырьмя цифрами.</p>
+          <p class="type-small field-error" id="masked-date-error" data-field-error hidden></p>
+        </div>
+        <div class="example field" data-validate>
+          <label class="field-label" for="masked-code">Код из письма <span class="field-required" aria-hidden="true">*</span></label>
+          <div class="input-control">
+            <input class="input" type="text" id="masked-code" data-mask="code" inputmode="numeric" autocomplete="one-time-code" placeholder="000 000" required aria-describedby="masked-code-hint">
+          </div>
+          <p class="type-small muted" id="masked-code-hint" data-field-hint>Код состоит из шести цифр.</p>
+          <p class="type-small field-error" id="masked-code-error" data-field-error hidden></p>
+        </div>
+      </div>
+    </section>
+
+    <section class="kit-section" id="selection-controls" aria-labelledby="selection-title">
+      <h2 class="section-heading type-section" id="selection-title">Компоненты выбора</h2>
+      <div class="input-samples">
+        <article class="example selection-demo" id="selection-delivery" aria-labelledby="delivery-title">
+          <h3 class="type-item" id="delivery-title">Доставка</h3>
+          <fieldset class="choice-fieldset">
+            <legend class="field-label">Способ доставки</legend>
+            <div class="delivery-options">
+              <label class="delivery-option">
+                <input type="radio" name="demo-delivery" value="0" checked>
+                <span>
+                  <strong class="type-label">Пункт выдачи</strong>
+                  <small class="type-caption muted">Бесплатно, 2–4 дня</small>
+                </span>
+              </label>
+              <label class="delivery-option">
+                <input type="radio" name="demo-delivery" value="390">
+                <span>
+                  <strong class="type-label">Курьер</strong>
+                  <small class="type-caption muted">390 ₽, 1–3 дня</small>
+                </span>
+              </label>
+            </div>
+          </fieldset>
+          <label class="consent-option type-small">
+            <input id="delivery-consent" type="checkbox">
+            <span>Принимаю условия доставки</span>
+          </label>
+          <div class="selection-result" role="status">
+            <span class="type-caption muted">Стоимость доставки</span>
+            <strong class="type-item" id="delivery-cost">Бесплатно</strong>
+            <span class="type-small muted" id="delivery-consent-status">Согласие ещё не отмечено</span>
+          </div>
+        </article>
+
+        <article class="example selection-demo" id="selection-hoodie" aria-labelledby="hoodie-title" data-unit-price="16750">
+          <h3 class="type-item" id="hoodie-title">Худи Atelier Collaba</h3>
+          <div class="selection-field">
+            <label class="field-label" id="hoodie-size-label" for="hoodie-size">Размер</label>
+            <div class="select-control" id="hoodie-size-control">
+              <div class="input-control">
+                <button class="input select-trigger" type="button" id="hoodie-size" value="M" role="combobox" aria-labelledby="hoodie-size-label" aria-controls="hoodie-size-options" aria-expanded="false">
+                  <span id="hoodie-size-value">M</span>
+                  <svg class="icon" fill="none" stroke="currentColor" aria-hidden="true" focusable="false"><use href="#icon-chevron-down"></use></svg>
+                </button>
+              </div>
+              <ul class="select-options" id="hoodie-size-options" role="listbox" aria-labelledby="hoodie-size-label" hidden>
+                <li class="select-option" role="option" id="hoodie-size-xs" aria-selected="false">XS <svg class="icon" fill="none" stroke="currentColor" aria-hidden="true" focusable="false"><use href="#icon-check"></use></svg></li>
+                <li class="select-option" role="option" id="hoodie-size-s" aria-selected="false">S <svg class="icon" fill="none" stroke="currentColor" aria-hidden="true" focusable="false"><use href="#icon-check"></use></svg></li>
+                <li class="select-option" role="option" id="hoodie-size-m" aria-selected="true">M <svg class="icon" fill="none" stroke="currentColor" aria-hidden="true" focusable="false"><use href="#icon-check"></use></svg></li>
+                <li class="select-option" role="option" id="hoodie-size-l" aria-selected="false">L <svg class="icon" fill="none" stroke="currentColor" aria-hidden="true" focusable="false"><use href="#icon-check"></use></svg></li>
+                <li class="select-option" role="option" id="hoodie-size-xl" aria-selected="false">XL <svg class="icon" fill="none" stroke="currentColor" aria-hidden="true" focusable="false"><use href="#icon-check"></use></svg></li>
+                <li class="select-option" role="option" id="hoodie-size-xxl" aria-selected="false">XXL <svg class="icon" fill="none" stroke="currentColor" aria-hidden="true" focusable="false"><use href="#icon-check"></use></svg></li>
+              </ul>
+            </div>
+          </div>
+          <fieldset class="choice-fieldset">
+            <legend class="field-label">Цвет ткани</legend>
+            <div class="choice-grid">
+              <label class="fabric-option type-caption" style="--fabric-color: #6c6c6c; --fabric-ink: #fff">
+                <input class="choice-input" type="radio" name="demo-fabric" value="Графит" checked>
+                <span class="fabric-swatch" aria-hidden="true">
+                  <svg class="icon" fill="none" stroke="currentColor" focusable="false"><use href="#icon-check"></use></svg>
+                </span>
+                Графит
+              </label>
+              <label class="fabric-option type-caption" style="--fabric-color: #c1b8ac">
+                <input class="choice-input" type="radio" name="demo-fabric" value="Песочный">
+                <span class="fabric-swatch" aria-hidden="true">
+                  <svg class="icon" fill="none" stroke="currentColor" focusable="false"><use href="#icon-check"></use></svg>
+                </span>
+                Песочный
+              </label>
+              <label class="fabric-option type-caption" style="--fabric-color: #1c1c1c; --fabric-ink: #fff">
+                <input class="choice-input" type="radio" name="demo-fabric" value="Чёрный">
+                <span class="fabric-swatch" aria-hidden="true">
+                  <svg class="icon" fill="none" stroke="currentColor" focusable="false"><use href="#icon-check"></use></svg>
+                </span>
+                Чёрный
+              </label>
+              <label class="fabric-option type-caption" style="--fabric-color: #fff">
+                <input class="choice-input" type="radio" name="demo-fabric" value="Молочный">
+                <span class="fabric-swatch" aria-hidden="true">
+                  <svg class="icon" fill="none" stroke="currentColor" focusable="false"><use href="#icon-check"></use></svg>
+                </span>
+                Молочный
+              </label>
+            </div>
+          </fieldset>
+          <div class="quantity-row">
+            <span class="field-label" id="hoodie-quantity-label">Количество</span>
+            <div class="quantity-controls" role="group" aria-labelledby="hoodie-quantity-label" data-min="1" data-max="10">
+              <button type="button" class="kit-button" id="less-hoodies" data-variant="outline" data-icon-only aria-label="Уменьшить количество" disabled>
+                <svg class="icon" fill="none" stroke="currentColor" aria-hidden="true" focusable="false"><use href="#icon-minus"></use></svg>
+              </button>
+              <output class="type-label" id="hoodie-quantity" aria-label="Количество худи" aria-live="off"><span>1</span></output>
+              <button type="button" class="kit-button" id="more-hoodies" data-variant="outline" data-icon-only aria-label="Увеличить количество">
+                <svg class="icon" fill="none" stroke="currentColor" aria-hidden="true" focusable="false"><use href="#icon-plus"></use></svg>
+              </button>
+            </div>
+          </div>
+          <div class="selection-result" role="status">
+            <span class="type-caption muted" id="hoodie-selection">M · Графит · 1 шт.</span>
+            <strong class="type-item" id="hoodie-total">16 750 ₽</strong>
+          </div>
+        </article>
+
+        <article class="example selection-demo" id="selection-income" aria-labelledby="income-title" data-unit-cost="4000">
+          <h3 class="type-item" id="income-title">Расчёт дохода</h3>
+          <div class="selection-field">
+            <div class="selection-line">
+              <label class="field-label" for="offer-price">Цена для покупателя</label>
+              <output class="type-label" id="offer-price-value" for="offer-price" aria-live="off">7 900 ₽</output>
+            </div>
+            <input class="price-range" type="range" id="offer-price" min="4000" max="16000" step="100" value="7900">
+            <div class="selection-line type-caption muted" aria-hidden="true">
+              <span>4 000 ₽</span><span>16 000 ₽</span>
+            </div>
+          </div>
+          <fieldset class="choice-fieldset">
+            <legend class="field-label">Сколько вещей продашь</legend>
+            <div class="segments">
+              <label class="segment-option type-small"><input class="choice-input" type="radio" name="demo-sales" value="10" checked>10 шт.</label>
+              <label class="segment-option type-small"><input class="choice-input" type="radio" name="demo-sales" value="50">50 шт.</label>
+              <label class="segment-option type-small"><input class="choice-input" type="radio" name="demo-sales" value="100">100 шт.</label>
+            </div>
+          </fieldset>
+          <div class="selection-line type-small">
+            <span class="muted">Производство и сервис</span>
+            <strong class="type-label" id="offer-unit-cost">4 000 ₽</strong>
+          </div>
+          <div class="selection-result selection-result--dark" role="status">
+            <span class="type-caption muted">Доход в примере</span>
+            <strong class="type-item" id="offer-income">39 000 ₽</strong>
+            <span class="type-caption muted" id="offer-income-breakdown">3 900 ₽ с вещи × 10 шт.</span>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section class="kit-section" id="dialog-demos" aria-labelledby="dialog-demos-title">
+      <h2 class="section-heading type-section" id="dialog-demos-title">Окна</h2>
+      <div class="example-grid">
+        <article class="example">
+          <h3 class="type-item">Вход</h3>
+          <p class="type-small muted">Открывается по центру на любой ширине.</p>
+          <div class="button-row">
+            <button type="button" class="kit-button" aria-haspopup="dialog" aria-controls="login-dialog" data-open-dialog>
+              <span>Открыть вход</span>
+            </button>
+          </div>
+        </article>
+        <article class="example">
+          <h3 class="type-item">Оформление заказа</h3>
+          <p class="type-small muted">На телефоне панель выезжает снизу и закрывается свайпом за ручку. На десктопе окно открывается по центру.</p>
+          <div class="button-row">
+            <button type="button" class="kit-button" data-tone="orange" data-hover="soft" aria-haspopup="dialog" aria-controls="checkout-dialog" data-open-dialog>
+              <span>Открыть оформление</span>
+            </button>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section class="kit-section" id="navigation-states" aria-labelledby="navigation-states-title">
+      <h2 class="section-heading type-section" id="navigation-states-title">Навигация и состояния</h2>
+      <fieldset class="choice-fieldset demo-width-controls" id="navigation-width-controls">
+        <legend class="field-label">Ширина примера</legend>
+        <div class="segments">
+          <label class="segment-option type-small"><input class="choice-input" type="radio" name="navigation-width" value="auto" checked>По окну</label>
+          <label class="segment-option type-small"><input class="choice-input" type="radio" name="navigation-width" value="390">390 px</label>
+          <label class="segment-option type-small"><input class="choice-input" type="radio" name="navigation-width" value="560">560 px</label>
+        </div>
+      </fieldset>
+      <div class="navigation-preview" id="navigation-preview">
+        <article class="example navigation-example" id="kit-categories" aria-labelledby="category-demo-title">
+          <h3 class="type-item" id="category-demo-title">Категории каталога</h3>
+          <div class="category-strip" id="catalog-category-demo" role="group" aria-label="Категории">
+            <button type="button" class="kit-button" data-variant="outline" data-size="sm" data-catalog-filter="all" aria-pressed="true" aria-controls="catalog-category-products"><span>Все</span></button>
+            <button type="button" class="kit-button" data-variant="outline" data-size="sm" data-catalog-filter="hoodies" aria-pressed="false" aria-controls="catalog-category-products"><span>Худи</span></button>
+            <button type="button" class="kit-button" data-variant="outline" data-size="sm" data-catalog-filter="denim" aria-pressed="false" aria-controls="catalog-category-products"><span>Джинсы</span></button>
+            <button type="button" class="kit-button" data-variant="outline" data-size="sm" data-catalog-filter="jackets" aria-pressed="false" aria-controls="catalog-category-products"><span>Куртки</span></button>
+            <button type="button" class="kit-button" data-variant="outline" data-size="sm" data-catalog-filter="sweatshirts" aria-pressed="false" aria-controls="catalog-category-products"><span>Свитшоты</span></button>
+          </div>
+          <output class="type-caption muted" id="catalog-category-count">6 моделей</output>
+          <ul class="category-products" id="catalog-category-products">
+            <li class="category-product type-small" data-category="hoodies"><img src="./storefront/product/atelier-source.png" alt="" width="32" height="32" loading="lazy">Худи Atelier Collaba</li>
+            <li class="category-product type-small" data-category="denim"><img src="./storefront/rhinestone-denim.png" alt="" width="32" height="32" loading="lazy">Rhinestone Denim</li>
+            <li class="category-product type-small" data-category="hoodies"><img src="./storefront/cropped-zip-hoodie.png" alt="" width="32" height="32" loading="lazy">Cropped Zip Hoodie</li>
+            <li class="category-product type-small" data-category="jackets"><img src="./storefront/workwear-jacket.png" alt="" width="32" height="32" loading="lazy">Workwear Jacket</li>
+            <li class="category-product type-small" data-category="hoodies"><img src="./storefront/drop-shoulder-hoodie.png" alt="" width="32" height="32" loading="lazy">Drop Shoulder Hoodie</li>
+            <li class="category-product type-small" data-category="sweatshirts"><img src="./storefront/quarter-zip.png" alt="" width="32" height="32" loading="lazy">1/4 Zip</li>
+          </ul>
+        </article>
+
+        <article class="example navigation-example" id="kit-cabinet" aria-labelledby="cabinet-demo-title">
+          <h3 class="type-item" id="cabinet-demo-title">Кабинет партнёра</h3>
+          <div class="cabinet-demo">
+            <nav class="cabinet-navigation type-caption" id="cabinet-demo-navigation" aria-label="Разделы кабинета">
+              <a href="#kit-cabinet-products" aria-current="page">
+                <svg class="icon" fill="none" stroke="currentColor" aria-hidden="true" focusable="false"><use href="#icon-box"></use></svg>
+                <span>Товары</span>
+              </a>
+              <a href="#kit-cabinet-analytics">
+                <svg class="icon" fill="none" stroke="currentColor" aria-hidden="true" focusable="false"><use href="#icon-chart"></use></svg>
+                <span>Аналитика</span>
+              </a>
+              <a href="#kit-cabinet-finance">
+                <svg class="icon" fill="none" stroke="currentColor" aria-hidden="true" focusable="false"><use href="#icon-wallet"></use></svg>
+                <span>Финансы</span>
+              </a>
+              <a href="#kit-cabinet-profile">
+                <svg class="icon" fill="none" stroke="currentColor" aria-hidden="true" focusable="false"><use href="#icon-profile"></use></svg>
+                <span>Профиль</span>
+              </a>
+            </nav>
+            <div class="cabinet-content" aria-live="polite">
+              <section class="cabinet-pane" id="kit-cabinet-products">
+                <h4 class="type-item">Товары</h4>
+                <p class="type-label">Худи Atelier Collaba</p>
+                <p class="type-small muted">Опубликован</p>
+              </section>
+              <section class="cabinet-pane" id="kit-cabinet-analytics" hidden>
+                <h4 class="type-item">Аналитика</h4>
+                <p class="type-section">1 240</p>
+                <p class="type-small muted">Переходы за 7 дней</p>
+              </section>
+              <section class="cabinet-pane" id="kit-cabinet-finance" hidden>
+                <h4 class="type-item">Финансы</h4>
+                <p class="type-section">39 000 ₽</p>
+                <p class="type-small muted">Доступно к выплате в примере</p>
+              </section>
+              <section class="cabinet-pane" id="kit-cabinet-profile" hidden>
+                <h4 class="type-item">Профиль</h4>
+                <p class="type-label">Atelier Collaba</p>
+                <p class="type-small muted">Уведомления и контактные данные</p>
+              </section>
+            </div>
+          </div>
+        </article>
+
+        <article class="example navigation-example" id="kit-steps" aria-labelledby="steps-demo-title">
+          <h3 class="type-item" id="steps-demo-title">Открытие продаж</h3>
+          <output class="type-caption muted" id="partner-step-status">Шаг 1 из 3</output>
+          <ol class="partner-steps" aria-label="Этапы открытия продаж">
+            <li class="partner-step" aria-current="step">
+              <span class="partner-step-number type-caption" aria-hidden="true">
+                <span data-step-number>1</span>
+                <svg class="icon" fill="none" stroke="currentColor" focusable="false"><use href="#icon-check"></use></svg>
+              </span>
+              <span class="type-label">Статус</span>
+            </li>
+            <li class="partner-step">
+              <span class="partner-step-number type-caption" aria-hidden="true">
+                <span data-step-number>2</span>
+                <svg class="icon" fill="none" stroke="currentColor" focusable="false"><use href="#icon-check"></use></svg>
+              </span>
+              <span class="type-label">Данные</span>
+            </li>
+            <li class="partner-step">
+              <span class="partner-step-number type-caption" aria-hidden="true">
+                <span data-step-number>3</span>
+                <svg class="icon" fill="none" stroke="currentColor" focusable="false"><use href="#icon-check"></use></svg>
+              </span>
+              <span class="type-label">Договор</span>
+            </li>
+          </ol>
+          <div class="button-row">
+            <button class="kit-button" type="button" id="partner-step-back" data-variant="outline" disabled><span>Назад</span></button>
+            <button class="kit-button" type="button" id="partner-step-next">
+              <span>Далее</span>
+              <svg class="icon" fill="none" stroke="currentColor" aria-hidden="true" focusable="false"><use href="#icon-arrow-right"></use></svg>
+            </button>
+          </div>
+        </article>
+
+        <article class="example navigation-example" id="kit-states" aria-labelledby="states-demo-title">
+          <h3 class="type-item" id="states-demo-title">Состояния интерфейса</h3>
+          <div class="state-examples">
+            <div class="state-example" data-state="loading" role="status">
+              <span class="state-symbol" aria-hidden="true">
+                <svg class="icon" fill="none" stroke="currentColor" focusable="false"><use href="#icon-loader"></use></svg>
+              </span>
+              <div class="state-copy">
+                <h4 class="type-label">Загружаем заказы</h4>
+                <p class="type-small muted">Список появится после загрузки.</p>
+              </div>
+            </div>
+            <div class="state-example" id="retry-state-example" data-state="error">
+              <span class="state-symbol" aria-hidden="true">
+                <svg class="icon" fill="none" stroke="currentColor" focusable="false"><use href="#icon-alert"></use></svg>
+              </span>
+              <div class="state-copy">
+                <div role="status">
+                  <h4 class="type-label" id="retry-state-title">Не удалось загрузить заказы</h4>
+                  <p class="type-small muted" id="retry-state-message">Попробуйте загрузить список ещё раз.</p>
+                </div>
+                <button class="kit-button" type="button" data-variant="text" id="retry-state-button"><span>Повторить</span></button>
+              </div>
+            </div>
+            <div class="state-example" data-state="success">
+              <span class="state-symbol" aria-hidden="true">
+                <svg class="icon" fill="none" stroke="currentColor" focusable="false"><use href="#icon-check"></use></svg>
+              </span>
+              <div class="state-copy">
+                <h4 class="type-label">Продажи открыты</h4>
+                <p class="type-small muted">Теперь можно публиковать свои вещи.</p>
+              </div>
+            </div>
+            <div class="state-example" data-state="empty">
+              <span class="state-symbol" aria-hidden="true">
+                <svg class="icon" fill="none" stroke="currentColor" focusable="false"><use href="#icon-box"></use></svg>
+              </span>
+              <div class="state-copy">
+                <h4 class="type-label">Пока нет заказов</h4>
+                <p class="type-small muted">Здесь появятся заказы после первой покупки.</p>
+                <a class="text-link type-label" href="#kit-categories">Посмотреть каталог</a>
+              </div>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section class="kit-section" id="text-blocks" aria-labelledby="blocks-title">
+      <h2 class="section-heading type-section" id="blocks-title">Готовые текстовые блоки</h2>
+      <div class="example-grid example-grid--blocks">
+        <article class="example">
+          <h3 class="type-label muted">Заголовок с описанием</h3>
+          <div class="heading-block">
+            <p class="type-section">Открой продажи и опубликуй свою первую вещь</p>
+            <p class="type-small muted">Подтверди данные и подпиши договор, чтобы публиковать вещи и получать выплаты.</p>
+          </div>
+        </article>
+        <article class="example">
+          <h3 class="type-label muted">Подпись и значение</h3>
+          <dl class="label-value">
+            <dt class="type-caption muted">Цена для покупателя</dt>
+            <dd class="type-label">16 750 ₽</dd>
+          </dl>
+        </article>
+        <article class="example">
+          <h3 class="type-label muted">Крупная метрика</h3>
+          <dl class="metric">
+            <dt class="type-small muted">Твой заработок</dt>
+            <dd class="type-metric">39 000 ₽</dd>
+          </dl>
+          <dl class="metric metric--dark">
+            <dt class="type-small muted">Твой заработок</dt>
+            <dd class="type-metric">39 000 ₽</dd>
+          </dl>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <dialog class="kit-dialog" id="login-dialog" aria-labelledby="login-dialog-title">
+    <header class="dialog-header">
+      <h2 class="type-section" id="login-dialog-title" tabindex="-1" autofocus>Вход</h2>
+      <button type="button" class="kit-button" data-variant="ghost" data-icon-only data-close-dialog aria-label="Закрыть вход">
+        <svg class="icon" fill="none" stroke="currentColor" aria-hidden="true" focusable="false"><use href="#icon-x"></use></svg>
+      </button>
+    </header>
+    <form class="dialog-body" id="demo-login-form">
+      <div class="selection-field">
+        <label class="field-label" for="demo-login-email">Электронная почта</label>
+        <div class="input-control">
+          <input class="input" type="email" id="demo-login-email" autocomplete="email" placeholder="name@example.com" required>
+        </div>
+      </div>
+      <button class="kit-button" type="submit"><span>Получить код</span></button>
+      <p class="type-small muted dialog-feedback" id="demo-login-feedback" role="status"></p>
+    </form>
+  </dialog>
+
+  <dialog class="kit-dialog checkout-dialog" id="checkout-dialog" aria-labelledby="checkout-dialog-title">
+    <div class="sheet-handle" id="checkout-handle" aria-hidden="true"></div>
+    <header class="dialog-header">
+      <h2 class="type-section" id="checkout-dialog-title" tabindex="-1" autofocus>Оформление заказа</h2>
+      <button type="button" class="kit-button" data-variant="ghost" data-icon-only data-close-dialog aria-label="Закрыть оформление">
+        <svg class="icon" fill="none" stroke="currentColor" aria-hidden="true" focusable="false"><use href="#icon-x"></use></svg>
+      </button>
+    </header>
+    <div class="dialog-body">
+      <div class="selection-result">
+        <h3 class="type-item">Худи Atelier Collaba</h3>
+        <p class="type-small muted" id="checkout-hoodie"></p>
+      </div>
+      <dl class="checkout-summary type-small">
+        <div class="selection-line"><dt>Товары</dt><dd id="checkout-goods"></dd></div>
+        <div class="selection-line"><dt id="checkout-delivery-method">Доставка</dt><dd id="checkout-delivery-cost"></dd></div>
+      </dl>
+      <p class="type-small muted dialog-feedback" id="demo-checkout-feedback" role="status"></p>
+    </div>
+    <footer class="dialog-footer">
+      <div class="selection-line"><span class="type-label">Итого</span><strong class="type-item" id="checkout-total"></strong></div>
+      <button type="button" class="kit-button" id="demo-checkout-action" data-tone="orange" data-hover="soft">
+        <span>Подтвердить демозаказ</span>
+      </button>
+    </footer>
+  </dialog>
+
+  <script>
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+    const navigationPreview = document.getElementById("navigation-preview");
+    const navigationWidth = document.getElementById("navigation-width-controls");
+    navigationWidth.addEventListener("change", event => {
+      navigationPreview.dataset.previewWidth = event.target.value;
+    });
+
+    const categoryDemo = document.getElementById("catalog-category-demo");
+    const categoryButtons = [...categoryDemo.querySelectorAll("[data-catalog-filter]")];
+    const categoryProducts = [...document.getElementById("catalog-category-products").children];
+    const categoryCount = document.getElementById("catalog-category-count");
+    const catalogCountRules = new Intl.PluralRules("ru-RU");
+    const modelLabels = {one: "модель", few: "модели", many: "моделей"};
+
+    categoryDemo.addEventListener("click", event => {
+      const filter = event.target.closest("[data-catalog-filter]");
+      if (!filter) return;
+
+      const category = filter.dataset.catalogFilter;
+      categoryButtons.forEach(button => button.setAttribute("aria-pressed", String(button === filter)));
+      for (const product of categoryProducts) {
+        product.hidden = category !== "all" && product.dataset.category !== category;
+      }
+
+      const count = categoryProducts.filter(product => !product.hidden).length;
+      categoryCount.value = `${count} ${modelLabels[catalogCountRules.select(count)]}`;
+    });
+
+    const cabinetNavigation = document.getElementById("cabinet-demo-navigation");
+    const cabinetLinks = [...cabinetNavigation.querySelectorAll("a")];
+
+    function showCabinetPage(hash) {
+      const current = cabinetLinks.find(link => link.hash === hash);
+      if (!current) return;
+
+      for (const link of cabinetLinks) {
+        if (link === current) link.setAttribute("aria-current", "page");
+        else link.removeAttribute("aria-current");
+        document.getElementById(link.hash.slice(1)).hidden = link !== current;
+      }
+    }
+
+    cabinetNavigation.addEventListener("click", event => {
+      const link = event.target.closest("a");
+      if (!link || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      showCabinetPage(link.hash);
+      history.replaceState(null, "", link.hash);
+    });
+    window.addEventListener("hashchange", () => showCabinetPage(location.hash));
+    showCabinetPage(location.hash);
+
+    const partnerSteps = [...document.querySelectorAll(".partner-step")];
+    const partnerStepStatus = document.getElementById("partner-step-status");
+    const partnerStepBack = document.getElementById("partner-step-back");
+    const partnerStepNext = document.getElementById("partner-step-next");
+    let activePartnerStep = 0;
+
+    function updatePartnerSteps() {
+      const complete = activePartnerStep === partnerSteps.length;
+      partnerSteps.forEach((step, index) => {
+        if (index === activePartnerStep) step.setAttribute("aria-current", "step");
+        else step.removeAttribute("aria-current");
+        step.toggleAttribute("data-completed", index < activePartnerStep);
+      });
+
+      partnerStepStatus.value = complete
+        ? "Все шаги завершены"
+        : `Шаг ${activePartnerStep + 1} из ${partnerSteps.length}`;
+      partnerStepBack.disabled = activePartnerStep === 0;
+      partnerStepNext.firstElementChild.textContent = complete
+        ? "Начать заново"
+        : activePartnerStep === partnerSteps.length - 1 ? "Завершить" : "Далее";
+    }
+
+    partnerStepBack.addEventListener("click", () => {
+      activePartnerStep = Math.max(0, activePartnerStep - 1);
+      updatePartnerSteps();
+    });
+    partnerStepNext.addEventListener("click", () => {
+      activePartnerStep = activePartnerStep === partnerSteps.length ? 0 : activePartnerStep + 1;
+      updatePartnerSteps();
+    });
+
+    const retryStateExample = document.getElementById("retry-state-example");
+    const retryStateTitle = document.getElementById("retry-state-title");
+    const retryStateMessage = document.getElementById("retry-state-message");
+    const retryStateButton = document.getElementById("retry-state-button");
+    const retryStateIcon = retryStateExample.querySelector("use");
+    const retryStates = {
+      error: { title: "Не удалось загрузить заказы", message: "Попробуйте загрузить список ещё раз.", icon: "alert", action: "Повторить" },
+      loading: { title: "Загружаем заказы", message: "Обновляем список заказов.", icon: "loader", action: "Повторяем…" },
+      success: { title: "Список обновлён", message: "Повторная загрузка прошла успешно.", icon: "check", action: "Показать ошибку" }
+    };
+
+    function showRetryState(state) {
+      const example = retryStates[state];
+      retryStateExample.dataset.state = state;
+      retryStateIcon.setAttribute("href", `#icon-${example.icon}`);
+      retryStateTitle.textContent = example.title;
+      retryStateMessage.textContent = example.message;
+      retryStateButton.firstElementChild.textContent = example.action;
+      if (state === "loading") retryStateButton.setAttribute("aria-disabled", "true");
+      else retryStateButton.removeAttribute("aria-disabled");
+    }
+
+    retryStateButton.addEventListener("click", () => {
+      const state = retryStateExample.dataset.state;
+      if (state === "loading") return;
+      if (state === "success") {
+        showRetryState("error");
+        return;
+      }
+
+      showRetryState("loading");
+      setTimeout(() => showRetryState("success"), 800);
+    });
+
+    const rubles = new Intl.NumberFormat("ru-RU", {
+      style: "currency",
+      currency: "RUB",
+      maximumFractionDigits: 0
+    });
+
+    const deliveryDemo = document.getElementById("selection-delivery");
+    const deliveryCost = document.getElementById("delivery-cost");
+    const deliveryConsent = document.getElementById("delivery-consent");
+    const deliveryConsentStatus = document.getElementById("delivery-consent-status");
+
+    function updateDelivery() {
+      const cost = Number(deliveryDemo.querySelector('input[name="demo-delivery"]:checked').value);
+      deliveryCost.textContent = cost ? rubles.format(cost) : "Бесплатно";
+      deliveryConsentStatus.textContent = deliveryConsent.checked ? "Условия приняты" : "Согласие ещё не отмечено";
+    }
+
+    deliveryDemo.addEventListener("change", updateDelivery);
+    updateDelivery();
+
+    const hoodieDemo = document.getElementById("selection-hoodie");
+    const hoodieSize = document.getElementById("hoodie-size");
+    const hoodieSizeControl = document.getElementById("hoodie-size-control");
+    const hoodieSizeOptions = document.getElementById("hoodie-size-options");
+    const hoodieSizeValue = document.getElementById("hoodie-size-value");
+    const sizeOptions = [...hoodieSizeOptions.children];
+    let activeSize = sizeOptions.findIndex(option => option.getAttribute("aria-selected") === "true");
+    let sizeSearch = "";
+    let sizeSearchTime = 0;
+
+    function highlightSize(index) {
+      activeSize = Math.max(0, Math.min(sizeOptions.length - 1, index));
+      sizeOptions.forEach((option, position) => option.toggleAttribute("data-active", position === activeSize));
+      hoodieSize.setAttribute("aria-activedescendant", sizeOptions[activeSize].id);
+      sizeOptions[activeSize].scrollIntoView({ block: "nearest" });
+    }
+
+    function openSizes() {
+      const bounds = hoodieSizeControl.getBoundingClientRect();
+      const below = window.innerHeight - bounds.bottom;
+      const above = bounds.top;
+      const openAbove = below < 296 && below < above;
+      hoodieSizeControl.dataset.side = openAbove ? "top" : "bottom";
+      hoodieSizeOptions.style.maxBlockSize = `${Math.min(280, Math.max(40, (openAbove ? above : below) - 16))}px`;
+      hoodieSizeOptions.hidden = false;
+      hoodieSize.setAttribute("aria-expanded", "true");
+      highlightSize(sizeOptions.findIndex(option => option.getAttribute("aria-selected") === "true"));
+    }
+
+    function closeSizes() {
+      hoodieSizeOptions.hidden = true;
+      hoodieSize.setAttribute("aria-expanded", "false");
+      hoodieSize.removeAttribute("aria-activedescendant");
+      sizeSearch = "";
+    }
+
+    function chooseSize(index) {
+      const value = sizeOptions[index].textContent.trim();
+      sizeOptions.forEach((option, position) => option.setAttribute("aria-selected", String(position === index)));
+      hoodieSize.value = value;
+      hoodieSizeValue.textContent = value;
+      closeSizes();
+      updateHoodie();
+    }
+
+    hoodieSize.addEventListener("click", () => {
+      if (hoodieSizeOptions.hidden) openSizes();
+      else closeSizes();
+    });
+
+    hoodieSize.addEventListener("keydown", event => {
+      if (event.key === "Escape" && !hoodieSizeOptions.hidden) {
+        event.preventDefault();
+        closeSizes();
+        return;
+      }
+
+      if (event.key === "Tab" && !hoodieSizeOptions.hidden) {
+        chooseSize(activeSize);
+        return;
+      }
+
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        if (hoodieSizeOptions.hidden) openSizes();
+        else chooseSize(activeSize);
+        return;
+      }
+
+      const navigation = ["ArrowDown", "ArrowUp", "Home", "End"];
+      const typing = event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey;
+      if (!navigation.includes(event.key) && !typing) return;
+
+      event.preventDefault();
+      const wasClosed = hoodieSizeOptions.hidden;
+      if (wasClosed) openSizes();
+      if (event.key === "Home") highlightSize(0);
+      if (event.key === "End") highlightSize(sizeOptions.length - 1);
+      if (event.key === "ArrowDown" && !wasClosed) highlightSize(activeSize + 1);
+      if (event.key === "ArrowUp" && !wasClosed) highlightSize(activeSize - 1);
+
+      if (typing) {
+        if (event.timeStamp - sizeSearchTime > 650) sizeSearch = "";
+        sizeSearch += event.key.toUpperCase();
+        sizeSearchTime = event.timeStamp;
+        const match = sizeOptions.findIndex(option => option.textContent.trim().startsWith(sizeSearch));
+        if (match >= 0) highlightSize(match);
+      }
+    });
+
+    hoodieSizeOptions.addEventListener("mousedown", event => event.preventDefault());
+    hoodieSizeOptions.addEventListener("click", event => {
+      const option = event.target.closest(".select-option");
+      if (!option) return;
+      chooseSize(sizeOptions.indexOf(option));
+      hoodieSize.focus({ preventScroll: true });
+    });
+
+    document.addEventListener("pointerdown", event => {
+      if (!hoodieSizeOptions.hidden && !hoodieSizeControl.contains(event.target)) closeSizes();
+    });
+    window.addEventListener("resize", closeSizes);
+
+    const hoodieQuantity = document.getElementById("hoodie-quantity");
+    const hoodieSelection = document.getElementById("hoodie-selection");
+    const hoodieTotal = document.getElementById("hoodie-total");
+    const lessHoodies = document.getElementById("less-hoodies");
+    const moreHoodies = document.getElementById("more-hoodies");
+    const quantityControls = hoodieQuantity.parentElement;
+    const minHoodies = Number(quantityControls.dataset.min);
+    const maxHoodies = Number(quantityControls.dataset.max);
+    const quantityDigit = hoodieQuantity.firstElementChild;
+    let hoodieCount = Number(quantityDigit.textContent);
+
+    function renderHoodieCount() {
+      const previousCount = Number(quantityDigit.textContent);
+      if (previousCount === hoodieCount) return;
+
+      hoodieQuantity.querySelector("[data-outgoing]")?.remove();
+      quantityDigit.getAnimations().forEach(animation => animation.cancel());
+      quantityDigit.textContent = hoodieCount;
+      if (reducedMotion.matches) return;
+
+      const previousDigit = document.createElement("span");
+      previousDigit.textContent = previousCount;
+      previousDigit.dataset.outgoing = "";
+      previousDigit.setAttribute("aria-hidden", "true");
+      hoodieQuantity.prepend(previousDigit);
+
+      const direction = Math.sign(hoodieCount - previousCount);
+      const timing = { duration: 230, easing: "cubic-bezier(.2,.7,.2,1)" };
+      previousDigit.animate([
+        { transform: "translateY(0)", opacity: 1 },
+        { transform: `translateY(${-100 * direction}%)`, opacity: 0 }
+      ], timing).onfinish = () => previousDigit.remove();
+      quantityDigit.animate([
+        { transform: `translateY(${100 * direction}%)`, opacity: 0 },
+        { transform: "translateY(0)", opacity: 1 }
+      ], timing);
+    }
+
+    function updateHoodie() {
+      const fabric = hoodieDemo.querySelector('input[name="demo-fabric"]:checked').value;
+      renderHoodieCount();
+      hoodieSelection.textContent = `${hoodieSize.value} · ${fabric} · ${hoodieCount} шт.`;
+      hoodieTotal.textContent = rubles.format(Number(hoodieDemo.dataset.unitPrice) * hoodieCount);
+      lessHoodies.disabled = hoodieCount <= minHoodies;
+      moreHoodies.disabled = hoodieCount >= maxHoodies;
+    }
+
+    lessHoodies.addEventListener("click", () => {
+      hoodieCount = Math.max(minHoodies, hoodieCount - 1);
+      updateHoodie();
+    });
+    moreHoodies.addEventListener("click", () => {
+      hoodieCount = Math.min(maxHoodies, hoodieCount + 1);
+      updateHoodie();
+    });
+    hoodieDemo.addEventListener("change", updateHoodie);
+    updateHoodie();
+
+    const incomeDemo = document.getElementById("selection-income");
+    const offerPrice = document.getElementById("offer-price");
+    const offerPriceValue = document.getElementById("offer-price-value");
+    const offerIncome = document.getElementById("offer-income");
+    const offerIncomeBreakdown = document.getElementById("offer-income-breakdown");
+    const unitCost = Number(incomeDemo.dataset.unitCost);
+
+    function updateOffer() {
+      const price = offerPrice.valueAsNumber;
+      const sold = Number(incomeDemo.querySelector('input[name="demo-sales"]:checked').value);
+      const margin = price - unitCost;
+      const progress = (price - Number(offerPrice.min)) / (Number(offerPrice.max) - Number(offerPrice.min));
+      const formattedPrice = rubles.format(price);
+      offerPriceValue.value = formattedPrice;
+      offerPrice.setAttribute("aria-valuetext", formattedPrice);
+      offerPrice.style.setProperty("--range-progress", `${progress * 100}%`);
+      offerIncome.textContent = rubles.format(margin * sold);
+      offerIncomeBreakdown.textContent = `${rubles.format(margin)} с вещи × ${sold} шт.`;
+    }
+
+    offerPrice.addEventListener("input", updateOffer);
+    incomeDemo.addEventListener("change", updateOffer);
+    updateOffer();
+
+    let pricePointerId = null;
+    offerPrice.addEventListener("pointerdown", event => {
+      if (!event.isPrimary || event.button !== 0) return;
+      pricePointerId = event.pointerId;
+      offerPrice.dataset.dragging = "";
+    });
+
+    function finishPriceDrag(event) {
+      if (event.pointerId !== pricePointerId) return;
+      pricePointerId = null;
+      delete offerPrice.dataset.dragging;
+    }
+
+    window.addEventListener("pointerup", finishPriceDrag);
+    window.addEventListener("pointercancel", finishPriceDrag);
+
+    const checkoutDialog = document.getElementById("checkout-dialog");
+    const checkoutHandle = document.getElementById("checkout-handle");
+    const checkoutFeedback = document.getElementById("demo-checkout-feedback");
+    const loginForm = document.getElementById("demo-login-form");
+    const loginFeedback = document.getElementById("demo-login-feedback");
+    const sheetLayout = window.matchMedia("(max-width: 799px)");
+    const dialogTriggers = new WeakMap();
+    let sheetDrag = null;
+
+    function updateCheckout() {
+      const delivery = deliveryDemo.querySelector('input[name="demo-delivery"]:checked');
+      const shipping = Number(delivery.value);
+      const goods = Number(hoodieDemo.dataset.unitPrice) * hoodieCount;
+      document.getElementById("checkout-hoodie").textContent = hoodieSelection.textContent;
+      document.getElementById("checkout-goods").textContent = rubles.format(goods);
+      document.getElementById("checkout-delivery-method").textContent = delivery.closest("label").querySelector("strong").textContent;
+      document.getElementById("checkout-delivery-cost").textContent = shipping ? rubles.format(shipping) : "Бесплатно";
+      document.getElementById("checkout-total").textContent = rubles.format(goods + shipping);
+      checkoutFeedback.textContent = "";
+    }
+
+    function closeDialog(dialog) {
+      if (!dialog.open || dialog.hasAttribute("data-closing")) return;
+      if (reducedMotion.matches) {
+        dialog.close();
+        return;
+      }
+
+      dialog.dataset.closing = "";
+      const transform = getComputedStyle(dialog).transform;
+      const opacity = getComputedStyle(dialog).opacity;
+      dialog.getAnimations().forEach(animation => animation.cancel());
+      const to = dialog === checkoutDialog && sheetLayout.matches
+        ? { transform: "translateY(100%)" }
+        : { transform: "translateY(8px) scale(.99)", opacity: 0 };
+      dialog.animate([{ transform, opacity }, to], {
+        duration: 200, easing: "ease-in", fill: "forwards"
+      }).onfinish = () => dialog.close();
+    }
+
+    for (const trigger of document.querySelectorAll("[data-open-dialog]")) {
+      trigger.addEventListener("click", () => {
+        const dialog = document.getElementById(trigger.getAttribute("aria-controls"));
+        if (dialog.open) return;
+        if (dialog === checkoutDialog) updateCheckout();
+        else loginFeedback.textContent = "";
+        dialogTriggers.set(dialog, trigger);
+        dialog.showModal();
+        if (reducedMotion.matches) return;
+
+        const sheet = dialog === checkoutDialog && sheetLayout.matches;
+        const from = sheet
+          ? { transform: "translateY(100%)" }
+          : { transform: "translateY(8px) scale(.99)", opacity: 0 };
+        dialog.animate([from, { transform: "translateY(0)", opacity: 1 }], {
+          duration: sheet ? 280 : 220, easing: "cubic-bezier(.2,.7,.2,1)"
+        });
+      });
+    }
+
+    for (const dialog of document.querySelectorAll(".kit-dialog")) {
+      let pointerOnBackdrop = false;
+
+      function onBackdrop(event) {
+        if (event.target !== dialog) return false;
+        const bounds = dialog.getBoundingClientRect();
+        return event.clientX < bounds.left || event.clientX > bounds.right ||
+          event.clientY < bounds.top || event.clientY > bounds.bottom;
+      }
+
+      dialog.querySelector("[data-close-dialog]").addEventListener("click", () => closeDialog(dialog));
+      dialog.addEventListener("cancel", event => {
+        event.preventDefault();
+        closeDialog(dialog);
+      });
+      dialog.addEventListener("pointerdown", event => { pointerOnBackdrop = onBackdrop(event); });
+      dialog.addEventListener("click", event => {
+        if (pointerOnBackdrop && onBackdrop(event)) closeDialog(dialog);
+      });
+      dialog.addEventListener("close", () => {
+        dialog.getAnimations().forEach(animation => animation.cancel());
+        delete dialog.dataset.closing;
+        if (dialog === checkoutDialog) {
+          sheetDrag = null;
+          checkoutDialog.style.removeProperty("--sheet-offset");
+        }
+        dialogTriggers.get(dialog)?.focus({ preventScroll: true });
+      });
+    }
+
+    function finishSheetDrag(event, cancelled = false) {
+      if (sheetDrag?.pointerId !== event.pointerId) return;
+      const { offset, start, time } = sheetDrag;
+      sheetDrag = null;
+      const velocity = (event.clientY - start) / Math.max(1, event.timeStamp - time);
+      if (!cancelled && (offset >= Math.min(115, checkoutDialog.offsetHeight * .3) || (offset >= 38 && velocity > .55))) {
+        closeDialog(checkoutDialog);
+        return;
+      }
+
+      checkoutDialog.style.removeProperty("--sheet-offset");
+      if (offset > 0 && !reducedMotion.matches) {
+        checkoutDialog.animate([{ transform: `translateY(${offset}px)` }, { transform: "translateY(0)" }], {
+          duration: 200, easing: "ease-out"
+        });
+      }
+    }
+
+    checkoutHandle.addEventListener("pointerdown", event => {
+      if (!event.isPrimary || event.button !== 0 || !sheetLayout.matches || checkoutDialog.hasAttribute("data-closing")) return;
+      checkoutDialog.getAnimations().forEach(animation => animation.cancel());
+      checkoutHandle.setPointerCapture(event.pointerId);
+      sheetDrag = { pointerId: event.pointerId, start: event.clientY, time: event.timeStamp, offset: 0 };
+    });
+    checkoutHandle.addEventListener("pointermove", event => {
+      if (sheetDrag?.pointerId !== event.pointerId) return;
+      sheetDrag.offset = Math.max(0, event.clientY - sheetDrag.start);
+      checkoutDialog.style.setProperty("--sheet-offset", `${sheetDrag.offset}px`);
+    });
+    checkoutHandle.addEventListener("pointerup", event => finishSheetDrag(event));
+    checkoutHandle.addEventListener("pointercancel", event => finishSheetDrag(event, true));
+    checkoutHandle.addEventListener("lostpointercapture", event => finishSheetDrag(event, true));
+    sheetLayout.addEventListener("change", () => {
+      if (!sheetDrag) return;
+      sheetDrag = null;
+      checkoutDialog.style.removeProperty("--sheet-offset");
+    });
+
+    loginForm.addEventListener("submit", event => {
+      event.preventDefault();
+      loginFeedback.textContent = "Код запрошен в примере.";
+    });
+
+    document.getElementById("demo-checkout-action").addEventListener("click", () => {
+      checkoutFeedback.textContent = "Демозаказ подтверждён.";
+    });
+
+    const catalogSearch = document.getElementById("catalog-search");
+    const clearCatalogSearch = document.getElementById("clear-catalog-search");
+
+    function syncSearchClear() {
+      clearCatalogSearch.hidden = catalogSearch.value.length === 0;
+    }
+
+    catalogSearch.addEventListener("input", syncSearchClear);
+    clearCatalogSearch.addEventListener("click", () => {
+      catalogSearch.value = "";
+      catalogSearch.dispatchEvent(new Event("input", { bubbles: true }));
+      catalogSearch.focus();
+    });
+    syncSearchClear();
+
+    const masks = {
+      phone: { pattern: "(###) ###-##-##", incomplete: "Введите 10 цифр после +7." },
+      date: { pattern: "##.##.####", incomplete: "Введите дату полностью.", validate: isCalendarDate },
+      code: { pattern: "### ###", incomplete: "Введите все шесть цифр." }
+    };
+
+    function digitsOnly(value) {
+      return value.replace(/\D/g, "");
+    }
+
+    function isCalendarDate(digits) {
+      const day = Number(digits.slice(0, 2));
+      const month = Number(digits.slice(2, 4));
+      const year = Number(digits.slice(4));
+      const date = new Date(0);
+      date.setUTCFullYear(year, month - 1, day);
+      return year > 0 && date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+    }
+
+    function applyInputMask(input, pattern) {
+      const value = input.value;
+      const cursor = input.selectionStart ?? value.length;
+      let digits = digitsOnly(value);
+      let digitsBeforeCursor = digitsOnly(value.slice(0, cursor)).length;
+
+      const hasPhonePrefix = /^\s*\+7/.test(value) || (cursor === value.length && /^[78]\d{10}$/.test(digits));
+      if (input.dataset.mask === "phone" && hasPhonePrefix) {
+        digits = digits.slice(1);
+        digitsBeforeCursor = Math.max(0, digitsBeforeCursor - 1);
+      }
+
+      let formatted = "";
+      let used = 0;
+      let newCursor = 0;
+      for (const token of pattern) {
+        if (used === digits.length) break;
+        if (token === "#") {
+          formatted += digits[used++];
+          if (used <= digitsBeforeCursor) newCursor = formatted.length;
+        } else {
+          formatted += token;
+        }
+      }
+
+      if (formatted === value) return;
+      input.value = formatted;
+      const position = cursor === value.length ? formatted.length : newCursor;
+      input.setSelectionRange(position, position);
+    }
+
+    function deleteAcrossMaskSeparator(input, event) {
+      const backward = event.inputType === "deleteContentBackward";
+      if (!event.cancelable || (!backward && event.inputType !== "deleteContentForward")) return;
+      if (input.selectionStart !== input.selectionEnd) return;
+
+      const value = input.value;
+      let index = input.selectionStart + (backward ? -1 : 0);
+      if (!value[index] || /\d/.test(value[index])) return;
+
+      const step = backward ? -1 : 1;
+      while (value[index] && !/\d/.test(value[index])) index += step;
+      if (!value[index]) return;
+
+      event.preventDefault();
+      input.setRangeText("", index, index + 1, "start");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+
+    function fieldErrorMessage(input, mask) {
+      const value = input.value.trim();
+      if (!value) return input.required ? "Заполните обязательное поле." : "";
+      if (mask) {
+        const digits = digitsOnly(value);
+        if (digits.length !== (mask.pattern.match(/#/g) ?? []).length) return mask.incomplete;
+        if (mask.validate && !mask.validate(digits)) return "Введите существующую дату.";
+      }
+      if (input.minLength > value.length) return `Введите минимум ${input.minLength} символа.`;
+      return "";
+    }
+
+    for (const field of document.querySelectorAll("#inputs [data-validate]")) {
+      const input = field.querySelector(".input");
+      const hint = field.querySelector("[data-field-hint]");
+      const error = field.querySelector("[data-field-error]");
+      const mask = masks[input.dataset.mask];
+
+      function showError(message) {
+        if (message) input.setAttribute("aria-invalid", "true");
+        else input.removeAttribute("aria-invalid");
+
+        input.setAttribute("aria-describedby", message ? `${hint.id} ${error.id}` : hint.id);
+        error.hidden = !message;
+        error.textContent = message;
+      }
+
+      if (mask) {
+        input.addEventListener("beforeinput", event => deleteAcrossMaskSeparator(input, event));
+      }
+      input.addEventListener("input", event => {
+        if (event.isComposing) return;
+        if (mask) applyInputMask(input, mask.pattern);
+        if (!error.hidden) showError("");
+      });
+      input.addEventListener("blur", () => showError(fieldErrorMessage(input, mask)));
+    }
+
+    const detailsToggle = document.getElementById("details-toggle");
+    const detailsLabel = detailsToggle.querySelector("span");
+    const orderDetails = document.getElementById("order-details");
+
+    detailsToggle.addEventListener("click", () => {
+      const open = orderDetails.hidden;
+      orderDetails.hidden = !open;
+      detailsToggle.setAttribute("aria-expanded", String(open));
+      detailsLabel.textContent = open ? "Скрыть детали заказа" : "Показать детали заказа";
+    });
+
+    const buttons = document.getElementById("buttons");
+    const loadingDemo = document.getElementById("loading-demo");
+    const buttonFeedback = document.getElementById("button-feedback");
+    const showHoverEffects = document.getElementById("show-hover-effects");
+
+    function showHoverExamples() {
+      for (const example of buttons.querySelectorAll("[data-hover-example]")) {
+        if (showHoverEffects.checked) example.dataset.demoState = "hover";
+        else delete example.dataset.demoState;
+      }
+    }
+
+    showHoverEffects.addEventListener("change", showHoverExamples);
+    showHoverExamples();
+
+    buttons.addEventListener("click", (event) => {
+      const button = event.target.closest("button");
+      if (!button || button.disabled || button.getAttribute("aria-disabled") === "true") return;
+
+      if (button === loadingDemo) {
+        button.setAttribute("aria-busy", "true");
+        button.setAttribute("aria-disabled", "true");
+        buttonFeedback.textContent = "Идёт загрузка…";
+        setTimeout(() => {
+          button.removeAttribute("aria-busy");
+          button.removeAttribute("aria-disabled");
+          buttonFeedback.textContent = "Пример завершён";
+        }, 1200);
+        return;
+      }
+
+      const label = button.getAttribute("aria-label") || button.textContent.trim();
+      buttonFeedback.textContent = `Нажата кнопка «${label}»`;
+    });
+  </script>
+</body>
+</html>

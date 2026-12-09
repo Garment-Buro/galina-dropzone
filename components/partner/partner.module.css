@@ -1,186 +1,9 @@
-.registration {
-  display: flex;
-  flex-direction: column;
-  min-height: 100dvh;
-  background: var(--background);
-}
-
-.top {
-  min-height: 62px;
-  padding-inline: clamp(1rem, 5vw, 1.5rem);
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
-  align-items: center;
-  gap: .5rem;
-  border-bottom: 1px solid var(--border);
-  background: var(--background);
-}
-
-.back {
-  width: 2.75rem;
-  min-height: 2.75rem;
-  display: grid;
-  place-items: center start;
-  font-size: 1.75rem;
-  font-weight: 500;
-  cursor: pointer;
-  line-height: 1;
-}
-
-.brand {
-  text-align: center;
-  font-size: .75rem;
-  letter-spacing: .15em;
-  font-weight: 800;
-}
-
-.demo {
-  justify-self: end;
-  text-align: right;
-  color: var(--muted-foreground);
-  font-size: .63rem;
-}
-
-.cabinetEntry {
-  justify-self: end;
-  display: grid;
-  min-height: 2.75rem;
-  align-items: center;
-  font-size: .81rem;
-  font-weight: 750;
-}
-
-.cabinetEntry:hover { text-decoration: underline; text-underline-offset: .18em; }
-
-.progress {
-  height: 2px;
-  background: var(--border);
-}
-
-.progress div {
-  height: 100%;
-  background: var(--accent);
-  transition: width .25s ease;
-}
-
-.registrationWorkspace {
-  flex: 1;
-  width: min(100%, 44rem);
-  margin-inline: auto;
-  padding: 1rem clamp(1rem, 4vw, 1.5rem) 1.25rem;
-  align-content: start;
-}
-
-.screen {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.stagePanel, .welcomeLayout {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.welcomeLayout .benefits { margin-bottom: 1.25rem; }
-.welcomeActions { margin-top: auto; }
-
-.stageContent {
-  flex: 1;
-  padding-bottom: 1.25rem;
-}
-
-.step {
-  display: flex;
-  justify-content: space-between;
-  gap: .5rem;
-  padding-top: .15rem;
-  color: var(--muted-foreground);
-  margin-bottom: 1.25rem;
-}
-
-.hero {
-  display: grid;
-  place-items: center;
-  position: relative;
-  overflow: hidden;
-  border-radius: var(--radius-xl);
-  height: clamp(5.5rem, 15vh, 7.6rem);
-  margin-bottom: 1.35rem;
-  background-color: var(--card);
-  background-image: linear-gradient(to right, #dededb80 1px, transparent 1px), linear-gradient(to bottom, #dededb80 1px, transparent 1px);
-  background-size: 24px 24px;
-  color: var(--accent);
-}
-
-.hero::before {
-  content: "";
-  position: absolute;
-  width: 115%;
-  height: 2px;
-  background: currentColor;
-  transform: rotate(-11deg);
-}
-
-.hero > span {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: 4.75rem;
-  height: 4.75rem;
-  border-radius: var(--radius-lg);
-  background: var(--card);
-}
-
 .title {
   font-size: clamp(2rem, 8.7vw, 2.45rem);
   font-weight: 800;
   letter-spacing: -.068em;
   line-height: 1.06;
   margin-bottom: .75rem;
-}
-
-.intro {
-  max-width: 22rem;
-  line-height: 1.5;
-  font-size: .94rem;
-  color: var(--muted-foreground);
-}
-
-.benefits {
-  margin-top: 1.25rem;
-  border-top: 1px solid var(--border);
-}
-
-.benefits li {
-  min-height: 2.95rem;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: .75rem;
-  border-bottom: 1px solid var(--border);
-  font-size: .81rem;
-}
-
-.footer {
-  background: var(--background);
-  padding: 1rem 0 max(1.25rem, env(safe-area-inset-bottom));
-  border-top: 1px solid var(--border);
-}
-
-.otherMethods {
-  display: grid;
-  gap: .45rem;
-  margin-top: .55rem;
-}
-
-.otherMethods button {
-  min-height: 2.75rem;
-  justify-content: space-between;
-  padding-inline: .9rem;
-  font-size: .85rem;
 }
 
 .textLink {
@@ -216,165 +39,12 @@
   line-height: 1.5;
 }
 
-.profile {
-  display: flex;
-  align-items: center;
-  gap: .65rem;
-  padding-block: .65rem;
-  margin-block: 1.05rem 1.25rem;
-  border-block: 1px solid var(--border);
-}
-
-.avatar {
-  display: grid;
-  width: 2.4rem;
-  height: 2.4rem;
-  flex: 0 0 auto;
-  place-items: center;
-  background: var(--card);
-  font-size: .75rem;
-  font-weight: 800;
-}
-
-.profile b {
-  display: block;
-  font-size: .9rem;
-}
-
-.profile > div { min-width: 0; overflow-wrap: anywhere; }
-
-.profile small {
-  display: block;
-  color: var(--muted-foreground);
-  font-size: .69rem;
-  margin-top: .15rem;
-}
-
-.fieldLabel {
-  font-size: .73rem;
-  color: var(--muted-foreground);
-  margin-bottom: .5rem;
-}
-
-.taxGrid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: .45rem;
-}
-
-.taxCard {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  min-height: 6.4rem;
-  padding: .65rem .65rem .55rem;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  cursor: pointer;
-  line-height: 1.25;
-  text-align: left;
-}
-
-.taxCard:hover { background: var(--card); }
-
-.taxCard:has(input:checked) {
-  border-color: var(--foreground);
-  box-shadow: inset 0 0 0 1px var(--foreground);
-  background: var(--card);
-}
-
-.taxCard:focus-visible, .taxCard:has(input:focus-visible) {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
-
-.taxCard input {
-  position: absolute;
-  top: .65rem;
-  right: .55rem;
-  width: .9rem;
-  height: .9rem;
-  accent-color: var(--primary);
-  border-radius: 50%;
-  cursor: pointer;
-}
-
-.taxCard b {
-  display: block;
-  min-height: 2em;
-  padding-right: 1rem;
-  margin-bottom: .3rem;
-  font-size: .72rem;
-  overflow-wrap: anywhere;
-}
-
-.taxCard strong {
-  display: block;
-  font-size: clamp(1.05rem, 4.8vw, 1.35rem);
-  letter-spacing: -.055em;
-  white-space: nowrap;
-}
-
-.taxCard small {
-  display: block;
-  margin-top: .25rem;
-  color: var(--muted-foreground);
-  font-size: .63rem;
-}
-
-.taxFoot {
-  margin-block: .65rem .85rem;
-  font-size: .75rem;
-}
-
-.taxCardCompact {
-  grid-column: 1 / -1;
-  flex-direction: row;
-  justify-content: space-between;
-  align-items: center;
-  min-height: 3rem;
-  gap: .65rem;
-}
-
-.taxCardCompact b {
-  min-height: 0;
-  margin: 0;
-  padding: 0;
-}
-
-.taxCardCompact:has(input) { padding-inline-end: 2.1rem; }
-
-.taxCardCompact input {
-  top: 50%;
-  transform: translateY(-50%);
-}
-
-.compactEstimate {
-  margin-inline-start: auto;
-  text-align: right;
-}
-
-.taxCardCompact strong { font-size: .95rem; }
-.taxCardCompact small { margin-top: .1rem; }
-
-.taxDescription, .minor {
+.taxDescription {
   padding: .75rem;
   border-radius: var(--radius-lg);
   background: var(--card);
   font-size: .78rem;
   line-height: 1.55;
-}
-
-.minor {
-  background: var(--background);
-  border: 1px solid var(--border);
-  margin-top: .8rem;
-}
-
-.taxDescription .textLink, .minor .textLink {
-  display: block;
-  font-weight: 750;
-  margin-top: .3rem;
 }
 
 .consent {
@@ -387,8 +57,6 @@
 }
 
 .consent label { cursor: pointer; }
-
-:global([data-slot="drawer-viewport"]):has(.sheet)::after { display: none; }
 
 .option {
   display: flex;
@@ -406,18 +74,10 @@
   opacity: .6;
 }
 
-.loginPage {
-  width: min(100%, 33rem);
-  padding-top: clamp(2rem, 8vh, 5rem);
-}
-
 .accountForm {
   display: grid;
   gap: .8rem;
 }
-
-.detailsIntro { margin-bottom: 1.25rem; }
-.detailsFields { align-content: start; }
 
 .loginPage .accountForm { margin-block: 1.25rem; }
 
@@ -467,8 +127,6 @@
 
 .calculation dd { white-space: nowrap; }
 .calculation > div:last-child { font-weight: 750; }
-
-.dashboard .top { padding-inline: clamp(1rem, 6vw, 3rem); }
 
 .dashboardMain { padding-block: clamp(1.5rem, 4vw, 3.1rem); }
 
@@ -558,7 +216,7 @@
 .workspaceNavGroup + .workspaceNavGroup { border-top: 1px solid var(--border); }
 .workspaceNavGroup h2 { padding: .85rem .85rem .45rem; font-size: .74rem; font-weight: 800; }
 
-.workspaceNavGroup :is(a, .stepLink) {
+.workspaceNavGroup a {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -570,16 +228,10 @@
   overflow-wrap: anywhere;
 }
 
-.workspaceNavGroup :is(a, .stepLink) svg { flex: none; }
-.workspaceNavGroup :is(a:hover, button.stepLink:enabled:hover, [aria-current="page"], [aria-current="step"]) { background: var(--background); }
-.workspaceNavGroup :is([aria-current="page"], [aria-current="step"]) { border-inline-start-color: var(--accent); font-weight: 800; }
-.workspaceNavGroup :is(a, .stepLink):focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
-
-.stepLink { width: 100%; text-align: left; }
-button.stepLink:enabled { cursor: pointer; }
-button.stepLink:disabled { color: var(--muted-foreground); }
-.stepLabel { display: flex; align-items: baseline; gap: .6rem; }
-.stepNumber { color: var(--muted-foreground); font-family: var(--font-mono); font-size: .7rem; }
+.workspaceNavGroup a svg { flex: none; }
+.workspaceNavGroup :is(a:hover, [aria-current="page"]) { background: var(--background); }
+.workspaceNavGroup [aria-current="page"] { border-inline-start-color: var(--accent); font-weight: 800; }
+.workspaceNavGroup a:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 
 .navStatus {
   display: block;
@@ -792,124 +444,10 @@ button.stepLink:disabled { color: var(--muted-foreground); }
 
 @media (min-width: 720px) {
   .workspaceLayout { grid-template-columns: minmax(14rem, 17rem) minmax(0, 1fr); }
-  .registrationWorkspace {
-    width: min(100%, 78rem);
-    grid-template-columns: minmax(12rem, 15rem) minmax(0, 1fr);
-    padding: clamp(2rem, 7vh, 4rem) clamp(1rem, 4vw, 3rem) 2rem;
-  }
   .workspaceNav { position: sticky; top: 1rem; max-height: calc(100dvh - 2rem); }
   .documentArticle { min-height: 15rem; }
   .profileLayout { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
   .accountDetails div { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: .7rem; }
-}
-
-@media (min-width: 1080px) {
-  .screen {
-    display: grid;
-    grid-template-columns: minmax(0, .88fr) minmax(20rem, 1.12fr);
-    align-content: start;
-    align-items: start;
-    gap: 1.25rem clamp(1.25rem, 3vw, 3rem);
-  }
-
-  .step {
-    grid-column: 1 / -1;
-    margin: 0;
-    padding: 0 0 1rem;
-    border-bottom: 1px solid var(--border);
-  }
-
-  .stageIntro {
-    min-width: 0;
-    padding: .6rem 0 0;
-    display: flex;
-    flex-direction: column;
-  }
-
-  .stageIntro .title {
-    max-width: 13ch;
-    font-size: clamp(2.25rem, 3.6vw, 3.3rem);
-    text-wrap: balance;
-  }
-
-  .mobileBreak { display: none; }
-
-  .stagePanel { border: 1px solid var(--border); border-radius: var(--radius-xl); }
-  .stageContent { padding: 1.5rem; }
-  .footer { padding: 1.25rem 1.5rem; }
-
-  .welcomeScreen {
-    display: flex;
-    align-items: stretch;
-    gap: 1rem;
-  }
-
-  .welcomeScreen .step { padding: 0; border: 0; }
-
-  .welcomeLayout {
-    display: grid;
-    flex: none;
-    grid-template-columns: minmax(0, 1.2fr) minmax(17rem, 1fr);
-    grid-template-areas: "intro art" "benefits actions";
-    border: 1px solid var(--border);
-    border-radius: var(--radius-xl);
-  }
-
-  .welcomeIntro {
-    grid-area: intro;
-    padding: 2rem clamp(1.5rem, 3vw, 2.5rem) 0;
-  }
-
-  .welcomeIntro .title {
-    font-size: clamp(2rem, 3.4vw, 3rem);
-    text-wrap: balance;
-  }
-
-  .welcomeIntro .intro {
-    max-width: 36ch;
-    font-size: 1rem;
-  }
-
-  .welcomeLayout .hero {
-    grid-area: art;
-    height: auto;
-    min-height: 9rem;
-    margin: 0;
-    border-inline-start: 1px solid var(--border);
-    border-radius: 0 calc(var(--radius-xl) - 1px) 0 0;
-  }
-
-  .welcomeLayout .benefits {
-    grid-area: benefits;
-    align-self: start;
-    margin: 1.5rem clamp(1.5rem, 3vw, 2.5rem) 1.75rem;
-  }
-
-  .welcomeLayout .benefits li { min-height: 2.65rem; font-size: .88rem; }
-  .welcomeLayout .benefits li:last-child { border-bottom: 0; }
-
-  .welcomeActions {
-    grid-area: actions;
-    margin: 0;
-    padding: 1.2rem 1.5rem 1.4rem;
-    border-inline-start: 1px solid var(--border);
-  }
-
-  .profile {
-    margin: 1.25rem 0 0;
-    padding: .9rem;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
-    background: var(--card);
-  }
-
-  .profile .avatar { background: var(--background); }
-  .stagePanel .fieldLabel, .stagePanel .taxFoot { font-size: .8rem; }
-  .stagePanel .taxCard { min-height: 7.25rem; padding: .8rem; }
-  .stagePanel .taxCardCompact { min-height: 3.25rem; }
-  .stagePanel .taxCard b { font-size: .85rem; }
-  .stagePanel .taxCard small { font-size: .72rem; }
-  .stagePanel .taxCard input { right: .8rem; }
 }
 
 @media (min-width: 800px) {
@@ -919,30 +457,15 @@ button.stepLink:disabled { color: var(--muted-foreground); }
   }
 
   :global([data-slot="drawer-viewport"]):has(.centeredSheet) {
-    display: grid;
-    grid-template-rows: auto;
-    place-items: center;
-    padding: 1.5rem;
+    --drawer-dialog-gutter: 1.5rem;
   }
 
   .centeredSheet {
     max-width: 28rem;
     max-height: calc(100dvh - 3rem);
-    grid-row: auto;
-    margin: 0;
-    padding-bottom: 0;
     border: 1px solid var(--border);
     border-radius: var(--radius-2xl);
-    transition: opacity .18s ease, transform .18s ease;
   }
-
-  .centeredSheet::after { display: none; }
-
-  .centeredSheet:is([data-starting-style], [data-ending-style]) {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-
 }
 
 @media (max-width: 359px) {
@@ -956,8 +479,4 @@ button.stepLink:disabled { color: var(--muted-foreground); }
   .analyticsTable th:first-child { width: 36%; }
   .analyticsTable th:nth-child(2) { width: 21%; }
   .analyticsTable th:nth-child(3) { width: 19%; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .progress div, .centeredSheet { transition: none; }
 }

@@ -2,13 +2,14 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { getModel, partnerLinkPath } from "@/lib/catalog";
 import {
   legacyIdentities,
-  type AnalyticsRow, type LegacyIdentityId, type PartnerActivation, type PartnerCredentials, type PartnerDashboard,
+  type LegacyIdentityId, type PartnerActivation, type PartnerCredentials, type PartnerDashboard,
   type PartnerItem, type PartnerItemInput, type PartnerLink, type PartnerProfile,
   type TaxStatus, type Utm, type VerificationMethod,
 } from "@/lib/contracts";
 import { partnerAge } from "@/lib/partner-account";
 import { database, transaction } from "@/lib/server/db";
 import { RequestError } from "@/lib/server/errors";
+import { getPartnerMetrics } from "@/lib/server/partner-metrics";
 import { hashPartnerPassword, verifyPartnerPassword } from "@/lib/server/passwords";
 import type { ItemRow } from "@/lib/server/products";
 import { requireModel } from "@/lib/server/validation";
@@ -133,11 +134,12 @@ export async function activatePartner(input: PartnerActivation, previousToken?: 
     const identityId = randomUUID();
     db.prepare(`
       INSERT INTO partners (identity_id, verification_method, tax_status, offer_accepted_at, data_accepted_at,
-        parent_consent, self_employed_verified)
-      VALUES (?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, ?, ?)
+        parent_consent, self_employed_verified, payout_last4)
+      VALUES (?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, ?, ?, ?)
     `).run(
       identityId, input.verificationMethod, input.taxStatus, Number(age < 18 && input.parentConsent),
       Number(input.taxStatus === "self" && input.selfEmployedVerified),
+      input.payoutDetails?.accountNumber.slice(-4) ?? null,
     );
     db.prepare(`
       INSERT INTO partner_credentials (partner_id, email, name, birth_date, password_hash) VALUES (?, ?, ?, ?, ?)
@@ -147,7 +149,8 @@ export async function activatePartner(input: PartnerActivation, previousToken?: 
 }
 
 export function connectPayout(partner: PartnerProfile) {
-  database().prepare("UPDATE partners SET payout_last4 = '0024' WHERE identity_id = ?").run(partner.identityId);
+  database().prepare("UPDATE partners SET payout_last4 = '0024' WHERE identity_id = ? AND payout_last4 IS NULL")
+    .run(partner.identityId);
   return partnerByIdentity(partner.identityId)!;
 }
 
@@ -181,6 +184,11 @@ function partnerItem(id: string, owner: string) {
 export function savePartnerItem(partner: PartnerProfile, input: PartnerItemInput) {
   requireModel(input);
   return transaction((db) => {
+    if (input.draftRequestId && db.prepare("SELECT 1 FROM partner_items WHERE id = ?").get(input.draftRequestId)) {
+      const saved = partnerItem(input.draftRequestId, partner.identityId);
+      return serializeItem(saved, itemLinks(saved));
+    }
+
     let id = input.id;
     if (id) {
       const current = partnerItem(id, partner.identityId);
@@ -190,7 +198,7 @@ export function savePartnerItem(partner: PartnerProfile, input: PartnerItemInput
           status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?
       `).run(input.name, input.modelId, input.color, input.size, input.inscription, status, id);
     } else {
-      id = randomUUID();
+      id = input.draftRequestId ?? randomUUID();
       db.prepare(`
         INSERT INTO partner_items (id, partner_id, slug, name, model_id, color, size, inscription, status)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -226,40 +234,6 @@ export function getDashboard(partner: PartnerProfile): PartnerDashboard {
   const db = database();
   const items = db.prepare("SELECT * FROM partner_items WHERE partner_id = ? ORDER BY updated_at DESC, rowid DESC")
     .all(partner.identityId) as unknown as ItemRow[];
-  const analytics = db.prepare(`
-    WITH owned AS (
-      SELECT id, name FROM partner_items WHERE partner_id = ? AND status = 'published'
-    ), traffic AS (
-      SELECT item_id, link_id, utm_source, utm_medium, utm_campaign, COUNT(*) AS visits
-      FROM visits WHERE item_id IN (SELECT id FROM owned)
-      GROUP BY item_id, link_id, utm_source, utm_medium, utm_campaign
-    ), sales AS (
-      SELECT oi.partner_item_id AS item_id, oi.link_id, oi.utm_source, oi.utm_medium, oi.utm_campaign,
-        COUNT(DISTINCT oi.order_id) AS paid_orders, SUM(oi.commission) AS commission
-      FROM order_items oi
-      JOIN orders o ON o.id = oi.order_id AND o.status = 'paid'
-      JOIN commissions c ON c.order_id = o.id AND c.partner_id = oi.partner_id
-      WHERE oi.partner_item_id IN (SELECT id FROM owned)
-      GROUP BY oi.partner_item_id, oi.link_id, oi.utm_source, oi.utm_medium, oi.utm_campaign
-    ), groups AS (
-      SELECT item_id, id AS link_id, utm_source, utm_medium, utm_campaign
-        FROM partner_links WHERE item_id IN (SELECT id FROM owned)
-      UNION
-      SELECT item_id, link_id, utm_source, utm_medium, utm_campaign FROM traffic
-      UNION
-      SELECT item_id, link_id, utm_source, utm_medium, utm_campaign FROM sales
-    )
-    SELECT g.item_id AS itemId, owned.name AS itemName, g.link_id AS linkId,
-      g.utm_source, g.utm_medium, g.utm_campaign,
-      COALESCE(t.visits, 0) AS visits, COALESCE(s.paid_orders, 0) AS paidOrders, COALESCE(s.commission, 0) AS commission
-    FROM groups g JOIN owned ON owned.id = g.item_id
-    LEFT JOIN traffic t ON t.item_id = g.item_id AND t.link_id IS g.link_id
-      AND t.utm_source = g.utm_source AND t.utm_medium = g.utm_medium AND t.utm_campaign = g.utm_campaign
-    LEFT JOIN sales s ON s.item_id = g.item_id AND s.link_id IS g.link_id
-      AND s.utm_source = g.utm_source AND s.utm_medium = g.utm_medium AND s.utm_campaign = g.utm_campaign
-    ORDER BY owned.name, g.link_id IS NULL, g.utm_source, g.utm_medium, g.utm_campaign
-  `).all(partner.identityId) as unknown as AnalyticsRow[];
-
   const counts = db.prepare(`
     WITH paid AS (
       SELECT oi.order_id, oi.partner_item_id
@@ -277,5 +251,8 @@ export function getDashboard(partner: PartnerProfile): PartnerDashboard {
     byItem: Object.fromEntries(counts.flatMap((row) => row.itemId ? [[row.itemId, row.count]] : [])),
   };
 
-  return { partner, items: items.map((item) => serializeItem(item, itemLinks(item))), analytics, paidOrderCounts };
+  return {
+    partner, items: items.map((item) => serializeItem(item, itemLinks(item))), paidOrderCounts,
+    ...getPartnerMetrics(db, partner.identityId),
+  };
 }

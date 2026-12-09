@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { ActionLink, CommerceError, CommerceFrame } from "@/components/commerce/frame";
 import { GarmentPreview } from "@/components/commerce/garment-preview";
+import { useConstructorExit } from "@/components/commerce/use-constructor-exit";
+import { PartnerSheet, PrimaryAction } from "@/components/partner/partner-ui";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { api } from "@/lib/api";
@@ -12,9 +14,10 @@ import { getModel, models } from "@/lib/catalog";
 import {
   garmentColors, inscriptionLimit, routes, type GarmentDesign, type GarmentModel, type PartnerItem,
 } from "@/lib/contracts";
+import { discardGuestPartnerDraft, partnerItemNameLimit, readGuestPartnerDraft, stageGuestPartnerDraft } from "@/lib/guest-partner-draft";
+import { readSessionInscription } from "@/lib/session-inscription";
 import { formatMoney } from "@/lib/utils";
 
-const nameLimit = 80;
 const firstModel = models.find((model) => model.id === "cropped-zip-hoodie") ?? models[0];
 const initialDesign: GarmentDesign = {
   modelId: firstModel.id,
@@ -80,11 +83,12 @@ function ChoiceGroup({ model, design, update, disabled }: {
   );
 }
 
-type PartnerAccess = "loading" | "ready" | "sign-in" | "missing" | "error";
+type PartnerAccess = "loading" | "ready" | "guest" | "sign-in" | "missing" | "error";
 
-export function Constructor({ itemId, focusInscription }: {
+export function Constructor({ itemId, focusInscription, resumeDraft }: {
   itemId?: string;
   focusInscription?: boolean;
+  resumeDraft?: boolean;
 }) {
   const [partnerAccess, setPartnerAccess] = useState<PartnerAccess>("loading");
   const [design, setDesign] = useState(initialDesign);
@@ -93,9 +97,13 @@ export function Constructor({ itemId, focusInscription }: {
   const [busyAction, setBusyAction] = useState<PartnerItem["status"]>();
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
+  const [draftError, setDraftError] = useState("");
   const inscriptionInput = useRef<HTMLInputElement>(null);
+  const draftRequestId = useRef<string>(null);
   const saving = useRef(false);
   const model = getModel(design.modelId) ?? firstModel;
+  const guest = partnerAccess === "guest";
+  const { confirmExit, setConfirmExit, leave } = useConstructorExit(guest);
 
   useEffect(() => {
     let active = true;
@@ -104,7 +112,20 @@ export function Constructor({ itemId, focusInscription }: {
         const { partner } = await api.session();
         if (!active) return;
         if (!partner) {
-          setPartnerAccess("sign-in");
+          if (itemId) {
+            setPartnerAccess("sign-in");
+            return;
+          }
+          const draft = resumeDraft ? readGuestPartnerDraft() : null;
+          if (draft) {
+            const { requestId, name: draftName, ...draftDesign } = draft;
+            draftRequestId.current = requestId;
+            setDesign(draftDesign);
+            setName(draftName);
+          } else {
+            setDesign({ ...initialDesign, inscription: readSessionInscription() });
+          }
+          setPartnerAccess("guest");
           return;
         }
         if (itemId) {
@@ -133,16 +154,31 @@ export function Constructor({ itemId, focusInscription }: {
     }
     void load();
     return () => { active = false; };
-  }, [itemId]);
+  }, [itemId, resumeDraft]);
 
   useEffect(() => {
-    if (focusInscription && partnerAccess === "ready") inscriptionInput.current?.focus();
+    if (focusInscription && (partnerAccess === "ready" || partnerAccess === "guest")) inscriptionInput.current?.focus();
   }, [focusInscription, partnerAccess]);
 
   function updateDesign(options: Partial<GarmentDesign>) {
     setDesign((previous) => ({ ...previous, ...options }));
     setNotice("");
     setError("");
+  }
+
+  function signUpToSave() {
+    try {
+      draftRequestId.current ??= crypto.randomUUID();
+      stageGuestPartnerDraft(design, name.trim() || model.name, draftRequestId.current);
+      leave(routes.partnerDraftRegistration);
+    } catch {
+      setDraftError("Не удалось подготовить черновик. Проверь, доступно ли хранилище браузера, и попробуй ещё раз.");
+    }
+  }
+
+  function leaveWithoutSaving() {
+    if (draftRequestId.current) discardGuestPartnerDraft(draftRequestId.current);
+    leave(routes.partner);
   }
 
   function selectModel(id: string) {
@@ -195,12 +231,14 @@ export function Constructor({ itemId, focusInscription }: {
       title={item ? "Редактировать вещь" : "Конструктор"}
       backHref={routes.partner}
       backLabel="В кабинет"
+      onExit={guest ? () => { setDraftError(""); setConfirmExit(true); } : undefined}
+      surface="cabinet"
     >
       {partnerAccess === "loading" && <p role="status" className="text-sm text-muted-foreground">Загружаем конструктор…</p>}
       {partnerAccess === "sign-in" && (
         <div className="dz-panel grid max-w-md gap-4 p-5">
           <p className="text-sm">Войдите в кабинет партнёра, чтобы сохранять и публиковать вещи.</p>
-          <ActionLink href={routes.register}>Войти или стать партнёром</ActionLink>
+          <ActionLink href={routes.partnerGuestRegistration}>Войти или стать партнёром</ActionLink>
         </div>
       )}
       {partnerAccess === "missing" && (
@@ -210,7 +248,7 @@ export function Constructor({ itemId, focusInscription }: {
         </div>
       )}
       {partnerAccess === "error" && <CommerceError message={error} />}
-      {partnerAccess === "ready" && (
+      {(partnerAccess === "ready" || guest) && (
         <div className="grid items-start gap-6 md:grid-cols-[1.1fr_1fr] lg:gap-10">
           <GarmentPreview model={model} design={design} />
           <div className="grid min-w-0 gap-5">
@@ -246,7 +284,7 @@ export function Constructor({ itemId, focusInscription }: {
               <Input
                 id="design-name"
                 value={name}
-                maxLength={nameLimit}
+                maxLength={partnerItemNameLimit}
                 disabled={Boolean(busyAction)}
                 onChange={(event) => {
                   setName(event.target.value);
@@ -262,7 +300,9 @@ export function Constructor({ itemId, focusInscription }: {
               <strong className="text-2xl font-extrabold tabular-nums">{formatMoney(model.price)}</strong>
             </div>
             {error && <CommerceError message={error} />}
-            <div className="grid gap-2">
+            {guest ? (
+              <PrimaryAction onClick={() => { setDraftError(""); setConfirmExit(true); }}>Сохранить вещь</PrimaryAction>
+            ) : <div className="grid gap-2">
               <Button
                 className="dz-primary w-full justify-between gap-3 whitespace-normal text-left"
                 onClick={() => void saveDesign("published")}
@@ -296,9 +336,19 @@ export function Constructor({ itemId, focusInscription }: {
                   )}
                 </div>
               )}
-            </div>
+            </div>}
           </div>
         </div>
+      )}
+      {guest && (
+        <PartnerSheet title={confirmExit ? "Сохранить вещь?" : null} onClose={() => setConfirmExit(false)} desktopCentered>
+          <p>Зарегистрируйся или войди, чтобы сохранить вещь в черновиках кабинета.</p>
+          {draftError && <CommerceError message={draftError} />}
+          <div className="grid gap-2">
+            <PrimaryAction onClick={signUpToSave}>Сохранить и зарегистрироваться</PrimaryAction>
+            <Button className="min-h-11" variant="outline" onClick={leaveWithoutSaving}>Выйти без сохранения</Button>
+          </div>
+        </PartnerSheet>
       )}
     </CommerceFrame>
   );

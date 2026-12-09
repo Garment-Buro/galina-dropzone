@@ -1,0 +1,10 @@
+[Unit]
+Description=Galina DropZone socket for Nginx
+
+[Socket]
+ListenStream=172.17.0.1:3410
+FreeBind=yes
+NoDelay=yes
+
+[Install]
+WantedBy=sockets.target

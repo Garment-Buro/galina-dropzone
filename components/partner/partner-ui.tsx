@@ -1,31 +1,37 @@
 "use client";
 
-import { ArrowRight, ChevronRight, X } from "lucide-react";
-import Link from "next/link";
-import { useId, type ReactNode } from "react";
+import { ArrowRight, Check, ChevronRight, Plus, X } from "lucide-react";
+import { useId, type ReactNode, type Ref } from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input, type InputProps } from "@/components/ui/input";
 import {
-  Drawer, DrawerClose, DrawerHeader, DrawerPanel, DrawerPopup, DrawerTitle,
+  Drawer, DrawerClose, DrawerFooter, DrawerHeader, DrawerPanel, DrawerPopup, DrawerTitle,
 } from "@/components/ui/drawer";
-import { routes, taxStatuses, type TaxStatus } from "@/lib/contracts";
 import { formatDocumentDate, getDocumentText, type DocumentId } from "@/lib/partner-documents";
 import { cn } from "@/lib/utils";
 import styles from "./partner.module.css";
 
-export function PartnerSheet({ title, onClose, children, desktopCentered }: {
+export function PartnerSheet({ title, onClose, children, desktopCentered, className, showBar, eyebrow, footer }: {
   title: string | null;
   onClose: () => void;
   children: ReactNode;
   desktopCentered?: boolean;
+  className?: string;
+  showBar?: boolean;
+  eyebrow?: string;
+  footer?: ReactNode;
 }) {
   return (
     <Drawer open={title !== null} onOpenChange={(open) => { if (!open) onClose(); }}>
       <DrawerPopup
-        className={cn("mx-auto max-h-[min(86dvh,48rem)] max-w-[32rem] border-x", styles.sheet, desktopCentered && styles.centeredSheet)}
+        className={cn("mx-auto max-h-[min(86dvh,48rem)] max-w-full border-x sm:max-w-[32rem]", desktopCentered && styles.centeredSheet, className)}
+        showBar={showBar}
+        variant={desktopCentered ? "responsive" : "default"}
+        desktopFrom={800}
       >
         <DrawerHeader className="relative pt-6 pr-16">
+          {eyebrow && <p>{eyebrow}</p>}
           <DrawerTitle className="text-xl leading-tight font-extrabold tracking-tight sm:text-2xl">{title}</DrawerTitle>
           <DrawerClose
             aria-label="Закрыть"
@@ -36,40 +42,22 @@ export function PartnerSheet({ title, onClose, children, desktopCentered }: {
           </DrawerClose>
         </DrawerHeader>
         <DrawerPanel className="space-y-4 text-sm leading-relaxed">{children}</DrawerPanel>
+        {footer && <DrawerFooter className="z-10 shrink-0">{footer}</DrawerFooter>}
       </DrawerPopup>
     </Drawer>
   );
 }
 
-export function PartnerHeader({ onBack, cabinetLink = false, backToCabinet = false }: {
-  onBack?: () => void;
-  cabinetLink?: boolean;
-  backToCabinet?: boolean;
-}) {
-  return (
-    <header className={styles.top}>
-      {onBack
-        ? <button type="button" className={styles.back} onClick={onBack} aria-label="Назад">‹</button>
-        : <Link
-            className={styles.back} href={backToCabinet ? routes.partner : routes.home}
-            aria-label={backToCabinet ? "В кабинет" : "На главную"}
-          >‹</Link>}
-      <Link className={styles.brand} href={routes.home}>АТЕЛЬЕ КОЛЛАБА</Link>
-      {cabinetLink
-        ? <Link className={styles.cabinetEntry} href={routes.partner}>Кабинет</Link>
-        : <span className={cn("dz-label", styles.demo)}>Демо</span>}
-    </header>
-  );
-}
-
-export function PrimaryAction({ children, onClick, disabled, type = "button" }: {
+export function PrimaryAction({ children, onClick, disabled, type = "button", className, ref }: {
   children: ReactNode;
   onClick?: () => void;
   disabled?: boolean;
   type?: "button" | "submit";
+  className?: string;
+  ref?: Ref<HTMLButtonElement>;
 }) {
   return (
-    <Button className="dz-primary w-full justify-between text-left" type={type} onClick={onClick} disabled={disabled}>
+    <Button ref={ref} className={cn("dz-primary w-full justify-between text-left", className)} type={type} onClick={onClick} disabled={disabled}>
       {children}
       <ArrowRight aria-hidden />
     </Button>
@@ -107,83 +95,14 @@ export function PlainAction({ children, onClick }: { children: ReactNode; onClic
   return <button type="button" className={styles.textLink} onClick={onClick}>{children}</button>;
 }
 
-const taxCards = [
-  { status: "person", amount: "2 677 ₽", caption: "Без оформления ИП" },
-  { status: "self", amount: "3 760 ₽", caption: "После налога 6%" },
-] as const;
 const ipEstimate = { amount: "3 760 ₽", tax: "240 ₽" };
-
-export function TaxOptions({
-  age, selected, onChange, onMinorIp, onCalculation, selfEmployedVerified, onVerifySelf,
-}: {
-  age: number;
-  selected: TaxStatus;
-  onChange: (status: TaxStatus) => void;
-  onMinorIp: () => void;
-  onCalculation: () => void;
-  selfEmployedVerified: boolean;
-  onVerifySelf: () => void;
-}) {
-  const name = useId();
-  const descriptions: Record<TaxStatus, ReactNode> = {
-    person: "Ничего оформлять не нужно. Ателье рассчитает налоги и взносы.",
-    self: selfEmployedVerified
-      ? "Статус самозанятого подтверждён в демо. Налог уплачиваешь самостоятельно."
-      : "Уже самозанятый? Подтверди статус. Если нет, можно оформить его через доступный сервис.",
-    ip: `При условном налоге 6% из 4 000 ₽ останется ${ipEstimate.amount}. Фактическая сумма зависит от налогового режима и взносов ИП.`,
-  };
-  const ipCard = (
-    <>
-      <b>У меня ИП</b>
-      <span className={styles.compactEstimate}><strong>{ipEstimate.amount}</strong><small>Пример при ставке 6%</small></span>
-    </>
-  );
-
-  return (
-    <>
-      <fieldset>
-        <legend className={styles.fieldLabel}>Сколько останется из бюджета 4 000 ₽</legend>
-        <div className={styles.taxGrid}>
-          {taxCards.map(({ status, amount, caption }) => (
-            <label key={status} className={styles.taxCard}>
-              <input type="radio" name={name} value={status} checked={selected === status} onChange={() => onChange(status)} />
-              <b>{taxStatuses[status]}</b>
-              <strong>{amount}</strong>
-              <small>{caption}</small>
-            </label>
-          ))}
-          {age < 18 ? (
-            <button type="button" className={cn(styles.taxCard, styles.taxCardCompact)} onClick={onMinorIp}>
-              {ipCard}
-              <ChevronRight className="size-4" aria-hidden />
-            </button>
-          ) : (
-            <label className={cn(styles.taxCard, styles.taxCardCompact)}>
-              <input type="radio" name={name} value="ip" checked={selected === "ip"} onChange={() => onChange("ip")} />
-              {ipCard}
-            </label>
-          )}
-        </div>
-        <div className={styles.taxFoot}>
-          <PlainAction onClick={onCalculation}>Как рассчитано?</PlainAction>
-        </div>
-      </fieldset>
-      <div className={styles.taxDescription}>
-        <p>{descriptions[selected]}</p>
-        {selected === "self" && !selfEmployedVerified && (
-          <PlainAction onClick={onVerifySelf}>Подключить самозанятость →</PlainAction>
-        )}
-      </div>
-    </>
-  );
-}
 
 export function ConsentField({ label, ariaLabel = label, checked, onChange, children }: {
   label: string;
   ariaLabel?: string;
   checked: boolean;
   onChange: (checked: boolean) => void;
-  children: ReactNode;
+  children?: ReactNode;
 }) {
   const id = useId();
   return (
@@ -249,8 +168,8 @@ export function SelfEmployment({ openNew, confirm }: {
   return (
     <>
       <p>Выбери тестовый сценарий. В рабочем сервисе статус проверит подключённый провайдер.</p>
-      <Option title="Уже самозанятый" caption="Проверить статус в демо" mark="✓" onClick={confirm} />
-      <Option title="Оформить самозанятость" caption="Смоделировать переход в банк или Мой налог" mark="+" onClick={openNew} />
+      <Option title="Уже самозанятый" caption="Проверить статус в демо" mark={<Check size={16} aria-hidden />} onClick={confirm} />
+      <Option title="Оформить самозанятость" caption="Смоделировать переход в банк или Мой налог" mark={<Plus size={16} aria-hidden />} onClick={openNew} />
     </>
   );
 }

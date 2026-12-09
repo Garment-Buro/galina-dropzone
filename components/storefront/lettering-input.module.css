@@ -1,0 +1,44 @@
+.surface {
+  --ring: #505050;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.control {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  overflow: clip;
+}
+
+.control input {
+  flex: none;
+  height: 100%;
+  padding-inline: var(--lettering-inset-start, 0px) var(--lettering-inset-end, 0px);
+  color: inherit;
+  caret-color: currentColor;
+  font: inherit;
+}
+
+.control input::placeholder { font: inherit; opacity: 1; }
+.control input::selection { color: #111; background-color: #d6d6d6; }
+
+@media (pointer: coarse) {
+  .control input {
+    /* A 12px design size needs a 16px native font to avoid iOS focus zoom. */
+    --input-scale: .75;
+    width: calc(100% / var(--input-scale));
+    height: calc(100% / var(--input-scale));
+    padding-inline-start: calc(var(--lettering-inset-start, 0px) / var(--input-scale));
+    padding-inline-end: calc(var(--lettering-inset-end, 0px) / var(--input-scale));
+    font-size: calc(1em / var(--input-scale));
+    transform: scale(var(--input-scale));
+    transform-origin: left center;
+  }
+
+  .confirm::after {
+    /* Expand the touch target away from the adjacent text field. */
+    left: 0;
+    min-width: var(--lettering-confirm-hit-width, 44px);
+    translate: 0 -50%;
+  }
+}

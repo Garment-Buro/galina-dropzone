@@ -57,7 +57,26 @@ docker compose exec -T app rm "$snapshot"
 
 Для `dropzone.garment-buro.ru` подготовлены [HTTP-конфигурация для выпуска сертификата](deploy/nginx/dropzone-http.conf) и [HTTPS-конфигурация](deploy/nginx/dropzone.conf) для публичного контейнера Nginx. Добавьте A-запись `dropzone` со значением `176.12.68.80` в зоне `garment-buro.ru` у REG.RU.
 
-1. Проверьте адрес `host.docker.internal` из публичного контейнера Nginx. Для действующей схемы, где он указывает на `172.17.0.1`, добавьте в существующий `compose.override.yaml` DropZone публикацию `172.17.0.1:3400:3000` в `services.app.ports`. Сохраните локальную публикацию `127.0.0.1:3400`, лимиты и том SQLite. Проверьте вывод `docker compose config` и примените `docker compose up -d --no-build --wait app`.
-2. Администратор внешнего Nginx подключает HTTP-конфигурацию отдельно на уровне `http`. `root` для ACME должен указывать на тот же webroot, который уже используется для выпуска сертификатов. Проверьте `nginx -t` внутри публичного контейнера и выполните `nginx -s reload`.
-3. Выпустите отдельный сертификат для `dropzone.garment-buro.ru` через существующий ACME-webroot и настройте его обновление штатным процессом. Проверьте, что файлы сертификата видны внутри контейнера по путям из HTTPS-конфигурации. [HTTP-01 в Let's Encrypt](https://letsencrypt.org/docs/challenge-types/#http-01-challenge)
-4. Замените HTTP-конфигурацию файлом с HTTPS, повторите `nginx -t` и `nginx -s reload`. Проверьте `https://dropzone.garment-buro.ru/api/health`, загрузку главной и страницу регистрации с внешней сети, затем отклик существующего домена Garment Buro. [Проверка и перезагрузка Nginx](https://nginx.org/en/docs/switches.html)
+1. Проверьте, что `host.docker.internal` из публичного контейнера Nginx указывает на `172.17.0.1`. На текущем сервере порт `172.17.0.1:3410` слушает [пользовательский сокет systemd](deploy/systemd/galina-dropzone-proxy.socket), а [служба](deploy/systemd/galina-dropzone-proxy.service) передаёт соединения на `127.0.0.1:3400`. Если `compose.override.yaml` публикует порт `172.17.0.1:3410:3000`, сохраните копию файла и удалите эту публикацию. Сохраните локальную публикацию `127.0.0.1:3400`, лимиты и том SQLite. Проверьте `docker compose config` и примените `docker compose up -d --no-build --wait app`.
+
+   От имени пользователя, который запускает DropZone, установите и включите сокет. Для запуска после перезагрузки пользовательская сессия systemd на сервере настроена с `Linger=yes`.
+
+   ```bash
+   install -d ~/.config/systemd/user
+   install -m 0644 deploy/systemd/galina-dropzone-proxy.{socket,service} ~/.config/systemd/user/
+   systemctl --user daemon-reload
+   systemctl --user enable --now galina-dropzone-proxy.socket
+   ```
+
+   UFW пропускает соединения на `172.17.0.1:3410` из внутренней сети `plus2opacity_default` (`172.19.0.0/16` через `br-b648b2590818`). Проверьте доступ из контейнера Nginx командой `wget -qO- http://host.docker.internal:3410/api/health` и замерьте время ответа публичного HTTPS. Для отката выполните `systemctl --user disable --now galina-dropzone-proxy.socket` и `systemctl --user stop galina-dropzone-proxy.service`, восстановите предыдущий `compose.override.yaml` и пересоздайте контейнер DropZone. [Документация systemd-socket-proxyd](https://www.freedesktop.org/software/systemd/man/latest/systemd-socket-proxyd.html)
+2. Администратор внешнего Nginx подключает HTTP-конфигурацию на уровне `http`. На текущем сервере `/home/plus2opacity/nginx.conf` подключён как отдельный bind mount. Сохраните резервную копию и при обновлении запишите содержимое в существующий файл, чтобы сохранить подключение к контейнеру. `root` для ACME должен совпадать с webroot Certbot. Проверьте `nginx -t` внутри публичного контейнера и выполните `nginx -s reload`.
+3. Из `/home/plus2opacity` запустите существующий сервис Certbot через системный Docker. Он использует общий с публичным Nginx webroot `/var/www/certbot`. Проверьте, что файлы сертификата видны внутри Nginx по путям из HTTPS-конфигурации и что сертификат подхватит штатное обновление. [HTTP-01 в Let's Encrypt](https://letsencrypt.org/docs/challenge-types/#http-01-challenge)
+
+   ```bash
+   sudo docker --host unix:///var/run/docker.sock compose run --rm --entrypoint certbot certbot \
+     certonly --webroot -w /var/www/certbot \
+     --cert-name dropzone.garment-buro.ru -d dropzone.garment-buro.ru
+   ```
+4. Замените HTTP-конфигурацию файлом с HTTPS, повторите `nginx -t` и `nginx -s reload`. На этапе переключения задайте `DROPZONE_PUBLIC_ORIGIN=https://dropzone.garment-buro.ru` в `.env` DropZone и запустите `docker compose up -d --no-build --wait app`. Этот адрес станет разрешённым источником для запросов регистрации и других действий. Проверьте `https://dropzone.garment-buro.ru/api/health`, главную и страницу регистрации с внешней сети, затем отклик существующего домена Garment Buro. [Проверка и перезагрузка Nginx](https://nginx.org/en/docs/switches.html)
+
+Контейнер `certbot` запускает `certbot renew` каждые 12 часов. Служба `garment-buro-nginx-cert-reload.timer` загружает обновлённые сертификаты в Nginx.

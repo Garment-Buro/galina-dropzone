@@ -1,0 +1,9 @@
+[Unit]
+Description=Forward Nginx connections to Galina DropZone
+Requires=galina-dropzone-proxy.socket
+After=galina-dropzone-proxy.socket
+
+[Service]
+Type=notify
+ExecStart=/usr/lib/systemd/systemd-socket-proxyd 127.0.0.1:3400
+NoNewPrivileges=yes

@@ -1,11 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import {
-  AppWindow, ArrowRight, Layers3, Lightbulb, Link as LinkIcon, Package, Share2, Truck, X, createLucideIcon,
+  AppWindow, ArrowRight, Layers3, Lightbulb, Link as LinkIcon, type LucideIcon, Package, Share2, Truck, createLucideIcon,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { type KeyboardEvent, type RefObject, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Drawer, DrawerClose, DrawerDescription, DrawerFooter, DrawerHeader, DrawerPanel, DrawerPopup, DrawerTitle,
@@ -57,64 +56,136 @@ const steps = [
   },
 ] as const;
 
-export function AboutDrawer({ open }: { open: boolean }) {
-  const router = useRouter();
+function AboutFeatures({ features }: { features: readonly { icon: LucideIcon; text: string }[] }) {
+  return (
+    <ul className={styles.aboutFeatures}>
+      {features.map(({ icon: Icon, text }) => (
+        <li key={text}><span><Icon aria-hidden="true" /></span>{text}</li>
+      ))}
+    </ul>
+  );
+}
+
+export function AboutDrawer({
+  open,
+  onClose,
+  trigger,
+}: {
+  open: boolean;
+  onClose: () => void;
+  trigger: RefObject<HTMLAnchorElement | null>;
+}) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  const closing = useRef(false);
+
+  useEffect(() => {
+    if (open) closing.current = false;
+  }, [open]);
+
+  function keepTabInAbout(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.key !== "Tab" || event.defaultPrevented) return;
+    const action = event.currentTarget.querySelector<HTMLElement>("[data-about-action]");
+    if (!action) return;
+    const first = event.currentTarget.querySelector<HTMLElement>('[data-slot="drawer-close"]');
+    if (!first) return;
+    if (event.shiftKey && event.target === first) {
+      event.preventDefault();
+      action.focus();
+    } else if (!event.shiftKey && event.target === action) {
+      event.preventDefault();
+      first.focus();
+    }
+  }
+
   return (
     <Drawer open={open} onOpenChange={(nextOpen) => {
-      if (!nextOpen) router.replace(routes.home, { scroll: false });
+      if (nextOpen || !open || closing.current) return;
+      closing.current = true;
+      onClose();
     }}>
       <DrawerPopup
         className={styles.aboutDrawer}
-        finalFocus={() => document.getElementById("storefront-about-link")}
+        variant="responsive"
+        showBar
+        bottomSurface="var(--popover)"
+        portalProps={{ className: styles.aboutPortal }}
+        initialFocus={heading}
+        finalFocus={trigger}
+        onKeyDown={keepTabInAbout}
       >
-        <AboutSteps key={String(open)} />
+        <AboutSteps open={open} heading={heading} />
       </DrawerPopup>
     </Drawer>
   );
 }
 
-function AboutSteps() {
+function AboutSteps({ open, heading }: { open: boolean; heading: RefObject<HTMLHeadingElement | null> }) {
+  const [wasOpen, setWasOpen] = useState(open);
   const [stepIndex, setStepIndex] = useState(0);
-  const registrationLink = useRef<HTMLAnchorElement>(null);
+  const cabinetLink = useRef<HTMLAnchorElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
   const step = steps[stepIndex];
   const lastStep = stepIndex === steps.length - 1;
 
+  // The drawer can reopen before the closing animation unmounts its contents.
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) setStepIndex(0);
+  }
+
   useEffect(() => {
-    if (lastStep) registrationLink.current?.focus({ preventScroll: true });
+    if (lastStep) cabinetLink.current?.focus({ preventScroll: true });
   }, [lastStep]);
+
+  function advance() {
+    const viewport = panel.current?.closest<HTMLElement>('[data-slot="scroll-area-viewport"]');
+    if (viewport) viewport.scrollTop = 0;
+    setStepIndex(stepIndex + 1);
+  }
 
   return (
     <>
-      <AboutWave key={step.graphic} graphic={step.graphic} />
-      <DrawerClose
-        aria-label="Закрыть"
-        render={<Button variant="ghost" size="icon" className={styles.aboutClose} />}
-      >
-        <X />
+      <div className={styles.aboutArt} aria-hidden="true">
+        {steps.map(({ graphic }, index) => (
+          <div key={graphic} className={styles.aboutSlide} data-active={index === stepIndex}>
+            <AboutWave graphic={graphic} playing={open && index === stepIndex} />
+          </div>
+        ))}
+      </div>
+      <DrawerClose render={<Button variant="outline" className={`sr-only focus-visible:not-sr-only ${styles.aboutDismiss}`} />}>
+        Закрыть
       </DrawerClose>
-      <DrawerPanel className={styles.aboutPanel} scrollFade={false}>
-        <DrawerHeader className={styles.aboutHeader} aria-live="polite" aria-atomic="true">
-          <span className={styles.aboutStep}>Шаг {stepIndex + 1}/{steps.length}</span>
-          <DrawerTitle className={styles.aboutTitle}>{step.title}</DrawerTitle>
-          <DrawerDescription className={styles.aboutDescription}>{step.description}</DrawerDescription>
-        </DrawerHeader>
-        <ul className={styles.aboutFeatures}>
-          {step.features.map(({ icon: Icon, text }) => (
-            <li key={text}><span><Icon aria-hidden="true" /></span>{text}</li>
-          ))}
-        </ul>
+      <DrawerHeader className="sr-only" aria-live="polite" aria-atomic="true">
+        <span>Шаг {stepIndex + 1}/{steps.length}</span>
+        <DrawerTitle ref={heading} tabIndex={-1}>{step.title}</DrawerTitle>
+        <DrawerDescription>{step.description}</DrawerDescription>
+      </DrawerHeader>
+      <DrawerPanel ref={panel} className={styles.aboutPanel} scrollFade={false}>
+        {steps.map(({ title, description, features }, index) => {
+          const active = index === stepIndex;
+          return (
+            <div key={title} className={styles.aboutSlide} data-active={active} inert={!active} aria-hidden={!active || undefined}>
+              <DrawerHeader className={styles.aboutHeader} aria-hidden="true">
+                <span className={styles.aboutStep}>Шаг {index + 1}/{steps.length}</span>
+                <h2 className={styles.aboutTitle}>{title}</h2>
+                <p className={styles.aboutDescription}>{description}</p>
+              </DrawerHeader>
+              <AboutFeatures features={features} />
+            </div>
+          );
+        })}
       </DrawerPanel>
       <DrawerFooter variant="bare" className={styles.aboutFooter}>
         <div className={styles.aboutProgress} aria-hidden="true">
           {steps.map(({ title }, index) => <span key={title} data-active={index === stepIndex} />)}
         </div>
         {lastStep ? (
-          <Button render={<Link ref={registrationLink} href={routes.register} />} className={styles.aboutNext}>
-            Начать <ArrowRight aria-hidden="true" />
+          <Button render={<Link ref={cabinetLink} href={routes.partnerIntro} />} className={styles.aboutNext} data-about-action>
+            Начать <ArrowRight className={`size-[18px] opacity-100 ${styles.aboutArrow}`} aria-hidden="true" />
           </Button>
         ) : (
-          <Button onClick={() => setStepIndex(stepIndex + 1)} className={styles.aboutNext}>
-            Дальше <ArrowRight aria-hidden="true" />
+          <Button onClick={advance} className={styles.aboutNext} data-about-action>
+            Дальше <ArrowRight className={`size-[18px] opacity-100 ${styles.aboutArrow}`} aria-hidden="true" />
           </Button>
         )}
       </DrawerFooter>

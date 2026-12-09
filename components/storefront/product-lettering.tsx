@@ -4,27 +4,12 @@ import { Check, Copy, Trash2 } from "lucide-react";
 import { useRef, type PointerEvent, type RefObject } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { inscriptionLimit, type Lettering, type LetteringFont } from "@/lib/contracts";
+import { inscriptionLimit, type Lettering } from "@/lib/contracts";
+import { letteringFontOptions, letteringInkOptions } from "@/lib/lettering-options";
+import inputStyles from "./lettering-input.module.css";
 import styles from "./product-detail.module.css";
 
 export type DraftLettering = Lettering & { id: number };
-
-const fonts: { value: LetteringFont; label: string }[] = [
-  { value: "grotesk", label: "Гротеск" },
-  { value: "college", label: "Колледж" },
-  { value: "script", label: "Рукописный" },
-  { value: "gothic", label: "Готический" },
-  { value: "antiqua", label: "Антиква" },
-];
-const ink = [
-  { value: "#f5f4f0", label: "Белый" },
-  { value: "#c5c5c5", label: "Серебристый" },
-  { value: "#969696", label: "Серый" },
-  { value: "#29292a", label: "Чёрный" },
-  { value: "#d6c8b9", label: "Бежевый" },
-  { value: "#7e7c6a", label: "Оливковый" },
-  { value: "#4e4138", label: "Коричневый" },
-];
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(value, min));
 
@@ -128,7 +113,7 @@ export function LetteringEditor({ layer, input, onChange, onDone }: {
 }) {
   return (
     <div className={styles.letteringEditor} id="product-lettering-options">
-      <div className={styles.letteringInputRow}>
+      <div className={`${styles.letteringInputRow} ${inputStyles.surface}`}>
         <Input
           ref={input}
           aria-label="Текст надписи"
@@ -137,7 +122,8 @@ export function LetteringEditor({ layer, input, onChange, onDone }: {
           maxLength={inscriptionLimit}
           placeholder="Введите текст"
           enterKeyHint="done"
-          className={styles.letteringInput}
+          unstyled
+          className={`${styles.letteringInput} ${inputStyles.control}`}
           onChange={(event) => onChange({ text: event.target.value })}
           onKeyDown={(event) => {
             if ((event.key === "Enter" || event.key === "Escape") && !event.nativeEvent.isComposing) {
@@ -146,12 +132,12 @@ export function LetteringEditor({ layer, input, onChange, onDone }: {
             }
           }}
         />
-        <Button variant="secondary" size="icon" className={styles.editorAction} aria-label="Готово" onClick={onDone}><Check aria-hidden /></Button>
+        <Button variant="secondary" size="icon" className={`${styles.editorAction} ${inputStyles.confirm}`} aria-label="Готово" onClick={onDone}><Check aria-hidden /></Button>
       </div>
       <fieldset>
         <legend>Шрифт</legend>
         <div className={styles.fonts}>
-          {fonts.map(({ value, label }) => (
+          {letteringFontOptions.map(({ value, label }) => (
             <label key={value} className={styles.fontOption}>
               <input className="sr-only" type="radio" name="lettering-font" value={value} checked={layer.font === value} onChange={() => onChange({ font: value })} />
               <span className={styles.fontCard}><b aria-hidden data-font={value}>Аа</b>{label}</span>
@@ -162,7 +148,7 @@ export function LetteringEditor({ layer, input, onChange, onDone }: {
       <fieldset>
         <legend>Цвет надписи</legend>
         <div className={styles.inkPalette}>
-          {ink.map(({ value, label }) => (
+          {letteringInkOptions.map(({ value, label }) => (
             <label key={value} className={styles.swatchOption}>
               <input className="sr-only" type="radio" name="lettering-color" value={value} aria-label={label} checked={layer.color === value} onChange={() => onChange({ color: value })} />
               <span className={styles.swatch} style={{ backgroundColor: value }} />

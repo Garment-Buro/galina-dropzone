@@ -95,6 +95,11 @@ export interface PartnerDetails extends PartnerCredentials {
   birthDate: string;
 }
 
+export interface PartnerPayoutDetails {
+  bankBik: string;
+  accountNumber: string;
+}
+
 export interface PartnerActivation extends PartnerDetails {
   verificationMethod: VerificationMethod;
   taxStatus: TaxStatus;
@@ -102,6 +107,7 @@ export interface PartnerActivation extends PartnerDetails {
   dataConsent: boolean;
   parentConsent: boolean;
   selfEmployedVerified: boolean;
+  payoutDetails?: PartnerPayoutDetails;
 }
 
 export interface Utm {
@@ -128,6 +134,7 @@ export interface PartnerItem extends GarmentDesign {
 
 export type PartnerItemInput = GarmentDesign & {
   id?: string;
+  draftRequestId?: string;
   name: string;
   status: PartnerItem["status"];
 };
@@ -141,11 +148,24 @@ export interface AnalyticsRow extends Utm {
   commission: number;
 }
 
+export interface PartnerDayMetrics {
+  date: string;
+  visits: number;
+  convertedVisits: number;
+  paidOrders: number;
+  commission: number;
+}
+
 export interface PartnerDashboard {
   partner: PartnerProfile;
   items: PartnerItem[];
   analytics: AnalyticsRow[];
   paidOrderCounts: { all: number; byItem: Record<string, number> };
+  activity: {
+    asOf: string;
+    recent: { week: AnalyticsRow[]; month: AnalyticsRow[] };
+    days: { all: PartnerDayMetrics[]; byItem: Record<string, PartnerDayMetrics[]> };
+  };
 }
 
 export interface VisitInput extends Partial<Utm> {
@@ -191,13 +211,24 @@ export const routes = {
   catalog: "/#catalog",
   about: "/?about=1",
   register: "/partner/register",
+  partnerGuestRegistration: "/partner/register?from=cabinet",
+  partnerAnalyticsRegistration: "/partner/register?from=analytics",
+  partnerFinanceRegistration: "/partner/register?from=finance",
+  partnerDraftRegistration: "/partner/register?from=constructor",
   partner: "/partner",
+  partnerIntro: "/partner?intro=1",
+  partnerLogin: "/partner?login=1",
+  partnerDraftLogin: "/partner?login=1&save=draft",
+  partnerSaveDraft: "/partner?save=draft",
+  partnerAnalytics: "/partner/analytics",
+  partnerFinance: "/partner/finance",
   partnerProfile: "/partner/profile",
   partnerDocuments: "/partner/documents",
   partnerItemAnalytics: (id: string) => `/partner/analytics/${encodeURIComponent(id)}`,
   constructor: "/product/atelier-collaba",
   inscription: "/product/atelier-collaba?focus=inscription",
   partnerConstructor: "/constructor?mode=partner",
+  resumePartnerDraft: "/constructor?mode=partner&resume=1",
   editItem: (id: string) => `/constructor?mode=partner&item=${encodeURIComponent(id)}`,
   product: (slug: string) => `/product/${encodeURIComponent(slug)}`,
   cart: "/cart",

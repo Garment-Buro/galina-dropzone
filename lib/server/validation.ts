@@ -2,7 +2,7 @@ import { z } from "zod";
 import { getModel } from "@/lib/catalog";
 import { isCheckoutPhone, paymentMethodIds } from "@/lib/checkout";
 import { sizes, garmentColors, inscriptionLimit, letteringFonts, letteringLimit, orderQuantityLimit, type GarmentDesign } from "@/lib/contracts";
-import { credentialsSchema, partnerDetailsSchema } from "@/lib/partner-account";
+import { credentialsSchema, partnerDetailsSchema, payoutDetailsSchema } from "@/lib/partner-account";
 import { RequestError } from "@/lib/server/errors";
 
 export const uuidSchema = z.uuid();
@@ -34,15 +34,17 @@ export const activationSchema = partnerDetailsSchema.extend({
   dataConsent: z.boolean(),
   parentConsent: z.boolean(),
   selfEmployedVerified: z.boolean(),
+  payoutDetails: payoutDetailsSchema.optional(),
 });
 
 export const profileUpdateSchema = z.strictObject({ action: z.literal("payout") });
 
 export const itemSchema = designSchema.extend({
   id: uuidSchema.optional(),
+  draftRequestId: uuidSchema.optional(),
   name: z.string().trim().min(1).max(80),
   status: z.enum(["draft", "published"]),
-});
+}).refine(({ id, draftRequestId, status }) => !draftRequestId || (!id && status === "draft"));
 
 export const linkSchema = utmSchema.extend({ itemId: uuidSchema });
 export const visitSchema = utmSchema.partial().extend({

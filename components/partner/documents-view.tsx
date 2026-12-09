@@ -1,9 +1,9 @@
 import { ChevronRight, Download } from "lucide-react";
-import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { routes, type PartnerProfile } from "@/lib/contracts";
 import { documents, getProfileDocuments, partnerDocumentPdfPath, type ProfileDocument } from "@/lib/partner-documents";
-import { DemoDocument, PartnerHeader } from "./partner-ui";
+import { DemoDocument } from "./partner-ui";
+import { CabinetLink } from "./cabinet-link";
 import styles from "./partner.module.css";
 
 function DocumentLinks({ title, entries, currentId }: {
@@ -19,14 +19,14 @@ function DocumentLinks({ title, entries, currentId }: {
       <ul>
         {entries.map(({ id }) => (
           <li key={id}>
-            <Link
+            <CabinetLink
               href={`${routes.partnerDocuments}?document=${id}`}
               aria-current={id === currentId ? "page" : undefined}
               scroll={false}
             >
               {documents[id].title}
               <ChevronRight size={15} aria-hidden />
-            </Link>
+            </CabinetLink>
           </li>
         ))}
       </ul>
@@ -39,11 +39,7 @@ export function PartnerDocumentsView({ partner, documentId }: { partner: Partner
   const selected = entries.find(({ id }) => id === documentId) ?? entries[0];
 
   return (
-    <div className={styles.dashboard}>
-      <PartnerHeader backToCabinet />
-      <main className={`dz-page ${styles.dashboardMain}`}>
-        <h1 className={`${styles.title} ${styles.workspaceTitle}`}>Документы и политики</h1>
-        <div className={styles.workspaceLayout}>
+    <div className={styles.workspaceLayout}>
           <nav className={styles.workspaceNav} aria-label="Список документов">
             <DocumentLinks title="Принятые документы" entries={entries.filter(({ acceptedAt }) => acceptedAt)} currentId={selected.id} />
             <DocumentLinks title="Политики" entries={entries.filter(({ acceptedAt }) => !acceptedAt)} currentId={selected.id} />
@@ -57,8 +53,6 @@ export function PartnerDocumentsView({ partner, documentId }: { partner: Partner
               </Button>
             )}
           </article>
-        </div>
-      </main>
     </div>
   );
 }

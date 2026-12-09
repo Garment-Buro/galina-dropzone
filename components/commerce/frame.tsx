@@ -9,12 +9,16 @@ export function CommerceFrame({
   title,
   backHref,
   backLabel,
+  onExit,
+  surface,
   narrow,
   children,
 }: {
   title: string;
   backHref: string;
   backLabel: string;
+  onExit?: () => void;
+  surface?: "cabinet";
   narrow?: boolean;
   children: ReactNode;
 }) {
@@ -26,20 +30,24 @@ export function CommerceFrame({
             variant="ghost"
             size="icon"
             className="size-11 justify-self-start hover:bg-muted"
-            render={<Link href={backHref} aria-label={backLabel} title={backLabel} />}
+            aria-label={backLabel}
+            title={backLabel}
+            onClick={onExit}
+            render={onExit ? undefined : <Link href={backHref} />}
           >
             <ArrowLeft aria-hidden="true" />
           </Button>
-          <Link
-            className="text-center text-xs font-extrabold tracking-[0.16em]"
-            href={routes.home}
-          >
-            АТЕЛЬЕ КОЛЛАБА
-          </Link>
+          {onExit ? (
+            <button type="button" className="cursor-pointer text-center text-xs font-extrabold tracking-[0.16em]" onClick={onExit}>
+              АТЕЛЬЕ КОЛЛАБА
+            </button>
+          ) : (
+            <Link className="text-center text-xs font-extrabold tracking-[0.16em]" href={routes.home}>АТЕЛЬЕ КОЛЛАБА</Link>
+          )}
           <span className="dz-label justify-self-end text-muted-foreground">Демо</span>
         </div>
       </header>
-      <main className={cn("dz-page pb-12", narrow && "max-w-[47rem]")}>
+      <main className={cn("dz-page pb-12", narrow && "max-w-[47rem]")} data-page-surface={surface}>
         <h1 className="mb-7 text-[clamp(2rem,5vw,3.35rem)] leading-[1.04] font-extrabold tracking-[-0.065em]">
           {title}
         </h1>

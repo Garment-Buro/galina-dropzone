@@ -1,5 +1,6 @@
 "use client";
 
+import { CaseSensitive } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
@@ -20,13 +21,10 @@ import { useSessionInscription } from "@/lib/session-inscription";
 import { formatMoney } from "@/lib/utils";
 import { LetteringEditor, LetteringOnGarment, type DraftLettering } from "./product-lettering";
 import styles from "./product-detail.module.css";
+import { StorefrontIcon } from "./storefront-icon";
 
 export type LinkTracking = Omit<VisitInput, "slug" | "viewId">;
 
-const icons = {
-  back: [30, 30], size: [16, 11], color: [14, 14], plus: [14, 14],
-  minus: [14, 14], buy: [20, 20], "buy-light": [20, 20],
-} as const;
 const atelierSwatches: Partial<Record<GarmentColor, string>> = {
   graphite: "#6c6c6c", sand: "#c1b8ac", black: "#1c1c1c", milk: "#fff",
 };
@@ -37,11 +35,6 @@ const letteringPosition: Record<string, readonly [number, number]> = {
   "workwear-jacket": [60, 42],
   "drop-shoulder-hoodie": [48, 49],
 };
-
-function Icon({ name }: { name: keyof typeof icons }) {
-  const [width, height] = icons[name];
-  return <img alt="" src={`/storefront/product/${name}.svg`} width={width} height={height} />;
-}
 
 function initialLettering(product: Product, text: string, color = product.color): DraftLettering {
   const [x, y] = letteringPosition[product.modelId] ?? [50, 45];
@@ -56,6 +49,23 @@ function orderedLettering(layers: DraftLettering[]): Lettering[] {
     text: text.trim(), font, color, x: Math.round(x * 100) / 100, y: Math.round(y * 100) / 100,
     scale: Math.round(scale * 100) / 100,
   }));
+}
+
+function SizePicker({ placement, size, sizes, onChange }: {
+  placement: "toolbar" | "purchase";
+  size: Size;
+  sizes: readonly Size[];
+  onChange: (size: Size) => void;
+}) {
+  return (
+    <label className={styles.sizePicker} data-placement={placement}>
+      <span aria-hidden>Размер: {size}</span>
+      <StorefrontIcon name="size" />
+      <select aria-label="Размер" value={size} onChange={(event) => onChange(event.target.value as Size)}>
+        {sizes.map((value) => <option key={value} value={value}>{value}</option>)}
+      </select>
+    </label>
+  );
 }
 
 export function ProductDetail({ product, tracking, focusInscription }: {
@@ -167,6 +177,7 @@ export function ProductDetail({ product, tracking, focusInscription }: {
       const visitId = product.source === "partner" ? await getVisitId() : undefined;
       addToCart({ kind: "product", slug: product.slug, size, visitId, customization }, {
         name: product.name, image: product.image, price: product.price, color,
+        originalColor: product.color,
         inscription: lettering.map(({ text }) => text).join(" · "),
       }, quantity);
       startNavigation(() => router.push(routes.cart, { scroll: false }));
@@ -179,18 +190,13 @@ export function ProductDetail({ product, tracking, focusInscription }: {
   }
 
   return (
-    <main className={styles.page}>
+    <main className={styles.page} data-page-surface="commerce">
       <article className={styles.layout} aria-labelledby="product-title">
-        <div className={styles.toolbar}>
-          <Link href={routes.catalog} className={styles.back} aria-label="Назад в каталог"><Icon name="back" /></Link>
-          <label className={styles.sizePicker}>
-            <span aria-hidden>Размер: {size}</span>
-            <Icon name="size" />
-            <select aria-label="Размер" value={size} onChange={(event) => setSize(event.target.value as Size)}>
-              {product.sizes.map((value) => <option key={value} value={value}>{value}</option>)}
-            </select>
-          </label>
-        </div>
+        <Link href={routes.catalog} className={styles.back} aria-label="Назад в каталог">
+          <StorefrontIcon name="back" />
+          <span aria-hidden>Назад в каталог</span>
+        </Link>
+        <SizePicker placement="toolbar" size={size} sizes={product.sizes} onChange={setSize} />
 
         <div className={styles.preview}>
           <div className={styles.stage}>
@@ -217,55 +223,60 @@ export function ProductDetail({ product, tracking, focusInscription }: {
           />
         </div>
 
-        <section className={styles.options} aria-label="Настройка вещи">
-          <div className={styles.segmented} role="group" aria-label="Параметр настройки">
-            <Button variant="secondary" className={styles.segment} aria-pressed={option === "lettering"}
-              onClick={() => setOption("lettering")}><i aria-hidden>Аа</i> Надпись</Button>
-            <Button variant="secondary" className={styles.segment} aria-pressed={option === "color"}
-              onClick={() => setOption("color")}><Icon name="color" /> Цвет</Button>
-          </div>
-          {option === "color" ? (
-            <fieldset className={styles.fabricPalette}>
-              <legend className="sr-only">Цвет ткани</legend>
-              {colors.map(({ id, hex, name }) => (
-                <label key={id} className={styles.swatchOption}>
-                  <input type="radio" name="garment-color" className="sr-only" value={id} aria-label={name}
-                    checked={color === id} onChange={() => setColor(id)} />
-                  <span className={styles.swatch} style={{ backgroundColor: (isAtelier && atelierSwatches[id]) || hex }} />
-                </label>
-              ))}
-            </fieldset>
-          ) : selected ? (
-            <LetteringEditor layer={selected} input={input}
-              onChange={(changes) => updateLettering(selected.id, changes)}
-              onDone={() => {
-                setActive(null);
-                requestAnimationFrame(() => editTrigger.current?.focus());
-              }}
-            />
-          ) : (
-            <Button ref={editTrigger} variant="outline" className={styles.addLettering} onClick={openEditor}>
-              <Icon name="plus" /> {layers.some(({ text }) => text.trim()) ? "Изменить надпись" : "Добавить надпись"}
-            </Button>
-          )}
-        </section>
-
-        <section className={styles.purchase} data-editing={Boolean(selected)}>
+        <div className={styles.sidebar}>
           <div className={styles.purchaseCopy}>
             <h1 id="product-title">{product.name}</h1>
             <p>{product.description}</p>
           </div>
-          <div className={styles.purchaseRow}>
-            <strong aria-label="Стоимость">{formatMoney(product.price * quantity)}</strong>
-            <div className={styles.quantity} role="group" aria-label="Количество">
-              <Button variant="ghost" size="icon" aria-label="Уменьшить количество" disabled={quantity <= 1} onClick={() => setQuantity(quantity - 1)}><Icon name="minus" /></Button>
-              <output aria-label="Количество вещей">{quantity}</output>
-              <Button variant="ghost" size="icon" aria-label="Увеличить количество" disabled={quantity >= orderQuantityLimit} onClick={() => setQuantity(quantity + 1)}><Icon name="plus" /></Button>
+          <section className={styles.options} aria-label="Настройка вещи">
+            <div className={styles.segmented} role="group" aria-label="Параметр настройки">
+              <Button variant="secondary" className={styles.segment} aria-pressed={option === "lettering"}
+                onClick={() => setOption("lettering")}><CaseSensitive className="size-4" aria-hidden /> Надпись</Button>
+              <Button variant="secondary" className={styles.segment} aria-pressed={option === "color"}
+                onClick={() => setOption("color")}><StorefrontIcon name="color" className="size-3.5 opacity-100" /> Цвет</Button>
             </div>
+            {option === "color" ? (
+              <fieldset className={styles.fabricPalette}>
+                <legend className="sr-only">Цвет ткани</legend>
+                {colors.map(({ id, hex, name }) => (
+                  <label key={id} className={styles.swatchOption}>
+                    <input type="radio" name="garment-color" className="sr-only" value={id} aria-label={name}
+                      checked={color === id} onChange={() => setColor(id)} />
+                    <span className={styles.swatch} style={{ backgroundColor: (isAtelier && atelierSwatches[id]) || hex }} />
+                  </label>
+                ))}
+              </fieldset>
+            ) : selected ? (
+              <LetteringEditor layer={selected} input={input}
+                onChange={(changes) => updateLettering(selected.id, changes)}
+                onDone={() => {
+                  setActive(null);
+                  requestAnimationFrame(() => editTrigger.current?.focus());
+                }}
+              />
+            ) : (
+              <Button ref={editTrigger} variant="outline" className={styles.addLettering} onClick={openEditor}>
+                <StorefrontIcon name="plus" className="size-3.5 opacity-100" /> {layers.some(({ text }) => text.trim()) ? "Изменить надпись" : "Добавить надпись"}
+              </Button>
+            )}
+          </section>
+
+          <SizePicker placement="purchase" size={size} sizes={product.sizes} onChange={setSize} />
+          <div className={styles.purchase} data-editing={Boolean(selected)}>
+            <div className={styles.purchaseRow}>
+              <strong aria-label="Стоимость">{formatMoney(product.price * quantity)}</strong>
+              <div className={styles.quantity} role="group" aria-label="Количество">
+                <Button variant="ghost" size="icon" aria-label="Уменьшить количество" disabled={quantity <= 1} onClick={() => setQuantity(quantity - 1)}><StorefrontIcon name="minus" className="size-3.5 opacity-100" /></Button>
+                <output aria-label="Количество вещей">{quantity}</output>
+                <Button variant="ghost" size="icon" aria-label="Увеличить количество" disabled={quantity >= orderQuantityLimit} onClick={() => setQuantity(quantity + 1)}><StorefrontIcon name="plus" className="size-3.5 opacity-100" /></Button>
+              </div>
+            </div>
+            {error && <p className={styles.error} role="alert">{error}</p>}
+            <Button className={styles.buy} loading={adding || navigating} onClick={buy} aria-haspopup="dialog" data-cart-entry>
+              <StorefrontIcon name="bag" className="size-5 opacity-100" /> Купить
+            </Button>
           </div>
-          {error && <p className={styles.error} role="alert">{error}</p>}
-          <Button className={styles.buy} loading={adding || navigating} onClick={buy}><Icon name={selected ? "buy-light" : "buy"} /> Купить</Button>
-        </section>
+        </div>
       </article>
     </main>
   );

@@ -25,17 +25,25 @@ export function formatPartnerAge(age: number) {
 }
 
 export const credentialsSchema = z.strictObject({
-  email: z.string().trim().toLowerCase().max(254).pipe(z.email({ error: "Проверь email." })),
+  email: z.string().trim().toLowerCase()
+    .min(1, "Введи электронную почту.")
+    .max(254, "В адресе почты должно быть не больше 254 символов.")
+    .pipe(z.email({ error: "Введи почту в формате name@example.com." })),
   password: z.string().min(1).max(partnerPasswordMaxLength),
 });
 
 export const partnerDetailsSchema = credentialsSchema.extend({
-  name: z.string().trim().min(1, "Введи имя.").max(100).refine(
+  name: z.string().trim().min(1, "Введи ФИО.").max(100, "В ФИО должно быть не больше 100 символов.").refine(
     (name) => !/[\p{Cc}\u2028\u2029]/u.test(name), "Введи имя в одну строку.",
   ),
   birthDate: z.iso.date({ error: "Проверь дату рождения." })
     .refine((date) => date <= partnerToday() && date >= "1900-01-01", "Проверь дату рождения."),
   password: z.string()
     .min(partnerPasswordMinLength, `В пароле должно быть не меньше ${partnerPasswordMinLength} символов.`)
-    .max(partnerPasswordMaxLength),
+    .max(partnerPasswordMaxLength, `В пароле должно быть не больше ${partnerPasswordMaxLength} символов.`),
+});
+
+export const payoutDetailsSchema = z.strictObject({
+  bankBik: z.string().regex(/^[0-9]{9}$/, "БИК банка должен содержать 9 цифр."),
+  accountNumber: z.string().regex(/^[0-9]{20}$/, "Номер счёта должен содержать 20 цифр."),
 });
