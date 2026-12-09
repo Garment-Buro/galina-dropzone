@@ -413,6 +413,36 @@
   .documentArticle { min-height: 15rem; }
 }
 
+@media (width < 800px) and (pointer: coarse) {
+  :global(html:has([data-page-surface="cabinet"])) :global([data-slot="drawer-backdrop"]):has(+ :global([data-slot="drawer-viewport"]) .centeredSheet) {
+    /* Safari samples the top edge of the fixed backdrop for the status bar tint. */
+    --cabinet-scrim-opacity: calc(1 - clamp(0, var(--drawer-swipe-progress, 0), 1));
+    background-color: rgb(0 0 0 / calc(.32 * var(--cabinet-scrim-opacity)));
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    opacity: 1;
+    transition-property: background-color;
+
+    &:is([data-starting-style], [data-ending-style]) {
+      --cabinet-scrim-opacity: 0;
+    }
+
+    &::before {
+      position: absolute;
+      inset: max(12px, env(safe-area-inset-top, 0px)) 0 0;
+      -webkit-backdrop-filter: blur(var(--blur-sm));
+      backdrop-filter: blur(var(--blur-sm));
+      /* An opacity transition on the parent would isolate this blur from the page. */
+      opacity: var(--cabinet-scrim-opacity);
+      transition: opacity;
+      transition-duration: inherit;
+      transition-timing-function: inherit;
+      pointer-events: none;
+      content: "";
+    }
+  }
+}
+
 @media (min-width: 800px) {
   :global([data-slot="drawer-backdrop"]):has(+ :global([data-slot="drawer-viewport"]) .centeredSheet) {
     background: #17171766;
