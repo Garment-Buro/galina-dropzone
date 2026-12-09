@@ -5,12 +5,13 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
+import { Drawer, DrawerDescription, DrawerHeader, DrawerPopup, DrawerTitle, DrawerTrigger } from "@/components/ui/drawer";
 import { routes, type PartnerDashboard } from "@/lib/contracts";
 import { partnerEmailHref } from "@/lib/partner-email-route";
 import { cn } from "@/lib/utils";
 import { CabinetLink, navigateCabinet } from "./cabinet-link";
-import { PartnerSheet } from "./partner-ui";
 import styles from "./cabinet.module.css";
+import partnerStyles from "./partner.module.css";
 
 const assets = {
   products: [21, 21],
@@ -160,11 +161,36 @@ function CabinetBottomNav({ active }: { active?: CabinetSection }) {
 
 type CabinetBack = { href: string; label: string };
 
-function CabinetHeader({ back, showNavigation, guest, onNotifications, profileCurrent = false }: {
+function CabinetNotifications() {
+  const bell = useRef<HTMLButtonElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+
+  return (
+    <Drawer>
+      <DrawerTrigger ref={bell} aria-label="Уведомления"
+        render={<Button variant="ghost" size="icon-lg" className={styles.headerAction} />}
+      >
+        <CabinetIcon name="bell" />
+      </DrawerTrigger>
+      <DrawerPopup aria-modal="true" variant="responsive" desktopFrom={800} showBar
+        className={cn("mx-auto sm:max-w-[28rem]", partnerStyles.centeredSheet)}
+        initialFocus={heading} finalFocus={bell}
+      >
+        <DrawerHeader className="text-center">
+          <DrawerTitle ref={heading} tabIndex={-1} className="text-xl leading-tight font-extrabold tracking-tight">
+            Уведомления
+          </DrawerTitle>
+          <DrawerDescription>Пока уведомлений нет</DrawerDescription>
+        </DrawerHeader>
+      </DrawerPopup>
+    </Drawer>
+  );
+}
+
+function CabinetHeader({ back, showNavigation, guest, profileCurrent = false }: {
   back?: CabinetBack;
   showNavigation: boolean;
   guest: boolean;
-  onNotifications?: () => void;
   profileCurrent?: boolean;
 }) {
   return (
@@ -183,11 +209,13 @@ function CabinetHeader({ back, showNavigation, guest, onNotifications, profileCu
       </div>
       {showNavigation && (
         <div className={styles.headerActions}>
-          <Button variant="ghost" size="icon-lg" className={styles.headerAction} onClick={onNotifications} aria-label="Уведомления"
-            aria-haspopup={guest ? undefined : "dialog"} render={guest ? <Link href={partnerEmailHref()} /> : undefined}
-          >
-            <CabinetIcon name="bell" />
-          </Button>
+          {guest ? (
+            <Button variant="ghost" size="icon-lg" className={styles.headerAction} aria-label="Уведомления"
+              render={<Link href={partnerEmailHref()} />}
+            >
+              <CabinetIcon name="bell" />
+            </Button>
+          ) : <CabinetNotifications />}
           <Button
             variant="ghost" size="icon-lg" className={styles.headerAction} aria-label="Профиль"
             aria-current={profileCurrent ? "page" : undefined}
@@ -211,26 +239,16 @@ export function CabinetShell({ title, hideTitle, back, profileCurrent, section, 
   preview?: boolean;
   children: ReactNode;
 }) {
-  const [notifications, setNotifications] = useState(false);
   return (
     <div className={styles.cabinet} data-page-surface="cabinet" data-cabinet-standalone={!data && !preview || undefined} data-section={section}>
       <div className={styles.frame}>
-        <CabinetHeader back={back} profileCurrent={profileCurrent} showNavigation={Boolean(data || preview)}
-          guest={preview} onNotifications={data ? () => setNotifications(true) : undefined} />
+        <CabinetHeader back={back} profileCurrent={profileCurrent} showNavigation={Boolean(data || preview)} guest={preview} />
         <main className={styles.main}>
           <h1 className={hideTitle ? "sr-only" : styles.pageTitle} aria-live="polite">{title}</h1>
           {children}
         </main>
       </div>
       {(data || preview) && <CabinetBottomNav active={section} />}
-      {data && (
-        <PartnerSheet title={notifications ? "Уведомления" : null} onClose={() => setNotifications(false)} desktopCentered>
-          <p>Партнёрский аккаунт активирован.</p>
-          {!data.partner.profileComplete
-            ? <Link className="underline" href={routes.register}>Заполнить данные партнёра</Link>
-            : !data.partner.payoutLast4 && <CabinetLink className="underline" href={routes.partnerFinance} onClick={() => setNotifications(false)}>Подключить тестовый счёт</CabinetLink>}
-        </PartnerSheet>
-      )}
     </div>
   );
 }

@@ -285,7 +285,6 @@ export function StorefrontAccount() {
           variant="responsive"
           showBar
           bottomSurface="var(--popover)"
-          portalProps={{ className: storefront.aboutPortal }}
           className={`${storefront.aboutDrawer} ${styles.popup}`}
           data-account-view={view}
           initialFocus={heading}

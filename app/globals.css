@@ -124,19 +124,30 @@ html:has([data-page-surface="cabinet"]) { --page-surface: var(--cabinet-surface)
 }
 
 @layer components {
+  [data-slot="drawer-viewport"][data-drawer-position="bottom"] {
+    /* Leave the safe-area edge to the backdrop instead of the transparent viewport. */
+    --drawer-top-gap: max(12px, env(safe-area-inset-top, 0px));
+  }
+
   @media (max-width: 639px) {
     [data-slot="drawer-viewport"] { --drawer-bottom-surface-min-height: 12px; }
   }
 
   [data-slot="drawer-bottom-surface"] {
     /* A solid fixed element lets Safari extend the sheet into its bottom toolbar. */
+    --drawer-device-inset: max(env(safe-area-inset-bottom, 0px), var(--page-max-bottom-inset));
+    --drawer-edge-bleed: calc(var(--drawer-toolbar-bleed, 0px) + var(--drawer-device-inset));
     position: fixed;
-    inset: auto 0 0;
+    inset: auto 0 calc(-1 * var(--drawer-edge-bleed));
     z-index: 2;
     display: var(--drawer-bottom-surface-display, block);
-    height: max(var(--drawer-bottom-surface-min-height, 0px), env(safe-area-inset-bottom, 0px));
+    height: calc(max(var(--drawer-bottom-surface-min-height, 0px), env(safe-area-inset-bottom, 0px)) + var(--drawer-edge-bleed));
     background-color: var(--drawer-bottom-surface-color, var(--popover));
     pointer-events: none;
+  }
+
+  @supports (height: 100dvh) {
+    [data-slot="drawer-bottom-surface"] { --drawer-toolbar-bleed: max(0px, calc(100lvh - 100dvh)); }
   }
 
   [data-slot="drawer-viewport"]:has(> [data-slot="drawer-popup"][data-closed])
@@ -173,13 +184,8 @@ html:has([data-page-surface="cabinet"]) { --page-surface: var(--cabinet-surface)
         animation: refresh-page-bottom-surface 80ms step-end;
       }
 
-      body:has([data-slot="drawer-popup"][data-open] ~ [data-slot="drawer-bottom-surface"])
+      body:has([data-page-surface="storefront"], [data-slot="drawer-popup"][data-open] ~ [data-slot="drawer-bottom-surface"])
         > [data-slot="page-bottom-surface"] {
-        height: 11px;
-        animation: none;
-      }
-
-      body:has([data-page-surface="storefront"]) > [data-slot="page-bottom-surface"] {
         display: none;
       }
     }
@@ -223,6 +229,7 @@ html:has([data-page-surface="cabinet"]) { --page-surface: var(--cabinet-surface)
 @utility centered-drawer-viewport {
   --drawer-bottom-surface-display: none;
   --drawer-edge-layer: 50;
+  --drawer-top-gap: 0px;
   --drawer-popup-transition: opacity, transform;
   display: grid;
   grid-template-rows: minmax(0, 1fr);

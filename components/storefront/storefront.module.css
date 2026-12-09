@@ -469,15 +469,13 @@
   font-size: clamp(.625rem, 2.5vw, .75rem);
 }
 
-.aboutPortal { --about-top-gap: max(12px, env(safe-area-inset-top, 0px)); }
-
 .aboutDrawer {
   --about-width: 100vw;
   --about-design-width: min(var(--about-width), 560px);
   --about-unit: clamp(.9px, calc(100cqi / 393), 1.425px);
   --about-gutter: calc(32 * var(--about-unit));
   max-width: var(--about-width);
-  min-height: min(calc(444 * var(--about-design-width) / 393), calc(100dvh - var(--about-top-gap)));
+  min-height: min(calc(444 * var(--about-design-width) / 393), calc(100dvh - var(--drawer-top-gap)));
   margin-inline: auto;
   padding-block-start: 20px;
   border: 0;
@@ -490,36 +488,6 @@
 :global([data-slot="drawer-backdrop"]):has(+ :global([data-slot="drawer-viewport"]) .aboutDrawer) {
   background: #0009;
   backdrop-filter: none;
-}
-
-@media (width < 768px) {
-  .aboutPortal {
-    --about-device-inset: max(env(safe-area-inset-bottom, 0px), var(--page-max-bottom-inset));
-    --about-toolbar-bleed: 0px;
-    --about-edge-bleed: calc(var(--about-toolbar-bleed) + var(--about-device-inset));
-  }
-
-  @supports (height: 100dvh) {
-    .aboutPortal { --about-toolbar-bleed: max(0px, calc(100lvh - 100dvh)); }
-  }
-
-  .aboutPortal :global([data-slot="drawer-viewport"]) {
-    --drawer-bottom-surface-min-height: max(12px, env(safe-area-inset-bottom, 0px));
-    /* The backdrop, rather than the transparent viewport, reaches Safari's top edge. */
-    inset-block-start: var(--about-top-gap);
-    padding-block-start: 0;
-  }
-
-  /* Keep a solid, untransformed color sample at the browser's lower edge. */
-  .aboutPortal :global([data-slot="drawer-bottom-surface"]) {
-    inset-block-end: calc(-1 * var(--about-edge-bleed));
-    height: calc(var(--drawer-bottom-surface-min-height) + var(--about-edge-bleed));
-  }
-
-  .aboutDrawer:is([data-starting-style], [data-ending-style]) {
-    padding-bottom: max(var(--drawer-bottom-surface-min-height), var(--drawer-keyboard-inset, 0px));
-    transform: translateY(100%);
-  }
 }
 
 .aboutGraphic {
@@ -652,7 +620,7 @@
 .aboutNext .aboutArrow { width: calc(18 * var(--about-unit)); height: auto; opacity: 1; }
 
 .aboutDrawer:has(.aboutAuthPanel) {
-  min-height: min(calc(312 * var(--about-design-width) / 393), calc(100dvh - var(--about-top-gap)));
+  min-height: min(calc(312 * var(--about-design-width) / 393), calc(100dvh - var(--drawer-top-gap)));
 }
 
 .aboutDrawer:has(.aboutAuthPanel[data-email-step="email"]) { min-height: 0; }
@@ -868,7 +836,7 @@
   .aboutDrawer {
     --about-design-width: min(var(--about-width), 408px);
     --about-unit: clamp(.9px, calc(100cqi / 393), 1px);
-    min-height: min(444px, calc(100dvh - var(--about-top-gap)));
+    min-height: min(444px, calc(100dvh - var(--drawer-top-gap)));
   }
 }
 

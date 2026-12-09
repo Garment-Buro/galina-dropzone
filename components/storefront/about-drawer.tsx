@@ -117,7 +117,6 @@ export function AboutDrawer({
         variant="responsive"
         showBar
         bottomSurface="var(--popover)"
-        portalProps={{ className: styles.aboutPortal }}
         initialFocus={heading}
         finalFocus={trigger}
         onKeyDown={keepTabInAbout}
