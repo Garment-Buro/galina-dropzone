@@ -4,11 +4,11 @@ import { ArrowDownToLine, ArrowRight, FileText } from "lucide-react";
 import Link from "next/link";
 import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { routes, type PartnerDashboard, type PartnerDayMetrics, type PartnerProfile } from "@/lib/contracts";
+import { routes, type PartnerDashboard, type PartnerDayMetrics } from "@/lib/contracts";
 import { formatMoney } from "@/lib/utils";
 import { CabinetIcon, CabinetPanel, CabinetSectionHeading, CabinetStat } from "./cabinet-shell";
 import { count, formatCabinetDate, insidePeriod, percent, summarizeDays, trendBuckets } from "./cabinet-metrics";
-import { PayoutAction } from "./payout-account";
+import { PayoutDetailsAction } from "./payout-account";
 import { CabinetLink } from "./cabinet-link";
 import styles from "./cabinet.module.css";
 import partnerStyles from "./partner.module.css";
@@ -38,7 +38,7 @@ function IncomeTrend({ days, asOf }: { days: PartnerDayMetrics[]; asOf: string }
 }
 
 function exportAccruals(days: PartnerDayMetrics[]) {
-  const csv = ["Дата;Оплаченные заказы;Демо-начислено, ₽", ...days.map(({ date, paidOrders, commission }) => [date, paidOrders, commission].join(";"))];
+  const csv = ["Дата;Оплаченные заказы;Начислено, ₽", ...days.map(({ date, paidOrders, commission }) => [date, paidOrders, commission].join(";"))];
   const url = URL.createObjectURL(new Blob(["\uFEFF", csv.join("\r\n")], { type: "text/csv;charset=utf-8" }));
   const link = document.createElement("a");
   link.href = url;
@@ -47,10 +47,9 @@ function exportAccruals(days: PartnerDayMetrics[]) {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export function PartnerFinance({ data, loadError, onUpdate }: {
+export function PartnerFinance({ data, loadError }: {
   data: PartnerDashboard;
   loadError: string;
-  onUpdate: (profile: PartnerProfile) => void;
 }) {
   const [expanded, setExpanded] = useState(false);
   const { partner, activity } = data;
@@ -70,16 +69,16 @@ export function PartnerFinance({ data, loadError, onUpdate }: {
           <CabinetPanel tone="dark" className={styles.financeBalance}>
             <div className={styles.balanceSummary}>
               <div>
-                <p>Начислено в пилоте</p>
+                <p>Начислено</p>
                 <strong>{formatMoney(accrued.commission)}</strong>
-                <p>{partner.payoutLast4 ? "Тестовый счёт •• " + partner.payoutLast4 : "Тестовый счёт ещё не подключён"}</p>
+                <p>{partner.payoutLast4 ? "Счёт •• " + partner.payoutLast4 : "Реквизиты не добавлены"}</p>
               </div>
               <CabinetIcon name="coins" />
             </div>
             {partner.profileComplete ? (
-              <PayoutAction partner={partner} onUpdate={onUpdate} className={styles.orangeAction}>
-                {partner.payoutLast4 ? "Управлять тестовым счётом" : "Подключить тестовый счёт"}
-              </PayoutAction>
+              <PayoutDetailsAction last4={partner.payoutLast4} className={styles.orangeAction}>
+                Реквизиты для выплат
+              </PayoutDetailsAction>
             ) : (
               <Button className={styles.orangeAction} render={<Link href={routes.partnerFinanceRegistration} />}>
                 Заполнить данные для выплат
@@ -116,13 +115,13 @@ export function PartnerFinance({ data, loadError, onUpdate }: {
               <ul className={styles.historyRows}>
                 {shown.map(({ date, commission }) => <li key={date}><time dateTime={date}>{formatCabinetDate(date)}</time><strong>+ {formatMoney(commission)}</strong></li>)}
               </ul>
-            ) : <p className={styles.emptyCopy}>Начисления появятся после первой тестовой покупки.</p>}
+            ) : <p className={styles.emptyCopy}>Начисления появятся после первого оплаченного заказа.</p>}
           </div>
           <div className={styles.financeActions}>
             <Button variant="outline" render={<CabinetLink href={routes.partnerAnalytics + "?period=month"} />}><FileText aria-hidden="true" /> Отчёт</Button>
             <Button variant="outline" disabled={history.length === 0} onClick={() => exportAccruals(history)}><ArrowDownToLine aria-hidden="true" /> CSV</Button>
           </div>
-          <p className={styles.emptyCopy}>В пилоте начисления и счёт тестовые. Выплаты и возвраты не проводятся.</p>
+          <p className={styles.emptyCopy}>Выплаты пока недоступны.</p>
         </section>
       </div>
     </div>

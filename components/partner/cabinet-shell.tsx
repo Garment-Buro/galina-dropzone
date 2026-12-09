@@ -48,17 +48,17 @@ const tabs = [
 export type CabinetSection = (typeof tabs)[number]["section"];
 
 type NavPointer = PointerEvent<HTMLUListElement>;
-type NavGesture = { id: number; x: number; y: number; index: number; dragging: boolean };
+type NavPreview = { index: number; offset: number };
+type NavGesture = { id: number; x: number; y: number; index: number; preview: NavPreview | null };
 const dragThreshold = 4;
 
 function tabPosition({ currentTarget, clientX, clientY }: NavPointer) {
   const { left, right, top, bottom, width } = currentTarget.getBoundingClientRect();
   const point = (clientX - left) / (width / tabs.length);
   const inside = clientX >= left && clientX < right && clientY >= top && clientY < bottom;
-  return {
-    index: inside ? Math.floor(point) : null,
-    offset: Math.min(tabs.length - 1, Math.max(0, point - .5)),
-  };
+  const index = Math.min(tabs.length - 1, Math.max(0, Math.floor(point)));
+  const offset = Math.min(tabs.length - 1, Math.max(0, point - .5));
+  return { inside, preview: { index, offset } };
 }
 
 function movedHorizontally(gesture: NavGesture, { clientX, clientY }: NavPointer, index: number | null) {
@@ -70,14 +70,14 @@ function movedHorizontally(gesture: NavGesture, { clientX, clientY }: NavPointer
 function CabinetBottomNav({ active }: { active?: CabinetSection }) {
   const gesture = useRef<NavGesture | null>(null);
   const suppressClick = useRef(false);
-  const [dragOffset, setDragOffset] = useState<number | null>(null);
+  const [dragPreview, setDragPreview] = useState<NavPreview | null>(null);
   const [pending, setPending] = useState<{ previous?: CabinetSection; next: CabinetSection } | null>(null);
 
   if (pending && pending.previous !== active) setPending(null);
   const selected = pending?.previous === active ? pending?.next ?? active : active;
   const selectedIndex = tabs.findIndex(({ section }) => section === selected);
-  const offset = dragOffset ?? Math.max(0, selectedIndex);
-  const highlightedIndex = dragOffset === null ? selectedIndex : Math.round(offset);
+  const offset = dragPreview?.offset ?? Math.max(0, selectedIndex);
+  const highlightedIndex = dragPreview?.index ?? selectedIndex;
 
   function startGesture(event: NavPointer) {
     if (!event.isPrimary || gesture.current) return;
@@ -87,7 +87,7 @@ function CabinetBottomNav({ active }: { active?: CabinetSection }) {
     const link = event.target instanceof Element && event.target.closest<HTMLAnchorElement>("a[data-cabinet-tab]");
     if (!link || !event.currentTarget.contains(link)) return;
     const index = tabs.findIndex(({ section }) => section === link.dataset.cabinetTab);
-    gesture.current = { id: event.pointerId, x: event.clientX, y: event.clientY, index, dragging: false };
+    gesture.current = { id: event.pointerId, x: event.clientX, y: event.clientY, index, preview: null };
     // Capture on the link so a stationary press keeps its native click target.
     if (event.isTrusted) link.setPointerCapture(event.pointerId);
   }
@@ -96,10 +96,10 @@ function CabinetBottomNav({ active }: { active?: CabinetSection }) {
     const start = gesture.current;
     if (!start || start.id !== event.pointerId) return;
 
-    const position = tabPosition(event);
-    if (start.dragging || movedHorizontally(start, event, position.index)) {
-      start.dragging = true;
-      setDragOffset(position.offset);
+    const { inside, preview } = tabPosition(event);
+    if (start.preview || movedHorizontally(start, event, inside ? preview.index : null)) {
+      start.preview = preview;
+      setDragPreview(preview);
     }
   }
 
@@ -108,13 +108,15 @@ function CabinetBottomNav({ active }: { active?: CabinetSection }) {
     if (!start || start.id !== event.pointerId) return;
 
     gesture.current = null;
-    const { index } = tabPosition(event);
-    const dragging = start.dragging || movedHorizontally(start, event, index);
-    suppressClick.current = dragging || index !== start.index || Math.abs(event.clientY - start.y) >= dragThreshold;
-    setDragOffset(null);
+    const { inside, preview } = tabPosition(event);
+    const releasedIndex = inside ? preview.index : null;
+    // Keep the last highlighted tab if the release lands at a different point.
+    const selectedPreview = start.preview ?? (movedHorizontally(start, event, releasedIndex) ? preview : null);
+    suppressClick.current = selectedPreview !== null || releasedIndex !== start.index || Math.abs(event.clientY - start.y) >= dragThreshold;
+    setDragPreview(null);
 
-    if (dragging && index !== null) {
-      const { section, href } = tabs[index];
+    if (selectedPreview && inside) {
+      const { section, href } = tabs[selectedPreview.index];
       setPending(section === active ? null : { previous: active, next: section });
       navigateCabinet(href);
     }
@@ -124,7 +126,7 @@ function CabinetBottomNav({ active }: { active?: CabinetSection }) {
     if (gesture.current?.id !== event.pointerId) return;
     gesture.current = null;
     suppressClick.current = true;
-    setDragOffset(null);
+    setDragPreview(null);
   }
 
   function stopDragClick(event: MouseEvent<HTMLUListElement>) {
@@ -137,8 +139,8 @@ function CabinetBottomNav({ active }: { active?: CabinetSection }) {
   return (
     <nav aria-label="Разделы кабинета" className={styles.nav}>
       <ul className={styles.navItems}
-        data-dragging={dragOffset !== null || undefined}
-        data-highlight-visible={dragOffset !== null || selectedIndex >= 0 || undefined}
+        data-dragging={dragPreview !== null || undefined}
+        data-highlight-visible={dragPreview !== null || selectedIndex >= 0 || undefined}
         style={{ "--cabinet-nav-offset": `${offset * 100}%` } as CSSProperties}
         onPointerDown={startGesture} onPointerMove={moveGesture} onPointerUp={endGesture}
         onPointerCancel={cancelGesture} onLostPointerCapture={cancelGesture} onClickCapture={stopDragClick}
@@ -161,16 +163,19 @@ function CabinetBottomNav({ active }: { active?: CabinetSection }) {
 
 type CabinetBack = { href: string; label: string };
 
-function CabinetNotifications() {
+function CabinetNotifications({ unreadCount = 0 }: { unreadCount?: number }) {
   const bell = useRef<HTMLButtonElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
+  const hasUnread = Number.isSafeInteger(unreadCount) && unreadCount > 0;
+  const label = hasUnread ? `Уведомления, непрочитано ${unreadCount}` : "Уведомления";
 
   return (
     <Drawer>
-      <DrawerTrigger ref={bell} aria-label="Уведомления"
+      <DrawerTrigger ref={bell} aria-label={label}
         render={<Button variant="ghost" size="icon-lg" className={styles.headerAction} />}
       >
         <CabinetIcon name="bell" />
+        {hasUnread && <span aria-hidden="true" className={styles.notificationBadge}>{unreadCount > 99 ? "99+" : unreadCount}</span>}
       </DrawerTrigger>
       <DrawerPopup aria-modal="true" variant="responsive" desktopFrom={800} showBar
         className={cn("mx-auto sm:max-w-[28rem]", partnerStyles.centeredSheet)}
@@ -180,17 +185,20 @@ function CabinetNotifications() {
           <DrawerTitle ref={heading} tabIndex={-1} className="text-xl leading-tight font-extrabold tracking-tight">
             Уведомления
           </DrawerTitle>
-          <DrawerDescription>Пока уведомлений нет</DrawerDescription>
+          <DrawerDescription>
+            {hasUnread ? `Непрочитано ${unreadCount}. Список уведомлений пока недоступен.` : "Пока уведомлений нет"}
+          </DrawerDescription>
         </DrawerHeader>
       </DrawerPopup>
     </Drawer>
   );
 }
 
-function CabinetHeader({ back, showNavigation, guest, profileCurrent = false }: {
+function CabinetHeader({ back, showNavigation, guest, unreadCount, profileCurrent = false }: {
   back?: CabinetBack;
   showNavigation: boolean;
   guest: boolean;
+  unreadCount?: number;
   profileCurrent?: boolean;
 }) {
   return (
@@ -202,10 +210,7 @@ function CabinetHeader({ back, showNavigation, guest, profileCurrent = false }: 
         ><ChevronLeft aria-hidden="true" /></Button>
       )}
       <div className={styles.headerText}>
-        {showNavigation
-          ? <CabinetLink className={styles.brand} href={routes.partner}>Atelier Collaba</CabinetLink>
-          : <Link className={styles.brand} href={routes.home}>Atelier Collaba</Link>}
-        <p>Партнёр Garment Buro</p>
+        <Link className={styles.brand} href={routes.home}>Ателье Коллаба</Link>
       </div>
       {showNavigation && (
         <div className={styles.headerActions}>
@@ -215,7 +220,7 @@ function CabinetHeader({ back, showNavigation, guest, profileCurrent = false }: 
             >
               <CabinetIcon name="bell" />
             </Button>
-          ) : <CabinetNotifications />}
+          ) : <CabinetNotifications unreadCount={unreadCount} />}
           <Button
             variant="ghost" size="icon-lg" className={styles.headerAction} aria-label="Профиль"
             aria-current={profileCurrent ? "page" : undefined}
@@ -242,7 +247,8 @@ export function CabinetShell({ title, hideTitle, back, profileCurrent, section, 
   return (
     <div className={styles.cabinet} data-page-surface="cabinet" data-cabinet-standalone={!data && !preview || undefined} data-section={section}>
       <div className={styles.frame}>
-        <CabinetHeader back={back} profileCurrent={profileCurrent} showNavigation={Boolean(data || preview)} guest={preview} />
+        <CabinetHeader back={back} profileCurrent={profileCurrent} showNavigation={Boolean(data || preview)}
+          guest={preview} unreadCount={data?.unreadNotificationCount} />
         <main className={styles.main}>
           <h1 className={hideTitle ? "sr-only" : styles.pageTitle} aria-live="polite">{title}</h1>
           {children}

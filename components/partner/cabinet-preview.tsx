@@ -36,11 +36,11 @@ export function GuestFinance() {
         <section className={styles.financeTotals} aria-label="Начисления и счёт">
           <CabinetPanel tone="dark" className={styles.financeBalance}>
             <div className={styles.balanceSummary}>
-              <div><p>Начислено в пилоте</p><strong>—</strong><p>Тестовый счёт ещё не подключён</p></div>
+              <div><p>Начислено</p><strong>—</strong><p>Реквизиты не добавлены</p></div>
               <CabinetIcon name="coins" />
             </div>
             <Button className={styles.orangeAction} render={<Link href={routes.partnerFinanceRegistration} />}>
-              Подключить тестовый счёт <ArrowRight aria-hidden="true" />
+              Заполнить данные для выплат <ArrowRight aria-hidden="true" />
             </Button>
           </CabinetPanel>
           <dl className={styles.stats} aria-label="Показатели финансов">

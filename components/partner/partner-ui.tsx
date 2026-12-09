@@ -124,11 +124,11 @@ export function DemoDocument({ document, acceptedAt, legacy }: { document: Docum
     <>
       {acceptedAt && (
         <p className={styles.muted}>
-          Принято в демо <time dateTime={acceptedAt}>{formatDocumentDate(acceptedAt)}</time>
+          Согласие сохранено <time dateTime={acceptedAt}>{formatDocumentDate(acceptedAt)}</time>
         </p>
       )}
       <p>{getDocumentText(document, legacy)}</p>
-      <p className={styles.muted}>Демонстрационный проект документа.</p>
+      <p className={styles.muted}>Предварительная версия документа.</p>
     </>
   );
 }

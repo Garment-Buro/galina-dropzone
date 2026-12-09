@@ -1,9 +1,45 @@
 .backdrop {
+  --offer-dim: 32%;
   position: fixed;
   z-index: 52;
   inset: 0;
-  background: rgb(0 0 0 / 32%);
+  background-color: rgb(0 0 0 / var(--offer-dim));
   touch-action: none;
+}
+
+.backdropEdge { display: none; }
+
+@media (pointer: coarse) {
+  .backdrop {
+    --offer-bottom-bleed: calc(max(0px, 100lvh - 100dvh) + max(env(safe-area-inset-bottom, 0px), var(--page-max-bottom-inset)));
+  }
+
+  .backdrop::after {
+    position: absolute;
+    inset: 100% 0 auto;
+    height: var(--offer-bottom-bleed);
+    background-color: inherit;
+    pointer-events: none;
+    content: "";
+  }
+
+  @supports (background-clip: text) {
+    .backdrop:not([data-closed]) > .backdropEdge {
+      /* Give WebKit a short fixed surface to sample without covering the page with a solid strip. */
+      position: fixed;
+      inset: auto 0 calc(-1 * var(--offer-bottom-bleed));
+      display: block;
+      height: calc(12px + var(--offer-bottom-bleed));
+      background-color: color-mix(in srgb, var(--page-surface), black var(--offer-dim));
+      -webkit-background-clip: text;
+      background-clip: text;
+      pointer-events: none;
+    }
+
+    :global(body):has(.backdrop:not([data-closed])) > :global([data-slot="page-bottom-surface"]) {
+      display: none;
+    }
+  }
 }
 
 .viewport {
@@ -68,7 +104,7 @@
 
 .photo {
   position: relative;
-  width: min(calc(100% - 32px), clamp(124px, calc(var(--offer-viewport-height, 100dvh) - 465px), 358px));
+  width: min(calc(100% - 32px), clamp(124px, calc(var(--offer-layout-height, 100dvh) - 465px), 358px));
   margin: 12px auto 0;
   container-type: inline-size;
 }
@@ -102,7 +138,7 @@
 
 .calculator { margin-inline: 6px; padding: 14px 18px 8px; border-radius: 22px; background: var(--offer-paper); }
 .pricing { margin-top: 15px; }
-.price, .salesHeading { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; color: var(--offer-muted); }
+.price { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; color: var(--offer-muted); }
 .price strong { margin-inline-end: 8px; color: #080808; font-size: 16px; white-space: nowrap; }
 .priceSlider {
   position: relative;
@@ -122,6 +158,7 @@
   content: "";
 }
 .range {
+  --thumb-scale: .74;
   appearance: none;
   position: relative;
   display: block;
@@ -131,7 +168,9 @@
   border-radius: 6px;
   background: transparent;
   cursor: pointer;
+  touch-action: pan-y pinch-zoom;
 }
+.range:is(:active, [data-touch-adjusting]) { --thumb-scale: 1; }
 .range::-webkit-slider-runnable-track { height: 8px; background: transparent; }
 .range::-moz-range-track { height: 8px; background: transparent; }
 .range::-webkit-slider-thumb {
@@ -139,32 +178,50 @@
   width: var(--offer-thumb);
   height: var(--offer-thumb);
   margin-top: calc((8px - var(--offer-thumb)) / 2);
-  border: 1px solid var(--offer-track);
+  border: 0;
   border-radius: 50%;
-  background: var(--offer-paper);
+  background: #080808;
+  transform: scale(var(--thumb-scale));
 }
-.range::-moz-range-thumb { box-sizing: border-box; width: var(--offer-thumb); height: var(--offer-thumb); border: 1px solid var(--offer-track); border-radius: 50%; background: var(--offer-paper); }
+.range::-moz-range-thumb {
+  box-sizing: border-box;
+  width: var(--offer-thumb);
+  height: var(--offer-thumb);
+  border: 0;
+  border-radius: 50%;
+  background: #080808;
+  transform: scale(var(--thumb-scale));
+}
 .range:focus-visible { outline: none; }
 .range:focus-visible::-webkit-slider-thumb { outline: 2px solid var(--ring); outline-offset: 2px; }
 .range:focus-visible::-moz-range-thumb { outline: 2px solid var(--ring); outline-offset: 2px; }
 .quantities input:focus-visible + span { outline: 2px solid var(--ring); outline-offset: 2px; }
 
-.breakdown { display: grid; grid-template-columns: 1fr .92fr; gap: 18px; }
-.breakdown > div { position: relative; min-width: 0; padding: 10px 6px 10px 15px; }
+.breakdown { display: grid; grid-template-columns: .92fr 1fr; gap: 8px; }
+.breakdown > div { position: relative; display: flex; flex-direction: column; min-width: 0; padding: 10px 6px 10px 10px; }
 .breakdown > div:first-child::after { position: absolute; inset: 13px 0 14px auto; width: 1px; background: #dadde1; content: ""; }
-.breakdown > div:last-child { padding-left: 29px; border-radius: 16px; background: #f9efea; }
-.breakdown dt { color: var(--offer-muted); font-size: 10px; }
-.breakdown dt::before { position: absolute; left: 1px; top: 15px; width: 8px; height: 8px; border-radius: 2px; background: var(--partner-orange); content: ""; }
-.breakdown > div:last-child dt::before { left: 15px; background: var(--offer-text); }
-.breakdown dd { font-size: 17px; font-weight: 700; white-space: nowrap; }
-.breakdown > div:last-child dd { font-size: 19px; }
+.breakdown > div:last-child { border-radius: 16px; background: #f9efea; }
+.breakdown dt { display: flex; align-items: baseline; gap: 6px; color: var(--offer-muted); font-size: 10px; }
+.breakdown dt::before { flex: 0 0 8px; height: 8px; border-radius: 2px; background: var(--partner-orange); content: ""; }
+.breakdown > div:last-child dt::before { background: var(--offer-text); }
+.breakdown dd { margin-block-start: auto; font-size: 17px; font-weight: 700; white-space: nowrap; }
+.breakdown > div:last-child dd { font-size: clamp(15px, 5vw, 19px); }
 
-.salesHeading { font-size: 12px; }
-.salesHeading output { font-weight: 700; color: var(--offer-text); }
-.quantities { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 11px; }
-.quantities label { position: relative; cursor: pointer; }
+.salesHeading { color: var(--offer-muted); font-size: 12px; }
+.quantities {
+  display: flex;
+  min-width: 0;
+  gap: 6px;
+  margin: 8px -4px 0;
+  padding: 4px;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--offer-track) transparent;
+}
+.quantities label { position: relative; flex: 1 0 70px; cursor: pointer; }
 .quantities input { position: absolute; width: 1px; height: 1px; opacity: 0; }
-.quantities label span { display: grid; min-height: 30px; place-items: center; border-radius: 16px; background: #e7e8e9; font-size: 12px; font-weight: 700; }
+.quantities label span { display: grid; min-height: 30px; place-items: center; border-radius: 16px; background: #e7e8e9; font-size: 12px; font-weight: 700; white-space: nowrap; }
 .quantities input:checked + span { background: var(--offer-text); color: var(--offer-paper); }
 
 .actions {
@@ -193,6 +250,8 @@
 .create > img { position: absolute; right: 13px; }
 
 @media (prefers-reduced-motion: no-preference) {
+  .range::-webkit-slider-thumb { transition: transform 160ms ease-out; }
+  .range::-moz-range-thumb { transition: transform 160ms ease-out; }
   .backdrop { transition: opacity .2s ease-out; }
   .offer { transition: opacity .2s ease-out, transform .2s ease-out; }
   .backdrop:is([data-starting-style], [data-ending-style]),

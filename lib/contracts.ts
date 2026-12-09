@@ -161,6 +161,7 @@ export interface PartnerDayMetrics {
 
 export interface PartnerDashboard {
   partner: PartnerProfile;
+  unreadNotificationCount?: number;
   items: PartnerItem[];
   analytics: AnalyticsRow[];
   paidOrderCounts: { all: number; byItem: Record<string, number> };

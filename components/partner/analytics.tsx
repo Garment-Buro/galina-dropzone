@@ -4,7 +4,7 @@ import { ArrowRight, ArrowUpRight, ChevronDown, ChevronRight } from "lucide-reac
 import Link from "next/link";
 import { useId, useState, type CSSProperties } from "react";
 import { Button } from "@/components/ui/button";
-import { demoCommissionRate, routes, type AnalyticsRow, type PartnerDashboard, type Utm } from "@/lib/contracts";
+import { routes, type AnalyticsRow, type PartnerDashboard, type Utm } from "@/lib/contracts";
 import { formatMoney } from "@/lib/utils";
 import { CabinetIcon, CabinetPanel, CabinetSectionHeading, CabinetStat, type CabinetAsset } from "./cabinet-shell";
 import { count, insidePeriod, periods, percent, summarizeDays, trendBuckets, type CabinetPeriod } from "./cabinet-metrics";
@@ -252,7 +252,6 @@ export function PartnerAnalytics({ data, itemId, period = "week", loadError, onR
         <summary>Переходы и заказы по ссылкам</summary>
         {rows.length > 0 ? <AnalyticsTable rows={rows} singleItem={filtered} /> : <p className={styles.emptyCopy}>В этом периоде пока нет данных по ссылкам.</p>}
       </details>
-      <p className={styles.analyticsNote}>Демо-начисление — {percent.format(demoCommissionRate)} от стоимости проданных вещей.</p>
     </div>
   );
 }

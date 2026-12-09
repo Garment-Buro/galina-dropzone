@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { api } from "@/lib/api";
 import {
-  routes, type PartnerDashboard, type PartnerProfile,
+  routes, type PartnerDashboard,
   type LegacyIdentityId, type PartnerCredentials, type PartnerItem, type PartnerLink, type Utm,
 } from "@/lib/contracts";
 import { formatPartnerAge, partnerPasswordMaxLength } from "@/lib/partner-account";
@@ -79,7 +79,7 @@ function PartnerLogin({ onLogin, withDraft }: { onLogin: () => Promise<void>; wi
       </details>
       {legacyProfiles.length > 0 && (
         <details className={styles.legacyProfiles}>
-          <summary>Ранее созданные демо-профили</summary>
+          <summary>Ранее созданные профили</summary>
           {legacyProfiles.map(({ id, name, age }) => (
             <Option key={id} title={name} caption={formatPartnerAge(age)} mark="АС" onClick={() => void login(id)} disabled={pending} />
           ))}
@@ -356,11 +356,6 @@ export function PartnerDashboardView() {
     );
   }
 
-  function updateProfile(partner: PartnerProfile) {
-    setData((previous) => previous?.partner.identityId === partner.identityId ? { ...previous, partner } : previous);
-    void refresh();
-  }
-
   function updateLinks(itemId: string, link: PartnerLink) {
     setData((previous) => previous?.partner.identityId === data?.partner.identityId && previous ? {
       ...previous,
@@ -380,7 +375,7 @@ export function PartnerDashboardView() {
       break;
     case "profile":
       title = "Профиль";
-      content = <PartnerProfileView partner={data.partner} loadError={loadError} onUpdate={updateProfile} />;
+      content = <PartnerProfileView partner={data.partner} loadError={loadError} />;
       break;
     case "analytics":
       title = "Аналитика";
@@ -393,7 +388,7 @@ export function PartnerDashboardView() {
       break;
     case "finance":
       title = "Финансы";
-      content = <PartnerFinance data={data} loadError={loadError} onUpdate={updateProfile} />;
+      content = <PartnerFinance data={data} loadError={loadError} />;
       break;
     case "products":
       title = "Товары";
@@ -405,8 +400,7 @@ export function PartnerDashboardView() {
     <CabinetShell
       title={title}
       hideTitle={view.kind === "products"}
-      back={view.kind === "documents" ? { href: routes.partnerProfile, label: "К профилю" }
-        : view.kind === "profile" ? { href: routes.partner, label: "К товарам" } : undefined}
+      back={view.kind === "documents" ? { href: routes.partnerProfile, label: "К профилю" } : undefined}
       profileCurrent={view.kind === "profile"}
       section={view.kind === "documents" || view.kind === "profile" ? undefined : view.kind}
       data={data}

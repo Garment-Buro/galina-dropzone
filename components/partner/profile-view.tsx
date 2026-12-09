@@ -8,7 +8,7 @@ import { formatPartnerAge } from "@/lib/partner-account";
 import { formatDocumentDate } from "@/lib/partner-documents";
 import { partnerEmailHref } from "@/lib/partner-email-route";
 import { invalidateStorefrontProfile } from "@/lib/storefront-profile-cache";
-import { PayoutAction } from "./payout-account";
+import { PayoutDetailsAction } from "./payout-account";
 import { CabinetLink } from "./cabinet-link";
 import styles from "./partner.module.css";
 
@@ -16,10 +16,9 @@ const verificationNames: Record<VerificationMethod, string> = {
   bank: "Банк", gosuslugi: "Госуслуги", support: "Поддержка",
 };
 
-export function PartnerProfileView({ partner, loadError, onUpdate }: {
+export function PartnerProfileView({ partner, loadError }: {
   partner: PartnerProfile;
   loadError: string;
-  onUpdate: (profile: PartnerProfile) => void;
 }) {
   const router = useRouter();
   const [pending, setPending] = useState(false);
@@ -89,8 +88,8 @@ export function PartnerProfileView({ partner, loadError, onUpdate }: {
                 <div><dt>Дата рождения</dt><dd><time dateTime={partner.birthDate}>{formatDocumentDate(partner.birthDate)}</time></dd></div>
               ) : partner.age !== null && <div><dt>Возраст</dt><dd>{formatPartnerAge(partner.age)}</dd></div>}
               {partner.taxStatus && <div><dt>Налоговый статус</dt><dd>{taxStatuses[partner.taxStatus]}</dd></div>}
-              {partner.verificationMethod && <div><dt>Способ подтверждения</dt><dd>{verificationNames[partner.verificationMethod]} · демо</dd></div>}
-              {partner.parentConsent && <div><dt>Согласие родителя</dt><dd>Получено в демо</dd></div>}
+              {partner.verificationMethod && <div><dt>Способ подтверждения</dt><dd>{verificationNames[partner.verificationMethod]}</dd></div>}
+              {partner.parentConsent && <div><dt>Согласие родителя</dt><dd>Отмечено</dd></div>}
             </dl>
             {partner.email && !partner.verifiedEmail && (
               <div className={styles.profileActions}>
@@ -110,13 +109,13 @@ export function PartnerProfileView({ partner, loadError, onUpdate }: {
           <section className={styles.profilePanel} aria-labelledby="account-management">
             <h2 className={styles.sectionTitle} id="account-management">Управление аккаунтом</h2>
             <dl className={styles.accountDetails}>
-              <div><dt>Реквизиты для выплат</dt><dd>{partner.payoutLast4 ? `•• ${partner.payoutLast4} · подключён` : "Добавить позже"}</dd></div>
+              <div><dt>Реквизиты для выплат</dt><dd>{partner.payoutLast4 ? `Счёт •• ${partner.payoutLast4}` : "Не добавлены"}</dd></div>
             </dl>
             <div className={styles.profileActions}>
               {partner.profileComplete && (
-                <PayoutAction partner={partner} onUpdate={onUpdate} variant="outline" className="min-h-11" disabled={pending}>
+                <PayoutDetailsAction last4={partner.payoutLast4} variant="outline" className="min-h-11" disabled={pending}>
                   Реквизиты для выплат
-                </PayoutAction>
+                </PayoutDetailsAction>
               )}
               <Button variant="outline" className="min-h-11" render={<CabinetLink href={routes.partnerDocuments} />}>
                 Документы и политики

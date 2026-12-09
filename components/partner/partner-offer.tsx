@@ -15,7 +15,7 @@ const sampleInscription = "ATELIER";
 const offerInscriptionLimit = 7;
 const unitCost = 4000;
 const maxPrice = 16000;
-const quantities = [10, 50, 100] as const;
+const quantities = [1, 10, 50, 100, 200, 250, 500] as const;
 
 function OfferIcon({ name }: { name: "close" | "edit" | "arrow" }) {
   const [width, height] = { close: [9.5, 9.5], edit: [12.3, 12.3], arrow: [14.6, 11.6] }[name];
@@ -49,7 +49,8 @@ function PartnerOffer({ open, onClose, trigger }: {
   const [sessionInscription, setSessionInscription] = useSessionInscription();
   const [edited, setEdited] = useState<string | null>(null);
   const [price, setPrice] = useState(7900);
-  const [quantity, setQuantity] = useState<number>(quantities[0]);
+  const [quantity, setQuantity] = useState(10);
+  const [touchAdjusting, setTouchAdjusting] = useState(false);
   const backdrop = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const inscription = useRef<HTMLInputElement>(null);
@@ -59,6 +60,10 @@ function PartnerOffer({ open, onClose, trigger }: {
   const title = edited ?? (sessionInscription || sampleInscription).slice(0, offerInscriptionLimit);
   const margin = price - unitCost;
   const progress = (price - unitCost) / (maxPrice - unitCost);
+  const endTouchAdjustment = () => setTouchAdjusting(false);
+
+  // Closing can unmount the range before the final pointer event arrives.
+  if (!open && touchAdjusting) setTouchAdjusting(false);
 
   const fitViewport = useCallback((element: HTMLDivElement | null) => {
     const visible = window.visualViewport;
@@ -66,21 +71,26 @@ function PartnerOffer({ open, onClose, trigger }: {
     if (!element || !visible || !layer) return;
 
     let frame = 0;
-    let previousHeight = 0;
+    let layoutWidth = 0;
     const update = () => {
       frame = 0;
-      // The software keyboard can resize the visual viewport without resizing fixed elements.
       const bounds = layer.getBoundingClientRect();
-      const top = visible.scale === 1 ? Math.max(0, visible.offsetTop - bounds.top) : 0;
-      const bottom = visible.scale === 1 ? Math.max(0, bounds.bottom - visible.offsetTop - visible.height) : 0;
-      const height = Math.max(0, bounds.height - top - bottom);
-      element.style.setProperty("--offer-viewport-top", `${top}px`);
-      element.style.setProperty("--offer-viewport-bottom", `${bottom}px`);
-      element.style.setProperty("--offer-viewport-height", `${height}px`);
-
       const field = inscription.current;
+      const editing = field !== null && field === document.activeElement;
+      // Keep artwork sized to the layout before focus even while the keyboard reduces the available space.
+      if (!editing || bounds.width !== layoutWidth) {
+        layoutWidth = bounds.width;
+        element.style.setProperty("--offer-layout-height", `${bounds.height}px`);
+      }
+
+      const covered = visible.scale === 1 ? Math.max(0, bounds.height - visible.height) : 0;
+      // Safari can keep a stale offset after the keyboard has already closed.
+      const top = Math.min(covered, Math.max(0, visible.offsetTop - bounds.top));
+      element.style.setProperty("--offer-viewport-top", `${top}px`);
+      element.style.setProperty("--offer-viewport-bottom", `${covered - top}px`);
+
       const scrollArea = body.current;
-      if (height < previousHeight && field && field === document.activeElement && scrollArea) {
+      if (editing && scrollArea) {
         const fieldBounds = field.getBoundingClientRect();
         const scrollBounds = scrollArea.getBoundingClientRect();
         if (fieldBounds.bottom > scrollBounds.bottom - 8) {
@@ -89,7 +99,6 @@ function PartnerOffer({ open, onClose, trigger }: {
           scrollArea.scrollTop += fieldBounds.top - scrollBounds.top - 8;
         }
       }
-      previousHeight = height;
     };
 
     function requestUpdate() {
@@ -97,10 +106,12 @@ function PartnerOffer({ open, onClose, trigger }: {
     }
 
     update();
+    element.addEventListener("focusout", requestUpdate);
     window.addEventListener("resize", requestUpdate);
     visible.addEventListener("resize", requestUpdate);
     visible.addEventListener("scroll", requestUpdate);
     return () => {
+      element.removeEventListener("focusout", requestUpdate);
       window.removeEventListener("resize", requestUpdate);
       visible.removeEventListener("resize", requestUpdate);
       visible.removeEventListener("scroll", requestUpdate);
@@ -111,7 +122,9 @@ function PartnerOffer({ open, onClose, trigger }: {
   return (
     <Dialog.Root open={open} onOpenChange={(nextOpen) => { if (!nextOpen) onClose(); }}>
       <Dialog.Portal>
-        <Dialog.Backdrop ref={backdrop} className={styles.backdrop} />
+        <Dialog.Backdrop ref={backdrop} className={styles.backdrop}>
+          <div className={styles.backdropEdge} aria-hidden="true" />
+        </Dialog.Backdrop>
         <Dialog.Viewport ref={fitViewport} className={styles.viewport}>
           <Dialog.Popup aria-modal="true" className={styles.offer} finalFocus={trigger}>
             <div className={styles.body} ref={body}>
@@ -134,10 +147,7 @@ function PartnerOffer({ open, onClose, trigger }: {
                 <label htmlFor={nameId} aria-label="Изменить надпись"><OfferIcon name="edit" /></label>
               </div>
               <div className={styles.calculator}>
-                <div className={styles.salesHeading}>
-                  <span id={salesId}>А если продать…</span>
-                  <output aria-label="Доход за выбранное количество">{formatMoney(margin * quantity)}</output>
-                </div>
+                <p id={salesId} className={styles.salesHeading}>А если продать…</p>
                 <fieldset className={styles.quantities} aria-labelledby={salesId}>
                   {quantities.map((count) => (
                     <label key={count}>
@@ -157,11 +167,16 @@ function PartnerOffer({ open, onClose, trigger }: {
                   } as CSSProperties}>
                     <input id={priceId} className={styles.range} type="range" min={unitCost} max={maxPrice} step={100}
                       value={price} aria-valuetext={formatMoney(price)}
+                      data-touch-adjusting={touchAdjusting || undefined}
+                      onPointerDown={(event) => {
+                        if (event.isPrimary && event.pointerType !== "mouse") setTouchAdjusting(true);
+                      }}
+                      onPointerUp={endTouchAdjustment} onPointerCancel={endTouchAdjustment} onLostPointerCapture={endTouchAdjustment}
                       onChange={(event) => setPrice(event.target.valueAsNumber)} />
                   </div>
                   <dl className={styles.breakdown}>
-                    <div><dt>Производство и сервис</dt><dd>{formatMoney(unitCost)}</dd></div>
-                    <div><dt>Твой доход</dt><dd>{formatMoney(margin)}</dd></div>
+                    <div><dt>Производство и сервис за шт.</dt><dd>{formatMoney(unitCost)}</dd></div>
+                    <div><dt>Твой доход</dt><dd><output aria-label="Доход за выбранное количество">{formatMoney(margin * quantity)}</output></dd></div>
                   </dl>
                 </div>
                 <div className={styles.actions}>

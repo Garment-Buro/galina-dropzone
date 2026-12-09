@@ -47,12 +47,29 @@
 
 .headerText { min-width: 0; flex: 1; }
 .pageTitle { font-size: 2em; font-weight: 700; line-height: 1.18; letter-spacing: -.025em; margin: .25em 0 .29em; }
-.headerText p { font-size: .75em; color: var(--muted-foreground); }
 .brand { display: inline-block; font-size: 1.125em; font-weight: 700; letter-spacing: -.025em; }
 .headerActions { display: flex; align-items: center; gap: .1em; }
 .headerAction { width: 2.75em; height: 2.75em; font-size: inherit; }
 .headerAction:hover, .headerAction[aria-current] { background: var(--card); }
 .headerAction > svg { width: 1.15em; height: 1.15em; }
+
+.notificationBadge {
+  position: absolute;
+  inset-block-start: .25em;
+  inset-inline-end: .25em;
+  display: grid;
+  min-width: 1.125rem;
+  min-height: 1.125rem;
+  place-items: center;
+  padding-inline: .25em;
+  border-radius: 999px;
+  background: var(--cabinet-orange);
+  color: var(--foreground);
+  font-size: .625em;
+  font-weight: 750;
+  line-height: 1;
+  pointer-events: none;
+}
 
 .icon {
   display: inline-grid;
@@ -93,7 +110,7 @@
   width: min(100%, 42rem);
   grid-template-columns: repeat(3, minmax(0, 1fr));
   margin-inline: auto;
-  touch-action: pan-y pinch-zoom;
+  touch-action: pinch-zoom;
   user-select: none;
   -webkit-touch-callout: none;
 }
@@ -306,7 +323,6 @@
 .attribution summary { width: fit-content; padding: .25em; cursor: pointer; font-size: .8em; font-weight: 600; }
 .attribution table { margin-top: .75em; }
 .analyticsError { display: grid; justify-items: start; gap: .5em; }
-.analyticsNote { color: var(--muted-foreground); font-size: .67em; }
 
 .products { display: grid; gap: 1em; padding-block-start: .125em; }
 .salesBanner {
