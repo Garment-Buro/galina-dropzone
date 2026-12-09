@@ -6,6 +6,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
 import {
   routes, type PartnerDashboard,
@@ -18,11 +19,12 @@ import { PartnerAnalytics, utmFields } from "./analytics";
 import { navigateCabinet } from "./cabinet-link";
 import { GuestAnalytics, GuestFinance } from "./cabinet-preview";
 import { CabinetShell, type CabinetSection } from "./cabinet-shell";
+import { CabinetContentSkeleton } from "./cabinet-skeleton";
 import { cabinetPageTitles, readCabinetView } from "./cabinet-routing";
 import { PartnerDocumentsView } from "./documents-view";
 import { PartnerFinance } from "./finance-view";
 import { PartnerProducts, ProductActions } from "./products-view";
-import { PartnerProfileView } from "./profile-view";
+import { PartnerProfileView, ProfileSkeleton } from "./profile-view";
 import { PartnerOfferPreview } from "./partner-offer";
 import { AccountField, Option, PartnerSheet, PrimaryAction } from "./partner-ui";
 import styles from "./partner.module.css";
@@ -243,10 +245,24 @@ function PendingPartnerDraft({ onSaved }: { onSaved: (item: PartnerItem | null) 
   );
 }
 
-export function PartnerCabinetLoading() {
+export function PartnerCabinetLoading({ standalone = false }: { standalone?: boolean }) {
+  const view = readCabinetView(usePathname());
+  const title = standalone ? "Войти в кабинет" : cabinetPageTitles[view.kind];
+  const section = standalone || view.kind === "profile" || view.kind === "documents" ? undefined : view.kind;
+
   return (
-    <CabinetShell title={cabinetPageTitles.products}>
-      <p className={styles.muted} role="status">Загружаем кабинет…</p>
+    <CabinetShell title={title} loading={standalone ? "standalone" : "cabinet"} section={section}
+      hideTitle={!standalone && view.kind === "products"}
+      back={standalone ? { href: routes.partner, label: "В кабинет" } : undefined}
+    >
+      {standalone ? (
+        <div className={styles.loginPage}>
+          <Skeleton className="h-[3.375rem]" />
+          <Skeleton className="h-11" />
+        </div>
+      ) : view.kind === "profile" ? <ProfileSkeleton /> : (
+        <CabinetContentSkeleton section={view.kind} itemAnalytics={view.kind === "analytics" && Boolean(view.itemId)} />
+      )}
     </CabinetShell>
   );
 }
@@ -314,7 +330,7 @@ export function PartnerDashboardView() {
     if (item) void refresh();
   }, [data, refresh]);
 
-  if (!ready) return <PartnerCabinetLoading />;
+  if (!ready) return <PartnerCabinetLoading standalone={login || pendingDraft} />;
 
   const offerPreview = view.kind === "products" && (
     <PartnerOfferPreview open={offerOpen} onClose={() => navigateCabinet(routes.partner, { replace: true, scroll: false })} />
@@ -323,7 +339,7 @@ export function PartnerDashboardView() {
   if (!data) {
     if (loadError) {
       return (
-        <CabinetShell title={pageTitle} back={{ href: routes.home, label: "На главную" }}>
+        <CabinetShell title={pageTitle} back={privateView ? undefined : { href: routes.home, label: "На главную" }}>
           <p className={styles.error} role="alert">{loadError}</p>
           <Button onClick={() => void refresh(true)}>Повторить</Button>
         </CabinetShell>
@@ -400,8 +416,7 @@ export function PartnerDashboardView() {
     <CabinetShell
       title={title}
       hideTitle={view.kind === "products"}
-      back={view.kind === "documents" ? { href: routes.partnerProfile, label: "К профилю" } : undefined}
-      profileCurrent={view.kind === "profile"}
+      profileCurrent={view.kind === "profile" ? "page" : view.kind === "documents" ? "location" : undefined}
       section={view.kind === "documents" || view.kind === "profile" ? undefined : view.kind}
       data={data}
     >

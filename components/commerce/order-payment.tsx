@@ -3,12 +3,52 @@
 import { ArrowRight, Check } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { ActionLink, CommerceError, CommerceFrame } from "@/components/commerce/frame";
-import { OrderLines } from "@/components/commerce/order-lines";
+import { OrderLines, OrderLinesSkeleton } from "@/components/commerce/order-lines";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
 import { paymentMethods, pickupPoint } from "@/lib/checkout";
 import { routes, type Order } from "@/lib/contracts";
 import { formatMoney } from "@/lib/utils";
+
+const orderLayout = "grid gap-5";
+const checkoutDetails = "dz-panel grid gap-3 p-4 text-sm sm:grid-cols-3";
+const orderTotal = "flex items-baseline justify-between gap-3";
+
+function OrderPaymentSkeleton() {
+  return (
+    <>
+      <p className="sr-only" role="status">Загружаем заказ</p>
+      <div className={orderLayout} aria-busy="true" aria-hidden="true">
+        <Skeleton className="h-4 w-52 max-w-full" />
+        <OrderLinesSkeleton />
+        <div className={checkoutDetails}>
+          <div className="grid content-start">
+            <Skeleton className="h-5 w-20" />
+            <Skeleton className="h-5 w-3/4" />
+            <Skeleton className="h-4 w-4/5" />
+            <Skeleton className="h-4 w-14" />
+          </div>
+          <div className="grid content-start">
+            <Skeleton className="h-5 w-24" />
+            <Skeleton className="h-5 w-3/5" />
+            <Skeleton className="h-4 w-3/4" />
+          </div>
+          <div className="grid content-start">
+            <Skeleton className="h-5 w-28" />
+            <Skeleton className="h-5 w-4/5" />
+          </div>
+        </div>
+        <div className={orderTotal}>
+          <Skeleton className="h-5 w-20" />
+          <Skeleton className="h-10 w-24" />
+        </div>
+        <Skeleton className="h-4 w-4/5" />
+        <Skeleton className="h-[3.375rem] rounded-lg" />
+      </div>
+    </>
+  );
+}
 
 export function OrderPayment({ id }: { id: string }) {
   const [order, setOrder] = useState<Order>();
@@ -65,16 +105,16 @@ export function OrderPayment({ id }: { id: string }) {
           Попробовать снова
         </Button>
       ) : (
-        <p role="status" className="text-sm text-muted-foreground">Загружаем заказ…</p>
+        <OrderPaymentSkeleton />
       ))}
       {order && (
-        <div className="grid gap-5">
+        <div className={orderLayout}>
           <p className="text-xs break-all text-muted-foreground">
             Номер заказа <span className="font-mono">{order.id}</span>
           </p>
           <OrderLines items={order.items} />
           {order.checkout && (
-            <dl className="dz-panel grid gap-3 p-4 text-sm sm:grid-cols-3">
+            <dl className={checkoutDetails}>
               <div>
                 <dt className="font-bold">Доставка</dt>
                 <dd>{order.checkout.delivery.method === "pickup" ? `Пункт выдачи ${pickupPoint.name}` : "Курьер"}</dd>
@@ -92,7 +132,7 @@ export function OrderPayment({ id }: { id: string }) {
               </div>
             </dl>
           )}
-          <div className="flex items-baseline justify-between gap-3">
+          <div className={orderTotal}>
             <span className="text-sm font-bold">{paid ? "Оплачено" : "К оплате"}</span>
             <strong className="text-[1.65rem] font-extrabold tabular-nums">{formatMoney(order.total)}</strong>
           </div>

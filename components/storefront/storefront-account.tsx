@@ -1,11 +1,11 @@
 "use client";
 
 import { ArrowLeft, ChevronRight, LoaderCircle, LogOut, Settings, Store, UserRound, Check } from "lucide-react";
-import Image from "next/image";
 import Link from "next/link";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Drawer, DrawerClose, DrawerPanel, DrawerPopup, DrawerTitle } from "@/components/ui/drawer";
+import { ProfileAvatar } from "@/components/ui/profile-avatar";
 import { api, type StorefrontProfile } from "@/lib/api";
 import { routes } from "@/lib/contracts";
 import { formatDocumentDate } from "@/lib/partner-documents";
@@ -301,7 +301,7 @@ export function StorefrontAccount() {
                 {view === "menu" && profile ? (
                   <>
                     <div className={styles.identity}>
-                      <Image src="/storefront/profile-avatar.webp" width={80} height={80} alt="" unoptimized />
+                      <ProfileAvatar />
                       <div className={styles.identityText}>
                         <DrawerTitle ref={heading} tabIndex={-1} className={styles.name}>
                           <Link href={routes.partnerProfile} onNavigate={close} className={styles.identityLink}>

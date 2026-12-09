@@ -1,0 +1,86 @@
+.content { min-width: 0; }
+.metricText { display: grid; min-width: 0; gap: .24em; }
+
+.preview {
+  width: min(100%, 20em);
+  height: 2.75rem;
+  margin-bottom: .609375em;
+}
+
+.salesLines {
+  display: grid;
+  width: min(100%, 26ch);
+  min-width: 0;
+  grid-template-rows: 1.4em repeat(2, 1.05625em);
+  align-items: center;
+}
+
+.salesAction, .balanceAction {
+  --skeleton-fill: color-mix(in srgb, currentColor 21%, transparent);
+  --skeleton-radius: .65em;
+  width: 100%;
+}
+.salesAction { height: max(2.75rem, 1.990625em); }
+.balanceAction { height: 2.315625em; }
+
+.productGrid > :nth-child(n + 3) { display: none; }
+.productPhoto { --skeleton-radius: 0; width: 100%; height: 100%; }
+.tileLabel { height: .6275em; }
+
+.filter { --skeleton-radius: .5em; min-height: 1.8375em; }
+.period { --skeleton-radius: .72em; min-height: 1.81525em; }
+.earningsText { display: grid; align-content: start; gap: .65em; }
+.chartMode { --skeleton-radius: 1em; flex: 0 0 8.25em; height: 1.40625em; }
+.chartBar { --skeleton-radius: .3em; width: 100%; }
+.sourceHeading { min-height: 1.3125em; }
+.rankedHeading { min-height: 1.71875em; }
+
+.rankedRow {
+  display: grid;
+  grid-template-columns: 3.5em minmax(0, 1fr) 1em;
+  align-items: center;
+  gap: .65em;
+  min-height: 3.2em;
+  padding: .2em .55em;
+  border: 1px solid #eeeff0;
+  border-radius: .75em;
+}
+.rankedRow > :first-child { border-radius: .4em; aspect-ratio: 1.35; }
+.attribution { display: flex; align-items: center; min-height: 2.8em; padding-inline-start: .8em; }
+
+.balanceLines, .incomeLines { display: grid; gap: .42em; }
+.balanceLines { gap: .44em; }
+.balanceIcon { --skeleton-radius: 50%; }
+.incomePeriod { --skeleton-radius: .6em; flex: 0 0 6.5rem; height: 1.95em; margin-inline-end: .135em; }
+.incomeChart { --skeleton-fill: #fbfbfb21; --skeleton-radius: .375em .375em 0 0; }
+.financeAction { --skeleton-radius: 0; height: calc(2.5 * var(--cabinet-type)); }
+
+.documentGroupTitle { display: grid; min-height: 2.41rem; align-items: center; padding-inline: .85rem; }
+.documentLink { display: flex; min-height: 2.7rem; justify-content: space-between; align-items: center; gap: .45rem; padding: .5rem .75rem; border-inline-start: 2px solid transparent; }
+.documentTitle { width: min(100%, 15rem); height: 1.1rem; margin-block: clamp(.4rem, 1vw, .65rem); }
+.documentText { display: grid; grid-auto-rows: 1.55rem; align-items: center; margin-block: .2rem; }
+.documentText > * { height: .64rem; }
+.documentText > :nth-child(4n) { width: 92%; }
+.documentText > :last-child { width: 64%; }
+
+@media (min-width: 500px) {
+  .documentText { grid-auto-rows: 1.45rem; }
+  .documentText > :nth-child(n + 9) { display: none; }
+  .documentText > :nth-child(8) { width: 64%; }
+}
+
+@media (min-width: 640px) {
+  .productGrid > :nth-child(3) { display: flex; }
+  .tileLabel { height: 1em; }
+}
+
+@media (min-width: 720px) {
+  .documentText { grid-auto-rows: 1.55rem; }
+  .documentText > :nth-child(n + 6) { display: none; }
+  .documentText > :nth-child(5) { width: 64%; }
+}
+
+@media (min-width: 1024px) {
+  .productGrid > :nth-child(4) { display: flex; }
+  .salesAction { width: 11.25em; }
+}

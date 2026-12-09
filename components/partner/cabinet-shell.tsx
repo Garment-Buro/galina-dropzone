@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Drawer, DrawerDescription, DrawerHeader, DrawerPopup, DrawerTitle, DrawerTrigger } from "@/components/ui/drawer";
+import { Skeleton } from "@/components/ui/skeleton";
 import { routes, type PartnerDashboard } from "@/lib/contracts";
 import { partnerEmailHref } from "@/lib/partner-email-route";
 import { cn } from "@/lib/utils";
@@ -193,12 +194,13 @@ function CabinetNotifications({ unreadCount = 0 }: { unreadCount?: number }) {
   );
 }
 
-function CabinetHeader({ back, showNavigation, guest, unreadCount, profileCurrent = false }: {
+function CabinetHeader({ back, showNavigation, guest, unreadCount, profileCurrent, loading }: {
   back?: CabinetBack;
   showNavigation: boolean;
   guest: boolean;
   unreadCount?: number;
-  profileCurrent?: boolean;
+  profileCurrent?: "page" | "location";
+  loading?: boolean;
 }) {
   return (
     <header className={styles.header}>
@@ -211,7 +213,12 @@ function CabinetHeader({ back, showNavigation, guest, unreadCount, profileCurren
       <div className={styles.headerText}>
         <Link className={styles.brand} href={routes.home}>Ателье Коллаба</Link>
       </div>
-      {showNavigation && (
+      {showNavigation && (loading ? (
+        <div className={styles.headerActions}>
+          <Skeleton className={styles.headerPlaceholder} />
+          <Skeleton className={styles.headerPlaceholder} />
+        </div>
+      ) : (
         <div className={styles.headerActions}>
           {guest ? (
             <Button variant="ghost" size="icon-lg" className={styles.headerAction} aria-label="Уведомления"
@@ -222,38 +229,51 @@ function CabinetHeader({ back, showNavigation, guest, unreadCount, profileCurren
           ) : <CabinetNotifications unreadCount={unreadCount} />}
           <Button
             variant="ghost" size="icon-lg" className={styles.headerAction} aria-label="Профиль"
-            aria-current={profileCurrent ? "page" : undefined}
+            aria-current={profileCurrent}
             render={guest ? <Link href={partnerEmailHref("profile")} /> : <CabinetLink href={routes.partnerProfile} />}
           >
             <UserRound aria-hidden="true" />
           </Button>
         </div>
-      )}
+      ))}
     </header>
   );
 }
 
-export function CabinetShell({ title, hideTitle, back, profileCurrent, section, data, preview = false, children }: {
+export function CabinetShell({ title, hideTitle, back, profileCurrent, section, data, preview = false, loading, children }: {
   title: string;
   hideTitle?: boolean;
   back?: CabinetBack;
-  profileCurrent?: boolean;
+  profileCurrent?: "page" | "location";
   section?: CabinetSection;
   data?: PartnerDashboard;
   preview?: boolean;
+  loading?: "cabinet" | "standalone";
   children: ReactNode;
 }) {
+  const showNavigation = Boolean(data || preview || loading === "cabinet");
+
   return (
-    <div className={styles.cabinet} data-page-surface="cabinet" data-cabinet-standalone={!data && !preview || undefined} data-section={section}>
+    <div className={styles.cabinet} data-page-surface="cabinet" data-cabinet-standalone={!showNavigation || undefined}
+      data-cabinet-loading={loading || undefined} data-section={section}
+    >
       <div className={styles.frame}>
-        <CabinetHeader back={back} profileCurrent={profileCurrent} showNavigation={Boolean(data || preview)}
-          guest={preview} unreadCount={data?.unreadNotificationCount} />
-        <main className={styles.main}>
-          <h1 className={hideTitle ? "sr-only" : styles.pageTitle} aria-live="polite">{title}</h1>
+        <CabinetHeader back={back} profileCurrent={profileCurrent} showNavigation={showNavigation}
+          guest={preview} unreadCount={data?.unreadNotificationCount} loading={Boolean(loading)} />
+        {loading && <span className="sr-only" role="status">Загружаем данные</span>}
+        <main className={styles.main} aria-busy={loading ? true : undefined}>
+          <h1 className={hideTitle ? "sr-only" : styles.pageTitle} aria-live="polite">
+            {loading && !hideTitle ? (
+              <span className={styles.loadingTitle}>
+                <span className={styles.loadingTitleMeasure}>{title}</span>
+                <Skeleton className={styles.loadingTitleBar} />
+              </span>
+            ) : title}
+          </h1>
           {children}
         </main>
       </div>
-      {(data || preview) && <CabinetBottomNav active={section} />}
+      {showNavigation && <CabinetBottomNav active={section} />}
     </div>
   );
 }

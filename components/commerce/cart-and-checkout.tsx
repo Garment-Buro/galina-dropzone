@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Drawer, DrawerClose, DrawerHeader, DrawerPanel, DrawerPopup, DrawerTitle } from "@/components/ui/drawer";
 import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
 import { cartChanged, cartRemovalDelay, getCart, saveCart, type CartEntry } from "@/lib/cart";
 import { courierPrice, isCheckoutPhone, paymentMethodIds, paymentMethods, pickupPoint, type CheckoutInput, type DeliveryMethod, type PaymentMethod } from "@/lib/checkout";
@@ -132,6 +133,73 @@ function CheckoutConsent({ checkbox, name, checked, visible, onChange, onToggle,
         <button type="button" aria-expanded={visible} onClick={onToggle}>{link}</button>
       </span>
     </div>
+  );
+}
+
+function CheckoutSettingSkeleton({ hint = true }: { hint?: boolean }) {
+  return (
+    <div className={styles.setting}>
+      <div className={styles.settingSummary}>
+        <Skeleton className={styles.settingIcon} />
+        <div className={styles.settingCopy}>
+          <Skeleton className="h-[1em] w-2/5" />
+          {hint && <Skeleton className="h-[.85em] w-3/5" />}
+        </div>
+        <Skeleton className={`${styles.settingChevron} aspect-square`} />
+      </div>
+    </div>
+  );
+}
+
+function CartSkeleton() {
+  return (
+    <>
+      <p className="sr-only" role="status">Загружаем корзину</p>
+      <div className={`${styles.sections} ${styles.skeletonSections}`} aria-busy="true" aria-hidden="true">
+        <div className={`${styles.section} ${styles.itemsSection}`}>
+          <Skeleton className={`${styles.skeletonHeading} w-1/4`} />
+          <div className={styles.item}>
+            <Skeleton className={styles.thumbnail} />
+            <div className={styles.itemInfo}>
+              <Skeleton className="mb-1 h-[1.15em] w-4/5" />
+              <Skeleton className="mb-1 h-[.9em] w-3/5" />
+              <Skeleton className="h-[.9em] w-2/5" />
+            </div>
+            <div className={styles.itemSide}>
+              <Skeleton className="h-[1em] w-12" />
+              <Skeleton className={styles.skeletonQuantity} />
+            </div>
+          </div>
+        </div>
+        <div className={`${styles.section} ${styles.delivery}`}>
+          <Skeleton className={`${styles.skeletonHeading} w-1/5`} />
+          <div className={styles.deliveryChoices}>
+            <Skeleton className={styles.skeletonChoice} />
+            <Skeleton className={styles.skeletonChoice} />
+          </div>
+          <CheckoutSettingSkeleton />
+        </div>
+        <div className={`${styles.section} ${styles.recipient}`}>
+          <Skeleton className={`${styles.skeletonHeading} w-1/4`} />
+          <CheckoutSettingSkeleton />
+        </div>
+        <div className={`${styles.section} ${styles.payment}`}>
+          <Skeleton className={`${styles.skeletonHeading} w-1/3`} />
+          <CheckoutSettingSkeleton hint={false} />
+        </div>
+        <div className={styles.totals}>
+          <div className={styles.skeletonTotals}>
+            <div><Skeleton className="w-16" /><Skeleton className="w-12" /></div>
+            <div><Skeleton className="w-20" /><Skeleton className="w-14" /></div>
+            <div className={styles.grandTotal}><Skeleton className="w-12" /><Skeleton className="w-16" /></div>
+          </div>
+          <div className={styles.consents}>
+            <div><Skeleton className="size-[1.15em]" /><Skeleton className="h-[1.15em] w-3/4" /></div>
+            <div><Skeleton className="size-[1.15em]" /><Skeleton className="h-[1.15em] w-4/5" /></div>
+          </div>
+        </div>
+      </div>
+    </>
   );
 }
 
@@ -330,7 +398,7 @@ export function CartCheckout({ overlay }: { overlay?: "history" | "catalog" }) {
   );
 
   const content = items === null ? (
-    <p role="status" className={styles.empty}>Загружаем корзину…</p>
+    <CartSkeleton />
   ) : items.length === 0 ? (
     busy ? <p role="status" className={styles.empty}>Открываем тестовую оплату…</p> : (
       <div className={styles.emptyCart}>
@@ -408,7 +476,9 @@ export function CartCheckout({ overlay }: { overlay?: "history" | "catalog" }) {
     </form>
   );
 
-  const footer = (activeItems.length > 0 || error) && (
+  const footer = items === null ? (
+    <div className={styles.footer}><Skeleton className={styles.pay} /></div>
+  ) : (activeItems.length > 0 || error) && (
     <footer className={styles.footer}>
       {error && <p role="alert" className={styles.error}>{error}</p>}
       {activeItems.length > 0 && <Button ref={payRef} className={styles.pay} type="submit" form={formId} loading={busy} aria-label={`Оплатить ${formatMoney(total)}`}>

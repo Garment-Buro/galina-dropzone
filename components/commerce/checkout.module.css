@@ -354,6 +354,26 @@
 }
 
 .payIcon { width: calc(20 * var(--checkout-unit)); height: auto; flex: none; }
+.skeletonSections {
+  font-size: var(--checkout-label);
+}
+.skeletonHeading {
+  height: max(1rem, calc(16.8 * var(--checkout-unit)));
+  margin-block-end: calc(6 * var(--checkout-unit));
+}
+.skeletonChoice {
+  height: calc(41 * var(--checkout-unit));
+  border-radius: calc(8 * var(--checkout-unit));
+}
+.skeletonQuantity {
+  width: calc(3 * max(24px, 25 * var(--checkout-unit)));
+  height: max(24px, calc(24 * var(--checkout-unit)));
+  border-radius: 999px;
+  translate: 0 calc(12 * var(--checkout-unit));
+}
+.skeletonTotals { display: grid; gap: calc(2 * var(--checkout-unit)); }
+.skeletonTotals > div { display: flex; justify-content: space-between; gap: calc(12 * var(--checkout-unit)); }
+.skeletonTotals > div > span { height: 1.25em; }
 .error { font-size: var(--checkout-label); color: var(--destructive-foreground); }
 .empty {
   display: grid;

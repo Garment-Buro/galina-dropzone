@@ -2,11 +2,11 @@ import { routes } from "@/lib/contracts";
 import { readCabinetPeriod, type CabinetPeriod } from "./cabinet-metrics";
 
 export const cabinetPageTitles = {
-  products: "Кабинет партнёра",
-  analytics: "Аналитика партнёра",
+  products: "Товары",
+  analytics: "Аналитика",
   itemAnalytics: "Аналитика вещи",
-  finance: "Финансы партнёра",
-  profile: "Профиль партнёра",
+  finance: "Финансы",
+  profile: "Профиль",
   documents: "Документы и политики",
 } as const;
 
@@ -17,9 +17,9 @@ type PartnerView =
   | { kind: "profile" }
   | { kind: "documents"; documentId?: string };
 
-function singleValue(query: Pick<URLSearchParams, "getAll">, key: string) {
-  const values = query.getAll(key);
-  return values.length === 1 ? values[0] : undefined;
+function singleValue(query: Pick<URLSearchParams, "getAll"> | undefined, key: string) {
+  const values = query?.getAll(key);
+  return values?.length === 1 ? values[0] : undefined;
 }
 
 function decodeItemId(segment: string) {
@@ -30,7 +30,7 @@ function decodeItemId(segment: string) {
   }
 }
 
-export function readCabinetView(pathname: string, query: Pick<URLSearchParams, "getAll">): PartnerView {
+export function readCabinetView(pathname: string, query?: Pick<URLSearchParams, "getAll">): PartnerView {
   const analyticsItemPrefix = routes.partnerAnalytics + "/";
   if (pathname === routes.partnerAnalytics || pathname.startsWith(analyticsItemPrefix)) {
     return {

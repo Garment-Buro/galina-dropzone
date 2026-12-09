@@ -47,8 +47,13 @@
 
 .headerText { min-width: 0; flex: 1; }
 .pageTitle { font-size: 2em; font-weight: 700; line-height: 1.18; letter-spacing: -.025em; margin: .25em 0 .29em; }
+.loadingTitle { display: grid; grid-template-columns: fit-content(100%); align-items: center; }
+.loadingTitle > span { grid-area: 1 / 1; }
+.loadingTitleMeasure { color: transparent; }
+.loadingTitleBar { height: .72em; }
 .brand { display: inline-block; font-size: 1.125em; font-weight: 700; letter-spacing: -.025em; }
 .headerActions { display: flex; align-items: center; gap: .1em; }
+.headerPlaceholder { width: 2.75em; height: 2.75em; border-radius: .625em; }
 .headerAction { width: 2.75em; height: 2.75em; font-size: inherit; }
 .headerAction:hover, .headerAction[aria-current] { background: var(--card); }
 .headerAction > svg { width: 1.15em; height: 1.15em; }

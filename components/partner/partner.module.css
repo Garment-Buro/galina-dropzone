@@ -153,46 +153,10 @@
 
 .dashboardContent { align-content: start; gap: 2rem; }
 
-.profileLayout {
-  display: grid;
-  align-items: start;
-  gap: 1rem;
-}
-
-.profilePanel {
-  min-width: 0;
-  padding: clamp(1rem, 3vw, 1.6rem);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-xl);
-  background: var(--background);
-}
-
 .sectionTitle {
   font-size: clamp(1.15rem, 4.2vw, 1.5rem);
   font-weight: 800;
   letter-spacing: -.04em;
-}
-
-.accountDetails {
-  margin-top: .85rem;
-  font-size: .8rem;
-}
-
-.accountDetails div {
-  display: grid;
-  gap: .2rem;
-  padding-block: .55rem;
-  border-block-end: 1px solid var(--border);
-}
-
-.accountDetails dt { color: var(--muted-foreground); }
-.accountDetails dd { font-weight: 750; overflow-wrap: anywhere; }
-
-.profileActions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: .55rem;
-  margin-top: 1rem;
 }
 
 .workspaceTitle { margin-bottom: 1.35rem; font-size: clamp(1.8rem, 5vw, 2.75rem); }
@@ -447,8 +411,6 @@
   .workspaceLayout { grid-template-columns: minmax(14rem, 17rem) minmax(0, 1fr); }
   .workspaceNav { position: sticky; top: 1rem; max-height: calc(100dvh - 2rem); }
   .documentArticle { min-height: 15rem; }
-  .profileLayout { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
-  .accountDetails div { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: .7rem; }
 }
 
 @media (min-width: 800px) {

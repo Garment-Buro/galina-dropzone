@@ -1,20 +1,134 @@
-import { useEffect, useRef, useState } from "react";
+import {
+  BadgeCheck, CalendarDays, ChevronRight, CreditCard, FileText, LogOut, Scale, ShieldCheck, type LucideIcon,
+} from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
+import { ProfileAvatar } from "@/components/ui/profile-avatar";
+import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
 import { routes, taxStatuses, type PartnerProfile, type VerificationMethod } from "@/lib/contracts";
 import { formatPartnerAge } from "@/lib/partner-account";
 import { formatDocumentDate } from "@/lib/partner-documents";
 import { partnerEmailHref } from "@/lib/partner-email-route";
 import { invalidateStorefrontProfile } from "@/lib/storefront-profile-cache";
-import { PayoutDetailsAction } from "./payout-account";
 import { CabinetLink } from "./cabinet-link";
-import styles from "./partner.module.css";
+import { CabinetPanel } from "./cabinet-shell";
+import { PayoutDetailsAction } from "./payout-account";
+import partnerStyles from "./partner.module.css";
+import styles from "./profile.module.css";
 
 const verificationNames: Record<VerificationMethod, string> = {
   bank: "Банк", gosuslugi: "Госуслуги", support: "Поддержка",
 };
+
+function ProfileIdentity({ avatar, children }: { avatar: ReactNode; children: ReactNode }) {
+  return (
+    <CabinetPanel tone="dark" className={styles.identity}>
+      {avatar}
+      <div className={styles.identityText}>{children}</div>
+    </CabinetPanel>
+  );
+}
+
+function ProfileSection({ title, children }: { title: string; children: ReactNode }) {
+  const heading = useId();
+  return (
+    <section aria-labelledby={heading}>
+      <CabinetPanel className={styles.panel}>
+        <h2 className={styles.sectionTitle} id={heading}>{title}</h2>
+        {children}
+      </CabinetPanel>
+    </section>
+  );
+}
+
+function ProfileLayout({ identity, fields, actions, loading = false }: {
+  identity: ReactNode;
+  fields: ReactNode;
+  actions: ReactNode;
+  loading?: boolean;
+}) {
+  return (
+    <div className={styles.layout} aria-hidden={loading || undefined} data-profile-skeleton={loading || undefined}>
+      {identity}
+      <div className={styles.sections}>
+        <ProfileSection title="Данные профиля">{fields}</ProfileSection>
+        <ProfileSection title="Управление аккаунтом">{actions}</ProfileSection>
+      </div>
+    </div>
+  );
+}
+
+function RowIcon({ icon: Icon }: { icon: LucideIcon }) {
+  return <span className={styles.rowIcon}><Icon aria-hidden="true" /></span>;
+}
+
+function ProfileDetailRow({ icon, label, children }: { icon: ReactNode; label: ReactNode; children: ReactNode }) {
+  return (
+    <div className={styles.detailRow}>
+      <dt>{icon}<div className={styles.fieldLabel}>{label}</div></dt>
+      <dd>{children}</dd>
+    </div>
+  );
+}
+
+function ActionRowContent({ icon, label, detail, detailId, chevron }: {
+  icon: LucideIcon;
+  label: string;
+  detail?: string;
+  detailId?: string;
+  chevron?: boolean;
+}) {
+  return (
+    <>
+      <RowIcon icon={icon} />
+      <span className={styles.actionCopy}>
+        <strong>{label}</strong>
+        {detail && <small id={detailId} className={styles.actionDetail}>{detail}</small>}
+      </span>
+      {chevron && <ChevronRight className={styles.chevron} aria-hidden="true" />}
+    </>
+  );
+}
+
+export function ProfileSkeleton() {
+  const icon = <Skeleton className={`${styles.rowIcon} ${styles.skeletonIcon}`} />;
+
+  return (
+    <ProfileLayout loading
+      identity={(
+        <ProfileIdentity avatar={<Skeleton className={`${styles.avatar} ${styles.skeletonAvatar}`} />}>
+          <Skeleton className={styles.skeletonName} />
+          <Skeleton className={styles.skeletonEmail} />
+        </ProfileIdentity>
+      )}
+      fields={(
+        <dl className={styles.details}>
+          {[0, 1, 2].map((row) => (
+            <ProfileDetailRow key={row} icon={icon} label={<Skeleton className={styles.skeletonLabel} />}>
+              <Skeleton className={styles.skeletonValue} />
+            </ProfileDetailRow>
+          ))}
+        </dl>
+      )}
+      actions={(
+        <div className={styles.actions}>
+          {[0, 1, 2].map((row) => (
+            <div className={styles.actionRow} key={row}>
+              {icon}
+              <div className={styles.actionCopy}>
+                <Skeleton className={styles.skeletonActionTitle} />
+                {row === 0 && <Skeleton className={styles.skeletonActionDetail} />}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    />
+  );
+}
 
 export function PartnerProfileView({ partner, loadError }: {
   partner: PartnerProfile;
@@ -24,6 +138,7 @@ export function PartnerProfileView({ partner, loadError }: {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const logoutRequest = useRef<AbortController | null>(null);
+  const payoutStatusId = useId();
 
   useEffect(() => {
     function abortLogout() {
@@ -74,58 +189,88 @@ export function PartnerProfileView({ partner, loadError }: {
   }
 
   const pageError = loadError || error;
+  const confirmEmail = partner.email && !partner.verifiedEmail;
+  const emailDomain = partner.email?.lastIndexOf("@") ?? -1;
+  const hasDetails = partner.birthDate || partner.age !== null || partner.taxStatus || partner.verificationMethod || partner.parentConsent;
+  const payoutStatus = partner.payoutLast4 ? `Счёт •• ${partner.payoutLast4}` : "Не добавлены";
+  const payoutContent = (
+    <ActionRowContent icon={CreditCard} label="Реквизиты для выплат"
+      detail={payoutStatus} detailId={payoutStatusId} chevron={partner.profileComplete}
+    />
+  );
 
   return (
-    <div>
-        {pageError && <p className={styles.error} role="alert">{pageError}</p>}
-        <div className={styles.profileLayout}>
-          <section className={styles.profilePanel} aria-labelledby="personal-details">
-            <h2 className={styles.sectionTitle} id="personal-details">Данные профиля</h2>
-            <dl className={styles.accountDetails}>
-              {partner.name && <div><dt>Имя и фамилия</dt><dd>{partner.name}</dd></div>}
-              {partner.email && <div><dt>Email</dt><dd>{partner.email}</dd></div>}
-              {partner.birthDate ? (
-                <div><dt>Дата рождения</dt><dd><time dateTime={partner.birthDate}>{formatDocumentDate(partner.birthDate)}</time></dd></div>
-              ) : partner.age !== null && <div><dt>Возраст</dt><dd>{formatPartnerAge(partner.age)}</dd></div>}
-              {partner.taxStatus && <div><dt>Налоговый статус</dt><dd>{taxStatuses[partner.taxStatus]}</dd></div>}
-              {partner.verificationMethod && <div><dt>Способ подтверждения</dt><dd>{verificationNames[partner.verificationMethod]}</dd></div>}
-              {partner.parentConsent && <div><dt>Согласие родителя</dt><dd>Отмечено</dd></div>}
-            </dl>
-            {partner.email && !partner.verifiedEmail && (
-              <div className={styles.profileActions}>
-                <Button variant="outline" className="min-h-11" render={<Link href={partnerEmailHref("profile")} />}>
-                  Подтвердить почту
-                </Button>
+    <>
+      {pageError && <p className={`${partnerStyles.error} ${styles.error}`} role="alert">{pageError}</p>}
+      <ProfileLayout
+        identity={(
+          <ProfileIdentity avatar={<ProfileAvatar className={styles.avatar} />}>
+            <h2 className={styles.identityName}>{partner.name || "Твой профиль"}</h2>
+            {partner.email && (
+              <p className={styles.identityEmail}>
+                {emailDomain > 0
+                  ? <>{partner.email.slice(0, emailDomain)}<wbr />{partner.email.slice(emailDomain)}</>
+                  : partner.email}
+              </p>
+            )}
+          </ProfileIdentity>
+        )}
+        fields={(
+          <>
+            {hasDetails ? (
+              <dl className={styles.details}>
+                {partner.birthDate ? (
+                  <ProfileDetailRow icon={<RowIcon icon={CalendarDays} />} label="Дата рождения">
+                    <time dateTime={partner.birthDate}>{formatDocumentDate(partner.birthDate)}</time>
+                  </ProfileDetailRow>
+                ) : partner.age !== null && (
+                  <ProfileDetailRow icon={<RowIcon icon={CalendarDays} />} label="Возраст">{formatPartnerAge(partner.age)}</ProfileDetailRow>
+                )}
+                {partner.taxStatus && (
+                  <ProfileDetailRow icon={<RowIcon icon={Scale} />} label="Налоговый статус">{taxStatuses[partner.taxStatus]}</ProfileDetailRow>
+                )}
+                {partner.verificationMethod && (
+                  <ProfileDetailRow icon={<RowIcon icon={BadgeCheck} />} label="Способ подтверждения">
+                    {verificationNames[partner.verificationMethod]}
+                  </ProfileDetailRow>
+                )}
+                {partner.parentConsent && (
+                  <ProfileDetailRow icon={<RowIcon icon={ShieldCheck} />} label="Согласие родителя">Отмечено</ProfileDetailRow>
+                )}
+              </dl>
+            ) : <p className={styles.empty}>Данные профиля пока не заполнены.</p>}
+            {(confirmEmail || !partner.profileComplete) && (
+              <div className={styles.detailsActions}>
+                {confirmEmail && (
+                  <Button variant="outline" render={<Link href={partnerEmailHref("profile")} />}>Подтвердить почту</Button>
+                )}
+                {!partner.profileComplete && (
+                  <Button render={<Link href={`${routes.register}?from=profile`} />}>Заполнить данные партнёра</Button>
+                )}
               </div>
             )}
-            {!partner.profileComplete && (
-              <div className={styles.profileActions}>
-                <Button className="min-h-11" render={<CabinetLink href={`${routes.register}?from=profile`} />}>
-                  Заполнить данные партнёра
-                </Button>
-              </div>
-            )}
-          </section>
-          <section className={styles.profilePanel} aria-labelledby="account-management">
-            <h2 className={styles.sectionTitle} id="account-management">Управление аккаунтом</h2>
-            <dl className={styles.accountDetails}>
-              <div><dt>Реквизиты для выплат</dt><dd>{partner.payoutLast4 ? `Счёт •• ${partner.payoutLast4}` : "Не добавлены"}</dd></div>
-            </dl>
-            <div className={styles.profileActions}>
-              {partner.profileComplete && (
-                <PayoutDetailsAction last4={partner.payoutLast4} variant="outline" className="min-h-11" disabled={pending}>
-                  Реквизиты для выплат
-                </PayoutDetailsAction>
-              )}
-              <Button variant="outline" className="min-h-11" render={<CabinetLink href={routes.partnerDocuments} />}>
-                Документы и политики
-              </Button>
-              <Button variant="ghost" className="min-h-11" disabled={pending} onClick={() => void logout()}>
-                Выйти из кабинета
-              </Button>
-            </div>
-          </section>
-        </div>
-    </div>
+          </>
+        )}
+        actions={(
+          <div className={styles.actions}>
+            {partner.profileComplete ? (
+              <PayoutDetailsAction last4={partner.payoutLast4} variant="ghost" className={styles.actionRow}
+                disabled={pending} descriptionId={payoutStatusId}
+              >
+                {payoutContent}
+              </PayoutDetailsAction>
+            ) : <div className={styles.actionRow}>{payoutContent}</div>}
+            <Button variant="ghost" className={styles.actionRow} render={<CabinetLink href={routes.partnerDocuments} />}>
+              <ActionRowContent icon={FileText} label="Документы и политики" chevron />
+            </Button>
+            <Button variant="ghost" className={`${styles.actionRow} ${styles.logout}`}
+              disabled={pending} aria-busy={pending || undefined} onClick={() => void logout()}
+            >
+              <ActionRowContent icon={LogOut} label={pending ? "Выходим…" : "Выйти из кабинета"} />
+            </Button>
+          </div>
+        )}
+      />
+    </>
   );
 }

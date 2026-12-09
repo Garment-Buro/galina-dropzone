@@ -4,11 +4,12 @@ import { ArrowRight, ExternalLink } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { ActionLink, CommerceError, CommerceFrame } from "@/components/commerce/frame";
-import { GarmentPreview } from "@/components/commerce/garment-preview";
+import { GarmentPreview, GarmentPreviewSkeleton } from "@/components/commerce/garment-preview";
 import { useConstructorExit } from "@/components/commerce/use-constructor-exit";
 import { PartnerSheet, PrimaryAction } from "@/components/partner/partner-ui";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
 import { getModel, models } from "@/lib/catalog";
 import {
@@ -19,6 +20,9 @@ import { readSessionInscription } from "@/lib/session-inscription";
 import { formatMoney } from "@/lib/utils";
 
 const firstModel = models.find((model) => model.id === "cropped-zip-hoodie") ?? models[0];
+const constructorLayout = "grid items-start gap-6 md:grid-cols-[1.1fr_1fr] lg:gap-10";
+const constructorFields = "grid min-w-0 gap-5";
+const fieldLabel = "mb-2 block text-sm font-bold";
 const initialDesign: GarmentDesign = {
   modelId: firstModel.id,
   color: firstModel.defaultColor,
@@ -84,6 +88,57 @@ function ChoiceGroup({ model, design, update, disabled }: {
 }
 
 type PartnerAccess = "loading" | "ready" | "guest" | "sign-in" | "missing" | "error";
+
+function ConstructorSkeleton({ model, editing }: { model: GarmentModel; editing: boolean }) {
+  return (
+    <>
+      <p className="sr-only" role="status">Загружаем конструктор</p>
+      <div className={constructorLayout} aria-busy="true" aria-hidden="true">
+        <GarmentPreviewSkeleton />
+        <div className={constructorFields}>
+          <div>
+            <Skeleton className={`${fieldLabel} h-5 w-16`} />
+            <Skeleton className="h-11 w-full rounded-lg" />
+            <Skeleton className="mt-2 h-5 w-4/5 text-xs" />
+          </div>
+          <div>
+            <Skeleton className={`${fieldLabel} h-5 w-12`} />
+            <div className="flex flex-wrap gap-2">
+              {garmentColors.filter(({ id }) => model.colors.includes(id)).map(({ id, name }) => (
+                <Skeleton key={id} className="flex min-h-11 items-center gap-2 rounded-lg border border-transparent px-2.5 text-xs font-semibold">
+                  <span className="invisible size-4" />
+                  <span className="invisible">{name}</span>
+                </Skeleton>
+              ))}
+            </div>
+          </div>
+          <div>
+            <Skeleton className={`${fieldLabel} h-5 w-16`} />
+            <div className="flex flex-wrap gap-2">
+              {model.sizes.map((size) => <Skeleton key={size} className="size-11 rounded-lg" />)}
+            </div>
+          </div>
+          <div>
+            <Skeleton className={`${fieldLabel} h-5 w-20`} />
+            <Skeleton className="h-11 rounded-lg" />
+          </div>
+          <div>
+            <Skeleton className={`${fieldLabel} h-5 w-28`} />
+            <Skeleton className="h-11 rounded-lg" />
+          </div>
+          <div className="flex h-[49px] items-center justify-between gap-2 border-t border-border pt-4">
+            <Skeleton className="h-5 w-20" />
+            <Skeleton className="h-8 w-24" />
+          </div>
+          <div className="grid gap-2">
+            <Skeleton className="h-[3.375rem] rounded-lg" />
+            {editing && <Skeleton className="h-5 w-24" />}
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}
 
 export function Constructor({ itemId, focusInscription, resumeDraft }: {
   itemId?: string;
@@ -234,7 +289,7 @@ export function Constructor({ itemId, focusInscription, resumeDraft }: {
       onExit={guest ? () => { setDraftError(""); setConfirmExit(true); } : undefined}
       surface="cabinet"
     >
-      {partnerAccess === "loading" && <p role="status" className="text-sm text-muted-foreground">Загружаем конструктор…</p>}
+      {partnerAccess === "loading" && <ConstructorSkeleton model={model} editing={Boolean(itemId)} />}
       {partnerAccess === "sign-in" && (
         <div className="dz-panel grid max-w-md gap-4 p-5">
           <p className="text-sm">Войдите в кабинет партнёра, чтобы сохранять и публиковать вещи.</p>
@@ -249,11 +304,11 @@ export function Constructor({ itemId, focusInscription, resumeDraft }: {
       )}
       {partnerAccess === "error" && <CommerceError message={error} />}
       {(partnerAccess === "ready" || guest) && (
-        <div className="grid items-start gap-6 md:grid-cols-[1.1fr_1fr] lg:gap-10">
+        <div className={constructorLayout}>
           <GarmentPreview model={model} design={design} />
-          <div className="grid min-w-0 gap-5">
+          <div className={constructorFields}>
             <div>
-              <label htmlFor="model" className="mb-2 block text-sm font-bold">Модель</label>
+              <label htmlFor="model" className={fieldLabel}>Модель</label>
               <select
                 id="model"
                 value={design.modelId}
@@ -267,7 +322,7 @@ export function Constructor({ itemId, focusInscription, resumeDraft }: {
             </div>
             <ChoiceGroup model={model} design={design} update={updateDesign} disabled={Boolean(busyAction)} />
             <div>
-              <label htmlFor="inscription" className="mb-2 block text-sm font-bold">Надпись</label>
+              <label htmlFor="inscription" className={fieldLabel}>Надпись</label>
               <Input
                 id="inscription"
                 ref={inscriptionInput}
@@ -280,7 +335,7 @@ export function Constructor({ itemId, focusInscription, resumeDraft }: {
               />
             </div>
             <div>
-              <label htmlFor="design-name" className="mb-2 block text-sm font-bold">Название вещи</label>
+              <label htmlFor="design-name" className={fieldLabel}>Название вещи</label>
               <Input
                 id="design-name"
                 value={name}
