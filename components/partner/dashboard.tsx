@@ -23,7 +23,7 @@ import { PartnerDocumentsView } from "./documents-view";
 import { PartnerFinance } from "./finance-view";
 import { PartnerProducts, ProductActions } from "./products-view";
 import { PartnerProfileView } from "./profile-view";
-import { PartnerOffer } from "./partner-offer";
+import { PartnerOfferPreview } from "./partner-offer";
 import { AccountField, Option, PartnerSheet, PrimaryAction } from "./partner-ui";
 import styles from "./partner.module.css";
 
@@ -303,10 +303,10 @@ export function PartnerDashboardView() {
   useEffect(() => {
     if (!ready || loadError) return;
     if (!data && privateView) router.replace(partnerEmailHref(view.kind === "analytics" ? undefined : "profile"));
-    if (data && (login || offerOpen)) {
+    if (data && login) {
       navigateCabinet(pendingDraft ? routes.partnerSaveDraft : routes.partner, { replace: true });
     }
-  }, [data, loadError, login, offerOpen, pendingDraft, privateView, ready, router, view.kind]);
+  }, [data, loadError, login, pendingDraft, privateView, ready, router, view.kind]);
 
   const finishSaving = useCallback((item: PartnerItem | null) => {
     if (item && data) setSavedDraft({ name: item.name, owner: data.partner.identityId });
@@ -315,6 +315,10 @@ export function PartnerDashboardView() {
   }, [data, refresh]);
 
   if (!ready) return <PartnerCabinetLoading />;
+
+  const offerPreview = view.kind === "products" && (
+    <PartnerOfferPreview open={offerOpen} onClose={() => navigateCabinet(routes.partner, { replace: true, scroll: false })} />
+  );
 
   if (!data) {
     if (loadError) {
@@ -343,9 +347,9 @@ export function PartnerDashboardView() {
         {section === "finance" && <GuestFinance />}
         {section === "products" && (
           <>
+            {offerPreview}
             <PartnerProducts />
             <Link className={styles.textLink} href={routes.partnerLogin}>Уже есть аккаунт? Войти</Link>
-            <PartnerOffer open={offerOpen} onClose={() => navigateCabinet(routes.partner, { replace: true, scroll: false })} />
           </>
         )}
       </CabinetShell>
@@ -410,6 +414,7 @@ export function PartnerDashboardView() {
       {view.kind === "products" && savedDraft?.owner === data.partner.identityId &&
         <p className={styles.muted} role="status">Черновик «{savedDraft.name}» сохранён.</p>}
       {pendingDraft && !login && <PendingPartnerDraft onSaved={finishSaving} />}
+      {offerPreview}
       {content}
     </CabinetShell>
   );

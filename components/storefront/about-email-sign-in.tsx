@@ -119,6 +119,8 @@ export function AboutEmailSignIn({ open, heading, onBack, onAuthenticated, retur
     }
   }
 
+  const step = challenge ? "code" : "email";
+  const inputId = `${fieldId}-${step}`;
   const back = challenge ? editEmail : onBack;
 
   return (
@@ -126,7 +128,7 @@ export function AboutEmailSignIn({ open, heading, onBack, onAuthenticated, retur
       <DrawerClose render={<Button variant="outline" className={`sr-only focus-visible:not-sr-only ${styles.aboutDismiss}`} />}>
         Закрыть
       </DrawerClose>
-      <DrawerPanel className={styles.aboutAuthPanel} data-email-step={challenge ? "code" : "email"} scrollFade={false}>
+      <DrawerPanel className={styles.aboutAuthPanel} data-email-step={step} scrollFade={false}>
         <div className={styles.aboutAuthHeading} data-has-back={back ? "" : undefined} aria-live="polite">
           {back && (
             <Button type="button" size="icon-xl" variant="secondary" className={styles.aboutAuthBack} disabled={pending === "verify"} onClick={back} aria-label="Назад">
@@ -140,24 +142,24 @@ export function AboutEmailSignIn({ open, heading, onBack, onAuthenticated, retur
             {challenge ? <>Отправили 6-значный код на <strong>{email}</strong></> : "Введи email, мы отправим код для входа."}
           </DrawerDescription>
         </div>
-        <form noValidate className={styles.aboutAuthForm} onSubmit={(event) => {
+        <form key={step} noValidate className={styles.aboutAuthForm} onSubmit={(event) => {
           event.preventDefault();
           void submit(challenge ? "verify" : "request");
         }}>
           <div className={styles.aboutAuthField} data-code={Boolean(challenge)}>
-            <label htmlFor={fieldId} className={challenge ? "sr-only" : styles.aboutAuthFieldLabel}>
+            <label htmlFor={inputId} className={challenge ? "sr-only" : styles.aboutAuthFieldLabel}>
               {challenge ? "Код из письма" : "Электронная почта"}
             </label>
             <Input
               ref={input}
-              id={fieldId}
+              id={inputId}
               unstyled
               nativeInput
               className={challenge ? styles.aboutAuthCodeInput : styles.aboutAuthEmailInput}
-              name={challenge ? "code" : "email"}
+              name={step}
               type={challenge ? "text" : "email"}
               inputMode={challenge ? "numeric" : "email"}
-              autoComplete={challenge ? "one-time-code" : "email"}
+              autoComplete={challenge ? "one-time-code" : "username"}
               autoCapitalize="none"
               spellCheck={false}
               maxLength={challenge ? undefined : 254}

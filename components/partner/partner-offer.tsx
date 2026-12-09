@@ -2,12 +2,13 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useId, useState, type CSSProperties } from "react";
+import { useId, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { Button } from "@/components/ui/button";
 import { Drawer, DrawerClose, DrawerDescription, DrawerPanel, DrawerPopup, DrawerTitle } from "@/components/ui/drawer";
 import { routes } from "@/lib/contracts";
 import { useSessionInscription } from "@/lib/session-inscription";
 import { formatMoney } from "@/lib/utils";
+import { CabinetLink } from "./cabinet-link";
 import styles from "./partner-offer.module.css";
 
 const sampleInscription = "ATELIER";
@@ -21,7 +22,30 @@ function OfferIcon({ name }: { name: "close" | "edit" | "arrow" }) {
   return <Image src={"/partner/offer/" + name + ".svg"} alt="" width={width} height={height} unoptimized />;
 }
 
-export function PartnerOffer({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function PartnerOfferPreview({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const trigger = useRef<HTMLAnchorElement>(null);
+
+  return (
+    <>
+      <Button
+        variant="outline"
+        className="mb-[.75em] min-h-11 max-w-full whitespace-normal text-start text-[.8125em]"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        render={<CabinetLink ref={trigger} href={routes.partnerIntro} scroll={false} />}
+      >
+        Предпросмотр «Твоя идея. Твоя цена»
+      </Button>
+      <PartnerOffer open={open} onClose={onClose} trigger={trigger} />
+    </>
+  );
+}
+
+function PartnerOffer({ open, onClose, trigger }: {
+  open: boolean;
+  onClose: () => void;
+  trigger: RefObject<HTMLAnchorElement | null>;
+}) {
   const [sessionInscription, setSessionInscription] = useSessionInscription();
   const [edited, setEdited] = useState<string | null>(null);
   const [price, setPrice] = useState(7900);
@@ -39,7 +63,7 @@ export function PartnerOffer({ open, onClose }: { open: boolean; onClose: () => 
         className={styles.offer}
         variant="responsive"
         desktopFrom={640}
-        finalFocus={() => document.getElementById("partner-create-item")}
+        finalFocus={trigger}
       >
         <DrawerClose aria-label="Закрыть" render={<Button variant="ghost" size="icon-sm" className={styles.close} />}>
           <OfferIcon name="close" />

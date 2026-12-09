@@ -3,12 +3,12 @@
 import { ChevronLeft, UserRound } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
-import { useState, type CSSProperties, type ReactNode } from "react";
+import { useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { routes, type PartnerDashboard } from "@/lib/contracts";
 import { partnerEmailHref } from "@/lib/partner-email-route";
 import { cn } from "@/lib/utils";
-import { CabinetLink } from "./cabinet-link";
+import { CabinetLink, navigateCabinet } from "./cabinet-link";
 import { PartnerSheet } from "./partner-ui";
 import styles from "./cabinet.module.css";
 
@@ -46,13 +46,107 @@ const tabs = [
 
 export type CabinetSection = (typeof tabs)[number]["section"];
 
+type NavPointer = PointerEvent<HTMLUListElement>;
+type NavGesture = { id: number; x: number; y: number; index: number; dragging: boolean };
+const dragThreshold = 4;
+
+function tabPosition({ currentTarget, clientX, clientY }: NavPointer) {
+  const { left, right, top, bottom, width } = currentTarget.getBoundingClientRect();
+  const point = (clientX - left) / (width / tabs.length);
+  const inside = clientX >= left && clientX < right && clientY >= top && clientY < bottom;
+  return {
+    index: inside ? Math.floor(point) : null,
+    offset: Math.min(tabs.length - 1, Math.max(0, point - .5)),
+  };
+}
+
+function movedHorizontally(gesture: NavGesture, { clientX, clientY }: NavPointer, index: number | null) {
+  const x = Math.abs(clientX - gesture.x);
+  const y = Math.abs(clientY - gesture.y);
+  return x > 0 && x >= y && (x >= dragThreshold || (index !== null && index !== gesture.index));
+}
+
 function CabinetBottomNav({ active }: { active?: CabinetSection }) {
+  const gesture = useRef<NavGesture | null>(null);
+  const suppressClick = useRef(false);
+  const [preview, setPreview] = useState<{ index: number | null; offset: number } | null>(null);
+  const [pending, setPending] = useState<{ previous?: CabinetSection; next: CabinetSection } | null>(null);
+
+  if (pending && pending.previous !== active) setPending(null);
+  const selected = pending?.previous === active ? pending?.next ?? active : active;
+  const selectedIndex = tabs.findIndex(({ section }) => section === selected);
+  const highlightedIndex = preview?.index ?? selectedIndex;
+
+  function startGesture(event: NavPointer) {
+    if (!event.isPrimary || gesture.current) return;
+    suppressClick.current = false;
+    if (event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+
+    const link = event.target instanceof Element && event.target.closest<HTMLAnchorElement>("a[data-cabinet-tab]");
+    if (!link || !event.currentTarget.contains(link)) return;
+    const index = tabs.findIndex(({ section }) => section === link.dataset.cabinetTab);
+    gesture.current = { id: event.pointerId, x: event.clientX, y: event.clientY, index, dragging: false };
+    // Capture on the link so a stationary press keeps its native click target.
+    if (event.isTrusted) link.setPointerCapture(event.pointerId);
+  }
+
+  function moveGesture(event: NavPointer) {
+    const start = gesture.current;
+    if (!start || start.id !== event.pointerId) return;
+
+    const position = tabPosition(event);
+    if (start.dragging || movedHorizontally(start, event, position.index)) {
+      start.dragging = true;
+      setPreview(position);
+    }
+  }
+
+  function endGesture(event: NavPointer) {
+    const start = gesture.current;
+    if (!start || start.id !== event.pointerId) return;
+
+    gesture.current = null;
+    const { index } = tabPosition(event);
+    const dragging = start.dragging || movedHorizontally(start, event, index);
+    suppressClick.current = dragging || index !== start.index || Math.abs(event.clientY - start.y) >= dragThreshold;
+    setPreview(null);
+
+    if (dragging && index !== null) {
+      const { section, href } = tabs[index];
+      setPending(section === active ? null : { previous: active, next: section });
+      navigateCabinet(href);
+    }
+  }
+
+  function cancelGesture(event: NavPointer) {
+    if (gesture.current?.id !== event.pointerId) return;
+    gesture.current = null;
+    suppressClick.current = true;
+    setPreview(null);
+  }
+
+  function stopDragClick(event: MouseEvent<HTMLUListElement>) {
+    if (event.detail === 0 || !suppressClick.current) return;
+    suppressClick.current = false;
+    event.preventDefault();
+    event.stopPropagation();
+  }
+
   return (
     <nav aria-label="Разделы кабинета" className={styles.nav}>
-      <ul className={styles.navItems}>
-        {tabs.map(({ section, label, href }) => (
+      <ul className={styles.navItems}
+        data-dragging={preview !== null || undefined}
+        data-highlight-visible={preview !== null || selectedIndex >= 0 || undefined}
+        style={{ "--cabinet-nav-offset": `${(preview?.offset ?? Math.max(0, selectedIndex)) * 100}%` } as CSSProperties}
+        onPointerDown={startGesture} onPointerMove={moveGesture} onPointerUp={endGesture}
+        onPointerCancel={cancelGesture} onLostPointerCapture={cancelGesture} onClickCapture={stopDragClick}
+        onDragStart={(event) => event.preventDefault()}
+      >
+        {tabs.map(({ section, label, href }, index) => (
           <li key={section}>
-            <CabinetLink href={href} aria-current={active === section ? "page" : undefined}>
+            <CabinetLink href={href} data-cabinet-tab={section} data-highlighted={highlightedIndex === index || undefined}
+              aria-current={active === section ? "page" : undefined} draggable={false}
+            >
               <CabinetIcon name={section} />
               <span>{label}</span>
             </CabinetLink>
