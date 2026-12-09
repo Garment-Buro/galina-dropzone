@@ -3,7 +3,7 @@
 import { Dialog } from "@base-ui/react/dialog";
 import Image from "next/image";
 import Link from "next/link";
-import { useCallback, useId, useRef, useState, type CSSProperties, type RefObject } from "react";
+import { useCallback, useId, useRef, useState, type CSSProperties, type FocusEvent as ReactFocusEvent, type RefObject } from "react";
 import { Button } from "@/components/ui/button";
 import { routes } from "@/lib/contracts";
 import { useSessionInscription } from "@/lib/session-inscription";
@@ -16,10 +16,27 @@ const offerInscriptionLimit = 7;
 const unitCost = 4000;
 const maxPrice = 16000;
 const quantities = [1, 10, 50, 100, 200, 250, 500] as const;
+const minEditorHeight = 160;
 
 function OfferIcon({ name }: { name: "close" | "edit" | "arrow" }) {
   const [width, height] = { close: [9.5, 9.5], edit: [12.3, 12.3], arrow: [14.6, 11.6] }[name];
   return <Image src={"/partner/offer/" + name + ".svg"} alt="" width={width} height={height} unoptimized />;
+}
+
+function revealQuantity({ currentTarget: rail, target }: ReactFocusEvent<HTMLFieldSetElement>) {
+  const option = target.closest("label");
+  if (!option) return;
+
+  // Wait for the browser's focus scroll, then reveal the full chip and its outline.
+  requestAnimationFrame(() => {
+    if (document.activeElement !== target) return;
+    const railBounds = rail.getBoundingClientRect();
+    const optionBounds = option.getBoundingClientRect();
+    const left = optionBounds.left - railBounds.left - 4;
+    const right = optionBounds.right - railBounds.right + 4;
+    if (left < 0) rail.scrollLeft += left;
+    else if (right > 0) rail.scrollLeft += right;
+  });
 }
 
 export function PartnerOfferPreview({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -52,6 +69,7 @@ function PartnerOffer({ open, onClose, trigger }: {
   const [quantity, setQuantity] = useState(10);
   const [touchAdjusting, setTouchAdjusting] = useState(false);
   const backdrop = useRef<HTMLDivElement>(null);
+  const popup = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const inscription = useRef<HTMLInputElement>(null);
   const nameId = useId();
@@ -72,22 +90,50 @@ function PartnerOffer({ open, onClose, trigger }: {
 
     let frame = 0;
     let layoutWidth = 0;
+    let layoutHeight = 0;
+    let writingTop: number | null = null;
+    let writingStartOffset = 0;
+    let keyboardAppeared = false;
+    const touchScreen = window.matchMedia("(pointer: coarse)");
     const update = () => {
-      frame = 0;
       const bounds = layer.getBoundingClientRect();
       const field = inscription.current;
       const editing = field !== null && field === document.activeElement;
-      // Keep artwork sized to the layout before focus even while the keyboard reduces the available space.
-      if (!editing || bounds.width !== layoutWidth) {
+      const height = visible.scale === 1 ? Math.min(bounds.height, visible.height) : bounds.height;
+      const covered = bounds.height - height;
+      const resizedLayout = touchScreen.matches && layoutWidth === bounds.width && layoutHeight - height > 64;
+      const keyboard = covered > 64 || resizedLayout;
+      const anchor = (editing && (touchScreen.matches || keyboard)) || (writingTop !== null && keyboard);
+
+      if (!anchor || bounds.width !== layoutWidth) {
         layoutWidth = bounds.width;
-        element.style.setProperty("--offer-layout-height", `${bounds.height}px`);
+        layoutHeight = bounds.height;
+        element.style.setProperty("--offer-layout-height", `${layoutHeight}px`);
       }
 
-      const covered = visible.scale === 1 ? Math.max(0, bounds.height - visible.height) : 0;
-      // Safari can keep a stale offset after the keyboard has already closed.
-      const top = Math.min(covered, Math.max(0, visible.offsetTop - bounds.top));
+      let top = 0;
+      if (anchor) {
+        // Capture the screen position on focus, before Safari finishes animating its keyboard.
+        if (writingTop === null) {
+          writingTop = popup.current?.offsetTop ?? 0;
+          writingStartOffset = visible.offsetTop;
+        }
+        keyboardAppeared ||= keyboard;
+        // Safari can report the pan before the new height, or keep an old offset after closing.
+        const openingPan = !keyboardAppeared && visible.offsetTop !== writingStartOffset;
+        if (visible.scale === 1 && (keyboard || openingPan)) {
+          const maxOffset = keyboard ? covered : Math.max(0, bounds.height - minEditorHeight);
+          top = Math.min(maxOffset, Math.max(0, visible.offsetTop - bounds.top));
+        }
+        element.style.setProperty("--offer-writing-top", `${Math.min(writingTop, Math.max(0, height - minEditorHeight))}px`);
+      } else {
+        writingTop = null;
+        keyboardAppeared = false;
+        element.style.removeProperty("--offer-writing-top");
+      }
+      element.toggleAttribute("data-writing", anchor);
       element.style.setProperty("--offer-viewport-top", `${top}px`);
-      element.style.setProperty("--offer-viewport-bottom", `${covered - top}px`);
+      element.style.setProperty("--offer-viewport-bottom", `${anchor ? Math.max(0, covered - top) : 0}px`);
 
       const scrollArea = body.current;
       if (editing && scrollArea) {
@@ -102,15 +148,25 @@ function PartnerOffer({ open, onClose, trigger }: {
     };
 
     function requestUpdate() {
-      if (!frame) frame = requestAnimationFrame(update);
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        update();
+      });
+    }
+
+    function pinOnFocus(event: FocusEvent) {
+      if (event.target === inscription.current) update();
     }
 
     update();
+    element.addEventListener("focusin", pinOnFocus);
     element.addEventListener("focusout", requestUpdate);
     window.addEventListener("resize", requestUpdate);
     visible.addEventListener("resize", requestUpdate);
     visible.addEventListener("scroll", requestUpdate);
     return () => {
+      element.removeEventListener("focusin", pinOnFocus);
       element.removeEventListener("focusout", requestUpdate);
       window.removeEventListener("resize", requestUpdate);
       visible.removeEventListener("resize", requestUpdate);
@@ -122,11 +178,10 @@ function PartnerOffer({ open, onClose, trigger }: {
   return (
     <Dialog.Root open={open} onOpenChange={(nextOpen) => { if (!nextOpen) onClose(); }}>
       <Dialog.Portal>
-        <Dialog.Backdrop ref={backdrop} className={styles.backdrop}>
-          <div className={styles.backdropEdge} aria-hidden="true" />
-        </Dialog.Backdrop>
+        <Dialog.Backdrop ref={backdrop} className={styles.backdrop} />
+        <div className={styles.backdropEdge} aria-hidden="true" />
         <Dialog.Viewport ref={fitViewport} className={styles.viewport}>
-          <Dialog.Popup aria-modal="true" className={styles.offer} finalFocus={trigger}>
+          <Dialog.Popup ref={popup} aria-modal="true" className={styles.offer} finalFocus={trigger}>
             <div className={styles.body} ref={body}>
               <div className={styles.header}>
                 <Dialog.Close aria-label="Закрыть" render={<Button variant="ghost" size="icon-sm" className={styles.close} />}>
@@ -144,11 +199,14 @@ function PartnerOffer({ open, onClose, trigger }: {
               <div className={styles.inscription}>
                 <input ref={inscription} id={nameId} aria-label="Надпись на худи" maxLength={offerInscriptionLimit}
                   value={title} onChange={(event) => setEdited(event.target.value)} />
-                <label htmlFor={nameId} aria-label="Изменить надпись"><OfferIcon name="edit" /></label>
+                <button type="button" aria-label="Изменить надпись" aria-controls={nameId}
+                  onClick={() => inscription.current?.focus({ preventScroll: true })}>
+                  <OfferIcon name="edit" />
+                </button>
               </div>
               <div className={styles.calculator}>
                 <p id={salesId} className={styles.salesHeading}>А если продать…</p>
-                <fieldset className={styles.quantities} aria-labelledby={salesId}>
+                <fieldset className={styles.quantities} aria-labelledby={salesId} onFocus={revealQuantity}>
                   {quantities.map((count) => (
                     <label key={count}>
                       <input type="radio" name={salesId} value={count} checked={quantity === count} onChange={() => setQuantity(count)} />

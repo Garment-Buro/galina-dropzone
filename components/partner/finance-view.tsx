@@ -1,21 +1,21 @@
 "use client";
 
-import { ArrowDownToLine, ArrowRight, FileText } from "lucide-react";
+import { ArrowDownToLine, ArrowRight, ChevronDown, FileText } from "lucide-react";
 import Link from "next/link";
 import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { routes, type PartnerDashboard, type PartnerDayMetrics } from "@/lib/contracts";
 import { formatMoney } from "@/lib/utils";
 import { CabinetIcon, CabinetPanel, CabinetSectionHeading, CabinetStat } from "./cabinet-shell";
-import { count, formatCabinetDate, insidePeriod, percent, summarizeDays, trendBuckets } from "./cabinet-metrics";
+import { count, formatCabinetDate, insidePeriod, percent, periods, readCabinetPeriod, summarizeDays, trendBuckets, type CabinetPeriod } from "./cabinet-metrics";
 import { PayoutDetailsAction } from "./payout-account";
 import { CabinetLink } from "./cabinet-link";
 import styles from "./cabinet.module.css";
 import partnerStyles from "./partner.module.css";
 
-function IncomeTrend({ days, asOf }: { days: PartnerDayMetrics[]; asOf: string }) {
+function IncomeTrend({ days, asOf, period }: { days: PartnerDayMetrics[]; asOf: string; period: CabinetPeriod }) {
   const titleId = useId();
-  const buckets = trendBuckets(days, asOf, "month");
+  const buckets = trendBuckets(days, asOf, period);
   const peak = Math.max(1, ...buckets.map(({ commission }) => commission));
   const points = buckets.map(({ commission }, index) => [index * 60, 56 - (commission / peak) * 46]);
   const latestIndex = buckets.findLastIndex(({ commission }) => commission > 0);
@@ -52,13 +52,17 @@ export function PartnerFinance({ data, loadError }: {
   loadError: string;
 }) {
   const [expanded, setExpanded] = useState(false);
+  const [incomePeriod, setIncomePeriod] = useState<CabinetPeriod>("month");
   const { partner, activity } = data;
-  const accrued = summarizeDays(activity.days.all);
-  const monthlyDays = insidePeriod(activity.days.all, activity.asOf, "month");
-  const month = summarizeDays(monthlyDays);
-  const previousMonth = summarizeDays(insidePeriod(activity.days.all, activity.asOf, "month", true));
-  const growth = previousMonth.commission > 0 ? (month.commission - previousMonth.commission) / previousMonth.commission : null;
-  const history = activity.days.all.filter(({ commission }) => commission > 0).slice().reverse();
+  const { all: days } = activity.days;
+  const { asOf } = activity;
+  const accrued = summarizeDays(days);
+  const month = summarizeDays(insidePeriod(days, asOf, "month"));
+  const incomeDays = insidePeriod(days, asOf, incomePeriod);
+  const income = summarizeDays(incomeDays).commission;
+  const previousIncome = incomePeriod === "all" ? 0 : summarizeDays(insidePeriod(days, asOf, incomePeriod, true)).commission;
+  const growth = previousIncome > 0 ? (income - previousIncome) / previousIncome : null;
+  const history = days.filter(({ commission }) => commission > 0).slice().reverse();
   const shown = expanded ? history : history.slice(0, 3);
 
   return (
@@ -94,12 +98,19 @@ export function PartnerFinance({ data, loadError }: {
         <CabinetPanel tone="dark" className={styles.income}>
           <div className={styles.incomeHeader}>
             <div>
-              <p>Доход</p><strong>{formatMoney(month.commission)}</strong>
+              <p>Доход</p><strong>{formatMoney(income)}</strong>
               {growth !== null && <span>{growth > 0 ? "↑ +" : growth < 0 ? "↓ " : ""}{percent.format(growth)} к прошлому периоду</span>}
             </div>
-            <CabinetLink href={routes.partnerAnalytics + "?period=month"}>За 30 дней</CabinetLink>
+            <label className={styles.incomePeriod}>
+              <select aria-label="Период дохода" value={incomePeriod}
+                onChange={(event) => setIncomePeriod(readCabinetPeriod(event.currentTarget.value) ?? "month")}
+              >
+                {periods.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+              </select>
+              <ChevronDown aria-hidden="true" />
+            </label>
           </div>
-          <IncomeTrend days={monthlyDays} asOf={activity.asOf} />
+          <IncomeTrend days={incomeDays} asOf={asOf} period={incomePeriod} />
         </CabinetPanel>
         <section className={styles.history} aria-labelledby="finance-history-title">
           <CabinetSectionHeading
@@ -121,7 +132,6 @@ export function PartnerFinance({ data, loadError }: {
             <Button variant="outline" render={<CabinetLink href={routes.partnerAnalytics + "?period=month"} />}><FileText aria-hidden="true" /> Отчёт</Button>
             <Button variant="outline" disabled={history.length === 0} onClick={() => exportAccruals(history)}><ArrowDownToLine aria-hidden="true" /> CSV</Button>
           </div>
-          <p className={styles.emptyCopy}>Выплаты пока недоступны.</p>
         </section>
       </div>
     </div>

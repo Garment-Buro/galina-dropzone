@@ -25,7 +25,6 @@ export function PayoutDetailsAction({ last4, children, className, variant, disab
       </Button>
       <PartnerSheet title={open ? "Реквизиты для выплат" : null} onClose={close} desktopCentered>
         <div className={styles.taxDescription}><b>{last4 ? `Счёт •• ${last4}` : "Реквизиты не добавлены"}</b></div>
-        <p>Выплаты пока недоступны.</p>
         <PrimaryAction onClick={close}>Готово</PrimaryAction>
       </PartnerSheet>
     </>

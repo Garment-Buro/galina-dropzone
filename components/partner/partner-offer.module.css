@@ -1,50 +1,46 @@
 .backdrop {
-  --offer-dim: 32%;
   position: fixed;
   z-index: 52;
   inset: 0;
-  background-color: rgb(0 0 0 / var(--offer-dim));
+  background-color: rgb(0 0 0 / 32%);
   touch-action: none;
 }
 
 .backdropEdge { display: none; }
 
 @media (pointer: coarse) {
-  .backdrop {
-    --offer-bottom-bleed: calc(max(0px, 100lvh - 100dvh) + max(env(safe-area-inset-bottom, 0px), var(--page-max-bottom-inset)));
+  :global(html):has(.backdrop) {
+    --offer-bottom-tint: var(--page-surface);
+    background-color: var(--offer-bottom-tint);
   }
 
-  .backdrop::after {
-    position: absolute;
-    inset: 100% 0 auto;
-    height: var(--offer-bottom-bleed);
-    background-color: inherit;
+  :global(html):has(.backdrop:not([data-starting-style], [data-ending-style])) {
+    --offer-bottom-tint: color-mix(in srgb, var(--page-surface) 68%, black);
+  }
+
+  .backdrop + .backdropEdge {
+    /* Safari 26 samples a short, opaque fixed surface at the bottom of the viewport. */
+    position: fixed;
+    z-index: 53;
+    inset: auto 0 0;
+    display: block;
+    height: 12px;
+    background-color: var(--offer-bottom-tint);
     pointer-events: none;
-    content: "";
   }
 
-  @supports (background-clip: text) {
-    .backdrop:not([data-closed]) > .backdropEdge {
-      /* Give WebKit a short fixed surface to sample without covering the page with a solid strip. */
-      position: fixed;
-      inset: auto 0 calc(-1 * var(--offer-bottom-bleed));
-      display: block;
-      height: calc(12px + var(--offer-bottom-bleed));
-      background-color: color-mix(in srgb, var(--page-surface), black var(--offer-dim));
-      -webkit-background-clip: text;
-      background-clip: text;
-      pointer-events: none;
-    }
-
-    :global(body):has(.backdrop:not([data-closed])) > :global([data-slot="page-bottom-surface"]) {
-      display: none;
-    }
+  :global(body):has(.backdrop) > :global([data-slot="page-bottom-surface"]) {
+    display: none;
   }
+}
+
+@media (pointer: coarse) and (prefers-reduced-motion: no-preference) {
+  :global(html):has(.backdrop), .backdropEdge { transition: background-color .2s ease-out; }
 }
 
 .viewport {
   position: fixed;
-  z-index: 53;
+  z-index: 54;
   inset: 0;
   inset-block: var(--offer-viewport-top, 0px) var(--offer-viewport-bottom, 0px);
   display: grid;
@@ -53,6 +49,11 @@
   padding-block: max(12px, env(safe-area-inset-top, 0px)) max(12px, env(safe-area-inset-bottom, 0px));
   padding-inline: max(12px, env(safe-area-inset-left, 0px)) max(12px, env(safe-area-inset-right, 0px));
   pointer-events: none;
+}
+
+.viewport[data-writing] {
+  align-items: start;
+  padding-block-start: max(12px, env(safe-area-inset-top, 0px), var(--offer-writing-top, 0px));
 }
 
 .offer {
@@ -128,7 +129,8 @@
   margin: 1px 19px 11px;
 }
 .inscription input { width: 100%; min-height: 34px; padding-inline: 38px; font-size: 17px; font-weight: 650; text-align: center; }
-.inscription label { position: absolute; inset: 0 0 0 auto; display: grid; width: 38px; place-items: center; cursor: pointer; }
+.inscription button { position: absolute; inset: 0 0 0 auto; display: grid; width: 38px; place-items: center; cursor: pointer; }
+.inscription button:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; border-radius: 6px; }
 .inscription input:focus-visible {
   outline: none;
   caret-color: var(--ring);
@@ -216,9 +218,9 @@
   padding: 4px;
   overflow-x: auto;
   overscroll-behavior-inline: contain;
-  scrollbar-width: thin;
-  scrollbar-color: var(--offer-track) transparent;
+  scrollbar-width: none;
 }
+.quantities::-webkit-scrollbar { display: none; }
 .quantities label { position: relative; flex: 1 0 70px; cursor: pointer; }
 .quantities input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 .quantities label span { display: grid; min-height: 30px; place-items: center; border-radius: 16px; background: #e7e8e9; font-size: 12px; font-weight: 700; white-space: nowrap; }

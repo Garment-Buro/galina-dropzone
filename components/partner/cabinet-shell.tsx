@@ -52,19 +52,20 @@ type NavPreview = { index: number; offset: number };
 type NavGesture = { id: number; x: number; y: number; index: number; preview: NavPreview | null };
 const dragThreshold = 4;
 
-function tabPosition({ currentTarget, clientX, clientY }: NavPointer) {
+function tabPreview({ currentTarget, clientX, clientY }: NavPointer): NavPreview | null {
   const { left, right, top, bottom, width } = currentTarget.getBoundingClientRect();
+  if (clientX < left || clientX >= right || clientY < top || clientY >= bottom) return null;
+
   const point = (clientX - left) / (width / tabs.length);
-  const inside = clientX >= left && clientX < right && clientY >= top && clientY < bottom;
-  const index = Math.min(tabs.length - 1, Math.max(0, Math.floor(point)));
+  const index = Math.min(tabs.length - 1, Math.floor(point));
   const offset = Math.min(tabs.length - 1, Math.max(0, point - .5));
-  return { inside, preview: { index, offset } };
+  return { index, offset };
 }
 
-function movedHorizontally(gesture: NavGesture, { clientX, clientY }: NavPointer, index: number | null) {
+function movedHorizontally(gesture: NavGesture, { clientX, clientY }: NavPointer, index: number) {
   const x = Math.abs(clientX - gesture.x);
   const y = Math.abs(clientY - gesture.y);
-  return x > 0 && x >= y && (x >= dragThreshold || (index !== null && index !== gesture.index));
+  return x > 0 && x >= y && (x >= dragThreshold || index !== gesture.index);
 }
 
 function CabinetBottomNav({ active }: { active?: CabinetSection }) {
@@ -96,11 +97,10 @@ function CabinetBottomNav({ active }: { active?: CabinetSection }) {
     const start = gesture.current;
     if (!start || start.id !== event.pointerId) return;
 
-    const { inside, preview } = tabPosition(event);
-    if (start.preview || movedHorizontally(start, event, inside ? preview.index : null)) {
-      start.preview = preview;
-      setDragPreview(preview);
-    }
+    const preview = tabPreview(event);
+    if (!preview || (!start.preview && !movedHorizontally(start, event, preview.index))) return;
+    start.preview = preview;
+    setDragPreview(preview);
   }
 
   function endGesture(event: NavPointer) {
@@ -108,18 +108,17 @@ function CabinetBottomNav({ active }: { active?: CabinetSection }) {
     if (!start || start.id !== event.pointerId) return;
 
     gesture.current = null;
-    const { inside, preview } = tabPosition(event);
-    const releasedIndex = inside ? preview.index : null;
-    // Keep the last highlighted tab if the release lands at a different point.
-    const selectedPreview = start.preview ?? (movedHorizontally(start, event, releasedIndex) ? preview : null);
-    suppressClick.current = selectedPreview !== null || releasedIndex !== start.index || Math.abs(event.clientY - start.y) >= dragThreshold;
+    const releasedTab = tabPreview(event);
+    // Finish the highlighted choice even if the pointer has left the rail.
+    const selectedPreview = start.preview ?? (releasedTab && movedHorizontally(start, event, releasedTab.index) ? releasedTab : null);
+    suppressClick.current = selectedPreview !== null || releasedTab?.index !== start.index || Math.abs(event.clientY - start.y) >= dragThreshold;
     setDragPreview(null);
 
-    if (selectedPreview && inside) {
-      const { section, href } = tabs[selectedPreview.index];
-      setPending(section === active ? null : { previous: active, next: section });
-      navigateCabinet(href);
-    }
+    if (!selectedPreview) return;
+    const { section, href } = tabs[selectedPreview.index];
+    if (!releasedTab && section === active) return;
+    setPending(section === active ? null : { previous: active, next: section });
+    navigateCabinet(href);
   }
 
   function cancelGesture(event: NavPointer) {
