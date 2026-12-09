@@ -69,13 +69,14 @@ function movedHorizontally(gesture: NavGesture, { clientX, clientY }: NavPointer
 function CabinetBottomNav({ active }: { active?: CabinetSection }) {
   const gesture = useRef<NavGesture | null>(null);
   const suppressClick = useRef(false);
-  const [preview, setPreview] = useState<{ index: number | null; offset: number } | null>(null);
+  const [dragOffset, setDragOffset] = useState<number | null>(null);
   const [pending, setPending] = useState<{ previous?: CabinetSection; next: CabinetSection } | null>(null);
 
   if (pending && pending.previous !== active) setPending(null);
   const selected = pending?.previous === active ? pending?.next ?? active : active;
   const selectedIndex = tabs.findIndex(({ section }) => section === selected);
-  const highlightedIndex = preview?.index ?? selectedIndex;
+  const offset = dragOffset ?? Math.max(0, selectedIndex);
+  const highlightedIndex = dragOffset === null ? selectedIndex : Math.round(offset);
 
   function startGesture(event: NavPointer) {
     if (!event.isPrimary || gesture.current) return;
@@ -97,7 +98,7 @@ function CabinetBottomNav({ active }: { active?: CabinetSection }) {
     const position = tabPosition(event);
     if (start.dragging || movedHorizontally(start, event, position.index)) {
       start.dragging = true;
-      setPreview(position);
+      setDragOffset(position.offset);
     }
   }
 
@@ -109,7 +110,7 @@ function CabinetBottomNav({ active }: { active?: CabinetSection }) {
     const { index } = tabPosition(event);
     const dragging = start.dragging || movedHorizontally(start, event, index);
     suppressClick.current = dragging || index !== start.index || Math.abs(event.clientY - start.y) >= dragThreshold;
-    setPreview(null);
+    setDragOffset(null);
 
     if (dragging && index !== null) {
       const { section, href } = tabs[index];
@@ -122,7 +123,7 @@ function CabinetBottomNav({ active }: { active?: CabinetSection }) {
     if (gesture.current?.id !== event.pointerId) return;
     gesture.current = null;
     suppressClick.current = true;
-    setPreview(null);
+    setDragOffset(null);
   }
 
   function stopDragClick(event: MouseEvent<HTMLUListElement>) {
@@ -135,9 +136,9 @@ function CabinetBottomNav({ active }: { active?: CabinetSection }) {
   return (
     <nav aria-label="Разделы кабинета" className={styles.nav}>
       <ul className={styles.navItems}
-        data-dragging={preview !== null || undefined}
-        data-highlight-visible={preview !== null || selectedIndex >= 0 || undefined}
-        style={{ "--cabinet-nav-offset": `${(preview?.offset ?? Math.max(0, selectedIndex)) * 100}%` } as CSSProperties}
+        data-dragging={dragOffset !== null || undefined}
+        data-highlight-visible={dragOffset !== null || selectedIndex >= 0 || undefined}
+        style={{ "--cabinet-nav-offset": `${offset * 100}%` } as CSSProperties}
         onPointerDown={startGesture} onPointerMove={moveGesture} onPointerUp={endGesture}
         onPointerCancel={cancelGesture} onLostPointerCapture={cancelGesture} onClickCapture={stopDragClick}
         onDragStart={(event) => event.preventDefault()}

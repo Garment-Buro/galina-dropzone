@@ -62,6 +62,13 @@ html:has([data-page-surface="registration"]) {
 html:has([data-page-surface="commerce"]) { --page-surface: var(--commerce-surface); }
 html:has([data-page-surface="cabinet"]) { --page-surface: var(--cabinet-surface); }
 
+@media (pointer: coarse) {
+  /* Keep the scrollport edge from bouncing behind the browser's bottom controls. */
+  html:has([data-page-surface="cabinet"]:not([data-cabinet-standalone])) {
+    overscroll-behavior-y: none;
+  }
+}
+
 @theme inline {
   --font-sans: "Manrope Variable", Arial, sans-serif;
   --font-mono: "IBM Plex Mono", monospace;

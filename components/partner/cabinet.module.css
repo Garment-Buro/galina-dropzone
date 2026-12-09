@@ -19,7 +19,9 @@
   --cabinet-type: clamp(1rem, 4.10256vw, 1.436rem);
   --cabinet-icon-scale: clamp(1, calc(100vw / 390px), 1.436);
   --cabinet-gutter: .75em;
-  --cabinet-nav-height: calc(4.3125 * var(--cabinet-type));
+  --cabinet-bottom-inset: max(env(safe-area-inset-bottom, 0px), var(--page-max-bottom-inset));
+  display: flex;
+  flex-direction: column;
   min-height: calc(100dvh - var(--page-top-inset));
   background: var(--background);
   color: var(--foreground);
@@ -28,12 +30,13 @@
 }
 
 .frame {
+  flex: 1;
   width: min(100%, 70rem);
   margin-inline: auto;
-  padding: .5em var(--cabinet-gutter) calc(var(--cabinet-nav-height) + 1.2em + env(safe-area-inset-bottom, 0px));
+  padding: .5em var(--cabinet-gutter) 1.2em;
 }
 
-.cabinet[data-cabinet-standalone] .frame { padding-block-end: max(1.2em, env(safe-area-inset-bottom)); }
+.cabinet[data-cabinet-standalone] .frame { padding-block-end: max(1.2em, var(--cabinet-bottom-inset)); }
 
 .header {
   min-height: 3.25em;
@@ -74,11 +77,12 @@
 }
 
 .nav {
-  position: fixed;
+  position: sticky;
   z-index: 20;
-  inset: auto 0 0;
+  inset-block-end: 0;
   background: var(--background);
-  padding-block: .4375em calc(.5625em + env(safe-area-inset-bottom, 0px));
+  margin-inline: calc(-1 * var(--page-left-inset)) calc(-1 * var(--page-right-inset));
+  padding-block: .4375em calc(.5625em + var(--cabinet-bottom-inset));
   padding-inline: max(.375em, env(safe-area-inset-left, 0px)) max(.375em, env(safe-area-inset-right, 0px));
 }
 
