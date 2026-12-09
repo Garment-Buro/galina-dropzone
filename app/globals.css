@@ -37,6 +37,7 @@
   --cabinet-surface: #f7f7f8;
   --storefront-desktop-width: min(80rem, calc(100% - 2 * clamp(24px, 4vw, 64px)));
   --storefront-header-height: 56px;
+  --storefront-drawer-duration: 230ms;
   --partner-orange: #fe7733;
   --page-surface: var(--background);
   --page-top-inset: env(safe-area-inset-top, 0px);

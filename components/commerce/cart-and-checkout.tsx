@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronRight, CreditCard, MapPin, ShoppingBag, UserRound, X } from "lucide-react";
+import { ArrowRight, ChevronRight, CreditCard, MapPin, UserRound, X } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -152,8 +152,8 @@ export function CartCheckout({ overlay }: { overlay?: "history" | "catalog" }) {
   const [policy, setPolicy] = useState<keyof typeof checkoutPolicies | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [closing, setClosing] = useState(false);
   const creating = useRef(false);
-  const dismissing = useRef(false);
   const previousAttempt = useRef<CheckoutAttempt>(null);
   const deliveryDetails = useRef<HTMLDetailsElement>(null);
   const recipientDetails = useRef<HTMLDetailsElement>(null);
@@ -273,9 +273,8 @@ export function CartCheckout({ overlay }: { overlay?: "history" | "catalog" }) {
     }
   }
 
-  function dismissCheckout(nextOpen: boolean) {
-    if (nextOpen || creating.current || dismissing.current) return;
-    dismissing.current = true;
+  function finishCheckoutDismissal(open: boolean) {
+    if (open || !closing) return;
     if (overlay === "history") router.back();
     else router.replace(routes.catalog);
   }
@@ -312,15 +311,17 @@ export function CartCheckout({ overlay }: { overlay?: "history" | "catalog" }) {
     }
   }
 
+  const isEmpty = items?.length === 0 && !busy;
+  const titleText = isEmpty ? "Корзина" : "Оформление заказа";
   const closeIcon = <X className={styles.closeIcon} size={17} strokeWidth={1.75} aria-hidden />;
   const title = overlay ? (
     <DrawerHeader className={styles.header}>
-      <DrawerTitle ref={titleRef} tabIndex={-1} className={styles.title}>Оформление заказа</DrawerTitle>
+      <DrawerTitle ref={titleRef} tabIndex={-1} className={styles.title}>{titleText}</DrawerTitle>
       <DrawerClose ref={closeRef} render={<Button className={styles.close} variant="secondary" size="icon" aria-label="Закрыть" disabled={busy} />}>{closeIcon}</DrawerClose>
     </DrawerHeader>
   ) : (
     <header className={styles.header}>
-      <h1 ref={titleRef} tabIndex={-1} className={styles.title}>Оформление заказа</h1>
+      <h1 ref={titleRef} tabIndex={-1} className={styles.title}>{titleText}</h1>
       <Button className={styles.close} variant="secondary" size="icon" render={<Link href={routes.catalog} aria-label="В каталог" />}>{closeIcon}</Button>
     </header>
   );
@@ -329,10 +330,19 @@ export function CartCheckout({ overlay }: { overlay?: "history" | "catalog" }) {
     <p role="status" className={styles.empty}>Загружаем корзину…</p>
   ) : items.length === 0 ? (
     busy ? <p role="status" className={styles.empty}>Открываем тестовую оплату…</p> : (
-      <div className={styles.empty}>
-        <ShoppingBag size={25} strokeWidth={1.5} aria-hidden />
-        <p>Корзина пока пуста.</p>
-        <Button render={<Link href={routes.catalog} ref={emptyActionRef} />}>Перейти в каталог</Button>
+      <div className={styles.emptyCart}>
+        <div className={`dz-grid ${styles.emptyArt}`} aria-hidden="true">
+          <div className={styles.emptyBag}>
+            <Image src="/storefront/bag.png" alt="" width={64} height={64} />
+          </div>
+        </div>
+        <div className={styles.emptyCopy}>
+          <h2>Пока пусто</h2>
+          <p>Выбери вещь из каталога, с надписью или без.</p>
+        </div>
+        <Button className={styles.emptyAction} render={<Link href={routes.catalog} ref={emptyActionRef} />}>
+          Перейти в каталог <ArrowRight aria-hidden="true" />
+        </Button>
       </div>
     )
   ) : (
@@ -412,7 +422,15 @@ export function CartCheckout({ overlay }: { overlay?: "history" | "catalog" }) {
 
   if (overlay) {
     return (
-      <Drawer open onOpenChange={dismissCheckout}>
+      <Drawer
+        open={items !== null && !closing}
+        onOpenChange={(nextOpen, details) => {
+          if (nextOpen) return;
+          if (creating.current) details.cancel();
+          else setClosing(true);
+        }}
+        onOpenChangeComplete={finishCheckoutDismissal}
+      >
         <DrawerPopup
           className={`${styles.shell} ${styles.sheet}`}
           variant="responsive"

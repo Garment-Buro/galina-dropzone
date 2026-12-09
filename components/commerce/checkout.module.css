@@ -45,6 +45,18 @@
   backdrop-filter: none;
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  :global([data-slot="drawer-backdrop"]:not([data-swiping], [data-ending-style])):has(+ :global([data-slot="drawer-viewport"]) .sheet) {
+    transition-duration: var(--storefront-drawer-duration);
+  }
+
+  @media (width < 768px) {
+    .sheet:not([data-swiping], [data-ending-style]) {
+      transition-duration: var(--storefront-drawer-duration);
+    }
+  }
+}
+
 .header {
   position: relative;
   display: flex;
@@ -362,6 +374,80 @@
   padding: 20px 0 28px;
   text-align: center;
   font-size: var(--checkout-heading);
+}
+
+.emptyCart {
+  display: grid;
+  grid-template-areas: "art" "copy" "action";
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  gap: clamp(14px, 3.8cqi, 20px);
+  padding: clamp(14px, 4cqi, 24px) 0 clamp(21px, 5.5cqi, 32px);
+  text-align: center;
+}
+
+.emptyArt {
+  display: grid;
+  grid-area: art;
+  width: clamp(108px, 31cqi, 146px);
+  min-height: clamp(90px, 25cqi, 125px);
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background-color: #efeeeb;
+  background-position: center;
+}
+
+.emptyBag { position: relative; width: clamp(46px, 14cqi, 64px); }
+.emptyBag img { display: block; width: 100%; height: auto; }
+.emptyBag::after {
+  position: absolute;
+  inset: 64% auto auto 50%;
+  width: 28%;
+  height: 7%;
+  transform: translateX(-50%);
+  background: #ff961d;
+  content: "";
+}
+
+.emptyCopy { grid-area: copy; min-width: 0; }
+.emptyCopy h2 {
+  margin-bottom: 5px;
+  font-size: clamp(1.5rem, 6cqi, 1.875rem);
+  font-weight: 850;
+  letter-spacing: -.04em;
+  line-height: 1.1;
+}
+.emptyCopy p {
+  max-width: 27ch;
+  color: var(--checkout-muted);
+  font-size: clamp(.875rem, 3.2cqi, 1rem);
+  line-height: 1.4;
+  text-wrap: pretty;
+}
+
+.emptyAction {
+  grid-area: action;
+  width: min(100%, 19rem);
+  min-height: max(44px, calc(40 * var(--checkout-unit)));
+  border-radius: var(--radius-lg);
+  box-shadow: none;
+  font-size: clamp(.875rem, 3.4cqi, 1rem);
+  font-weight: 750;
+}
+
+@container (min-width: 470px) {
+  .emptyCart {
+    grid-template-areas: "art copy" "art action";
+    grid-template-columns: minmax(0, .75fr) minmax(0, 1.25fr);
+    align-items: end;
+    justify-items: stretch;
+    gap: 12px clamp(18px, 4.5cqi, 26px);
+    text-align: start;
+  }
+
+  .emptyArt { width: 100%; align-self: stretch; }
+  .emptyAction { width: 100%; }
 }
 
 .choice input:focus-visible, .itemDetails summary:focus-visible, .settingSummary:focus-visible, .consents button:focus-visible {

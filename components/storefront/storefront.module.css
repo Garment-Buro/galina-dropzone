@@ -488,11 +488,11 @@
 :global([data-slot="drawer-backdrop"]):has(+ :global([data-slot="drawer-viewport"]) .aboutDrawer) {
   background: #0009;
   backdrop-filter: none;
-  transition-duration: 230ms;
+  transition-duration: var(--storefront-drawer-duration);
 }
 
 @media (width < 768px) {
-  .aboutDrawer { transition-duration: 230ms; }
+  .aboutDrawer { transition-duration: var(--storefront-drawer-duration); }
 
   .aboutPortal {
     --about-device-inset: max(env(safe-area-inset-bottom, 0px), var(--page-max-bottom-inset));
