@@ -314,16 +314,17 @@ export function CartCheckout({ overlay }: { overlay?: "history" | "catalog" }) {
 
   const isEmpty = items?.length === 0 && !busy;
   const titleText = isEmpty ? "Корзина" : "Оформление заказа";
+  const titleClass = isEmpty ? `${styles.title} sr-only` : styles.title;
   const illustration = isEmpty && <StorefrontWave graphic="cart" className={styles.emptyWave} playing={!closing} />;
   const closeIcon = <X className={styles.closeIcon} size={17} strokeWidth={1.75} aria-hidden />;
   const title = overlay ? (
-    <DrawerHeader className={styles.header}>
-      <DrawerTitle ref={titleRef} tabIndex={-1} className={styles.title}>{titleText}</DrawerTitle>
+    <DrawerHeader className={styles.header} data-empty={isEmpty || undefined}>
+      <DrawerTitle ref={titleRef} tabIndex={-1} className={titleClass}>{titleText}</DrawerTitle>
       <DrawerClose ref={closeRef} render={<Button className={styles.close} variant="secondary" size="icon" aria-label="Закрыть" disabled={busy} />}>{closeIcon}</DrawerClose>
     </DrawerHeader>
   ) : (
-    <header className={styles.header}>
-      <h1 ref={titleRef} tabIndex={-1} className={styles.title}>{titleText}</h1>
+    <header className={styles.header} data-empty={isEmpty || undefined}>
+      <h1 ref={titleRef} tabIndex={-1} className={titleClass}>{titleText}</h1>
       <Button className={styles.close} variant="secondary" size="icon" render={<Link href={routes.catalog} aria-label="В каталог" />}>{closeIcon}</Button>
     </header>
   );

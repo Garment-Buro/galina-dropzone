@@ -37,7 +37,6 @@
   --cabinet-surface: #f7f7f8;
   --storefront-desktop-width: min(80rem, calc(100% - 2 * clamp(24px, 4vw, 64px)));
   --storefront-header-height: 56px;
-  --storefront-drawer-duration: 230ms;
   --partner-orange: #fe7733;
   --page-surface: var(--background);
   --page-top-inset: env(safe-area-inset-top, 0px);
@@ -217,6 +216,7 @@ html:has([data-page-surface="cabinet"]) { --page-surface: var(--cabinet-surface)
 @utility centered-drawer-viewport {
   --drawer-bottom-surface-display: none;
   --drawer-edge-layer: 50;
+  --drawer-popup-transition: opacity, transform;
   display: grid;
   grid-template-rows: minmax(0, 1fr);
   place-items: center;
@@ -226,7 +226,6 @@ html:has([data-page-surface="cabinet"]) { --page-surface: var(--cabinet-surface)
     grid-row: 1;
     margin: 0;
     padding-bottom: 0;
-    transition: opacity .18s ease, transform .18s ease;
   }
 
   & > [data-slot="drawer-popup"]::after,
@@ -236,10 +235,35 @@ html:has([data-page-surface="cabinet"]) { --page-surface: var(--cabinet-surface)
 
   & > [data-slot="drawer-popup"]:is([data-starting-style], [data-ending-style]) {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(12px);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-slot="drawer-popup"] {
+    transition-property: var(--drawer-popup-transition, transform, box-shadow, height, background-color, margin, padding);
   }
 
-  @media (prefers-reduced-motion: reduce) {
-    & > [data-slot="drawer-popup"] { transition: none; }
+  [data-slot="drawer-backdrop"] { transition-property: opacity; }
+
+  :is([data-slot="drawer-popup"], [data-slot="drawer-backdrop"]) {
+    transition-duration: 360ms;
+    transition-timing-function: cubic-bezier(.22, .76, .24, 1);
+  }
+
+  :is([data-slot="drawer-popup"], [data-slot="drawer-backdrop"])[data-ending-style] {
+    transition-duration: 300ms;
+    transition-timing-function: cubic-bezier(.4, 0, .24, 1);
+  }
+
+  [data-slot="drawer-popup"][data-swipe-dismiss] {
+    transition-duration: clamp(150ms, calc(var(--drawer-swipe-strength, 1) * 330ms), 300ms);
+    transition-timing-function: cubic-bezier(.2, .7, .3, 1);
+  }
+
+  [data-slot="drawer-backdrop"][data-swipe-dismiss] { transition-duration: 150ms; }
+
+  :is([data-slot="drawer-popup"], [data-slot="drawer-backdrop"])[data-swiping]:not([data-ending-style], [data-swipe-dismiss]) {
+    transition-duration: 0s;
   }
 }

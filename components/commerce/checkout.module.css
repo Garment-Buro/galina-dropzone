@@ -45,18 +45,6 @@
   backdrop-filter: none;
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  :global([data-slot="drawer-backdrop"]:not([data-swiping], [data-ending-style])):has(+ :global([data-slot="drawer-viewport"]) .sheet) {
-    transition-duration: var(--storefront-drawer-duration);
-  }
-
-  @media (width < 768px) {
-    .sheet:not([data-swiping], [data-ending-style]) {
-      transition-duration: var(--storefront-drawer-duration);
-    }
-  }
-}
-
 .header {
   position: relative;
   display: flex;
@@ -376,6 +364,8 @@
   font-size: var(--checkout-heading);
 }
 
+.header[data-empty] { min-height: calc(20 * var(--checkout-unit)); padding: 0; }
+
 .emptyWave {
   display: block;
   width: 100%;
@@ -388,7 +378,7 @@
 .emptyCart {
   display: grid;
   justify-items: center;
-  gap: clamp(12px, 3.2cqi, 16px);
+  gap: calc(clamp(12px, 3.2cqi, 16px) + 8px);
   max-width: 22rem;
   margin-inline: auto;
   padding: 0 0 clamp(21px, 5cqi, 28px);
@@ -449,11 +439,4 @@
 
 @media (max-width: 767px) and (max-height: 430px) {
   .shell { --checkout-unit: clamp(.86px, calc(100cqi / 370), 1px); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .sheet,
-  :global([data-slot="drawer-backdrop"]):has(+ :global([data-slot="drawer-viewport"]) .sheet) {
-    transition: none;
-  }
 }

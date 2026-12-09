@@ -384,9 +384,11 @@
   height: 44px;
   place-items: center;
   border-radius: var(--radius-lg);
+  background-color: transparent;
+  -webkit-tap-highlight-color: transparent;
 }
 
-.bag:hover { background: var(--background); }
+.bag:where(a):focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 
 .catalogGrid {
   display: grid;
@@ -488,12 +490,9 @@
 :global([data-slot="drawer-backdrop"]):has(+ :global([data-slot="drawer-viewport"]) .aboutDrawer) {
   background: #0009;
   backdrop-filter: none;
-  transition-duration: var(--storefront-drawer-duration);
 }
 
 @media (width < 768px) {
-  .aboutDrawer { transition-duration: var(--storefront-drawer-duration); }
-
   .aboutPortal {
     --about-device-inset: max(env(safe-area-inset-bottom, 0px), var(--page-max-bottom-inset));
     --about-toolbar-bleed: 0px;
@@ -520,13 +519,6 @@
   .aboutDrawer:is([data-starting-style], [data-ending-style]) {
     padding-bottom: max(var(--drawer-bottom-surface-min-height), var(--drawer-keyboard-inset, 0px));
     transform: translateY(100%);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .aboutDrawer,
-  :global([data-slot="drawer-backdrop"]):has(+ :global([data-slot="drawer-viewport"]) .aboutDrawer) {
-    transition: none;
   }
 }
 
