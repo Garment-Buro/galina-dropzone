@@ -11,7 +11,7 @@ import {
 } from "@/components/ui/drawer";
 import { routes } from "@/lib/contracts";
 import { AboutEmailSignIn } from "./about-email-sign-in";
-import { AboutWave } from "./about-wave";
+import { StorefrontWave } from "./storefront-wave";
 import styles from "./storefront.module.css";
 
 const SewingMachine = createLucideIcon("sewing-machine", [
@@ -205,7 +205,7 @@ function AboutSteps({ open, heading, startWithEmail, returnAfterEmail }: {
       <div className={styles.aboutArt} aria-hidden="true" {...swipeHandlers}>
         {steps.map(({ graphic }, index) => (
           <div key={graphic} className={styles.aboutSlide} data-active={index === stepIndex}>
-            <AboutWave graphic={graphic} playing={open && index === stepIndex} />
+            <StorefrontWave graphic={graphic} playing={open && index === stepIndex} className={styles.aboutGraphic} />
           </div>
         ))}
       </div>

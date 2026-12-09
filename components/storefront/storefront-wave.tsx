@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import styles from "./storefront.module.css";
 
 const lineAnchors = {
   // Midpoints of the outside edges of the two cuffs.
@@ -37,9 +36,17 @@ const graphicArtwork = {
       <path d="M181 46v5.9c0 2.3 4.2 4.2 9.3 4.2s9.3-1.9 9.3-4.2V46" />
     </>
   ),
+  cart: (
+    <>
+      <path d="M179 23h5.5l6.9 23.2a3.3 3.3 0 0 0 3.2 2.4h20.9" />
+      <path d="M186.3 29h34.5l-3.6 10.1a4 4 0 0 1-3.8 2.7h-23.3" />
+      <circle cx="195.5" cy="54" r="2.8" />
+      <circle cx="213.2" cy="54" r="2.8" />
+    </>
+  ),
 };
 
-type AboutGraphic = keyof typeof graphicArtwork;
+type StorefrontGraphic = keyof typeof graphicArtwork;
 
 const width = 400;
 const top = -8;
@@ -70,11 +77,11 @@ function waveAngle(phase: number) {
   return Math.atan(amplitude * frequency * Math.cos(phase));
 }
 
-function waveFrame(graphic: AboutGraphic, phase: number) {
+function waveFrame(graphic: StorefrontGraphic, phase: number) {
   const y = waveY(center, phase);
   const angle = waveAngle(phase);
 
-  if (graphic !== "earnings") {
+  if (graphic === "handshake" || graphic === "link") {
     const [left, right] = lineAnchors[graphic];
     const anchorX = (left.x + right.x) / 2;
     const anchorY = (left.y + right.y) / 2;
@@ -92,14 +99,15 @@ function waveFrame(graphic: AboutGraphic, phase: number) {
   }
 
   const restingY = waveY(center, restingPhase);
+  const halfGap = graphic === "cart" ? 31 : 25;
   return {
-    left: wavePath(-4, 175, phase),
-    right: wavePath(225, width + 4, phase),
+    left: wavePath(-4, center - halfGap, phase),
+    right: wavePath(center + halfGap, width + 4, phase),
     icon: `translate(0 ${y - restingY}) rotate(${(angle - waveAngle(restingPhase)) * 180 / Math.PI} ${center} ${restingY})`,
   };
 }
 
-export function AboutWave({ graphic, playing }: { graphic: AboutGraphic; playing: boolean }) {
+export function StorefrontWave({ graphic, playing, className }: { graphic: StorefrontGraphic; playing: boolean; className?: string }) {
   const left = useRef<SVGPathElement>(null);
   const right = useRef<SVGPathElement>(null);
   const icon = useRef<SVGGElement>(null);
@@ -148,7 +156,7 @@ export function AboutWave({ graphic, playing }: { graphic: AboutGraphic; playing
 
   return (
     <svg
-      className={styles.aboutGraphic}
+      className={className}
       viewBox={`0 ${top} ${width} ${height}`}
       width={width}
       height={height}

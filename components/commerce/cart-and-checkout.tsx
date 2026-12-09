@@ -1,11 +1,12 @@
 "use client";
 
-import { ArrowRight, ChevronRight, CreditCard, MapPin, ShoppingBag, UserRound, X } from "lucide-react";
+import { ArrowRight, ChevronRight, CreditCard, MapPin, UserRound, X } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { CheckoutItems } from "@/components/commerce/checkout-items";
+import { StorefrontWave } from "@/components/storefront/storefront-wave";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Drawer, DrawerClose, DrawerHeader, DrawerPanel, DrawerPopup, DrawerTitle } from "@/components/ui/drawer";
@@ -313,6 +314,7 @@ export function CartCheckout({ overlay }: { overlay?: "history" | "catalog" }) {
 
   const isEmpty = items?.length === 0 && !busy;
   const titleText = isEmpty ? "Корзина" : "Оформление заказа";
+  const illustration = isEmpty && <StorefrontWave graphic="cart" className={styles.emptyWave} playing={!closing} />;
   const closeIcon = <X className={styles.closeIcon} size={17} strokeWidth={1.75} aria-hidden />;
   const title = overlay ? (
     <DrawerHeader className={styles.header}>
@@ -331,7 +333,6 @@ export function CartCheckout({ overlay }: { overlay?: "history" | "catalog" }) {
   ) : items.length === 0 ? (
     busy ? <p role="status" className={styles.empty}>Открываем тестовую оплату…</p> : (
       <div className={styles.emptyCart}>
-        <span className={styles.emptyIcon} aria-hidden="true"><ShoppingBag strokeWidth={1.6} /></span>
         <div className={styles.emptyCopy}>
           <h2>Пока пусто</h2>
           <p>Выбери вещь из каталога, с надписью или без.</p>
@@ -436,6 +437,7 @@ export function CartCheckout({ overlay }: { overlay?: "history" | "catalog" }) {
           onKeyDown={keepTabInCheckout}
         >
           {title}
+          {illustration}
           <DrawerPanel className={styles.body} scrollFade={false}>{content}</DrawerPanel>
           {footer}
         </DrawerPopup>
@@ -445,7 +447,12 @@ export function CartCheckout({ overlay }: { overlay?: "history" | "catalog" }) {
 
   return (
     <main className={styles.page} data-page-surface="commerce">
-      <article className={styles.shell}>{title}<div className={styles.body}>{content}</div>{footer}</article>
+      <article className={styles.shell}>
+        {title}
+        {illustration}
+        <div className={styles.body}>{content}</div>
+        {footer}
+      </article>
     </main>
   );
 }
