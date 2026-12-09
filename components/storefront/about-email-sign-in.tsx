@@ -196,19 +196,19 @@ export function AboutEmailSignIn({ open, heading, onBack, onAuthenticated, retur
             type="submit"
             className={styles.aboutAuthSubmit}
             disabled={Boolean(pending) || (challenge ? code.length !== codeLength : email.trim() === "")}
+            aria-busy={pending === "request" && !challenge || undefined}
           >
-            {pending === "verify" ? "Входим…" : pending === "request" && !challenge ? "Отправляем…" : challenge ? "Войти" : "Получить код"}
+            {pending === "verify" ? "Входим…" : challenge ? "Войти" : "Получить код"}
           </Button>
           {challenge && (
             <div className={styles.aboutAuthActions}>
               {remaining > 0 ? (
                 <p role="timer">Отправить код повторно через {formatCountdown(remaining)}</p>
               ) : (
-                <Button type="button" variant="link" disabled={Boolean(pending)} onClick={() => void submit("request")}>
-                  {pending === "request" ? "Отправляем…" : "Отправить код повторно"}
+                <Button type="button" variant="link" disabled={Boolean(pending)} aria-busy={pending === "request" || undefined} onClick={() => void submit("request")}>
+                  Отправить код повторно
                 </Button>
               )}
-              <Button type="button" variant="link" disabled={pending === "verify"} onClick={editEmail}>Изменить почту</Button>
             </div>
           )}
         </form>

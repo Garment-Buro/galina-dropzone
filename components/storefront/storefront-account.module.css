@@ -13,6 +13,7 @@
 }
 
 .identity {
+  position: relative;
   display: flex;
   align-items: center;
   gap: clamp(14px, 4vw, 20px);
@@ -28,6 +29,19 @@
 }
 
 .identityText { min-width: 0; }
+
+.identityLink::after {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-xl);
+  content: "";
+}
+
+.identityLink:focus-visible { outline: none; }
+.identityLink:focus-visible::after {
+  outline: 2px solid var(--ring);
+  outline-offset: 3px;
+}
 
 .name {
   color: var(--foreground);

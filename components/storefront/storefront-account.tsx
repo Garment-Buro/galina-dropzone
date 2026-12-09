@@ -304,7 +304,11 @@ export function StorefrontAccount() {
                     <div className={styles.identity}>
                       <Image src="/storefront/profile-avatar.webp" width={80} height={80} alt="" unoptimized />
                       <div className={styles.identityText}>
-                        <DrawerTitle ref={heading} tabIndex={-1} className={styles.name}>{profile.name || accountName}</DrawerTitle>
+                        <DrawerTitle ref={heading} tabIndex={-1} className={styles.name}>
+                          <Link href={routes.partnerProfile} onNavigate={close} className={styles.identityLink}>
+                            {profile.name || accountName}
+                          </Link>
+                        </DrawerTitle>
                         {profile.email && <p className={styles.email}>{profile.email}</p>}
                       </div>
                     </div>
