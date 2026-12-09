@@ -673,9 +673,10 @@
 
 .aboutAuthHeading {
   position: relative;
-  padding-block-start: calc(30 * var(--about-unit));
   text-align: center;
 }
+
+.aboutAuthHeading[data-has-back] { padding-block-start: calc(30 * var(--about-unit)); }
 
 .aboutAuthBack {
   position: absolute;

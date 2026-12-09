@@ -1,11 +1,13 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
 import { routes, taxStatuses, type PartnerProfile, type VerificationMethod } from "@/lib/contracts";
 import { formatPartnerAge } from "@/lib/partner-account";
 import { formatDocumentDate } from "@/lib/partner-documents";
 import { partnerEmailHref } from "@/lib/partner-email-route";
+import { invalidateStorefrontProfile } from "@/lib/storefront-profile-cache";
 import { PayoutAction } from "./payout-account";
 import { CabinetLink } from "./cabinet-link";
 import styles from "./partner.module.css";
@@ -19,17 +21,54 @@ export function PartnerProfileView({ partner, loadError, onUpdate }: {
   loadError: string;
   onUpdate: (profile: PartnerProfile) => void;
 }) {
+  const router = useRouter();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
+  const logoutRequest = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    function abortLogout() {
+      const operation = logoutRequest.current;
+      if (!operation) return false;
+      logoutRequest.current = null;
+      operation.abort();
+      invalidateStorefrontProfile();
+      return true;
+    }
+
+    function suspend() {
+      if (abortLogout()) setPending(false);
+    }
+
+    function onVisibilityChange() {
+      if (document.visibilityState === "hidden") suspend();
+    }
+
+    window.addEventListener("blur", suspend);
+    window.addEventListener("pagehide", suspend);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      abortLogout();
+      window.removeEventListener("blur", suspend);
+      window.removeEventListener("pagehide", suspend);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, []);
 
   async function logout() {
-    if (pending) return;
+    if (logoutRequest.current) return;
+    const operation = new AbortController();
+    logoutRequest.current = operation;
     setPending(true);
     setError("");
     try {
-      await api.logout();
-      window.location.replace(routes.partnerLogin);
+      await api.logout(operation.signal);
+      if (operation.signal.aborted) return;
+      logoutRequest.current = null;
+      router.replace(routes.accountEmail);
     } catch (reason) {
+      if (operation.signal.aborted) return;
+      logoutRequest.current = null;
       setError((reason as Error).message);
       setPending(false);
     }

@@ -211,6 +211,7 @@ export interface Order {
 
 export const routes = {
   home: "/",
+  accountEmail: "/?account=email",
   catalog: "/",
   about: "/?about=1",
   register: "/partner/register",

@@ -9,18 +9,41 @@ import { Drawer, DrawerClose, DrawerPanel, DrawerPopup, DrawerTitle } from "@/co
 import { api, type StorefrontProfile } from "@/lib/api";
 import { routes } from "@/lib/contracts";
 import { formatDocumentDate } from "@/lib/partner-documents";
+import { invalidateStorefrontProfile, readStorefrontProfile } from "@/lib/storefront-profile-cache";
 import { formatMoney } from "@/lib/utils";
 import { AboutEmailSignIn } from "./about-email-sign-in";
 import styles from "./storefront-account.module.css";
 import storefront from "./storefront.module.css";
 
 type ProfileResult = { profile: StorefrontProfile | null } | { error: string };
+type OpenSource = "button" | "query";
 const accountName = "Твой профиль";
 
 function canOpenAccount() {
   const { pathname, search } = window.location;
   return pathname === routes.home && new URLSearchParams(search).get("about") !== "1"
     && !document.querySelector('[data-slot="drawer-popup"][data-open]');
+}
+
+function requestsEmail() {
+  return window.location.pathname === routes.home && new URLSearchParams(window.location.search).get("account") === "email";
+}
+
+function removeEmailRequest() {
+  if (!requestsEmail()) return;
+  const url = new URL(window.location.href);
+  url.searchParams.delete("account", "email");
+  window.history.replaceState(window.history.state, "", url);
+}
+
+async function loadCurrentProfile(signal: AbortSignal) {
+  try {
+    return await api.me(signal);
+  } catch (reason) {
+    if (signal.aborted || !(reason instanceof Error) || reason.name !== "AbortError") throw reason;
+    // Login, logout or checkout can advance the shared session while a request is pending.
+    return readStorefrontProfile() ?? api.me(signal);
+  }
 }
 
 export function StorefrontAccount() {
@@ -36,7 +59,8 @@ export function StorefrontAccount() {
   const heading = useRef<HTMLHeadingElement>(null);
   const profileRequest = useRef<AbortController | null>(null);
   const logoutRequest = useRef<AbortController | null>(null);
-  const openRequested = useRef(false);
+  const openRequested = useRef<OpenSource | null>(null);
+  const openedFromQuery = useRef(false);
   const profile = result && "profile" in result ? result.profile : null;
   const profileError = result && "error" in result ? result.error : null;
   const view = profileError !== null ? "error" : profile ? section : "signin";
@@ -48,15 +72,21 @@ export function StorefrontAccount() {
 
   const cancelOpening = useCallback(() => {
     if (!openRequested.current) return;
-    openRequested.current = false;
+    openRequested.current = null;
     setOpening(false);
   }, []);
 
+  const openAccount = useCallback((source: OpenSource) => {
+    openedFromQuery.current = source === "query";
+    setOpen(true);
+  }, []);
+
   const revealIfRequested = useCallback(() => {
-    if (!openRequested.current) return;
+    const source = openRequested.current;
+    if (!source) return;
     cancelOpening();
-    if (canOpenAccount()) setOpen(true);
-  }, [cancelOpening]);
+    if (canOpenAccount() && (source === "button" || requestsEmail())) openAccount(source);
+  }, [cancelOpening, openAccount]);
 
   const abortProfileRequest = useCallback(() => {
     profileRequest.current?.abort();
@@ -68,11 +98,14 @@ export function StorefrontAccount() {
     logoutRequest.current.abort();
     logoutRequest.current = null;
     cache.current = null;
+    invalidateStorefrontProfile();
     setLoggingOut(false);
   }, []);
 
   const close = useCallback(() => {
     abortLogout();
+    openedFromQuery.current = false;
+    removeEmailRequest();
     setOpen(false);
   }, [abortLogout]);
 
@@ -84,7 +117,8 @@ export function StorefrontAccount() {
     profileRequest.current = operation;
 
     try {
-      const { profile: next } = await api.me(operation.signal);
+      const current = afterSignIn ? readStorefrontProfile() : undefined;
+      const { profile: next } = current?.profile ? current : await loadCurrentProfile(operation.signal);
       if (profileRequest.current !== operation) return;
       if (afterSignIn && !next) throw new Error("Не удалось открыть кабинет. Попробуй войти ещё раз.");
       if (afterSignIn) setSection("menu");
@@ -103,10 +137,36 @@ export function StorefrontAccount() {
     }
   }, [remember, revealIfRequested]);
 
+  const requestOpen = useCallback((source: OpenSource) => {
+    if (openRequested.current || !canOpenAccount()) return;
+    setLogoutError("");
+    setSection("menu");
+
+    const shared = readStorefrontProfile();
+    const local = cache.current;
+    const cached = shared ?? (local && "error" in local ? local : null);
+    if (cached && !logoutRequest.current && (shared || !profileRequest.current)) {
+      remember(cached);
+      openAccount(source);
+      return;
+    }
+
+    openRequested.current = source;
+    setOpening(true);
+    if (source === "button") trigger.current?.focus({ preventScroll: true });
+    void loadProfile();
+  }, [loadProfile, openAccount, remember]);
+
   useEffect(() => {
     let active = document.visibilityState === "visible";
     let pageWasHidden = false;
 
+    function hydrate() {
+      const cached = readStorefrontProfile();
+      if (cached) remember(cached);
+      else void loadProfile();
+      syncLocation();
+    }
     function suspend() {
       if (!active) return;
       active = false;
@@ -123,7 +183,7 @@ export function StorefrontAccount() {
     function refresh() {
       if (active || document.visibilityState !== "visible") return;
       active = true;
-      void loadProfile();
+      hydrate();
     }
     function visibility() {
       if (document.visibilityState === "visible") refresh();
@@ -135,19 +195,31 @@ export function StorefrontAccount() {
     }
     function restore(event: PageTransitionEvent) {
       if (!event.persisted) return;
-      if (!pageWasHidden) suspend();
+      if (!pageWasHidden) {
+        invalidateStorefrontProfile();
+        suspend();
+      }
       pageWasHidden = false;
       refresh();
+    }
+    function syncLocation() {
+      if (requestsEmail()) {
+        requestOpen("query");
+      } else {
+        if (openRequested.current === "query") cancelOpening();
+        if (openedFromQuery.current) close();
+      }
     }
     function followAnotherAction(event: PointerEvent) {
       if (event.target instanceof Node && !trigger.current?.contains(event.target)) cancelOpening();
     }
 
-    if (active) void loadProfile();
+    if (active) hydrate();
     window.addEventListener("blur", suspend);
     window.addEventListener("focus", refresh);
     window.addEventListener("pagehide", hide);
     window.addEventListener("pageshow", restore);
+    window.addEventListener("popstate", syncLocation);
     document.addEventListener("visibilitychange", visibility);
     document.addEventListener("pointerdown", followAnotherAction, true);
     return () => {
@@ -158,30 +230,15 @@ export function StorefrontAccount() {
       window.removeEventListener("focus", refresh);
       window.removeEventListener("pagehide", hide);
       window.removeEventListener("pageshow", restore);
+      window.removeEventListener("popstate", syncLocation);
       document.removeEventListener("visibilitychange", visibility);
       document.removeEventListener("pointerdown", followAnotherAction, true);
     };
-  }, [abortProfileRequest, cancelOpening, close, loadProfile]);
+  }, [abortProfileRequest, cancelOpening, close, loadProfile, remember, requestOpen]);
 
   useLayoutEffect(() => {
     if (open) heading.current?.focus({ preventScroll: true });
   }, [open, view]);
-
-  function show() {
-    if (open || openRequested.current || !canOpenAccount()) return;
-    setLogoutError("");
-    setSection("menu");
-    if (cache.current && !profileRequest.current && !logoutRequest.current) {
-      setResult(cache.current);
-      setOpen(true);
-      return;
-    }
-
-    openRequested.current = true;
-    setOpening(true);
-    trigger.current?.focus({ preventScroll: true });
-    void loadProfile();
-  }
 
   async function logout() {
     if (logoutRequest.current) return;
@@ -193,8 +250,7 @@ export function StorefrontAccount() {
     try {
       await api.logout(operation.signal);
       if (logoutRequest.current !== operation) return;
-      cache.current = { profile: null };
-      setOpen(false);
+      remember({ profile: null });
     } catch (reason) {
       if (logoutRequest.current === operation) {
         setLogoutError(reason instanceof Error ? reason.message : "Не удалось выйти из кабинета.");
@@ -220,7 +276,7 @@ export function StorefrontAccount() {
         aria-expanded={open}
         aria-busy={opening || undefined}
         onBlur={cancelOpening}
-        onClick={show}
+        onClick={() => requestOpen("button")}
       >
         {opening ? <LoaderCircle aria-hidden="true" className="motion-safe:animate-spin" /> : <UserRound aria-hidden="true" />}
       </Button>
@@ -236,7 +292,7 @@ export function StorefrontAccount() {
           finalFocus={trigger}
         >
           {result && (view === "signin" ? (
-            <AboutEmailSignIn open={open} heading={heading} onBack={close} onAuthenticated={() => loadProfile("sign-in")} />
+            <AboutEmailSignIn open={open} heading={heading} onAuthenticated={() => loadProfile("sign-in")} />
           ) : (
             <>
               <DrawerClose render={<Button variant="outline" className={`sr-only focus-visible:not-sr-only ${storefront.aboutDismiss}`} />}>

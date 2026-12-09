@@ -28,7 +28,7 @@ function formatCountdown(seconds: number) {
 export function AboutEmailSignIn({ open, heading, onBack, onAuthenticated, returnAfterEmail = routes.partner }: {
   open: boolean;
   heading: RefObject<HTMLHeadingElement | null>;
-  onBack: () => void;
+  onBack?: () => void;
   onAuthenticated?: () => Promise<void> | void;
   returnAfterEmail?: string;
 }) {
@@ -119,16 +119,20 @@ export function AboutEmailSignIn({ open, heading, onBack, onAuthenticated, retur
     }
   }
 
+  const back = challenge ? editEmail : onBack;
+
   return (
     <>
       <DrawerClose render={<Button variant="outline" className={`sr-only focus-visible:not-sr-only ${styles.aboutDismiss}`} />}>
         Закрыть
       </DrawerClose>
       <DrawerPanel className={styles.aboutAuthPanel} data-email-step={challenge ? "code" : "email"} scrollFade={false}>
-        <div className={styles.aboutAuthHeading} aria-live="polite">
-          <Button type="button" size="icon-xl" variant="secondary" className={styles.aboutAuthBack} disabled={pending === "verify"} onClick={challenge ? editEmail : onBack} aria-label="Назад">
-            <ArrowLeft aria-hidden="true" />
-          </Button>
+        <div className={styles.aboutAuthHeading} data-has-back={back ? "" : undefined} aria-live="polite">
+          {back && (
+            <Button type="button" size="icon-xl" variant="secondary" className={styles.aboutAuthBack} disabled={pending === "verify"} onClick={back} aria-label="Назад">
+              <ArrowLeft aria-hidden="true" />
+            </Button>
+          )}
           <DrawerTitle ref={heading} tabIndex={-1} className={styles.aboutAuthTitle}>
             {challenge ? "Введи код из письма" : "Вход по почте"}
           </DrawerTitle>
