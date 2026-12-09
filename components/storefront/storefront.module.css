@@ -374,6 +374,9 @@
 .catalogCount { font-size: clamp(1.2rem, 5.2vw, 1.7rem); }
 .catalogCount span { color: var(--muted-foreground); }
 
+.catalogActions { display: flex; flex: none; align-items: center; gap: .125rem; }
+.catalogLead { text-wrap: balance; }
+
 .bag {
   display: grid;
   flex: none;
@@ -660,9 +663,13 @@
   min-height: min(calc(312 * var(--about-design-width) / 393), calc(100dvh - var(--about-top-gap)));
 }
 
+.aboutDrawer:has(.aboutAuthPanel[data-email-step="email"]) { min-height: 0; }
+
 .aboutAuthPanel {
   padding: calc(8 * var(--about-unit)) calc(18 * var(--about-unit)) calc(24 * var(--about-unit));
 }
+
+.aboutAuthPanel[data-email-step="email"] { padding-block-end: calc(20 * var(--about-unit)); }
 
 .aboutAuthHeading {
   position: relative;

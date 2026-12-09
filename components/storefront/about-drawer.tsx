@@ -136,7 +136,6 @@ function AboutSteps({ open, heading, startWithEmail, returnAfterEmail }: {
 }) {
   const [stepIndex, setStepIndex] = useState(startWithEmail ? steps.length - 1 : 0);
   const [emailOpen, setEmailOpen] = useState(startWithEmail);
-  const emailInput = useRef<HTMLInputElement>(null);
   const next = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const swipe = useRef<{ id: number; x: number; y: number; horizontal?: boolean } | null>(null);
@@ -146,7 +145,7 @@ function AboutSteps({ open, heading, startWithEmail, returnAfterEmail }: {
   function moveStep(direction: number) {
     const index = stepIndex + direction;
     if (index === steps.length) {
-      enterEmail(false);
+      enterEmail();
       return;
     }
     if (index < 0) return;
@@ -187,9 +186,9 @@ function AboutSteps({ open, heading, startWithEmail, returnAfterEmail }: {
     onTouchCancel() { swipe.current = null; },
   };
 
-  function enterEmail(focusField: boolean) {
+  function enterEmail() {
     flushSync(() => setEmailOpen(true));
-    (focusField ? emailInput.current : heading.current)?.focus({ preventScroll: true });
+    heading.current?.focus({ preventScroll: true });
   }
 
   function returnToIntro() {
@@ -198,7 +197,7 @@ function AboutSteps({ open, heading, startWithEmail, returnAfterEmail }: {
   }
 
   if (emailOpen) {
-    return <AboutEmailSignIn open={open} heading={heading} input={emailInput} onBack={returnToIntro} returnAfterEmail={returnAfterEmail} />;
+    return <AboutEmailSignIn open={open} heading={heading} onBack={returnToIntro} returnAfterEmail={returnAfterEmail} />;
   }
 
   return (
@@ -239,7 +238,7 @@ function AboutSteps({ open, heading, startWithEmail, returnAfterEmail }: {
         </div>
         <Button
           ref={next}
-          onClick={lastStep ? () => enterEmail(true) : () => moveStep(1)}
+          onClick={lastStep ? enterEmail : () => moveStep(1)}
           onKeyDown={(event) => {
             if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
               event.preventDefault();

@@ -110,6 +110,7 @@ export function database() {
         status TEXT NOT NULL CHECK (status IN ('pending', 'paid')),
         total INTEGER NOT NULL CHECK (total > 0),
         checkout TEXT,
+        buyer_partner_id TEXT REFERENCES partners(identity_id),
         created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
         paid_at TEXT
       ) STRICT;
@@ -162,6 +163,13 @@ export function database() {
       if (!orderColumns.some(({ name }) => name === "checkout")) {
         db.exec("ALTER TABLE orders ADD COLUMN checkout TEXT");
       }
+      if (!orderColumns.some(({ name }) => name === "buyer_partner_id")) {
+        db.exec("ALTER TABLE orders ADD COLUMN buyer_partner_id TEXT REFERENCES partners(identity_id)");
+      }
+      db.exec(`
+        CREATE INDEX IF NOT EXISTS orders_by_buyer ON orders(buyer_partner_id, created_at DESC)
+        WHERE buyer_partner_id IS NOT NULL
+      `);
       db.exec("COMMIT");
     } catch (error) {
       db.exec("ROLLBACK");

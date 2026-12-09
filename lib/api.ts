@@ -9,6 +9,12 @@ export class ApiRequestError extends Error {
   }
 }
 
+export type StorefrontProfile = {
+  name: string | null;
+  email: string | null;
+  orders: (Pick<Order, "id" | "status" | "total"> & { createdAt: string })[];
+};
+
 async function request<T>(path: string, body?: object, method = body ? "POST" : "GET", signal?: AbortSignal): Promise<T> {
   let response: Response;
   try {
@@ -31,6 +37,8 @@ async function request<T>(path: string, body?: object, method = body ? "POST" : 
 
 export const api = {
   session: () => request<{ partner: PartnerProfile | null }>("partner/session"),
+  storefrontProfile: (signal?: AbortSignal) =>
+    request<{ profile: StorefrontProfile | null }>("partner/storefront-profile", undefined, "GET", signal),
   activate: (input: PartnerActivation) => request<{ partner: PartnerProfile }>("partner/activate", input),
   login: (input: PartnerCredentials) => request<{ partner: PartnerProfile }>("partner/login", input),
   requestPartnerEmailCode: (email: string, signal?: AbortSignal) =>
@@ -39,7 +47,7 @@ export const api = {
     request<{ account: PartnerProfile }>("partner/email-code/verify", { challengeId, code }, "POST", signal),
   legacyProfiles: () => request<{ profiles: (typeof legacyIdentities)[number][] }>("partner/legacy"),
   loginLegacy: (identityId: LegacyIdentityId) => request<{ partner: PartnerProfile }>("partner/login", { identityId }),
-  logout: () => request<{ ok: true }>("partner/session", undefined, "DELETE"),
+  logout: (signal?: AbortSignal) => request<{ ok: true }>("partner/session", undefined, "DELETE", signal),
   connectPayout: () => request<{ partner: PartnerProfile }>("partner/profile", { action: "payout" }),
   dashboard: () => request<PartnerDashboard>("partner/dashboard"),
   saveItem: (input: PartnerItemInput) => request<{ item: PartnerItem }>("partner/items", input),

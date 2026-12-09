@@ -4,6 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { routes } from "@/lib/contracts";
+import { StorefrontAccount } from "./storefront-account";
 import styles from "./storefront.module.css";
 
 export function CatalogHeader({ count }: { count: number }) {
@@ -50,9 +51,12 @@ export function CatalogHeader({ count }: { count: number }) {
           Все <span>({count})</span>
         </span>
       </h2>
-      <Link href={routes.cart} scroll={false} className={styles.bag} aria-label="Корзина" aria-haspopup="dialog" data-cart-entry>
-        <Image src="/storefront/bag.png" alt="" width={30} height={30} />
-      </Link>
+      <div className={styles.catalogActions}>
+        <StorefrontAccount />
+        <Link href={routes.cart} scroll={false} className={styles.bag} aria-label="Корзина" aria-haspopup="dialog" data-cart-entry>
+          <Image src="/storefront/bag.png" alt="" width={30} height={30} />
+        </Link>
+      </div>
     </div>
   );
 }

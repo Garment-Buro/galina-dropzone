@@ -17,6 +17,7 @@ interface VisitRow extends Utm {
 interface OrderRow {
   id: string;
   shopper_id: string;
+  buyer_partner_id: string | null;
   request_body: string;
   status: Order["status"];
   total: number;
@@ -40,6 +41,7 @@ interface LineRow {
 }
 
 const emptyUtm: Utm = { utm_source: "", utm_medium: "", utm_campaign: "" };
+const orderNotFound = "Тестовый заказ не найден в этом браузере.";
 
 export function recordVisit(input: VisitInput, shopper?: string) {
   return transaction((db) => {
@@ -98,15 +100,18 @@ function serializeOrder(row: OrderRow): Order {
   };
 }
 
-function orderByShopper(id: string, shopper?: string) {
-  const row = shopper && database().prepare("SELECT * FROM orders WHERE id = ? AND shopper_id = ?")
-    .get(id, shopper) as OrderRow | undefined;
-  if (!row) throw new RequestError("Тестовый заказ не найден в этом браузере.", 404);
+function accessibleOrder(id: string, shopper?: string, buyerPartnerId?: string) {
+  const row = database().prepare(`
+    SELECT * FROM orders WHERE id = ? AND (
+      buyer_partner_id = ? OR (buyer_partner_id IS NULL AND shopper_id = ?)
+    )
+  `).get(id, buyerPartnerId ?? null, shopper ?? null) as OrderRow | undefined;
+  if (!row) throw new RequestError(orderNotFound, 404);
   return row;
 }
 
-export function getOrder(id: string, shopper?: string) {
-  return serializeOrder(orderByShopper(id, shopper));
+export function getOrder(id: string, shopper?: string, buyerPartnerId?: string) {
+  return serializeOrder(accessibleOrder(id, shopper, buyerPartnerId));
 }
 
 function orderLine({ selection, quantity }: OrderInput["items"][number], shopper: string) {
@@ -148,19 +153,31 @@ function orderLine({ selection, quantity }: OrderInput["items"][number], shopper
   };
 }
 
-export function createOrder(input: OrderInput, shopper?: string) {
+export function createOrder(input: OrderInput, shopper?: string, buyerPartnerId?: string) {
   return transaction((db) => {
     const checkoutHash = input.checkout && createHash("sha256").update(JSON.stringify(input.checkout)).digest("hex");
     const requestBody = JSON.stringify(checkoutHash ? { items: input.items, checkoutHash } : input.items);
+    // A shopper-only build cannot replay a linked request after rollback.
+    const linkedRequestBody = `linked:${requestBody}`;
     const existing = db.prepare("SELECT * FROM orders WHERE request_id = ?").get(input.requestId) as OrderRow | undefined;
     if (existing) {
-      if (existing.request_body !== requestBody || (shopper && shopper !== existing.shopper_id)) {
+      const linked = existing.buyer_partner_id !== null;
+      if (linked && existing.buyer_partner_id !== buyerPartnerId) {
+        throw new RequestError(orderNotFound, 404);
+      }
+      if (existing.request_body !== (linked ? linkedRequestBody : requestBody)
+        || (!linked && shopper && shopper !== existing.shopper_id)) {
         throw new RequestError("Корзина уже изменилась. Обновите оформление и повторите попытку.", 409);
       }
-      return { order: serializeOrder(existing), shopper: existing.shopper_id };
+      return {
+        order: serializeOrder(existing),
+        shopper: linked ? (shopper ?? randomUUID()) : existing.shopper_id,
+      };
     }
 
     const shopperId = shopper ?? randomUUID();
+    // Keep an old shopper-only reader from accepting the browser cookie for a linked order.
+    const orderShopperId = buyerPartnerId ? randomUUID() : shopperId;
     const lines = input.items.map((line) => orderLine(line, shopperId));
     const checkout: CheckoutDetails | undefined = input.checkout && {
       ...input.checkout,
@@ -169,8 +186,13 @@ export function createOrder(input: OrderInput, shopper?: string) {
     };
     const total = lines.reduce((sum, line) => sum + line.price * line.quantity, checkout?.deliveryPrice ?? 0);
     const id = randomUUID();
-    db.prepare("INSERT INTO orders (id, request_id, request_body, shopper_id, status, total, checkout) VALUES (?, ?, ?, ?, 'pending', ?, ?)")
-      .run(id, input.requestId, requestBody, shopperId, total, checkout ? JSON.stringify(checkout) : null);
+    db.prepare(`
+      INSERT INTO orders (id, request_id, request_body, shopper_id, status, total, checkout, buyer_partner_id)
+      VALUES (?, ?, ?, ?, 'pending', ?, ?, ?)
+    `).run(
+      id, input.requestId, buyerPartnerId ? linkedRequestBody : requestBody, orderShopperId,
+      total, checkout ? JSON.stringify(checkout) : null, buyerPartnerId ?? null,
+    );
 
     const insertLine = db.prepare(`
       INSERT INTO order_items (order_id, product_slug, model_id, name, image, color, size, inscription, lettering, quantity, price,
@@ -185,13 +207,13 @@ export function createOrder(input: OrderInput, shopper?: string) {
       );
     }
 
-    return { order: getOrder(id, shopperId), shopper: shopperId };
+    return { order: getOrder(id, shopperId, buyerPartnerId), shopper: shopperId };
   });
 }
 
-export function payOrder(id: string, shopper?: string) {
+export function payOrder(id: string, shopper?: string, buyerPartnerId?: string) {
   return transaction((db) => {
-    const row = orderByShopper(id, shopper);
+    const row = accessibleOrder(id, shopper, buyerPartnerId);
     if (row.status === "paid") return serializeOrder(row);
 
     db.prepare("UPDATE orders SET status = 'paid', paid_at = CURRENT_TIMESTAMP WHERE id = ?").run(id);

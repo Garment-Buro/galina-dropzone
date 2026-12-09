@@ -3,6 +3,7 @@ import type { ZodType } from "zod";
 import { createOrder, getOrder, payOrder, recordVisit } from "@/lib/server/commerce";
 import { RequestError } from "@/lib/server/errors";
 import { requestPartnerEmailCode, verifyPartnerEmailCode } from "@/lib/server/partner-email-code";
+import { getStorefrontProfile } from "@/lib/server/storefront-profile";
 import {
   activatePartner, createPartnerLink, getDashboard, getLegacyProfiles, getPartner, loginLegacyPartner, loginPartner, logoutPartner,
   connectPayout, partnerSessionCookie, requirePartner, savePartnerItem, sessionMaxAge,
@@ -42,6 +43,11 @@ function withCookie<T>(body: T, key: string, value: string, maxAge: number, stat
   return response;
 }
 
+function verifiedBuyerId(token?: string) {
+  const partner = getPartner(token);
+  return partner?.verifiedEmail ? partner.identityId : undefined;
+}
+
 async function handle(request: NextRequest, context: RouteContext) {
   try {
     const { path } = await context.params;
@@ -60,6 +66,8 @@ async function handle(request: NextRequest, context: RouteContext) {
     switch (key) {
       case "GET partner/session":
         return json({ partner: getPartner(token) });
+      case "GET partner/storefront-profile":
+        return json({ profile: getStorefrontProfile(getPartner(token)) });
       case "GET partner/legacy":
         return json({ profiles: getLegacyProfiles() });
       case "POST partner/activate": {
@@ -108,7 +116,8 @@ async function handle(request: NextRequest, context: RouteContext) {
         return withCookie({ visitId }, shopperCookie, shopper, sessionMaxAge, 201);
       }
       case "POST orders": {
-        const { order, shopper } = createOrder(await read(request, orderSchema), shopperId);
+        const input = await read(request, orderSchema);
+        const { order, shopper } = createOrder(input, shopperId, verifiedBuyerId(token));
         return withCookie({ order }, shopperCookie, shopper, sessionMaxAge, 201);
       }
     }
@@ -121,8 +130,10 @@ async function handle(request: NextRequest, context: RouteContext) {
 
     const orderId = uuidSchema.safeParse(path[1]).data;
     if (path[0] === "orders" && orderId) {
-      if (method === "GET" && path.length === 2) return json({ order: getOrder(orderId, shopperId) });
-      if (method === "POST" && path.length === 3 && path[2] === "pay") return json({ order: payOrder(orderId, shopperId) });
+      if (method === "GET" && path.length === 2) return json({ order: getOrder(orderId, shopperId, verifiedBuyerId(token)) });
+      if (method === "POST" && path.length === 3 && path[2] === "pay") {
+        return json({ order: payOrder(orderId, shopperId, verifiedBuyerId(token)) });
+      }
     }
     throw new RequestError("Маршрут не найден.", 404);
   } catch (error) {

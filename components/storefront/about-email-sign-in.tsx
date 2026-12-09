@@ -25,16 +25,17 @@ function formatCountdown(seconds: number) {
   return `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
-export function AboutEmailSignIn({ open, heading, input, onBack, returnAfterEmail }: {
+export function AboutEmailSignIn({ open, heading, onBack, onAuthenticated, returnAfterEmail = routes.partner }: {
   open: boolean;
   heading: RefObject<HTMLHeadingElement | null>;
-  input: RefObject<HTMLInputElement | null>;
   onBack: () => void;
-  returnAfterEmail: string;
+  onAuthenticated?: () => Promise<void> | void;
+  returnAfterEmail?: string;
 }) {
   const router = useRouter();
   const fieldId = useId();
   const errorId = useId();
+  const input = useRef<HTMLInputElement>(null);
   const request = useRef<AbortController | null>(null);
   const [email, setEmail] = useState("");
   const [challenge, setChallenge] = useState<Challenge | null>(null);
@@ -67,7 +68,7 @@ export function AboutEmailSignIn({ open, heading, input, onBack, returnAfterEmai
       setError(null);
       setPending(null);
     });
-    input.current?.focus({ preventScroll: true });
+    heading.current?.focus({ preventScroll: true });
   }
 
   async function submit(kind: RequestKind) {
@@ -75,7 +76,6 @@ export function AboutEmailSignIn({ open, heading, input, onBack, returnAfterEmai
     if (kind === "verify" && (!challenge || code.length !== codeLength)) return;
     if (kind === "request" && !challenge && (!email.trim() || input.current?.validity.typeMismatch)) {
       setError(new Error("Введите корректный email."));
-      input.current?.focus({ preventScroll: true });
       return;
     }
 
@@ -88,8 +88,12 @@ export function AboutEmailSignIn({ open, heading, input, onBack, returnAfterEmai
       if (kind === "verify" && challenge) {
         await api.verifyPartnerEmailCode(challenge.challengeId, code, operation.signal);
         if (request.current !== operation) return;
-        router.push(returnAfterEmail);
-        request.current = null;
+        if (onAuthenticated) {
+          await onAuthenticated();
+        } else {
+          router.push(returnAfterEmail);
+          request.current = null;
+        }
       } else {
         const address = email.trim();
         const updated = await api.requestPartnerEmailCode(address, operation.signal);
@@ -107,7 +111,6 @@ export function AboutEmailSignIn({ open, heading, input, onBack, returnAfterEmai
     } catch (cause) {
       if (request.current !== operation) return;
       setError(cause instanceof Error ? cause : new Error("Не удалось выполнить действие. Попробуйте ещё раз."));
-      input.current?.focus({ preventScroll: true });
     } finally {
       if (request.current === operation) {
         request.current = null;
@@ -121,7 +124,7 @@ export function AboutEmailSignIn({ open, heading, input, onBack, returnAfterEmai
       <DrawerClose render={<Button variant="outline" className={`sr-only focus-visible:not-sr-only ${styles.aboutDismiss}`} />}>
         Закрыть
       </DrawerClose>
-      <DrawerPanel className={styles.aboutAuthPanel} scrollFade={false}>
+      <DrawerPanel className={styles.aboutAuthPanel} data-email-step={challenge ? "code" : "email"} scrollFade={false}>
         <div className={styles.aboutAuthHeading} aria-live="polite">
           <Button type="button" size="icon-xl" variant="secondary" className={styles.aboutAuthBack} disabled={pending === "verify"} onClick={challenge ? editEmail : onBack} aria-label="Назад">
             <ArrowLeft aria-hidden="true" />
