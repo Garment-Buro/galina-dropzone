@@ -8,7 +8,7 @@ import { routes, type PartnerDashboard, type PartnerDayMetrics } from "@/lib/con
 import { formatMoney } from "@/lib/utils";
 import { CabinetIcon, CabinetPanel, CabinetSectionHeading, CabinetStat } from "./cabinet-shell";
 import { count, formatCabinetDate, insidePeriod, percent, periods, readCabinetPeriod, summarizeDays, trendBuckets, type CabinetPeriod } from "./cabinet-metrics";
-import { PayoutDetailsAction } from "./payout-account";
+import { getPayoutSetupAction, PayoutDetailsAction } from "./payout-account";
 import { CabinetLink } from "./cabinet-link";
 import styles from "./cabinet.module.css";
 import partnerStyles from "./partner.module.css";
@@ -54,6 +54,7 @@ export function PartnerFinance({ data, loadError }: {
   const [expanded, setExpanded] = useState(false);
   const [incomePeriod, setIncomePeriod] = useState<CabinetPeriod>("month");
   const { partner, activity } = data;
+  const payoutSetup = getPayoutSetupAction(partner, "finance");
   const { all: days } = activity.days;
   const { asOf } = activity;
   const accrued = summarizeDays(days);
@@ -79,13 +80,13 @@ export function PartnerFinance({ data, loadError }: {
               </div>
               <CabinetIcon name="coins" />
             </div>
-            {partner.profileComplete ? (
+            {partner.payoutLast4 ? (
               <PayoutDetailsAction last4={partner.payoutLast4} className={styles.orangeAction}>
                 Реквизиты для выплат
               </PayoutDetailsAction>
             ) : (
-              <Button className={styles.orangeAction} render={<Link href={routes.partnerFinanceRegistration} />}>
-                Заполнить данные для выплат
+              <Button className={styles.orangeAction} render={<Link href={payoutSetup.href} />}>
+                {payoutSetup.label}
               </Button>
             )}
           </CabinetPanel>

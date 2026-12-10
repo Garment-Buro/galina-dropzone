@@ -65,7 +65,7 @@ function fieldProgress(value: string, fullLength: number) {
 export function PartnerRegistration({ backHref, email, editProfile }: { backHref: string; email: string; editProfile?: EditingProfile }) {
   preload("/ui-kit/InterVariable.woff2", { as: "font", type: "font/woff2", crossOrigin: "anonymous" });
 
-  const [stage, setStage] = useState<Stage>(editProfile?.taxStatus ? "details" : "status");
+  const [stage, setStage] = useState<Stage>("status");
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const [taxStatus, setTaxStatus] = useState<TaxStatus | null>(editProfile?.taxStatus ?? null);
   const [method, setMethod] = useState<VerificationMethod>(editProfile?.verificationMethod ?? "bank");
@@ -91,7 +91,7 @@ export function PartnerRegistration({ backHref, email, editProfile }: { backHref
   const payoutAction = useRef<HTMLButtonElement>(null);
   const previousStage = useRef<Stage>(stage);
   const activationInFlight = useRef(false);
-  const completionHref = editProfile ? routes.partnerProfile : routes.partner;
+  const completionHref = editProfile ? backHref : routes.partner;
   const age = identity ? partnerAge(identity.birthDate) : null;
   const currentStatus = taxStatus === null ? null : partnerStatusOptions[taxStatus];
   const isSigning = sheet === "signingCode";
@@ -637,7 +637,7 @@ export function PartnerRegistration({ backHref, email, editProfile }: { backHref
               <RegistrationStep footer={
                 <RegistrationFooter caption={<Link href={routes.partnerDocuments}>Мои документы</Link>}>
                   <Button className={styles.primary} render={<Link href={completionHref} />}>
-                    {editProfile ? "Вернуться в профиль" : "Открыть кабинет"} <ArrowRight aria-hidden="true" />
+                    {editProfile ? completionHref === routes.partnerFinance ? "Вернуться в финансы" : "Вернуться в профиль" : "Открыть кабинет"} <ArrowRight aria-hidden="true" />
                   </Button>
                 </RegistrationFooter>
               }>

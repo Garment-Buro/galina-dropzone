@@ -7,7 +7,7 @@ import { useCallback, useId, useRef, useState, type CSSProperties, type FocusEve
 import { Button } from "@/components/ui/button";
 import { routes } from "@/lib/contracts";
 import { useSessionInscription } from "@/lib/session-inscription";
-import { formatMoney } from "@/lib/utils";
+import { cn, formatMoney } from "@/lib/utils";
 import { CabinetLink } from "./cabinet-link";
 import styles from "./partner-offer.module.css";
 
@@ -45,8 +45,8 @@ export function PartnerOfferPreview({ open, onClose }: { open: boolean; onClose:
   return (
     <>
       <Button
-        variant="outline"
-        className="mb-[.75em] min-h-11 max-w-full whitespace-normal text-start text-[.8125em]"
+        variant="ghost"
+        className={cn(styles.previewLayout, styles.preview)}
         aria-haspopup="dialog"
         aria-expanded={open}
         render={<CabinetLink ref={trigger} href={routes.partnerIntro} scroll={false} />}

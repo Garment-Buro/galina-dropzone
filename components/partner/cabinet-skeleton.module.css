@@ -1,12 +1,6 @@
 .content { min-width: 0; }
 .metricText { display: grid; min-width: 0; gap: .24em; }
 
-.preview {
-  width: min(100%, 20em);
-  height: 2.75rem;
-  margin-bottom: .609375em;
-}
-
 .salesLines {
   display: grid;
   width: min(100%, 26ch);

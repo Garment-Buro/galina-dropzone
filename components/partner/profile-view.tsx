@@ -15,14 +15,13 @@ import { partnerEmailHref } from "@/lib/partner-email-route";
 import { invalidateStorefrontProfile } from "@/lib/storefront-profile-cache";
 import { CabinetLink } from "./cabinet-link";
 import { CabinetPanel } from "./cabinet-shell";
-import { PayoutDetailsAction } from "./payout-account";
+import { cabinetSupportEmail, getPayoutSetupAction, PayoutDetailsAction } from "./payout-account";
 import partnerStyles from "./partner.module.css";
 import styles from "./profile.module.css";
 
 const verificationNames: Record<VerificationMethod, string> = {
   bank: "Банк", gosuslugi: "Госуслуги", support: "Поддержка",
 };
-const supportEmail = "info@garment-buro.ru";
 const profileRegistration = `${routes.register}?from=profile`;
 
 function ProfileIdentity({ avatar, children }: { avatar: ReactNode; children: ReactNode }) {
@@ -115,7 +114,15 @@ export function ProfileSkeleton() {
               </ProfileDetailRow>
             ))}
           </dl>
-          <div className={styles.detailsActions}><Skeleton className={styles.editAction} /></div>
+          <div className={styles.editActionArea}>
+            <div className={`${styles.actionRow} ${styles.editAction}`}>
+              {icon}
+              <div className={styles.actionCopy}>
+                <Skeleton className={styles.skeletonActionTitle} />
+                <Skeleton className={styles.skeletonActionDetail} />
+              </div>
+            </div>
+          </div>
         </>
       )}
       actions={(
@@ -198,12 +205,7 @@ export function PartnerProfileView({ partner, loadError }: {
   const canEdit = partner.profileComplete && partner.verifiedEmail && partner.email && partner.offerAcceptedAt;
   const emailDomain = partner.email?.lastIndexOf("@") ?? -1;
   const hasDetails = partner.birthDate || partner.age !== null || partner.taxStatus || partner.verificationMethod || partner.parentConsent;
-  const payoutStatus = partner.payoutLast4 ? `Счёт •• ${partner.payoutLast4}` : "Не добавлены";
-  const payoutContent = (
-    <ActionRowContent icon={CreditCard} label="Реквизиты для выплат"
-      detail={payoutStatus} detailId={payoutStatusId} chevron={partner.profileComplete}
-    />
-  );
+  const payoutSetup = getPayoutSetupAction(partner, "profile");
 
   return (
     <>
@@ -245,7 +247,7 @@ export function PartnerProfileView({ partner, loadError }: {
                 )}
               </dl>
             ) : <p className={styles.empty}>Данные профиля пока не заполнены.</p>}
-            {(confirmEmail || !partner.profileComplete || canEdit) && (
+            {(confirmEmail || !partner.profileComplete) && (
               <div className={styles.detailsActions}>
                 {confirmEmail && (
                   <Button variant="outline" render={<Link href={partnerEmailHref("profile")} />}>Подтвердить почту</Button>
@@ -253,29 +255,39 @@ export function PartnerProfileView({ partner, loadError }: {
                 {!partner.profileComplete && (
                   <Button render={<Link href={profileRegistration} />}>Заполнить данные партнёра</Button>
                 )}
-                {canEdit && (
-                  <Button variant="outline" className={styles.editAction} render={<Link href={profileRegistration + "&edit=1"} />}>
-                    <PencilLine aria-hidden="true" /> Изменить данные
-                  </Button>
-                )}
+              </div>
+            )}
+            {canEdit && (
+              <div className={styles.editActionArea}>
+                <Button variant="ghost" className={`${styles.actionRow} ${styles.editAction}`}
+                  render={<Link href={profileRegistration + "&edit=1"} />}
+                >
+                  <ActionRowContent icon={PencilLine} label="Изменить данные" detail="Статус и повторное подписание" chevron />
+                </Button>
               </div>
             )}
           </>
         )}
         actions={(
           <div className={styles.actions}>
-            {partner.profileComplete ? (
+            {partner.payoutLast4 ? (
               <PayoutDetailsAction last4={partner.payoutLast4} variant="ghost" className={styles.actionRow}
                 disabled={pending} descriptionId={payoutStatusId}
               >
-                {payoutContent}
+                <ActionRowContent icon={CreditCard} label="Реквизиты для выплат"
+                  detail={`Счёт •• ${partner.payoutLast4}`} detailId={payoutStatusId} chevron
+                />
               </PayoutDetailsAction>
-            ) : <div className={styles.actionRow}>{payoutContent}</div>}
+            ) : (
+              <Button variant="ghost" className={styles.actionRow} render={<Link href={payoutSetup.href} />}>
+                <ActionRowContent icon={CreditCard} label={payoutSetup.label} detail="Реквизиты для выплат не добавлены" chevron />
+              </Button>
+            )}
             <Button variant="ghost" className={styles.actionRow} render={<CabinetLink href={routes.partnerDocuments} />}>
               <ActionRowContent icon={FileText} label="Документы и политики" chevron />
             </Button>
-            <Button variant="ghost" className={styles.actionRow} render={<a href={`mailto:${supportEmail}`} />}>
-              <ActionRowContent icon={LifeBuoy} label="Поддержка" detail={supportEmail} chevron />
+            <Button variant="ghost" className={styles.actionRow} render={<a href={`mailto:${cabinetSupportEmail}`} />}>
+              <ActionRowContent icon={LifeBuoy} label="Поддержка" detail={cabinetSupportEmail} chevron />
             </Button>
             <Button variant="ghost" className={`${styles.actionRow} ${styles.logout}`}
               disabled={pending} aria-busy={pending || undefined} onClick={() => void logout()}

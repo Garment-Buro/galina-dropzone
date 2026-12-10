@@ -363,9 +363,9 @@ export function PartnerDashboardView() {
         {section === "finance" && <GuestFinance />}
         {section === "products" && (
           <>
-            {offerPreview}
             <PartnerProducts />
             <Link className={styles.textLink} href={routes.partnerLogin}>Уже есть аккаунт? Войти</Link>
+            {offerPreview}
           </>
         )}
       </CabinetShell>
@@ -423,8 +423,8 @@ export function PartnerDashboardView() {
       {view.kind === "products" && savedDraft?.owner === data.partner.identityId &&
         <p className={styles.muted} role="status">Черновик «{savedDraft.name}» сохранён.</p>}
       {pendingDraft && !login && <PendingPartnerDraft onSaved={finishSaving} />}
-      {offerPreview}
       {content}
+      {offerPreview}
     </CabinetShell>
   );
 }

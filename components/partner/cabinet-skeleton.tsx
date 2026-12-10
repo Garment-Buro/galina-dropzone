@@ -4,6 +4,7 @@ import { periods } from "./cabinet-metrics";
 import { CabinetPanel } from "./cabinet-shell";
 import { DocumentsSkeleton } from "./documents-view";
 import layout from "./cabinet.module.css";
+import offerStyles from "./partner-offer.module.css";
 import styles from "./cabinet-skeleton.module.css";
 
 type Section = "products" | "analytics" | "finance" | "documents";
@@ -27,7 +28,6 @@ function MetricSkeletons({ finance = false }: { finance?: boolean }) {
 function ProductsSkeleton() {
   return (
     <>
-      <Skeleton className={styles.preview} />
       <div className={layout.products}>
         <CabinetPanel tone="dark" className={layout.salesBanner}>
           <div className={layout.salesSummary}>
@@ -60,6 +60,7 @@ function ProductsSkeleton() {
           ))}
         </div>
       </div>
+      <Skeleton className={offerStyles.previewLayout} />
     </>
   );
 }

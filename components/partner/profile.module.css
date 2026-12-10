@@ -70,7 +70,8 @@
 
 .detailsActions { display: flex; flex-wrap: wrap; gap: .5em; margin-top: .65em; }
 .detailsActions > a { min-height: 44px; height: auto; font-size: .8125em; white-space: normal; text-align: center; }
-.editAction { width: min(100%, 12rem); min-height: 44px; }
+.editActionArea { margin-top: .35em; padding-top: .35em; border-top: 1px solid var(--border); }
+.editAction { padding-inline-start: 0; }
 .empty { padding-block: .55em; color: var(--muted-foreground); font-size: .8125em; }
 .error { margin-bottom: .6em; }
 

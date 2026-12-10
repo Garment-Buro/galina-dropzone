@@ -4,11 +4,26 @@ import { ArrowRight } from "lucide-react";
 import { useRef, type ReactNode } from "react";
 import { Button, type ButtonProps } from "@/components/ui/button";
 import { Drawer, DrawerClose, DrawerDescription, DrawerHeader, DrawerPanel, DrawerPopup, DrawerTitle, DrawerTrigger } from "@/components/ui/drawer";
+import { routes, type PartnerProfile } from "@/lib/contracts";
+import { partnerEmailHref } from "@/lib/partner-email-route";
 import { cn } from "@/lib/utils";
 import styles from "./partner.module.css";
 
+export const cabinetSupportEmail = "info@garment-buro.ru";
+
+export function getPayoutSetupAction(partner: PartnerProfile, from: "profile" | "finance") {
+  if (!partner.profileComplete || (partner.email && partner.verifiedEmail && partner.offerAcceptedAt)) {
+    const edit = partner.profileComplete ? "&edit=1" : "";
+    return { href: `${routes.register}?from=${from}${edit}`, label: "Заполнить реквизиты" };
+  }
+  if (partner.email && !partner.verifiedEmail) {
+    return { href: partnerEmailHref("profile"), label: "Подтвердить почту" };
+  }
+  return { href: `mailto:${cabinetSupportEmail}`, label: "Добавить через поддержку" };
+}
+
 export function PayoutDetailsAction({ last4, children, className, variant, disabled, descriptionId }: {
-  last4: string | null;
+  last4: string;
   children: ReactNode;
   className?: string;
   variant?: ButtonProps["variant"];
@@ -34,7 +49,7 @@ export function PayoutDetailsAction({ last4, children, className, variant, disab
           </DrawerTitle>
         </DrawerHeader>
         <DrawerPanel className="space-y-4 text-sm leading-relaxed">
-          <DrawerDescription className={styles.taxDescription}><b>{last4 ? `Счёт •• ${last4}` : "Реквизиты не добавлены"}</b></DrawerDescription>
+          <DrawerDescription className={styles.taxDescription}><b>Счёт •• {last4}</b></DrawerDescription>
           <DrawerClose render={<Button className="dz-primary w-full justify-between text-left" />}>
             Готово <ArrowRight aria-hidden="true" />
           </DrawerClose>

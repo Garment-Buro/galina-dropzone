@@ -20,7 +20,7 @@ export default async function PartnerRegisterPage({ searchParams }: {
 }) {
   const { from, edit } = await searchParams;
   const origin = from === "cabinet" || from === "analytics" || from === "finance" || from === "profile" ? from : undefined;
-  const editing = from === "profile" && edit === "1";
+  const editing = (origin === "profile" || origin === "finance") && edit === "1";
   const session = getPartner((await cookies()).get(partnerSessionCookie)?.value);
 
   if (from === "constructor") redirect(session ? routes.partnerSaveDraft : partnerEmailHref("draft"));
