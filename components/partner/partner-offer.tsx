@@ -46,13 +46,27 @@ function keepOfferInPlace(popup: HTMLDivElement, body: HTMLDivElement, field: HT
   let anchor: { screenTop: number; width: number } | null = null;
   let shift = 0;
   let frame = 0;
-  let scrollBeforeReveal: number | null = null;
+  let contentScroll: number | null = null;
+  let fieldLift = 0;
+  let keyboardWasOpen = false;
+  const photo = body.querySelector(`.${styles.photo}`);
 
-  function resetEditorScroll() {
-    body.removeAttribute("data-keyboard-scroll");
-    body.style.removeProperty("--offer-keyboard-scroll-end");
-    if (scrollBeforeReveal !== null) body.scrollTop = scrollBeforeReveal;
-    scrollBeforeReveal = null;
+  function lockContent() {
+    contentScroll = body.scrollTop;
+    popup.style.setProperty("--offer-content-shift", `${-contentScroll}px`);
+    if (photo) popup.style.setProperty("--offer-photo-width", getComputedStyle(photo).width);
+    popup.setAttribute("data-editor-locked", "");
+  }
+
+  function unlockContent() {
+    if (contentScroll === null) return;
+    popup.removeAttribute("data-editor-locked");
+    popup.style.removeProperty("--offer-content-shift");
+    popup.style.removeProperty("--offer-photo-width");
+    popup.style.removeProperty("--offer-field-lift");
+    body.scrollTop = contentScroll;
+    contentScroll = null;
+    fieldLift = 0;
   }
 
   function update() {
@@ -61,31 +75,31 @@ function keepOfferInPlace(popup: HTMLDivElement, body: HTMLDivElement, field: HT
     const keyboardOpen = height < rest.height - 70;
     const panned = Math.abs(offsetTop - rest.top) >= 1;
     const editing = field === document.activeElement;
-    if (anchor && (scale !== 1 || Math.abs(width - anchor.width) >= 1 || (!editing && !keyboardOpen && !panned))) {
+    const settled = !keyboardOpen && !panned;
+    if (anchor && (scale !== 1 || Math.abs(width - anchor.width) >= 1 || (settled && (!editing || keyboardWasOpen)))) {
       anchor = null;
+      unlockContent();
     }
+    if (anchor && keyboardOpen) keyboardWasOpen = true;
 
     // Keep the dialog's screen position while Safari pans the visual viewport.
     // Translate alone leaves the dialog size, centering rules, and opening animation intact.
-    const layoutTop = popup.getBoundingClientRect().top - shift;
+    const popupTop = popup.getBoundingClientRect().top;
+    const layoutTop = popupTop - shift;
     shift = anchor && (keyboardOpen || panned) ? anchor.screenTop + offsetTop - layoutTop : 0;
     if (shift) popup.style.setProperty("--offer-keyboard-shift", `${shift}px`);
     else popup.style.removeProperty("--offer-keyboard-shift");
 
-    if (!anchor || !keyboardOpen) resetEditorScroll();
     if (!anchor && scale === 1) rest = { top: offsetTop, height };
-    if (!anchor || !keyboardOpen || !editing) return;
+    if (anchor && keyboardOpen && editing && contentScroll === null) lockContent();
+    if (contentScroll === null) return;
 
-    const overlap = field.getBoundingClientRect().bottom - offsetTop - height + 8;
-    if (overlap <= 1) return;
-    scrollBeforeReveal ??= body.scrollTop;
-    const neededBottom = Math.ceil(body.scrollTop + overlap + body.clientHeight);
-    if (neededBottom > body.scrollHeight) {
-      // Extend the scrollable area without taking any space in the dialog layout.
-      body.style.setProperty("--offer-keyboard-scroll-end", `${neededBottom}px`);
-      body.setAttribute("data-keyboard-scroll", "");
-    }
-    body.scrollTop += overlap;
+    // Reveal just the input if the keyboard covers it; the picture and calculator stay put.
+    const fieldBounds = field.getBoundingClientRect();
+    const overlap = fieldBounds.bottom + fieldLift - offsetTop - height;
+    const maxLift = Math.max(0, fieldBounds.top + fieldLift - popup.getBoundingClientRect().top - 8);
+    fieldLift = keyboardOpen && overlap > 1 ? Math.min(overlap + 8, maxLift) : 0;
+    popup.style.setProperty("--offer-field-lift", `${fieldLift}px`);
   }
 
   function scheduleUpdate() {
@@ -97,13 +111,23 @@ function keepOfferInPlace(popup: HTMLDivElement, body: HTMLDivElement, field: HT
   }
 
   function startEditing() {
-    if (!viewport || viewport.scale !== 1 || anchor) return;
-    anchor = { screenTop: popup.getBoundingClientRect().top - rest.top, width: viewport.width };
+    if (!viewport || viewport.scale !== 1 || field !== document.activeElement || contentScroll !== null) return;
+    anchor ??= { screenTop: popup.getBoundingClientRect().top - rest.top, width: viewport.width };
+    keyboardWasOpen = false;
+    const fieldBounds = field.getBoundingClientRect();
+    const bodyBounds = body.getBoundingClientRect();
+    if (fieldBounds.top >= bodyBounds.top && fieldBounds.bottom <= bodyBounds.bottom) lockContent();
+    scheduleUpdate();
+  }
+
+  function stopEditing() {
+    unlockContent();
     scheduleUpdate();
   }
 
   field.addEventListener("focus", startEditing);
-  field.addEventListener("blur", scheduleUpdate);
+  field.addEventListener("pointerdown", startEditing);
+  field.addEventListener("blur", stopEditing);
   viewport.addEventListener("resize", scheduleUpdate);
   viewport.addEventListener("scroll", scheduleUpdate);
   window.addEventListener("resize", scheduleUpdate);
@@ -111,14 +135,15 @@ function keepOfferInPlace(popup: HTMLDivElement, body: HTMLDivElement, field: HT
 
   return () => {
     field.removeEventListener("focus", startEditing);
-    field.removeEventListener("blur", scheduleUpdate);
+    field.removeEventListener("pointerdown", startEditing);
+    field.removeEventListener("blur", stopEditing);
     viewport.removeEventListener("resize", scheduleUpdate);
     viewport.removeEventListener("scroll", scheduleUpdate);
     window.removeEventListener("resize", scheduleUpdate);
     window.removeEventListener("scroll", scheduleUpdate);
     cancelAnimationFrame(frame);
     popup.style.removeProperty("--offer-keyboard-shift");
-    resetEditorScroll();
+    unlockContent();
   };
 }
 
@@ -190,8 +215,11 @@ function PartnerOffer({ open, onClose, trigger }: {
                 <span className={styles.print} aria-hidden="true">{title.trim()}</span>
               </div>
               <div className={styles.inscription}>
-                <input ref={inscription} id={nameId} aria-label="Надпись на худи" maxLength={offerInscriptionLimit}
-                  value={title} onChange={(event) => setEdited(event.target.value)} />
+                <input ref={inscription} id={nameId} aria-label="Надпись на худи" maxLength={offerInscriptionLimit} enterKeyHint="done"
+                  value={title} onChange={(event) => setEdited(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" && !event.nativeEvent.isComposing) event.currentTarget.blur();
+                  }} />
                 <button type="button" aria-label="Изменить надпись" aria-controls={nameId}
                   onClick={() => inscription.current?.focus({ preventScroll: true })}>
                   <OfferIcon name="edit" />

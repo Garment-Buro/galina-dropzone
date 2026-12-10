@@ -55,6 +55,7 @@
   display: flex;
   flex-direction: column;
   width: min(100%, 390px);
+  min-width: 0;
   max-height: 100%;
   min-height: 0;
   overflow: hidden;
@@ -77,14 +78,12 @@
   scroll-padding: 8px 0;
 }
 
-.body[data-keyboard-scroll]::after {
-  position: absolute;
-  inset-block-start: var(--offer-keyboard-scroll-end);
-  inset-inline-start: 0;
-  width: 1px;
-  height: 1px;
-  pointer-events: none;
-  content: "";
+.offer[data-editor-locked],
+.offer[data-editor-locked] .body { overflow: clip; }
+.offer[data-editor-locked] .body > * { translate: 0 var(--offer-content-shift); }
+.offer[data-editor-locked] .inscription {
+  z-index: 2;
+  translate: 0 calc(var(--offer-content-shift) - var(--offer-field-lift, 0px));
 }
 
 .header { position: relative; padding: 20px 46px 0 26px; }
@@ -105,7 +104,7 @@
 
 .photo {
   position: relative;
-  width: min(calc(100% - 32px), clamp(124px, calc(100dvh - 465px), 358px));
+  width: var(--offer-photo-width, min(calc(100% - 32px), clamp(124px, calc(100dvh - 465px), 358px)));
   margin: 12px auto 0;
   container-type: inline-size;
 }
