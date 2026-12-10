@@ -1,6 +1,5 @@
 import { CalendarDays, Check, ChevronRight, MessageCircle, Package, Truck } from "lucide-react";
 import Link from "next/link";
-import type { ReactNode } from "react";
 import { GarmentPhoto } from "@/components/commerce/garment-photo";
 import { OrderLines } from "@/components/commerce/order-lines";
 import { CabinetPanel } from "@/components/partner/cabinet-shell";
@@ -13,6 +12,7 @@ import {
   formatCustomerDate, isCurrentCustomerOrder,
 } from "@/lib/customer-orders";
 import { cn, formatMoney } from "@/lib/utils";
+import { CustomerEmpty } from "./customer-empty";
 import styles from "./customer.module.css";
 
 export function CustomerFilters({ label, filters }: {
@@ -27,16 +27,6 @@ export function CustomerFilters({ label, filters }: {
         </Link>
       ))}
     </nav>
-  );
-}
-
-export function CustomerEmpty({ title, children, action }: { title: string; children: ReactNode; action?: ReactNode }) {
-  return (
-    <CabinetPanel className={styles.empty}>
-      <h2>{title}</h2>
-      <p className={styles.muted}>{children}</p>
-      {action}
-    </CabinetPanel>
   );
 }
 
@@ -178,11 +168,11 @@ export function CustomerOrdersView({ orders, history }: { orders: CustomerOrder[
           ))}
         </ul>
       ) : history ? (
-        <CustomerEmpty title="История пока пуста">Здесь появятся доставленные и отменённые заказы.</CustomerEmpty>
+        <CustomerEmpty variant="history" title="История пока пуста"
+          description="Здесь появятся доставленные и отменённые заказы." />
       ) : (
-        <CustomerEmpty title="Нет активных заказов" action={<Button render={<Link href={routes.catalog} />}>В каталог</Button>}>
-          Здесь появятся заказы, которые ещё в работе.
-        </CustomerEmpty>
+        <CustomerEmpty variant="orders" title="Нет активных заказов"
+          description="Здесь появятся заказы, которые ещё в работе." action={{ href: routes.catalog, label: "В каталог" }} />
       )}
     </div>
   );

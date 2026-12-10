@@ -6,7 +6,8 @@ import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
 import { routes, type CartDisplay, type CustomerConfiguration, type CustomerOrder, type PurchaseSelection } from "@/lib/contracts";
 import { customerOrderShortNumber, customerOrderStatusLabels, customerOrderSteps, isCurrentCustomerOrder } from "@/lib/customer-orders";
-import { CustomerEmpty, CustomerFilters, CustomerGarment, customerGarmentColor } from "./orders-view";
+import { CustomerEmpty } from "./customer-empty";
+import { CustomerFilters, CustomerGarment, customerGarmentColor } from "./orders-view";
 import styles from "./customer.module.css";
 
 export type WardrobeFilter = "all" | "purchased" | "created";
@@ -121,14 +122,14 @@ export function CustomerWardrobeView({ orders, configurations, filter, onDelete 
           ))}
         </ul>
       ) : filter === "created" ? (
-        <CustomerEmpty title="Пока нет конфигураций" action={<Button render={<Link href={routes.constructor} />}>Настроить вещь</Button>}>
-          Сохрани свою версию вещи в конструкторе, чтобы вернуться к ней позже.
-        </CustomerEmpty>
+        <CustomerEmpty variant="configuration" title="Пока нет конфигураций"
+          description="Сохрани свою версию вещи в конструкторе, чтобы вернуться к ней позже."
+          action={{ href: routes.constructor, label: "Настроить вещь" }} />
       ) : (
-        <CustomerEmpty title={filter === "purchased" ? "Пока нет покупок" : "Шкаф пока пуст"}
-          action={<Button render={<Link href={routes.catalog} />}>В каталог</Button>}>
-          {filter === "purchased" ? "Здесь будут вещи из оплаченных заказов." : "Здесь будут вещи из заказов и сохранённые конфигурации."}
-        </CustomerEmpty>
+        <CustomerEmpty variant={filter === "purchased" ? "purchases" : "wardrobe"}
+          title={filter === "purchased" ? "Пока нет покупок" : "Шкаф пока пуст"}
+          description={filter === "purchased" ? "Здесь будут вещи из оплаченных заказов." : "Здесь будут вещи из заказов и сохранённые конфигурации."}
+          action={{ href: routes.catalog, label: "В каталог" }} />
       )}
     </div>
   );
