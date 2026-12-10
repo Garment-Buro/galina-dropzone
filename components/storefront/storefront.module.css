@@ -388,7 +388,7 @@
   -webkit-tap-highlight-color: transparent;
 }
 
-.bag:where(a):focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.bag:where(a):focus-visible { outline: 2px solid var(--foreground); outline-offset: 2px; }
 
 .catalogGrid {
   display: grid;

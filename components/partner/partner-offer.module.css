@@ -31,22 +31,17 @@
   touch-action: none;
 }
 
+/* The keyboard can cover the dialog without changing its layout viewport. */
 .viewport {
   position: fixed;
   z-index: 53;
   inset: 0;
-  inset-block: var(--offer-viewport-top, 0px) var(--offer-viewport-bottom, 0px);
   display: grid;
   grid-template-rows: minmax(0, 1fr);
   place-items: center;
   padding-block: max(12px, env(safe-area-inset-top, 0px)) max(12px, env(safe-area-inset-bottom, 0px));
   padding-inline: max(12px, env(safe-area-inset-left, 0px)) max(12px, env(safe-area-inset-right, 0px));
   pointer-events: none;
-}
-
-.viewport[data-writing] {
-  align-items: start;
-  padding-block-start: max(12px, env(safe-area-inset-top, 0px), var(--offer-writing-top, 0px));
 }
 
 .offer {
@@ -98,7 +93,7 @@
 
 .photo {
   position: relative;
-  width: min(calc(100% - 32px), clamp(124px, calc(var(--offer-layout-height, 100dvh) - 465px), 358px));
+  width: min(calc(100% - 32px), clamp(124px, calc(100dvh - 465px), 358px));
   margin: 12px auto 0;
   container-type: inline-size;
 }
@@ -120,16 +115,34 @@
 .inscription {
   position: relative;
   margin: 1px 19px 11px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: var(--offer-paper);
 }
-.inscription input { width: 100%; min-height: 34px; padding-inline: 38px; font-size: 17px; font-weight: 650; text-align: center; }
-.inscription button { position: absolute; inset: 0 0 0 auto; display: grid; width: 38px; place-items: center; cursor: pointer; }
-.inscription button:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; border-radius: 6px; }
-.inscription input:focus-visible {
+.inscription:focus-within { border-color: var(--offer-muted); }
+.inscription input {
+  display: block;
+  width: 100%;
+  min-height: 42px;
+  padding-inline: 16px 46px;
+  border-radius: inherit;
+  font-size: 17px;
+  font-weight: 500;
+  caret-color: var(--offer-text);
+}
+.inscription input:focus {
   outline: none;
-  caret-color: var(--ring);
-  text-decoration: underline var(--ring);
-  text-underline-offset: .22em;
 }
+.inscription button {
+  position: absolute;
+  inset: 0 0 0 auto;
+  display: grid;
+  width: 44px;
+  place-items: center;
+  border-radius: inherit;
+  cursor: pointer;
+}
+.inscription button:focus-visible { outline: 2px solid var(--offer-text); outline-offset: -3px; }
 
 .calculator { margin-inline: 6px; padding: 14px 18px 8px; border-radius: 22px; background: var(--offer-paper); }
 .pricing { margin-top: 15px; }
