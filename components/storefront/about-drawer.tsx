@@ -81,6 +81,8 @@ export function AboutDrawer({
   returnAfterEmail?: string;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
+  const popup = useRef<HTMLDivElement>(null);
+  const heightAnimation = useRef<Animation | null>(null);
   const closing = useRef(false);
   const [session, setSession] = useState({ open, id: 0 });
 
@@ -88,8 +90,36 @@ export function AboutDrawer({
   if (open !== session.open) setSession({ open, id: session.id + Number(open) });
 
   useEffect(() => {
-    if (open) closing.current = false;
+    if (open) {
+      closing.current = false;
+      heightAnimation.current?.cancel();
+      heightAnimation.current = null;
+    }
   }, [open]);
+
+  useEffect(() => () => heightAnimation.current?.cancel(), []);
+
+  function changeContent(update: () => void) {
+    const element = popup.current;
+    const from = element?.offsetHeight ?? 0;
+    heightAnimation.current?.cancel();
+    heightAnimation.current = null;
+    flushSync(update);
+    if (!element || !from || !open || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+    const to = element.offsetHeight;
+    if (Math.abs(to - from) <= 1) return;
+
+    // Let each screen keep its intrinsic height; the drawer's grid still positions it.
+    const animation = element.animate([
+      { height: `${from}px`, minHeight: "0px" },
+      { height: `${to}px`, minHeight: "0px" },
+    ], { duration: 300, easing: "cubic-bezier(.22, .76, .24, 1)", fill: "backwards" });
+    heightAnimation.current = animation;
+    animation.onfinish = () => {
+      if (heightAnimation.current === animation) heightAnimation.current = null;
+    };
+  }
 
   function keepTabInAbout(event: KeyboardEvent<HTMLDivElement>) {
     if (event.key !== "Tab" || event.defaultPrevented) return;
@@ -113,6 +143,7 @@ export function AboutDrawer({
       onClose();
     }}>
       <DrawerPopup
+        ref={popup}
         className={styles.aboutDrawer}
         variant="responsive"
         backdrop="dim"
@@ -122,17 +153,20 @@ export function AboutDrawer({
         finalFocus={trigger}
         onKeyDown={keepTabInAbout}
       >
-        <AboutSteps key={session.id} open={open} heading={heading} startWithEmail={startWithEmail} returnAfterEmail={returnAfterEmail} />
+        <AboutSteps key={session.id} open={open} heading={heading} startWithEmail={startWithEmail}
+          returnAfterEmail={returnAfterEmail} changeContent={changeContent}
+        />
       </DrawerPopup>
     </Drawer>
   );
 }
 
-function AboutSteps({ open, heading, startWithEmail, returnAfterEmail }: {
+function AboutSteps({ open, heading, startWithEmail, returnAfterEmail, changeContent }: {
   open: boolean;
   heading: RefObject<HTMLHeadingElement | null>;
   startWithEmail: boolean;
   returnAfterEmail: string;
+  changeContent: (update: () => void) => void;
 }) {
   const [stepIndex, setStepIndex] = useState(startWithEmail ? steps.length - 1 : 0);
   const [emailOpen, setEmailOpen] = useState(startWithEmail);
@@ -187,12 +221,12 @@ function AboutSteps({ open, heading, startWithEmail, returnAfterEmail }: {
   };
 
   function enterEmail() {
-    flushSync(() => setEmailOpen(true));
+    changeContent(() => setEmailOpen(true));
     heading.current?.focus({ preventScroll: true });
   }
 
   function returnToIntro() {
-    flushSync(() => setEmailOpen(false));
+    changeContent(() => setEmailOpen(false));
     next.current?.focus({ preventScroll: true });
   }
 
