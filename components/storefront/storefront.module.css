@@ -335,15 +335,11 @@
   inset: 0 0 auto;
   height: var(--catalog-sticky-offset);
   display: none;
-  background-color: var(--background);
+  background-color: var(--page-surface);
   pointer-events: none;
 }
 
 .home:has(.catalogHeader[data-pinned]) > .catalogTopSurface { display: block; }
-
-@media (pointer: coarse) {
-  .catalogHeader[data-pinned] { background-color: var(--background); }
-}
 
 .catalogTitle {
   display: grid;
