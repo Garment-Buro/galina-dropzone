@@ -15,6 +15,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 
 type DrawerPosition = "right" | "left" | "top" | "bottom";
 type DrawerVariant = "default" | "straight" | "inset" | "responsive";
+type DrawerBackdropStyle = "blur" | "dim";
 
 const centeredDrawerClasses = {
   640: "min-[640px]:centered-drawer-viewport",
@@ -108,13 +109,15 @@ export function DrawerSwipeArea({
 }
 
 export function DrawerBackdrop({
+  appearance = "blur",
   className,
   ...props
-}: DrawerPrimitive.Backdrop.Props): React.ReactElement {
+}: DrawerPrimitive.Backdrop.Props & { appearance?: DrawerBackdropStyle }): React.ReactElement {
   return (
     <DrawerPrimitive.Backdrop
       className={cn(
-        "fixed inset-0 z-50 bg-black/32 opacity-[calc(1-var(--drawer-swipe-progress))] backdrop-blur-sm data-ending-style:opacity-0 data-starting-style:opacity-0",
+        "fixed inset-0 z-50 opacity-[calc(1-var(--drawer-swipe-progress))] data-ending-style:opacity-0 data-starting-style:opacity-0",
+        appearance === "dim" ? "bg-[#0009]" : "bg-black/32 backdrop-blur-sm",
         className,
       )}
       data-slot="drawer-backdrop"
@@ -216,6 +219,7 @@ export function DrawerPopup({
   desktopFrom,
   showBar = false,
   bottomSurface,
+  backdrop,
   portalProps,
   ...props
 }: DrawerPrimitive.Popup.Props & {
@@ -225,6 +229,7 @@ export function DrawerPopup({
   desktopFrom?: DrawerDesktopWidth;
   showBar?: boolean;
   bottomSurface?: string;
+  backdrop?: DrawerBackdropStyle;
   portalProps?: DrawerPrimitive.Portal.Props;
 }): React.ReactElement {
   const { position: contextPosition } = useContext(DrawerContext);
@@ -232,7 +237,7 @@ export function DrawerPopup({
 
   const popup = (
     <DrawerPortal {...portalProps}>
-      <DrawerBackdrop />
+      <DrawerBackdrop appearance={backdrop} />
       <DrawerViewport
         position={position}
         variant={variant}

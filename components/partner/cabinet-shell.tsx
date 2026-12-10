@@ -177,7 +177,7 @@ function CabinetNotifications({ unreadCount = 0 }: { unreadCount?: number }) {
         <CabinetIcon name="bell" />
         {hasUnread && <span aria-hidden="true" className={styles.notificationBadge}>{unreadCount > 99 ? "99+" : unreadCount}</span>}
       </DrawerTrigger>
-      <DrawerPopup aria-modal="true" variant="responsive" desktopFrom={800} showBar
+      <DrawerPopup aria-modal="true" variant="responsive" backdrop="dim" desktopFrom={800} showBar
         className={cn("mx-auto sm:max-w-[28rem]", partnerStyles.centeredSheet)}
         initialFocus={heading} finalFocus={bell}
       >

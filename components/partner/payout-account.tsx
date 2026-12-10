@@ -25,7 +25,7 @@ export function PayoutDetailsAction({ last4, children, className, variant, disab
       >
         {children}
       </DrawerTrigger>
-      <DrawerPopup aria-modal="true" variant="responsive" desktopFrom={800} showBar initialFocus={heading} finalFocus={trigger}
+      <DrawerPopup aria-modal="true" variant="responsive" backdrop="dim" desktopFrom={800} showBar initialFocus={heading} finalFocus={trigger}
         className={cn("mx-auto max-h-[min(86dvh,48rem)] max-w-full border-x sm:max-w-[32rem]", styles.centeredSheet)}
       >
         <DrawerHeader className="pt-6">

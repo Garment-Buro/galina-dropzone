@@ -485,11 +485,6 @@
   overflow: hidden;
 }
 
-:global([data-slot="drawer-backdrop"]):has(+ :global([data-slot="drawer-viewport"]) .aboutDrawer) {
-  background: #0009;
-  backdrop-filter: none;
-}
-
 .aboutGraphic {
   display: block;
   width: 100%;

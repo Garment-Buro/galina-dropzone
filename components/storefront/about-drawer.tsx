@@ -115,6 +115,7 @@ export function AboutDrawer({
       <DrawerPopup
         className={styles.aboutDrawer}
         variant="responsive"
+        backdrop="dim"
         showBar
         bottomSurface="var(--popover)"
         initialFocus={heading}

@@ -283,6 +283,7 @@ export function StorefrontAccount() {
       <Drawer open={open} onOpenChange={(next) => { if (!next) close(); }}>
         <DrawerPopup
           variant="responsive"
+          backdrop="dim"
           showBar
           bottomSurface="var(--popover)"
           className={`${storefront.aboutDrawer} ${styles.popup}`}
