@@ -43,6 +43,11 @@ export const activationSchema = partnerDetailsSchema.extend({
   payoutDetails: payoutDetailsSchema.optional(),
 });
 
+export const partnerDetailsUpdateSchema = activationSchema.omit({ password: true }).extend({
+  expectedOfferAcceptedAt: z.iso.datetime(),
+  signingCode: z.string().regex(/^[0-9]{6}$/),
+});
+
 export const profileUpdateSchema = z.strictObject({ action: z.literal("payout") });
 
 export const itemSchema = designSchema.extend({

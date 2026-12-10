@@ -6,10 +6,11 @@ import { requestPartnerEmailCode, verifyPartnerEmailCode } from "@/lib/server/pa
 import { getStorefrontProfile } from "@/lib/server/storefront-profile";
 import {
   activatePartner, createPartnerLink, getDashboard, getLegacyProfiles, getPartner, loginLegacyPartner, loginPartner, logoutPartner,
-  connectPayout, partnerSessionCookie, requirePartner, savePartnerItem, sessionMaxAge,
+  connectPayout, partnerSessionCookie, requirePartner, savePartnerItem, sessionMaxAge, updatePartnerDetails,
 } from "@/lib/server/partners";
 import {
-  activationSchema, emailCodeRequestSchema, emailCodeVerifySchema, itemSchema, linkSchema, loginSchema, orderSchema, profileUpdateSchema, uuidSchema, visitSchema,
+  activationSchema, emailCodeRequestSchema, emailCodeVerifySchema, itemSchema, linkSchema, loginSchema, orderSchema,
+  partnerDetailsUpdateSchema, profileUpdateSchema, uuidSchema, visitSchema,
 } from "@/lib/server/validation";
 
 export const runtime = "nodejs";
@@ -75,6 +76,8 @@ async function handle(request: NextRequest, context: RouteContext) {
         const partner = activatePartner(await read(request, activationSchema), token);
         return json({ partner }, 201);
       }
+      case "POST partner/details":
+        return json({ partner: updatePartnerDetails(await read(request, partnerDetailsUpdateSchema), token) });
       case "POST partner/email-code/request": {
         const { email } = await read(request, emailCodeRequestSchema);
         // The public Nginx endpoint overwrites X-Real-IP. Never trust a client-supplied forwarding chain.

@@ -2,9 +2,9 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { periods } from "./cabinet-metrics";
 import { CabinetPanel } from "./cabinet-shell";
+import { DocumentsSkeleton } from "./documents-view";
 import layout from "./cabinet.module.css";
 import styles from "./cabinet-skeleton.module.css";
-import documents from "./partner.module.css";
 
 type Section = "products" | "analytics" | "finance" | "documents";
 
@@ -193,33 +193,6 @@ function FinanceSkeleton() {
             <Skeleton className={styles.financeAction} />
           </div>
         </div>
-      </div>
-    </div>
-  );
-}
-
-function DocumentsSkeleton() {
-  return (
-    <div className={documents.workspaceLayout}>
-      <div className={documents.workspaceNav}>
-        <div className={documents.workspaceNavGroup}>
-          <div className={styles.documentGroupTitle}>
-            <Skeleton className="h-[.65rem] w-[5rem]" />
-          </div>
-          {[0, 1].map((index) => (
-            <div className={styles.documentLink} key={index}>
-              <Skeleton className="h-[.65rem] w-[10.75rem] max-w-4/5" />
-              <Skeleton className="size-[.65rem]" />
-            </div>
-          ))}
-        </div>
-      </div>
-      <div className={documents.documentArticle}>
-        <Skeleton className={styles.documentTitle} />
-        <div className={styles.documentText}>
-          {Array.from({ length: 10 }, (_, index) => <Skeleton key={index} />)}
-        </div>
-        <Skeleton className="h-[.66rem] w-[11rem] max-w-full" />
       </div>
     </div>
   );

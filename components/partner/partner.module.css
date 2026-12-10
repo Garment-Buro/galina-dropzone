@@ -153,73 +153,6 @@
 
 .dashboardContent { align-content: start; gap: 2rem; }
 
-.sectionTitle {
-  font-size: clamp(1.15rem, 4.2vw, 1.5rem);
-  font-weight: 800;
-  letter-spacing: -.04em;
-}
-
-.workspaceTitle { margin-bottom: 1.35rem; font-size: clamp(1.8rem, 5vw, 2.75rem); }
-
-.workspaceLayout {
-  display: grid;
-  align-items: start;
-  gap: 1rem;
-}
-
-.workspaceNav {
-  align-self: start;
-  min-width: 0;
-  max-height: min(16rem, 43dvh);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-xl);
-  background: var(--card);
-}
-
-.workspaceNavGroup + .workspaceNavGroup { border-top: 1px solid var(--border); }
-.workspaceNavGroup h2 { padding: .85rem .85rem .45rem; font-size: .74rem; font-weight: 800; }
-
-.workspaceNavGroup a {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: .45rem;
-  min-height: 2.7rem;
-  padding: .5rem .75rem;
-  border-inline-start: 2px solid transparent;
-  font-size: .83rem;
-  overflow-wrap: anywhere;
-}
-
-.workspaceNavGroup a svg { flex: none; }
-.workspaceNavGroup :is(a:hover, [aria-current="page"]) { background: var(--background); }
-.workspaceNavGroup [aria-current="page"] { border-inline-start-color: var(--accent); font-weight: 800; }
-.workspaceNavGroup a:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
-
-.navStatus {
-  display: block;
-  color: var(--muted-foreground);
-  font-size: .7rem;
-  font-weight: 500;
-}
-
-.navEmpty { padding: .25rem .85rem .85rem; font-size: .82rem; color: var(--muted-foreground); }
-
-.documentArticle {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: .8rem;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-xl);
-  padding: clamp(1rem, 4vw, 2rem);
-  font-size: .94rem;
-  line-height: 1.65;
-  overflow-wrap: anywhere;
-}
-
 .reportActions {
   display: flex;
   flex-wrap: wrap;
@@ -405,12 +338,6 @@
 
 @media (min-width: 650px) {
   .dashboardGrid { grid-template-columns: minmax(12rem, 29%) minmax(0, 1fr); }
-}
-
-@media (min-width: 720px) {
-  .workspaceLayout { grid-template-columns: minmax(14rem, 17rem) minmax(0, 1fr); }
-  .workspaceNav { position: sticky; top: 1rem; max-height: calc(100dvh - 2rem); }
-  .documentArticle { min-height: 15rem; }
 }
 
 @media (min-width: 800px) {

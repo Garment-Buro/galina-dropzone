@@ -113,6 +113,11 @@ export interface PartnerActivation extends Omit<PartnerDetails, "password"> {
   payoutDetails?: PartnerPayoutDetails;
 }
 
+export interface PartnerDetailsUpdate extends Omit<PartnerActivation, "password"> {
+  expectedOfferAcceptedAt: string;
+  signingCode: string;
+}
+
 export interface Utm {
   utm_source: string;
   utm_medium: string;

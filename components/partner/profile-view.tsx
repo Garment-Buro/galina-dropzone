@@ -1,5 +1,5 @@
 import {
-  BadgeCheck, CalendarDays, ChevronRight, CreditCard, FileText, LogOut, Scale, ShieldCheck, type LucideIcon,
+  BadgeCheck, CalendarDays, ChevronRight, CreditCard, FileText, LifeBuoy, LogOut, PencilLine, Scale, ShieldCheck, type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -22,6 +22,8 @@ import styles from "./profile.module.css";
 const verificationNames: Record<VerificationMethod, string> = {
   bank: "Банк", gosuslugi: "Госуслуги", support: "Поддержка",
 };
+const supportEmail = "info@garment-buro.ru";
+const profileRegistration = `${routes.register}?from=profile`;
 
 function ProfileIdentity({ avatar, children }: { avatar: ReactNode; children: ReactNode }) {
   return (
@@ -105,22 +107,25 @@ export function ProfileSkeleton() {
         </ProfileIdentity>
       )}
       fields={(
-        <dl className={styles.details}>
-          {[0, 1, 2].map((row) => (
-            <ProfileDetailRow key={row} icon={icon} label={<Skeleton className={styles.skeletonLabel} />}>
-              <Skeleton className={styles.skeletonValue} />
-            </ProfileDetailRow>
-          ))}
-        </dl>
+        <>
+          <dl className={styles.details}>
+            {[0, 1, 2].map((row) => (
+              <ProfileDetailRow key={row} icon={icon} label={<Skeleton className={styles.skeletonLabel} />}>
+                <Skeleton className={styles.skeletonValue} />
+              </ProfileDetailRow>
+            ))}
+          </dl>
+          <div className={styles.detailsActions}><Skeleton className={styles.editAction} /></div>
+        </>
       )}
       actions={(
         <div className={styles.actions}>
-          {[0, 1, 2].map((row) => (
+          {[0, 1, 2, 3].map((row) => (
             <div className={styles.actionRow} key={row}>
               {icon}
               <div className={styles.actionCopy}>
                 <Skeleton className={styles.skeletonActionTitle} />
-                {row === 0 && <Skeleton className={styles.skeletonActionDetail} />}
+                {(row === 0 || row === 2) && <Skeleton className={styles.skeletonActionDetail} />}
               </div>
             </div>
           ))}
@@ -190,6 +195,7 @@ export function PartnerProfileView({ partner, loadError }: {
 
   const pageError = loadError || error;
   const confirmEmail = partner.email && !partner.verifiedEmail;
+  const canEdit = partner.profileComplete && partner.verifiedEmail && partner.email && partner.offerAcceptedAt;
   const emailDomain = partner.email?.lastIndexOf("@") ?? -1;
   const hasDetails = partner.birthDate || partner.age !== null || partner.taxStatus || partner.verificationMethod || partner.parentConsent;
   const payoutStatus = partner.payoutLast4 ? `Счёт •• ${partner.payoutLast4}` : "Не добавлены";
@@ -239,13 +245,18 @@ export function PartnerProfileView({ partner, loadError }: {
                 )}
               </dl>
             ) : <p className={styles.empty}>Данные профиля пока не заполнены.</p>}
-            {(confirmEmail || !partner.profileComplete) && (
+            {(confirmEmail || !partner.profileComplete || canEdit) && (
               <div className={styles.detailsActions}>
                 {confirmEmail && (
                   <Button variant="outline" render={<Link href={partnerEmailHref("profile")} />}>Подтвердить почту</Button>
                 )}
                 {!partner.profileComplete && (
-                  <Button render={<Link href={`${routes.register}?from=profile`} />}>Заполнить данные партнёра</Button>
+                  <Button render={<Link href={profileRegistration} />}>Заполнить данные партнёра</Button>
+                )}
+                {canEdit && (
+                  <Button variant="outline" className={styles.editAction} render={<Link href={profileRegistration + "&edit=1"} />}>
+                    <PencilLine aria-hidden="true" /> Изменить данные
+                  </Button>
                 )}
               </div>
             )}
@@ -262,6 +273,9 @@ export function PartnerProfileView({ partner, loadError }: {
             ) : <div className={styles.actionRow}>{payoutContent}</div>}
             <Button variant="ghost" className={styles.actionRow} render={<CabinetLink href={routes.partnerDocuments} />}>
               <ActionRowContent icon={FileText} label="Документы и политики" chevron />
+            </Button>
+            <Button variant="ghost" className={styles.actionRow} render={<a href={`mailto:${supportEmail}`} />}>
+              <ActionRowContent icon={LifeBuoy} label="Поддержка" detail={supportEmail} chevron />
             </Button>
             <Button variant="ghost" className={`${styles.actionRow} ${styles.logout}`}
               disabled={pending} aria-busy={pending || undefined} onClick={() => void logout()}

@@ -1,5 +1,5 @@
 import type {
-  Order, OrderInput, PartnerActivation, PartnerDashboard, PartnerItem, PartnerItemInput,
+  Order, OrderInput, PartnerActivation, PartnerDashboard, PartnerDetailsUpdate, PartnerItem, PartnerItemInput,
   PartnerLink, PartnerProfile, PartnerCredentials, LegacyIdentityId, legacyIdentities, Utm, VisitInput,
 } from "@/lib/contracts";
 import {
@@ -79,6 +79,8 @@ export const api = {
   session: () => request<{ partner: PartnerProfile | null }>("partner/session"),
   me,
   activate: (input: PartnerActivation) => request<{ partner: PartnerProfile }>("partner/activate", input).then(refreshProfile),
+  updatePartnerDetails: (input: PartnerDetailsUpdate) =>
+    request<{ partner: PartnerProfile }>("partner/details", input).then(refreshProfile),
   login: (input: PartnerCredentials) => request<{ partner: PartnerProfile }>("partner/login", input).then(refreshProfile),
   requestPartnerEmailCode: (email: string, signal?: AbortSignal) =>
     request<{ challengeId: string; resendAt: string }>("partner/email-code/request", { email }, "POST", signal),

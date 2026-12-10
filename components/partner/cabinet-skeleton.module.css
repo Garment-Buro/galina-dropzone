@@ -55,29 +55,9 @@
 .incomeChart { --skeleton-fill: #fbfbfb21; --skeleton-radius: .375em .375em 0 0; }
 .financeAction { --skeleton-radius: 0; height: calc(2.5 * var(--cabinet-type)); }
 
-.documentGroupTitle { display: grid; min-height: 2.41rem; align-items: center; padding-inline: .85rem; }
-.documentLink { display: flex; min-height: 2.7rem; justify-content: space-between; align-items: center; gap: .45rem; padding: .5rem .75rem; border-inline-start: 2px solid transparent; }
-.documentTitle { width: min(100%, 15rem); height: 1.1rem; margin-block: clamp(.4rem, 1vw, .65rem); }
-.documentText { display: grid; grid-auto-rows: 1.55rem; align-items: center; margin-block: .2rem; }
-.documentText > * { height: .64rem; }
-.documentText > :nth-child(4n) { width: 92%; }
-.documentText > :last-child { width: 64%; }
-
-@media (min-width: 500px) {
-  .documentText { grid-auto-rows: 1.45rem; }
-  .documentText > :nth-child(n + 9) { display: none; }
-  .documentText > :nth-child(8) { width: 64%; }
-}
-
 @media (min-width: 640px) {
   .productGrid > :nth-child(3) { display: flex; }
   .tileLabel { height: 1em; }
-}
-
-@media (min-width: 720px) {
-  .documentText { grid-auto-rows: 1.55rem; }
-  .documentText > :nth-child(n + 6) { display: none; }
-  .documentText > :nth-child(5) { width: 64%; }
 }
 
 @media (min-width: 1024px) {

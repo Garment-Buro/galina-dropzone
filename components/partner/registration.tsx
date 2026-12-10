@@ -14,7 +14,7 @@ import {
   demoCommissionRate, routes, type PartnerDetails, type PartnerPayoutDetails, type PartnerProfile, type TaxStatus,
   type VerificationMethod,
 } from "@/lib/contracts";
-import { formatPartnerAge, partnerAge, partnerDetailsSchema, payoutDetailsSchema } from "@/lib/partner-account";
+import { demoSigningCode, formatPartnerAge, partnerAge, partnerDetailsSchema, payoutDetailsSchema } from "@/lib/partner-account";
 import { documents, type DocumentId } from "@/lib/partner-documents";
 import { cn } from "@/lib/utils";
 import {
@@ -30,6 +30,8 @@ import styles from "./registration.module.css";
 
 type Stage = "status" | "verification" | "details" | "payout" | "terms" | "complete";
 type RegistrationIdentity = Omit<PartnerDetails, "password">;
+type EditingProfile = Pick<PartnerProfile, "name" | "birthDate" | "taxStatus" | "verificationMethod" | "payoutLast4">
+  & { offerAcceptedAt: string };
 type DemoTaxDetails = { inn: string; ogrnip: string };
 type FieldName = "name" | "birthDate" | keyof PartnerPayoutDetails | "demo-inn" | "demo-ogrnip" | "signingCode";
 type FieldError = { field: FieldName; message: string };
@@ -45,7 +47,6 @@ const sheetTitles: Record<Exclude<Sheet, DocumentId>, string> = {
   method: "Способ подтверждения",
   signingCode: "Подтверди кодом",
 };
-const demoSigningCode = "246810";
 const demoTaxDefaults: DemoTaxDetails = { inn: "770123456703", ogrnip: "326774600012345" };
 const emptyPayoutDetails: PartnerPayoutDetails = { bankBik: "", accountNumber: "" };
 const personalDetailsSchema = partnerDetailsSchema.pick({ name: true, birthDate: true });
@@ -61,16 +62,16 @@ function fieldProgress(value: string, fullLength: number) {
   return Math.min(1, value.trim().length / fullLength);
 }
 
-export function PartnerRegistration({ backHref, email }: { backHref: string; email: string }) {
+export function PartnerRegistration({ backHref, email, editProfile }: { backHref: string; email: string; editProfile?: EditingProfile }) {
   preload("/ui-kit/InterVariable.woff2", { as: "font", type: "font/woff2", crossOrigin: "anonymous" });
 
-  const [stage, setStage] = useState<Stage>("status");
+  const [stage, setStage] = useState<Stage>(editProfile?.taxStatus ? "details" : "status");
   const [sheet, setSheet] = useState<Sheet | null>(null);
-  const [taxStatus, setTaxStatus] = useState<TaxStatus | null>(null);
-  const [method, setMethod] = useState<VerificationMethod>("bank");
-  const [methodDraft, setMethodDraft] = useState<VerificationMethod>("bank");
-  const [name, setName] = useState("");
-  const [birthDateText, setBirthDateText] = useState("");
+  const [taxStatus, setTaxStatus] = useState<TaxStatus | null>(editProfile?.taxStatus ?? null);
+  const [method, setMethod] = useState<VerificationMethod>(editProfile?.verificationMethod ?? "bank");
+  const [methodDraft, setMethodDraft] = useState(method);
+  const [name, setName] = useState(editProfile?.name ?? "");
+  const [birthDateText, setBirthDateText] = useState(editProfile?.birthDate?.split("-").reverse().join(".") ?? "");
   const [demoTaxDetails, setDemoTaxDetails] = useState(demoTaxDefaults);
   const [identity, setIdentity] = useState<RegistrationIdentity | null>(null);
   const [offerConsent, setOfferConsent] = useState(false);
@@ -90,6 +91,7 @@ export function PartnerRegistration({ backHref, email }: { backHref: string; ema
   const payoutAction = useRef<HTMLButtonElement>(null);
   const previousStage = useRef<Stage>(stage);
   const activationInFlight = useRef(false);
+  const completionHref = editProfile ? routes.partnerProfile : routes.partner;
   const age = identity ? partnerAge(identity.birthDate) : null;
   const currentStatus = taxStatus === null ? null : partnerStatusOptions[taxStatus];
   const isSigning = sheet === "signingCode";
@@ -152,6 +154,8 @@ export function PartnerRegistration({ backHref, email }: { backHref: string; ema
     if (status === taxStatus) return;
     setTaxStatus(status);
     setOfferConsent(false);
+    setDataConsent(false);
+    setParentConsent(false);
     setSelfEmployedVerified(false);
     setPayoutDetails(emptyPayoutDetails);
     setDemoReceipts(false);
@@ -279,18 +283,21 @@ export function PartnerRegistration({ backHref, email }: { backHref: string; ema
     if (code !== demoSigningCode) {
       showFieldError(event.currentTarget, "signingCode", code.length < 6
         ? "Введи код из шести цифр."
-        : "Проверь код. В демо используется 246810.");
+        : `Проверь код. В демо используется ${demoSigningCode}.`);
       return;
     }
     activationInFlight.current = true;
     setPending(true);
     setError("");
     try {
-      const { partner } = await api.activate({
+      const request = {
         ...identity, verificationMethod: method, taxStatus,
         offerConsent, dataConsent, parentConsent, selfEmployedVerified,
         ...(payoutEntered ? { payoutDetails } : {}),
-      });
+      };
+      const { partner } = editProfile
+        ? await api.updatePartnerDetails({ ...request, expectedOfferAcceptedAt: editProfile.offerAcceptedAt, signingCode: code })
+        : await api.activate(request);
       setPartner(partner);
       setSheet(null);
       setCode("");
@@ -360,7 +367,7 @@ export function PartnerRegistration({ backHref, email }: { backHref: string; ema
           />
           {error && <p className={styles.error} role="alert">{error}</p>}
           <PrimaryAction className={styles.primary} type="submit" disabled={pending}>
-            {pending ? "Подписываем…" : "Подписать договор"}
+            {pending ? "Подписываем…" : editProfile ? "Подписать и сохранить" : "Подписать договор"}
           </PrimaryAction>
         </form>
       );
@@ -372,20 +379,28 @@ export function PartnerRegistration({ backHref, email }: { backHref: string; ema
     ? documents[sheet as DocumentId].title
     : sheetTitles[sheet as Exclude<Sheet, DocumentId>];
   const stageCopy = {
-    status: { title: "Данные партнёра", description: "Выбери статус для договора и выплат." },
+    status: { title: "Данные партнёра", description: editProfile
+      ? "Проверь статус. Чтобы сохранить изменения, подпиши документы заново."
+      : "Выбери статус для договора и выплат." },
     verification: { title: "Подтверди своё ИП", description: "Выбери способ подтверждения. Заполнишь данные на следующем шаге.", navigation: "Данные ИП" },
     details: {
-      title: currentStatus?.detailsTitle, description: currentStatus?.detailsDescription,
+      title: editProfile ? "Измени данные партнёра" : currentStatus?.detailsTitle,
+      description: editProfile ? "Чтобы сохранить изменения, подпиши документы заново." : currentStatus?.detailsDescription,
       navigation: taxStatus === "ip" ? "Данные ИП" : taxStatus === "self" ? "Данные самозанятого" : "Данные партнёра",
     },
     payout: {
       title: taxStatus === "self" ? "Счёт и чеки" : "Счёт для выплат",
-      description: "Используй вымышленные реквизиты. Если счёт добавишь позже, оставь оба поля пустыми.",
+      description: editProfile?.payoutLast4
+        ? `Оставь поля пустыми, чтобы сохранить счёт •• ${editProfile.payoutLast4}. Для замены используй вымышленные реквизиты.`
+        : "Используй вымышленные реквизиты. Если счёт добавишь позже, оставь оба поля пустыми.",
     },
-    terms: { title: "Условия партнёрства", description: "Главное перед подписанием.", navigation: "Условия партнёрства" },
+    terms: { title: "Условия партнёрства", description: editProfile
+      ? "Подтверди согласия и подпиши документы с обновлёнными данными."
+      : "Главное перед подписанием.", navigation: "Условия партнёрства" },
     complete: {
-      title: <>Всё готово<br />к продажам</>,
-      description: <>Партнёрство оформлено.<br />Товары, продажи и вознаграждение — в твоём кабинете.</>,
+      title: editProfile ? "Данные обновлены" : <>Всё готово<br />к продажам</>,
+      description: editProfile ? "Подписанные документы доступны в профиле."
+        : <>Партнёрство оформлено.<br />Товары, продажи и вознаграждение — в твоём кабинете.</>,
     },
   }[stage];
 
@@ -401,8 +416,9 @@ export function PartnerRegistration({ backHref, email }: { backHref: string; ema
             )}
             {stageCopy.navigation && <span>{isSigning ? "Подписание договора" : stageCopy.navigation}</span>}
             <Button
-              variant="secondary" size="icon-lg" className={styles.close} aria-label="Закрыть регистрацию"
-              render={<Link href={stage === "complete" ? routes.partner : backHref} />}
+              variant="secondary" size="icon-lg" className={styles.close}
+              aria-label={editProfile ? "Закрыть изменение данных" : "Закрыть регистрацию"}
+              render={<Link href={stage === "complete" ? completionHref : backHref} />}
             ><X aria-hidden="true" /></Button>
           </header>
           {stage !== "status" && stage !== "complete" && (
@@ -620,14 +636,14 @@ export function PartnerRegistration({ backHref, email }: { backHref: string; ema
             {stage === "complete" && partner && (
               <RegistrationStep footer={
                 <RegistrationFooter caption={<Link href={routes.partnerDocuments}>Мои документы</Link>}>
-                  <Button className={styles.primary} render={<Link href={routes.partner} />}>
-                    Открыть кабинет <ArrowRight aria-hidden="true" />
+                  <Button className={styles.primary} render={<Link href={completionHref} />}>
+                    {editProfile ? "Вернуться в профиль" : "Открыть кабинет"} <ArrowRight aria-hidden="true" />
                   </Button>
                 </RegistrationFooter>
               }>
                 <ul className={styles.completedItems}>
-                  <li><RegistrationNote icon={CheckCircle2} success>Данные партнёра заполнены</RegistrationNote></li>
-                  <li><RegistrationNote icon={CheckCircle2} success>Договор подписан в демо и сохранён</RegistrationNote></li>
+                  <li><RegistrationNote icon={CheckCircle2} success>{editProfile ? "Изменения сохранены" : "Данные партнёра заполнены"}</RegistrationNote></li>
+                  <li><RegistrationNote icon={CheckCircle2} success>{editProfile ? "Документы подписаны повторно" : "Договор подписан в демо и сохранён"}</RegistrationNote></li>
                   {partner.selfEmployedVerified && <li><RegistrationNote icon={CheckCircle2} success>Самозанятость подтверждена в демо</RegistrationNote></li>}
                   {demoReceipts && <li><RegistrationNote icon={CheckCircle2} success>Подключение чеков проверено в демо</RegistrationNote></li>}
                   {partner.payoutLast4 && (

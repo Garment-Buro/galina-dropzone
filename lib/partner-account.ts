@@ -2,6 +2,7 @@ import { z } from "zod";
 
 export const partnerPasswordMinLength = 12;
 export const partnerPasswordMaxLength = 128;
+export const demoSigningCode = "246810";
 
 const localDate = new Intl.DateTimeFormat("sv-SE", {
   timeZone: "Europe/Minsk", year: "numeric", month: "2-digit", day: "2-digit",
