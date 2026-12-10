@@ -5,6 +5,7 @@ import { useRef, type ReactNode } from "react";
 import { Button, type ButtonProps } from "@/components/ui/button";
 import { Drawer, DrawerClose, DrawerDescription, DrawerHeader, DrawerPanel, DrawerPopup, DrawerTitle, DrawerTrigger } from "@/components/ui/drawer";
 import { routes, type PartnerProfile } from "@/lib/contracts";
+import { getPayoutRegistrationIdentity } from "@/lib/partner-account";
 import { partnerEmailHref } from "@/lib/partner-email-route";
 import { cn } from "@/lib/utils";
 import styles from "./partner.module.css";
@@ -12,12 +13,14 @@ import styles from "./partner.module.css";
 export const cabinetSupportEmail = "info@garment-buro.ru";
 
 export function getPayoutSetupAction(partner: PartnerProfile, from: "profile" | "finance") {
-  if (!partner.profileComplete || (partner.email && partner.verifiedEmail && partner.offerAcceptedAt)) {
-    const edit = partner.profileComplete ? "&edit=1" : "";
-    return { href: `${routes.register}?from=${from}${edit}`, label: "Заполнить реквизиты" };
-  }
+  const registration = `${routes.register}?from=${from}`;
   if (partner.email && !partner.verifiedEmail) {
     return { href: partnerEmailHref("profile"), label: "Подтвердить почту" };
+  }
+  if (!partner.profileComplete) return { href: registration, label: "Заполнить данные для выплат" };
+  if (getPayoutRegistrationIdentity(partner)) return { href: registration + "&payout=1", label: "Заполнить реквизиты" };
+  if (partner.email && partner.verifiedEmail && partner.offerAcceptedAt) {
+    return { href: registration + "&edit=1", label: "Обновить данные для выплат" };
   }
   return { href: `mailto:${cabinetSupportEmail}`, label: "Добавить через поддержку" };
 }

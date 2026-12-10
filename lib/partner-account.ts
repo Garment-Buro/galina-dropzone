@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { PartnerProfile } from "@/lib/contracts";
 
 export const partnerPasswordMinLength = 12;
 export const partnerPasswordMaxLength = 128;
@@ -50,3 +51,12 @@ export const payoutDetailsSchema = z.strictObject({
   bankBik: z.string().regex(/^[0-9]{9}$/, "БИК банка должен содержать 9 цифр."),
   accountNumber: z.string().regex(/^[0-9]{20}$/, "Номер счёта должен содержать 20 цифр."),
 });
+
+export function getPayoutRegistrationIdentity(partner: PartnerProfile) {
+  const { email, name, birthDate, taxStatus, verificationMethod, offerAcceptedAt, parentConsent, selfEmployedVerified } = partner;
+  if (!partner.profileComplete || !partner.verifiedEmail || !offerAcceptedAt
+    || !email || !name || !birthDate || !taxStatus || !verificationMethod
+    || (taxStatus === "self" && !selfEmployedVerified)) return;
+
+  return { email, name, birthDate, taxStatus, verificationMethod, offerAcceptedAt, parentConsent, selfEmployedVerified, payoutLast4: partner.payoutLast4 };
+}

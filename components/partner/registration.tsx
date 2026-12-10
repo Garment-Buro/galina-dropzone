@@ -14,7 +14,7 @@ import {
   demoCommissionRate, routes, type PartnerDetails, type PartnerPayoutDetails, type PartnerProfile, type TaxStatus,
   type VerificationMethod,
 } from "@/lib/contracts";
-import { demoSigningCode, formatPartnerAge, partnerAge, partnerDetailsSchema, payoutDetailsSchema } from "@/lib/partner-account";
+import { demoSigningCode, formatPartnerAge, type getPayoutRegistrationIdentity, partnerAge, partnerDetailsSchema, payoutDetailsSchema } from "@/lib/partner-account";
 import { documents, type DocumentId } from "@/lib/partner-documents";
 import { cn } from "@/lib/utils";
 import {
@@ -32,6 +32,7 @@ type Stage = "status" | "verification" | "details" | "payout" | "terms" | "compl
 type RegistrationIdentity = Omit<PartnerDetails, "password">;
 type EditingProfile = Pick<PartnerProfile, "name" | "birthDate" | "taxStatus" | "verificationMethod" | "payoutLast4">
   & { offerAcceptedAt: string };
+type PayoutSetup = NonNullable<ReturnType<typeof getPayoutRegistrationIdentity>>;
 type DemoTaxDetails = { inn: string; ogrnip: string };
 type FieldName = "name" | "birthDate" | keyof PartnerPayoutDetails | "demo-inn" | "demo-ogrnip" | "signingCode";
 type FieldError = { field: FieldName; message: string };
@@ -62,10 +63,16 @@ function fieldProgress(value: string, fullLength: number) {
   return Math.min(1, value.trim().length / fullLength);
 }
 
-export function PartnerRegistration({ backHref, email, editProfile }: { backHref: string; email: string; editProfile?: EditingProfile }) {
+export function PartnerRegistration({ backHref, email, editProfile: profileEdit, setupPayout }: {
+  backHref: string;
+  email: string;
+  editProfile?: EditingProfile;
+  setupPayout?: PayoutSetup;
+}) {
   preload("/ui-kit/InterVariable.woff2", { as: "font", type: "font/woff2", crossOrigin: "anonymous" });
 
-  const [stage, setStage] = useState<Stage>("status");
+  const editProfile = setupPayout ?? profileEdit;
+  const [stage, setStage] = useState<Stage>(setupPayout ? "payout" : "status");
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const [taxStatus, setTaxStatus] = useState<TaxStatus | null>(editProfile?.taxStatus ?? null);
   const [method, setMethod] = useState<VerificationMethod>(editProfile?.verificationMethod ?? "bank");
@@ -73,11 +80,13 @@ export function PartnerRegistration({ backHref, email, editProfile }: { backHref
   const [name, setName] = useState(editProfile?.name ?? "");
   const [birthDateText, setBirthDateText] = useState(editProfile?.birthDate?.split("-").reverse().join(".") ?? "");
   const [demoTaxDetails, setDemoTaxDetails] = useState(demoTaxDefaults);
-  const [identity, setIdentity] = useState<RegistrationIdentity | null>(null);
+  const [identity, setIdentity] = useState<RegistrationIdentity | null>(setupPayout
+    ? { name: setupPayout.name, birthDate: setupPayout.birthDate, email: setupPayout.email }
+    : null);
   const [offerConsent, setOfferConsent] = useState(false);
   const [dataConsent, setDataConsent] = useState(false);
-  const [parentConsent, setParentConsent] = useState(false);
-  const [selfEmployedVerified, setSelfEmployedVerified] = useState(false);
+  const [parentConsent, setParentConsent] = useState(setupPayout?.parentConsent ?? false);
+  const [selfEmployedVerified, setSelfEmployedVerified] = useState(setupPayout?.selfEmployedVerified ?? false);
   const [payoutDetails, setPayoutDetails] = useState(emptyPayoutDetails);
   const [demoReceipts, setDemoReceipts] = useState(false);
   const [code, setCode] = useState("");
@@ -99,12 +108,12 @@ export function PartnerRegistration({ backHref, email, editProfile }: { backHref
   const payoutEntered = Boolean(payoutDetails.bankBik || payoutDetails.accountNumber);
   const canSign = Boolean(identity && currentStatus && age !== null && offerConsent && dataConsent
     && (age >= 18 || parentConsent) && (taxStatus !== "self" || selfEmployedVerified));
+  const accountProgress = (fieldProgress(payoutDetails.bankBik, 9) + fieldProgress(payoutDetails.accountNumber, 20)) / 2;
   const dataProgress = {
     status: 0,
     verification: .12 + .08 * Number(methodConfirmed),
     details: .22 + .24 * (fieldProgress(name, 12) + fieldProgress(birthDateText.replace(/\D/g, ""), 8)),
-    payout: .76 + .08 * (fieldProgress(payoutDetails.bankBik, 9) + fieldProgress(payoutDetails.accountNumber, 20))
-      + .04 * Number(demoReceipts),
+    payout: setupPayout ? accountProgress : .76 + .16 * accountProgress + .04 * Number(demoReceipts),
     terms: 1,
     complete: 1,
   }[stage];
@@ -265,7 +274,7 @@ export function PartnerRegistration({ backHref, email, editProfile }: { backHref
 
   function savePayout(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (payoutEntered) {
+    if (setupPayout || payoutEntered) {
       const result = payoutDetailsSchema.safeParse(payoutDetails);
       if (!result.success) {
         const issue = result.error.issues[0];
@@ -389,8 +398,8 @@ export function PartnerRegistration({ backHref, email, editProfile }: { backHref
       navigation: taxStatus === "ip" ? "Данные ИП" : taxStatus === "self" ? "Данные самозанятого" : "Данные партнёра",
     },
     payout: {
-      title: taxStatus === "self" ? "Счёт и чеки" : "Счёт для выплат",
-      description: editProfile?.payoutLast4
+      title: !setupPayout && taxStatus === "self" ? "Счёт и чеки" : "Счёт для выплат",
+      description: setupPayout ? "Введи БИК банка и номер тестового счёта для выплат." : editProfile?.payoutLast4
         ? `Оставь поля пустыми, чтобы сохранить счёт •• ${editProfile.payoutLast4}. Для замены используй вымышленные реквизиты.`
         : "Используй вымышленные реквизиты. Если счёт добавишь позже, оставь оба поля пустыми.",
     },
@@ -398,7 +407,7 @@ export function PartnerRegistration({ backHref, email, editProfile }: { backHref
       ? "Подтверди согласия и подпиши документы с обновлёнными данными."
       : "Главное перед подписанием.", navigation: "Условия партнёрства" },
     complete: {
-      title: editProfile ? "Данные обновлены" : <>Всё готово<br />к продажам</>,
+      title: setupPayout ? "Реквизиты добавлены" : editProfile ? "Данные обновлены" : <>Всё готово<br />к продажам</>,
       description: editProfile ? "Подписанные документы доступны в профиле."
         : <>Партнёрство оформлено.<br />Товары, продажи и вознаграждение — в твоём кабинете.</>,
     },
@@ -409,7 +418,7 @@ export function PartnerRegistration({ backHref, email, editProfile }: { backHref
       <div className={styles.container}>
         <main className={styles.surface}>
           <header className={styles.top}>
-            {stage !== "status" && stage !== "complete" && (
+            {stage !== "status" && stage !== "complete" && !(setupPayout && stage === "payout") && (
               <Button variant="ghost" size="icon-lg" className={styles.back} onClick={goBack} aria-label="Назад">
                 <ChevronLeft aria-hidden="true" />
               </Button>
@@ -417,12 +426,12 @@ export function PartnerRegistration({ backHref, email, editProfile }: { backHref
             {stageCopy.navigation && <span>{isSigning ? "Подписание договора" : stageCopy.navigation}</span>}
             <Button
               variant="secondary" size="icon-lg" className={styles.close}
-              aria-label={editProfile ? "Закрыть изменение данных" : "Закрыть регистрацию"}
+              aria-label={setupPayout ? "Закрыть ввод реквизитов" : editProfile ? "Закрыть изменение данных" : "Закрыть регистрацию"}
               render={<Link href={stage === "complete" ? completionHref : backHref} />}
             ><X aria-hidden="true" /></Button>
           </header>
           {stage !== "status" && stage !== "complete" && (
-            <RegistrationProgress step={progressStep} fraction={progressFraction} />
+            <RegistrationProgress step={progressStep} fraction={progressFraction} firstLabel={setupPayout ? "Реквизиты" : undefined} />
           )}
           <div className={styles.layout} data-stage={stage} data-tax-status={taxStatus ?? undefined}>
             <div className={styles.intro}>
@@ -549,12 +558,12 @@ export function PartnerRegistration({ backHref, email, editProfile }: { backHref
               }>
                 <RegistrationCard className={styles.accountCard}>
                   <RegistrationField
-                    label="БИК банка" name="bankBik" layout="credential" inputMode="numeric" autoComplete="off"
+                    label="БИК банка" name="bankBik" layout="credential" inputMode="numeric" autoComplete="off" required={Boolean(setupPayout)}
                     placeholder="9 цифр" value={payoutDetails.bankBik} error={fieldMessage("bankBik")}
                     onChange={(event) => updatePayoutField("bankBik", event.target.value)}
                   />
                   <RegistrationField
-                    label="Номер счёта" name="accountNumber" layout="credential" inputMode="numeric" autoComplete="off"
+                    label="Номер счёта" name="accountNumber" layout="credential" inputMode="numeric" autoComplete="off" required={Boolean(setupPayout)}
                     placeholder="20 цифр" value={payoutDetails.accountNumber} error={fieldMessage("accountNumber")}
                     onChange={(event) => updatePayoutField("accountNumber", event.target.value)}
                   />
@@ -595,7 +604,10 @@ export function PartnerRegistration({ backHref, email, editProfile }: { backHref
                 {taxStatus === "self" && (
                   <RegistrationCard className={styles.termsSelfSummary}>
                     <strong>{identity.name}</strong>
-                    <p>Тестовый ИНН {demoTaxDetails.inn}{payoutEntered && ` · счёт •• ${payoutDetails.accountNumber.slice(-4)}`}</p>
+                    <p>
+                      {setupPayout ? `Счёт •• ${payoutDetails.accountNumber.slice(-4)}`
+                        : `Тестовый ИНН ${demoTaxDetails.inn}${payoutEntered ? ` · счёт •• ${payoutDetails.accountNumber.slice(-4)}` : ""}`}
+                    </p>
                     <RegistrationNote icon={CheckCircle2} success>
                       {demoReceipts ? "Самозанятость и чеки проверены в демо" : "Самозанятость проверена в демо"}
                     </RegistrationNote>

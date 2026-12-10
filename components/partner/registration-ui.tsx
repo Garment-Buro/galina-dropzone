@@ -266,9 +266,12 @@ export function VerificationChoices({ value, onChange }: {
   );
 }
 
-const progressLabels = ["Данные", "Условия", "Подпись"];
-
-export function RegistrationProgress({ step, fraction }: { step: number; fraction: number }) {
+export function RegistrationProgress({ step, fraction, firstLabel = "Данные" }: {
+  step: number;
+  fraction: number;
+  firstLabel?: string;
+}) {
+  const progressLabels = [firstLabel, "Условия", "Подпись"];
   return (
     <ol className={styles.progress} aria-label="Этапы регистрации">
       {progressLabels.map((label, index) => {
