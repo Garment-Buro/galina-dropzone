@@ -172,7 +172,8 @@ export function CustomerOrdersView({ orders, history }: { orders: CustomerOrder[
           description="Здесь появятся доставленные и отменённые заказы." />
       ) : (
         <CustomerEmpty variant="orders" title="Нет активных заказов"
-          description="Здесь появятся заказы, которые ещё в работе." action={{ href: routes.catalog, label: "В каталог" }} />
+          description="Здесь появятся заказы, которые ещё в работе."
+          action={{ href: routes.catalog, label: "В каталог", variant: "secondary" }} />
       )}
     </div>
   );

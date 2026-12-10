@@ -1,7 +1,8 @@
-import { ArrowRight, Bookmark, History, Package, Shirt, ShoppingBag } from "lucide-react";
+import { ArrowRight, Bookmark, ChevronRight, History, Package, Shirt, ShoppingBag } from "lucide-react";
 import Link from "next/link";
 import { useId } from "react";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import styles from "./customer.module.css";
 
 const icons = {
@@ -16,10 +17,12 @@ export function CustomerEmpty({ variant, title, description, action }: {
   variant: keyof typeof icons;
   title: string;
   description: string;
-  action?: { href: string; label: string };
+  action?: { href: string; label: string; variant?: "secondary" };
 }) {
   const heading = useId();
   const Icon = icons[variant];
+  const secondary = action?.variant === "secondary";
+  const ActionIcon = secondary ? ChevronRight : ArrowRight;
 
   return (
     <section className={styles.emptyState} aria-labelledby={heading}>
@@ -29,8 +32,10 @@ export function CustomerEmpty({ variant, title, description, action }: {
         <p>{description}</p>
       </div>
       {action && (
-        <Button size="lg" className={styles.emptyAction} render={<Link href={action.href} />}>
-          {action.label} <ArrowRight aria-hidden="true" />
+        <Button size="lg" variant={action.variant} className={cn(styles.emptyAction, secondary && styles.emptyActionSecondary)}
+          render={<Link href={action.href} />}
+        >
+          {action.label} <ActionIcon aria-hidden="true" />
         </Button>
       )}
     </section>

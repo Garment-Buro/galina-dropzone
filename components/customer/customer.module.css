@@ -64,6 +64,18 @@
   font-weight: 650;
   white-space: normal;
 }
+.emptyState .emptyActionSecondary {
+  --ring: var(--foreground);
+  min-inline-size: 0;
+  gap: .3em;
+  padding-inline: 1.05em .8em;
+  border-radius: 999px;
+  background-color: var(--cabinet-control-surface);
+  color: var(--foreground);
+}
+.emptyState .emptyActionSecondary:is(:hover, :active, [data-pressed]) {
+  background-color: color-mix(in srgb, var(--cabinet-control-surface), var(--foreground) 7%);
+}
 
 .banner { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .7em; padding: 1em; }
 .banner h2 { font-size: 1em; font-weight: 750; }

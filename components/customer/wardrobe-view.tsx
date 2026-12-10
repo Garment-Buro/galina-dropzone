@@ -129,7 +129,7 @@ export function CustomerWardrobeView({ orders, configurations, filter, onDelete 
         <CustomerEmpty variant={filter === "purchased" ? "purchases" : "wardrobe"}
           title={filter === "purchased" ? "Пока нет покупок" : "Шкаф пока пуст"}
           description={filter === "purchased" ? "Здесь будут вещи из оплаченных заказов." : "Здесь будут вещи из заказов и сохранённые конфигурации."}
-          action={{ href: routes.catalog, label: "В каталог" }} />
+          action={{ href: routes.catalog, label: "В каталог", variant: "secondary" }} />
       )}
     </div>
   );
