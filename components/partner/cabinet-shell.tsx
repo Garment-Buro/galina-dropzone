@@ -50,23 +50,20 @@ export type CabinetSection = (typeof tabs)[number]["section"];
 
 type NavPointer = PointerEvent<HTMLUListElement>;
 type NavPreview = { index: number; offset: number };
-type NavGesture = { id: number; x: number; y: number; index: number; preview: NavPreview | null };
+type NavGesture = { id: number; x: number; y: number; index: number; dragging: boolean };
 const dragThreshold = 4;
 
-function tabPreview({ currentTarget, clientX, clientY }: NavPointer): NavPreview | null {
-  const { left, right, top, bottom, width } = currentTarget.getBoundingClientRect();
-  if (clientX < left || clientX >= right || clientY < top || clientY >= bottom) return null;
-
-  const point = (clientX - left) / (width / tabs.length);
-  const index = Math.min(tabs.length - 1, Math.floor(point));
-  const offset = Math.min(tabs.length - 1, Math.max(0, point - .5));
+function tabPreview({ currentTarget, clientX }: NavPointer, tabCount: number): NavPreview {
+  const { left, width } = currentTarget.getBoundingClientRect();
+  // Pointer capture keeps the drag active off the rail; only the horizontal position matters.
+  const point = Math.min(tabCount, Math.max(0, (clientX - left) / (width / tabCount)));
+  const index = Math.min(tabCount - 1, Math.floor(point));
+  const offset = Math.min(tabCount - 1, Math.max(0, point - .5));
   return { index, offset };
 }
 
-function movedHorizontally(gesture: NavGesture, { clientX, clientY }: NavPointer, index: number) {
-  const x = Math.abs(clientX - gesture.x);
-  const y = Math.abs(clientY - gesture.y);
-  return x > 0 && x >= y && (x >= dragThreshold || index !== gesture.index);
+function movedHorizontally(gesture: NavGesture, { clientX }: NavPointer) {
+  return Math.abs(clientX - gesture.x) >= dragThreshold;
 }
 
 function CabinetBottomNav({ active }: { active?: CabinetSection }) {
@@ -89,7 +86,7 @@ function CabinetBottomNav({ active }: { active?: CabinetSection }) {
     const link = event.target instanceof Element && event.target.closest<HTMLAnchorElement>("a[data-cabinet-tab]");
     if (!link || !event.currentTarget.contains(link)) return;
     const index = tabs.findIndex(({ section }) => section === link.dataset.cabinetTab);
-    gesture.current = { id: event.pointerId, x: event.clientX, y: event.clientY, index, preview: null };
+    gesture.current = { id: event.pointerId, x: event.clientX, y: event.clientY, index, dragging: false };
     // Capture on the link so a stationary press keeps its native click target.
     if (event.isTrusted) link.setPointerCapture(event.pointerId);
   }
@@ -98,10 +95,10 @@ function CabinetBottomNav({ active }: { active?: CabinetSection }) {
     const start = gesture.current;
     if (!start || start.id !== event.pointerId) return;
 
-    const preview = tabPreview(event);
-    if (!preview || (!start.preview && !movedHorizontally(start, event, preview.index))) return;
-    start.preview = preview;
-    setDragPreview(preview);
+    if (!start.dragging && !movedHorizontally(start, event)) return;
+
+    start.dragging = true;
+    setDragPreview(tabPreview(event, tabs.length));
   }
 
   function endGesture(event: NavPointer) {
@@ -109,16 +106,15 @@ function CabinetBottomNav({ active }: { active?: CabinetSection }) {
     if (!start || start.id !== event.pointerId) return;
 
     gesture.current = null;
-    const releasedTab = tabPreview(event);
-    // Finish the highlighted choice even if the pointer has left the rail.
-    const selectedPreview = start.preview ?? (releasedTab && movedHorizontally(start, event, releasedTab.index) ? releasedTab : null);
-    suppressClick.current = selectedPreview !== null || releasedTab?.index !== start.index || Math.abs(event.clientY - start.y) >= dragThreshold;
+    const releasedTab = tabPreview(event, tabs.length);
+    const dragged = start.dragging || movedHorizontally(start, event);
+    suppressClick.current = dragged || releasedTab.index !== start.index || Math.abs(event.clientY - start.y) >= dragThreshold;
     setDragPreview(null);
 
-    if (!selectedPreview) return;
-    const { section, href } = tabs[selectedPreview.index];
-    if (!releasedTab && section === active) return;
-    setPending(section === active ? null : { previous: active, next: section });
+    if (!dragged) return;
+    const { section, href } = tabs[releasedTab.index];
+    if (section === active) return;
+    setPending({ previous: active, next: section });
     navigateCabinet(href);
   }
 
