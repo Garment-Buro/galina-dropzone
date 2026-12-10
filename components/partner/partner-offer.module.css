@@ -51,6 +51,7 @@
   --offer-track: #cdd1d6;
   --offer-thumb: 23px;
   position: relative;
+  translate: 0 var(--offer-keyboard-shift, 0px);
   display: flex;
   flex-direction: column;
   width: min(100%, 390px);
@@ -68,11 +69,22 @@
 .offer[data-open] { pointer-events: auto; }
 
 .offer .body {
+  position: relative;
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior-y: contain;
   padding-bottom: 6px;
   scroll-padding: 8px 0;
+}
+
+.body[data-keyboard-scroll]::after {
+  position: absolute;
+  inset-block-start: var(--offer-keyboard-scroll-end);
+  inset-inline-start: 0;
+  width: 1px;
+  height: 1px;
+  pointer-events: none;
+  content: "";
 }
 
 .header { position: relative; padding: 20px 46px 0 26px; }
