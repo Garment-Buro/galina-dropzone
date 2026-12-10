@@ -40,7 +40,9 @@ function revealQuantity({ currentTarget: rail, target }: ReactFocusEvent<HTMLFie
 
 function keepOfferInPlace(popup: HTMLDivElement, body: HTMLDivElement, field: HTMLInputElement) {
   const viewport = window.visualViewport;
-  if (!viewport || !window.matchMedia("(any-pointer: coarse)").matches) return;
+  const editor = field.parentElement;
+  const slot = editor?.parentElement;
+  if (!viewport || !editor || !slot || !window.matchMedia("(any-pointer: coarse)").matches) return;
 
   let rest = { top: viewport.offsetTop, height: viewport.height };
   let anchor: { screenTop: number; width: number } | null = null;
@@ -50,6 +52,13 @@ function keepOfferInPlace(popup: HTMLDivElement, body: HTMLDivElement, field: HT
   let fieldLift = 0;
   let keyboardWasOpen = false;
   const photo = body.querySelector(`.${styles.photo}`);
+
+  const moveField = (lift: number) => {
+    if (lift === fieldLift) return;
+    editor.toggleAttribute("data-editor-return", lift < fieldLift);
+    editor.style.setProperty("--offer-field-lift", `${lift}px`);
+    fieldLift = lift;
+  };
 
   function lockContent() {
     contentScroll = body.scrollTop;
@@ -63,14 +72,12 @@ function keepOfferInPlace(popup: HTMLDivElement, body: HTMLDivElement, field: HT
     popup.removeAttribute("data-editor-locked");
     popup.style.removeProperty("--offer-content-shift");
     popup.style.removeProperty("--offer-photo-width");
-    popup.style.removeProperty("--offer-field-lift");
     body.scrollTop = contentScroll;
     contentScroll = null;
-    fieldLift = 0;
+    moveField(0);
   }
 
-  function update() {
-    if (!viewport) return;
+  const update = () => {
     const { offsetTop, height, scale, width } = viewport;
     const keyboardOpen = height < rest.height - 70;
     const panned = Math.abs(offsetTop - rest.top) >= 1;
@@ -95,12 +102,12 @@ function keepOfferInPlace(popup: HTMLDivElement, body: HTMLDivElement, field: HT
     if (contentScroll === null) return;
 
     // Reveal just the input if the keyboard covers it; the picture and calculator stay put.
-    const fieldBounds = field.getBoundingClientRect();
-    const overlap = fieldBounds.bottom + fieldLift - offsetTop - height;
-    const maxLift = Math.max(0, fieldBounds.top + fieldLift - popup.getBoundingClientRect().top - 8);
-    fieldLift = keyboardOpen && overlap > 1 ? Math.min(overlap + 8, maxLift) : 0;
-    popup.style.setProperty("--offer-field-lift", `${fieldLift}px`);
-  }
+    // Measure the slot so animation frames never feed back into the target position.
+    const slotBounds = slot.getBoundingClientRect();
+    const overlap = slotBounds.bottom - offsetTop - height;
+    const maxLift = Math.max(0, slotBounds.top - popup.getBoundingClientRect().top - 8);
+    moveField(keyboardOpen && overlap > 1 ? Math.min(overlap + 8, maxLift) : 0);
+  };
 
   function scheduleUpdate() {
     if (frame) return;
@@ -215,15 +222,17 @@ function PartnerOffer({ open, onClose, trigger }: {
                 <span className={styles.print} aria-hidden="true">{title.trim()}</span>
               </div>
               <div className={styles.inscription}>
-                <input ref={inscription} id={nameId} aria-label="Надпись на худи" maxLength={offerInscriptionLimit} enterKeyHint="done"
-                  value={title} onChange={(event) => setEdited(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter" && !event.nativeEvent.isComposing) event.currentTarget.blur();
-                  }} />
-                <button type="button" aria-label="Изменить надпись" aria-controls={nameId}
-                  onClick={() => inscription.current?.focus({ preventScroll: true })}>
-                  <OfferIcon name="edit" />
-                </button>
+                <div className={styles.inscriptionEditor}>
+                  <input ref={inscription} id={nameId} aria-label="Надпись на худи" maxLength={offerInscriptionLimit} enterKeyHint="done"
+                    value={title} onChange={(event) => setEdited(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter" && !event.nativeEvent.isComposing) event.currentTarget.blur();
+                    }} />
+                  <button type="button" aria-label="Изменить надпись" aria-controls={nameId}
+                    onClick={() => inscription.current?.focus({ preventScroll: true })}>
+                    <OfferIcon name="edit" />
+                  </button>
+                </div>
               </div>
               <div className={styles.calculator}>
                 <p id={salesId} className={styles.salesHeading}>А если продать…</p>

@@ -81,10 +81,6 @@
 .offer[data-editor-locked],
 .offer[data-editor-locked] .body { overflow: clip; }
 .offer[data-editor-locked] .body > * { translate: 0 var(--offer-content-shift); }
-.offer[data-editor-locked] .inscription {
-  z-index: 2;
-  translate: 0 calc(var(--offer-content-shift) - var(--offer-field-lift, 0px));
-}
 
 .header { position: relative; padding: 20px 46px 0 26px; }
 .eyebrow { color: var(--offer-muted); font-weight: 700; font-size: 9px; text-transform: uppercase; }
@@ -126,11 +122,16 @@
 .inscription {
   position: relative;
   margin: 1px 19px 11px;
+  z-index: 2;
+}
+.inscriptionEditor {
+  position: relative;
+  translate: 0 calc(-1 * var(--offer-field-lift, 0px));
   border: 1px solid transparent;
   border-radius: 999px;
   background: var(--offer-paper);
 }
-.inscription:focus-within { border-color: var(--offer-muted); }
+.inscriptionEditor:focus-within { border-color: var(--offer-muted); }
 .inscription input {
   display: block;
   width: 100%;
@@ -269,6 +270,7 @@
 .create > img { position: absolute; right: 13px; }
 
 @media (prefers-reduced-motion: no-preference) {
+  .inscriptionEditor[data-editor-return] { transition: translate 220ms ease-out; }
   .range::-webkit-slider-thumb { transition: transform 160ms ease-out; }
   .range::-moz-range-thumb { transition: transform 160ms ease-out; }
   .backdrop { transition: opacity .2s ease-out; }
