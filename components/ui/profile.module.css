@@ -11,9 +11,67 @@
 }
 
 .avatar { width: 3.75em; height: 3.75em; border-radius: 50%; object-fit: cover; }
+.avatarTrigger { position: relative; border-radius: 50%; cursor: pointer; }
+.avatarTrigger:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+.camera {
+  position: absolute;
+  right: -.125em;
+  bottom: -.125em;
+  display: grid;
+  width: 1.5em;
+  height: 1.5em;
+  place-items: center;
+  border: 2px solid #252525;
+  border-radius: 50%;
+  background: #f4f4f1;
+  color: #171717;
+}
+.camera svg { width: .75em; height: .75em; }
 .identityText { display: grid; min-width: 0; gap: .25em; }
+.identityHeading { display: flex; align-items: center; gap: .25em; }
 .identityName { font-size: 1.3em; font-weight: 750; line-height: 1.2; letter-spacing: -.025em; overflow-wrap: anywhere; }
+.nameTrigger { width: 44px; height: 44px; margin-block: -8px; flex: none; border: 0; color: #f4f4f1; }
+.nameTrigger:hover { background: rgb(255 255 255 / 12%); color: white; }
+.nameTrigger:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
 .identityEmail { color: #d3d5d9; font-size: .875em; line-height: 1.35; overflow-wrap: anywhere; }
+
+.editorHeader { padding-top: 1.5rem; }
+.editor { display: grid; gap: 1.25rem; }
+.nameField { display: grid; gap: .35rem; }
+.nameField label, .avatarField legend { font-size: .875rem; font-weight: 750; }
+.nameField input { min-height: 44px; font-size: 1rem; }
+.avatarField { min-width: 0; }
+.avatarOptions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; max-width: 18rem; margin-top: .35rem; }
+.avatarOption {
+  position: relative;
+  display: block;
+  padding: .2rem;
+  border: 2px solid transparent;
+  border-radius: 50%;
+  cursor: pointer;
+}
+.avatarOption img { width: 100%; height: auto; aspect-ratio: 1; border-radius: 50%; background: var(--muted); }
+.avatarOption:hover { border-color: var(--border); }
+.avatarOption:has(:checked) { border-color: var(--foreground); }
+.avatarOption:has(:focus-visible) { outline: 2px solid var(--ring); outline-offset: 2px; }
+.avatarOption:has(:disabled) { cursor: default; }
+.selected {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  display: none;
+  width: 1.375rem;
+  height: 1.375rem;
+  place-items: center;
+  border: 2px solid var(--popover);
+  border-radius: 50%;
+  background: var(--foreground);
+  color: var(--background);
+}
+.selected svg { width: .75rem; height: .75rem; }
+.avatarOption:has(:checked) .selected { display: grid; }
+.editorActions { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
+.editorActions > button { min-height: 44px; }
 
 .sectionTitle { margin-bottom: .45em; font-size: .9375em; font-weight: 750; }
 .details, .actions { display: grid; }

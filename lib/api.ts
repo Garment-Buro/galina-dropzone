@@ -1,9 +1,11 @@
 import type {
-  Order, OrderInput, PartnerActivation, PartnerDashboard, PartnerDetailsUpdate, PartnerItem, PartnerItemInput,
-  PartnerLink, PartnerProfile, PartnerCredentials, LegacyIdentityId, legacyIdentities, Utm, VisitInput,
+  CustomerAccount, CustomerAddressInput, CustomerConfiguration, CustomerOrder, CustomerPreferences, CustomerSettings,
+  Order, OrderInput, PartnerActivation, PartnerDashboard, PartnerDetailsUpdate, PartnerItem, PartnerItemInput, PartnerLink,
+  PartnerProfile, PartnerCredentials, LegacyIdentityId, legacyIdentities, PurchaseSelection, StorefrontProfile, Utm, VisitInput,
 } from "@/lib/contracts";
+import type { ProfileAppearanceUpdate } from "@/lib/profile-appearance";
 import {
-  invalidateStorefrontProfile, readStorefrontProfile, rememberStorefrontProfile, storefrontProfileRevision,
+  invalidateStorefrontProfile, notifyStorefrontSessionChange, readStorefrontProfile, rememberStorefrontProfile, storefrontProfileRevision,
 } from "@/lib/storefront-profile-cache";
 
 export class ApiRequestError extends Error {
@@ -11,12 +13,6 @@ export class ApiRequestError extends Error {
     super(message);
   }
 }
-
-export type StorefrontProfile = {
-  name: string | null;
-  email: string | null;
-  orders: (Pick<Order, "id" | "status" | "total"> & { createdAt: string })[];
-};
 
 async function request<T>(path: string, body?: object, method = body ? "POST" : "GET", signal?: AbortSignal): Promise<T> {
   let response: Response;
@@ -28,6 +24,7 @@ async function request<T>(path: string, body?: object, method = body ? "POST" : 
       ...(body ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {}),
     });
   } catch {
+    signal?.throwIfAborted();
     throw new Error("Не удалось связаться с сервером. Попробуйте ещё раз.");
   }
 
@@ -75,24 +72,54 @@ function afterOrder<T>(response: T) {
   return response;
 }
 
+function afterSignIn<T>(response: T) {
+  notifyStorefrontSessionChange();
+  return refreshProfile(response);
+}
+
 export const api = {
+  getCustomer: (signal?: AbortSignal) =>
+    request<{ customer: CustomerAccount | null }>("customer", undefined, "GET", signal),
+  customerOrders: (signal?: AbortSignal) =>
+    request<{ orders: CustomerOrder[] }>("customer/orders", undefined, "GET", signal),
+  customerOrder: (id: string, signal?: AbortSignal) =>
+    request<{ order: CustomerOrder }>(`customer/orders/${encodeURIComponent(id)}`, undefined, "GET", signal),
+  customerSettings: (signal?: AbortSignal) =>
+    request<{ settings: CustomerSettings }>("customer/settings", undefined, "GET", signal),
+  saveCustomerAddress: (input: CustomerAddressInput) =>
+    request<{ settings: CustomerSettings }>("customer/addresses", input),
+  deleteCustomerAddress: (id: string) =>
+    request<{ settings: CustomerSettings }>(`customer/addresses/${encodeURIComponent(id)}`, undefined, "DELETE"),
+  updateCustomerPreferences: (input: Partial<CustomerPreferences>) =>
+    request<{ settings: CustomerSettings }>("customer/preferences", input),
+  customerConfigurations: (signal?: AbortSignal) =>
+    request<{ configurations: CustomerConfiguration[] }>("customer/configurations", undefined, "GET", signal),
+  customerConfiguration: (id: string, signal?: AbortSignal) =>
+    request<{ configuration: CustomerConfiguration }>(`customer/configurations/${encodeURIComponent(id)}`, undefined, "GET", signal),
+  saveCustomerConfiguration: (selection: PurchaseSelection, id?: string) =>
+    request<{ configuration: CustomerConfiguration }>("customer/configurations", { id, selection }),
+  deleteCustomerConfiguration: (id: string) =>
+    request<{ ok: true }>(`customer/configurations/${encodeURIComponent(id)}`, undefined, "DELETE"),
   session: () => request<{ partner: PartnerProfile | null }>("partner/session"),
   me,
   activate: (input: PartnerActivation) => request<{ partner: PartnerProfile }>("partner/activate", input).then(refreshProfile),
   updatePartnerDetails: (input: PartnerDetailsUpdate) =>
     request<{ partner: PartnerProfile }>("partner/details", input).then(refreshProfile),
-  login: (input: PartnerCredentials) => request<{ partner: PartnerProfile }>("partner/login", input).then(refreshProfile),
+  updateProfileAppearance: (input: ProfileAppearanceUpdate) =>
+    request<{ partner: PartnerProfile }>("partner/profile-appearance", input).then(refreshProfile),
+  login: (input: PartnerCredentials) => request<{ partner: PartnerProfile }>("partner/login", input).then(afterSignIn),
   requestPartnerEmailCode: (email: string, signal?: AbortSignal) =>
     request<{ challengeId: string; resendAt: string }>("partner/email-code/request", { email }, "POST", signal),
   verifyPartnerEmailCode: (challengeId: string, code: string, signal?: AbortSignal) =>
-    request<{ account: PartnerProfile }>("partner/email-code/verify", { challengeId, code }, "POST", signal).then(refreshProfile),
+    request<{ account: PartnerProfile }>("partner/email-code/verify", { challengeId, code }, "POST", signal).then(afterSignIn),
   legacyProfiles: () => request<{ profiles: (typeof legacyIdentities)[number][] }>("partner/legacy"),
-  loginLegacy: (identityId: LegacyIdentityId) => request<{ partner: PartnerProfile }>("partner/login", { identityId }).then(refreshProfile),
+  loginLegacy: (identityId: LegacyIdentityId) => request<{ partner: PartnerProfile }>("partner/login", { identityId }).then(afterSignIn),
   logout: async (signal?: AbortSignal) => {
     const response = await request<{ ok: true }>("partner/session", undefined, "DELETE", signal);
     signal?.throwIfAborted();
     invalidateStorefrontProfile();
     rememberStorefrontProfile(null);
+    notifyStorefrontSessionChange();
     return response;
   },
   connectPayout: () => request<{ partner: PartnerProfile }>("partner/profile", { action: "payout" }),

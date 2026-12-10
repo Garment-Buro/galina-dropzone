@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowRight, Check, ChevronRight, Plus, X } from "lucide-react";
-import { useId, type ReactNode, type Ref } from "react";
+import { useId, type ComponentProps, type ReactNode, type Ref } from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input, type InputProps } from "@/components/ui/input";
@@ -12,7 +12,7 @@ import { formatDocumentDate, getDocumentText, type DocumentId } from "@/lib/part
 import { cn } from "@/lib/utils";
 import styles from "./partner.module.css";
 
-export function PartnerSheet({ title, onClose, children, desktopCentered, className, showBar, eyebrow, footer }: {
+export function PartnerSheet({ title, onClose, children, desktopCentered, className, showBar, eyebrow, footer, finalFocus }: {
   title: string | null;
   onClose: () => void;
   children: ReactNode;
@@ -21,6 +21,7 @@ export function PartnerSheet({ title, onClose, children, desktopCentered, classN
   showBar?: boolean;
   eyebrow?: string;
   footer?: ReactNode;
+  finalFocus?: ComponentProps<typeof DrawerPopup>["finalFocus"];
 }) {
   return (
     <Drawer open={title !== null} onOpenChange={(open) => { if (!open) onClose(); }}>
@@ -29,6 +30,7 @@ export function PartnerSheet({ title, onClose, children, desktopCentered, classN
         showBar={showBar}
         variant={desktopCentered ? "responsive" : "default"}
         desktopFrom={800}
+        finalFocus={finalFocus}
       >
         <DrawerHeader className="relative pt-6 pr-16">
           {eyebrow && <p>{eyebrow}</p>}

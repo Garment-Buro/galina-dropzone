@@ -1,4 +1,5 @@
-import type { CheckoutDetails, CheckoutInput } from "@/lib/checkout";
+import type { CheckoutDetails, CheckoutInput, PaymentMethod } from "@/lib/checkout";
+import type { ProfileAppearance } from "@/lib/profile-appearance";
 
 export const sizes = ["XS", "S", "M", "L", "XL", "XXL"] as const;
 export type Size = (typeof sizes)[number];
@@ -70,7 +71,7 @@ export type LegacyIdentityId = (typeof legacyIdentities)[number]["id"];
 export type VerificationMethod = "bank" | "gosuslugi" | "support";
 export const taxStatuses = { person: "Физлицо", self: "Самозанятый", ip: "ИП" } as const;
 export type TaxStatus = keyof typeof taxStatuses;
-export interface PartnerProfile {
+export interface PartnerProfile extends ProfileAppearance {
   identityId: string;
   name: string | null;
   email: string | null;
@@ -85,6 +86,34 @@ export interface PartnerProfile {
   parentConsent: boolean;
   selfEmployedVerified: boolean;
   payoutLast4: string | null;
+}
+
+export interface StorefrontProfile extends ProfileAppearance {
+  email: string | null;
+  businessProfile: boolean;
+  orders: (Pick<Order, "id" | "status" | "total"> & { createdAt: string })[];
+}
+
+export interface CustomerAccount extends ProfileAppearance {
+  email: string;
+  businessProfile: boolean;
+}
+
+export interface CustomerAddress {
+  id: string;
+  label: string;
+  address: string;
+}
+
+export type CustomerAddressInput = Omit<CustomerAddress, "id"> & { id?: string };
+
+export interface CustomerPreferences {
+  preferredPayment: PaymentMethod | null;
+  orderNotifications: boolean;
+}
+
+export interface CustomerSettings extends CustomerPreferences {
+  addresses: CustomerAddress[];
 }
 
 export interface PartnerCredentials {
@@ -215,9 +244,46 @@ export interface Order {
   checkout?: CheckoutDetails;
 }
 
+export type FulfillmentStage =
+  | "awaiting_payment"
+  | "confirmed"
+  | "in_production"
+  | "shipped"
+  | "delivered"
+  | "cancelled";
+
+export interface OrderFulfillment {
+  stage: FulfillmentStage;
+  updatedAt?: string;
+  plannedShipAt?: string;
+  trackingNumber?: string;
+  trackingUrl?: string;
+  deliveredAt?: string;
+}
+
+export interface CustomerOrder extends Order {
+  createdAt: string;
+  paidAt?: string;
+  fulfillment: OrderFulfillment;
+}
+
+export interface CustomerConfiguration extends CartDisplay {
+  id: string;
+  createdAt: string;
+  selection: PurchaseSelection;
+}
+
 export const routes = {
   home: "/",
   accountEmail: "/?account=email",
+  customer: "/account",
+  customerBusinessRegistration: "/partner/register?from=customer",
+  customerOrders: "/account/orders",
+  customerWardrobe: "/account/wardrobe",
+  customerOrder: (id: string) => `/account/orders/${encodeURIComponent(id)}`,
+  customerProfile: (section: "addresses" | "payments" | "notifications" | "support" | "legal" | "about") => `/account/${section}`,
+  customerOrderHelp: (id: string) => `/account/support?order=${encodeURIComponent(id)}`,
+  customerConfiguration: (slug: string, id: string) => `/product/${encodeURIComponent(slug)}?saved=${encodeURIComponent(id)}`,
   catalog: "/",
   about: "/?about=1",
   register: "/partner/register",

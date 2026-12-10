@@ -4,12 +4,13 @@ const nextPaths = {
   profile: routes.partnerProfile,
   draft: routes.partnerSaveDraft,
   register: routes.register,
+  "customer-register": routes.customerBusinessRegistration,
 } as const;
 
 export type PartnerEmailNext = keyof typeof nextPaths;
 
 export function readPartnerEmailNext(value: unknown): PartnerEmailNext | undefined {
-  if (value === "profile" || value === "draft" || value === "register") return value;
+  if (value === "profile" || value === "draft" || value === "register" || value === "customer-register") return value;
 }
 
 export function partnerEmailHref(next?: PartnerEmailNext) {

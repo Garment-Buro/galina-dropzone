@@ -31,6 +31,7 @@ export default async function ProductPage({ params, searchParams }: PageProps) {
   if (!product) notFound();
 
   const ref = queryValue(query.ref);
+  const saved = queryValue(query.saved);
   const tracking: LinkTracking = {
     ref: ref && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(ref)
       ? ref
@@ -44,10 +45,11 @@ export default async function ProductPage({ params, searchParams }: PageProps) {
     <>
       <div className="hidden md:block"><StorefrontHeader /></div>
       <ProductDetail
-        key={JSON.stringify([slug, tracking, query.focus])}
+        key={JSON.stringify([slug, tracking, query.focus, saved])}
         product={product}
         tracking={tracking}
         focusInscription={queryValue(query.focus) === "inscription"}
+        savedId={saved && /^[a-f0-9-]{36}$/i.test(saved) ? saved : undefined}
       />
     </>
   );

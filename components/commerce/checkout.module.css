@@ -106,6 +106,10 @@
 }
 .form, .sections { min-width: 0; }
 .sections { border: 0; padding: 0; }
+.sections .signIn { width: 100%; min-height: 44px; margin-block: .35rem; padding-block: .4rem; white-space: normal; }
+.savedAddresses { display: flex; flex-wrap: wrap; gap: .35rem; margin-block-end: .4rem; }
+.savedAddresses button { min-height: 44px; max-width: 100%; height: auto; white-space: normal; overflow-wrap: anywhere; }
+.savedAddresses button[aria-pressed="true"] { background: var(--primary); color: var(--primary-foreground); }
 
 .section {
   min-width: 0;

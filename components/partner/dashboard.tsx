@@ -10,7 +10,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
 import {
   routes, type PartnerDashboard,
-  type LegacyIdentityId, type PartnerCredentials, type PartnerItem, type PartnerLink, type Utm,
+  type LegacyIdentityId, type PartnerCredentials, type PartnerItem, type PartnerLink, type PartnerProfile, type Utm,
 } from "@/lib/contracts";
 import { formatPartnerAge, partnerPasswordMaxLength } from "@/lib/partner-account";
 import { saveGuestPartnerDraft } from "@/lib/guest-partner-draft";
@@ -382,6 +382,11 @@ export function PartnerDashboardView() {
     void refresh();
   }
 
+  function updateProfile(partner: PartnerProfile) {
+    setData((previous) => previous?.partner.identityId === partner.identityId ? { ...previous, partner } : previous);
+    void refresh();
+  }
+
   let title: string;
   let content: ReactNode;
   switch (view.kind) {
@@ -391,7 +396,7 @@ export function PartnerDashboardView() {
       break;
     case "profile":
       title = "Профиль";
-      content = <PartnerProfileView partner={data.partner} loadError={loadError} />;
+      content = <PartnerProfileView partner={data.partner} loadError={loadError} onProfileSaved={updateProfile} />;
       break;
     case "analytics":
       title = "Аналитика";

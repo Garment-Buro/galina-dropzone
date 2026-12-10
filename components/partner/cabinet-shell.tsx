@@ -3,6 +3,7 @@
 import { ChevronLeft, UserRound } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Drawer, DrawerDescription, DrawerHeader, DrawerPopup, DrawerTitle, DrawerTrigger } from "@/components/ui/drawer";
@@ -40,13 +41,17 @@ export function CabinetIcon({ name, className }: { name: CabinetAsset; className
   );
 }
 
-const tabs = [
+const partnerTabs = [
   { section: "products", label: "Товары", href: routes.partner },
   { section: "analytics", label: "Аналитика", href: routes.partnerAnalytics },
   { section: "finance", label: "Финансы", href: routes.partnerFinance },
 ] as const;
 
-export type CabinetSection = (typeof tabs)[number]["section"];
+export type CabinetSection = (typeof partnerTabs)[number]["section"];
+export type CabinetTab = { section: string; label: string; href: string; icon: ReactNode };
+const partnerNavigation = partnerTabs.map((tab) => ({ ...tab, icon: <CabinetIcon name={tab.section} /> }));
+
+type CabinetLinkComponent = typeof Link | typeof CabinetLink;
 
 type NavPointer = PointerEvent<HTMLUListElement>;
 type NavPreview = { index: number; offset: number };
@@ -66,11 +71,17 @@ function movedHorizontally(gesture: NavGesture, { clientX }: NavPointer) {
   return Math.abs(clientX - gesture.x) >= dragThreshold;
 }
 
-function CabinetBottomNav({ active }: { active?: CabinetSection }) {
+function CabinetBottomNav({ active, tabs, useCabinetHistory }: {
+  active?: string;
+  tabs: readonly CabinetTab[];
+  useCabinetHistory?: boolean;
+}) {
+  const router = useRouter();
+  const TabLink = useCabinetHistory ? CabinetLink : Link;
   const gesture = useRef<NavGesture | null>(null);
   const suppressClick = useRef(false);
   const [dragPreview, setDragPreview] = useState<NavPreview | null>(null);
-  const [pending, setPending] = useState<{ previous?: CabinetSection; next: CabinetSection } | null>(null);
+  const [pending, setPending] = useState<{ previous?: string; next: string } | null>(null);
 
   if (pending && pending.previous !== active) setPending(null);
   const selected = pending?.previous === active ? pending?.next ?? active : active;
@@ -115,7 +126,8 @@ function CabinetBottomNav({ active }: { active?: CabinetSection }) {
     const { section, href } = tabs[releasedTab.index];
     if (section === active) return;
     setPending({ previous: active, next: section });
-    navigateCabinet(href);
+    if (useCabinetHistory) navigateCabinet(href);
+    else router.push(href);
   }
 
   function cancelGesture(event: NavPointer) {
@@ -137,19 +149,19 @@ function CabinetBottomNav({ active }: { active?: CabinetSection }) {
       <ul className={styles.navItems}
         data-dragging={dragPreview !== null || undefined}
         data-highlight-visible={dragPreview !== null || selectedIndex >= 0 || undefined}
-        style={{ "--cabinet-nav-offset": `${offset * 100}%` } as CSSProperties}
+        style={{ "--cabinet-nav-offset": `${offset * 100}%`, "--cabinet-nav-count": tabs.length } as CSSProperties}
         onPointerDown={startGesture} onPointerMove={moveGesture} onPointerUp={endGesture}
         onPointerCancel={cancelGesture} onLostPointerCapture={cancelGesture} onClickCapture={stopDragClick}
         onDragStart={(event) => event.preventDefault()}
       >
-        {tabs.map(({ section, label, href }, index) => (
+        {tabs.map(({ section, label, href, icon }, index) => (
           <li key={section}>
-            <CabinetLink href={href} data-cabinet-tab={section} data-highlighted={highlightedIndex === index || undefined}
+            <TabLink href={href} data-cabinet-tab={section} data-highlighted={highlightedIndex === index || undefined}
               aria-current={active === section ? "page" : undefined} draggable={false}
             >
-              <CabinetIcon name={section} />
+              {icon}
               <span>{label}</span>
-            </CabinetLink>
+            </TabLink>
           </li>
         ))}
       </ul>
@@ -190,12 +202,10 @@ function CabinetNotifications({ unreadCount = 0 }: { unreadCount?: number }) {
   );
 }
 
-function CabinetHeader({ back, showNavigation, guest, unreadCount, profileCurrent, loading }: {
+function CabinetHeader({ back, backLink: BackLink = Link, actions, loading }: {
   back?: CabinetBack;
-  showNavigation: boolean;
-  guest: boolean;
-  unreadCount?: number;
-  profileCurrent?: "page" | "location";
+  backLink?: CabinetLinkComponent;
+  actions?: ReactNode;
   loading?: boolean;
 }) {
   return (
@@ -203,34 +213,19 @@ function CabinetHeader({ back, showNavigation, guest, unreadCount, profileCurren
       {back && (
         <Button
           variant="ghost" size="icon-lg" className={styles.headerAction} aria-label={back.label}
-          render={back.href === routes.home ? <Link href={back.href} /> : <CabinetLink href={back.href} />}
+          render={<BackLink href={back.href} />}
         ><ChevronLeft aria-hidden="true" /></Button>
       )}
       <div className={styles.headerText}>
         <Link className={styles.brand} href={routes.home}>Ателье Коллаба</Link>
       </div>
-      {showNavigation && (loading ? (
+      {actions && (loading ? (
         <div className={styles.headerActions}>
           <Skeleton className={styles.headerPlaceholder} />
           <Skeleton className={styles.headerPlaceholder} />
         </div>
       ) : (
-        <div className={styles.headerActions}>
-          {guest ? (
-            <Button variant="ghost" size="icon-lg" className={styles.headerAction} aria-label="Уведомления"
-              render={<Link href={partnerEmailHref()} />}
-            >
-              <CabinetIcon name="bell" />
-            </Button>
-          ) : <CabinetNotifications unreadCount={unreadCount} />}
-          <Button
-            variant="ghost" size="icon-lg" className={styles.headerAction} aria-label="Профиль"
-            aria-current={profileCurrent}
-            render={guest ? <Link href={partnerEmailHref("profile")} /> : <CabinetLink href={routes.partnerProfile} />}
-          >
-            <UserRound aria-hidden="true" />
-          </Button>
-        </div>
+        <div className={styles.headerActions}>{actions}</div>
       ))}
     </header>
   );
@@ -248,14 +243,62 @@ export function CabinetShell({ title, hideTitle, back, profileCurrent, section, 
   children: ReactNode;
 }) {
   const showNavigation = Boolean(data || preview || loading === "cabinet");
+  const actions = showNavigation && (<>
+    {preview ? (
+      <CabinetHeaderLink label="Уведомления" href={partnerEmailHref()}>
+        <CabinetIcon name="bell" />
+      </CabinetHeaderLink>
+    ) : <CabinetNotifications unreadCount={data?.unreadNotificationCount} />}
+    <CabinetHeaderLink label="Профиль" current={profileCurrent}
+      href={preview ? partnerEmailHref("profile") : routes.partnerProfile} useCabinetHistory={!preview}>
+      <UserRound aria-hidden="true" />
+    </CabinetHeaderLink>
+  </>);
 
   return (
-    <div className={styles.cabinet} data-page-surface="cabinet" data-cabinet-standalone={!showNavigation || undefined}
-      data-cabinet-loading={loading || undefined} data-section={section}
+    <CabinetFrame title={title} hideTitle={hideTitle} back={back} actions={actions} section={section}
+      tabs={showNavigation ? partnerNavigation : undefined} loading={loading} useCabinetHistory>
+      {children}
+    </CabinetFrame>
+  );
+}
+
+export function CabinetHeaderLink({ href, label, current, useCabinetHistory, children }: {
+  href: string;
+  label: string;
+  current?: "page" | "location";
+  useCabinetHistory?: boolean;
+  children: ReactNode;
+}) {
+  const HeaderLink = useCabinetHistory ? CabinetLink : Link;
+  return (
+    <Button variant="ghost" size="icon-lg" className={styles.headerAction} aria-label={label}
+      aria-current={current} render={<HeaderLink href={href} />}>
+      {children}
+    </Button>
+  );
+}
+
+export function CabinetFrame({ title, hideTitle, back, actions, section, tabs, useCabinetHistory, kind, loading, children }: {
+  title: string;
+  hideTitle?: boolean;
+  back?: CabinetBack;
+  actions?: ReactNode;
+  section?: string;
+  tabs?: readonly CabinetTab[];
+  useCabinetHistory?: boolean;
+  kind?: "customer";
+  loading?: "cabinet" | "standalone";
+  children: ReactNode;
+}) {
+  const backLink = useCabinetHistory && back?.href !== routes.home ? CabinetLink : Link;
+
+  return (
+    <div className={styles.cabinet} data-page-surface="cabinet" data-cabinet-standalone={!tabs || undefined}
+      data-cabinet-loading={loading || undefined} data-section={section} data-account-kind={kind}
     >
       <div className={styles.frame}>
-        <CabinetHeader back={back} profileCurrent={profileCurrent} showNavigation={showNavigation}
-          guest={preview} unreadCount={data?.unreadNotificationCount} loading={Boolean(loading)} />
+        <CabinetHeader back={back} backLink={backLink} actions={actions} loading={Boolean(loading)} />
         {loading && <span className="sr-only" role="status">Загружаем данные</span>}
         <main className={styles.main} aria-busy={loading ? true : undefined}>
           <h1 className={hideTitle ? "sr-only" : styles.pageTitle} aria-live="polite">
@@ -269,7 +312,7 @@ export function CabinetShell({ title, hideTitle, back, profileCurrent, section, 
           {children}
         </main>
       </div>
-      {showNavigation && <CabinetBottomNav active={section} />}
+      {tabs && <CabinetBottomNav active={section} tabs={tabs} useCabinetHistory={useCabinetHistory} />}
     </div>
   );
 }

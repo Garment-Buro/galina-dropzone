@@ -64,7 +64,7 @@ export const visitSchema = utmSchema.partial().extend({
   viewId: uuidSchema,
 });
 
-const purchaseSchema = z.discriminatedUnion("kind", [
+export const purchaseSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("product"), slug: slugSchema, size: z.enum(sizes), visitId: uuidSchema.optional(),
     customization: z.object({
@@ -82,22 +82,46 @@ const purchaseSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("custom"), design: designSchema }),
 ]);
 
+const deliveryAddressSchema = z.string().trim().min(5).max(200);
+const checkoutSchema = z.object({
+  delivery: z.discriminatedUnion("method", [
+    z.object({ method: z.literal("pickup") }),
+    z.object({ method: z.literal("courier"), address: deliveryAddressSchema }),
+  ]),
+  recipient: z.object({
+    name: z.string().trim().min(2).max(100),
+    phone: z.string().trim().max(32).refine(isCheckoutPhone),
+  }),
+  payment: z.enum(paymentMethodIds),
+  offerAccepted: z.literal(true),
+  privacyAccepted: z.literal(true),
+});
+
+export const checkoutDetailsSchema = checkoutSchema.extend({
+  deliveryPrice: z.int().min(0),
+  deliveryAddress: deliveryAddressSchema,
+});
+
 export const orderSchema = z.object({
   requestId: uuidSchema,
   items: z.array(z.object({ selection: purchaseSchema, quantity: z.int().min(1).max(orderQuantityLimit) })).min(1).max(30),
-  checkout: z.object({
-    delivery: z.discriminatedUnion("method", [
-      z.object({ method: z.literal("pickup") }),
-      z.object({ method: z.literal("courier"), address: z.string().trim().min(5).max(200) }),
-    ]),
-    recipient: z.object({
-      name: z.string().trim().min(2).max(100),
-      phone: z.string().trim().max(32).refine(isCheckoutPhone),
-    }),
-    payment: z.enum(paymentMethodIds),
-    offerAccepted: z.literal(true),
-    privacyAccepted: z.literal(true),
-  }).optional(),
+  checkout: checkoutSchema.optional(),
+});
+
+export const customerAddressSchema = z.strictObject({
+  id: uuidSchema.optional(),
+  label: z.string().trim().min(1).max(60),
+  address: deliveryAddressSchema,
+});
+
+export const customerPreferencesSchema = z.strictObject({
+  preferredPayment: z.enum(paymentMethodIds).nullable().optional(),
+  orderNotifications: z.boolean().optional(),
+}).refine(({ preferredPayment, orderNotifications }) => preferredPayment !== undefined || orderNotifications !== undefined);
+
+export const customerConfigurationSchema = z.strictObject({
+  id: uuidSchema.optional(),
+  selection: purchaseSchema,
 });
 
 export function requireModel(design: GarmentDesign) {

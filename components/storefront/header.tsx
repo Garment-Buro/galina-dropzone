@@ -10,7 +10,7 @@ export function StorefrontHeader() {
         <div className={styles.navLinks}>
           <Link href={routes.about} scroll={false}>О нас</Link>
           <Link href={routes.catalog}>Каталог</Link>
-          <Link href={routes.partner}>Кабинет</Link>
+          <Link href={routes.customer}>Кабинет</Link>
         </div>
       </nav>
     </header>

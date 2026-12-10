@@ -1,23 +1,20 @@
 "use client";
 
-import { ArrowLeft, ChevronRight, LoaderCircle, LogOut, Settings, Store, UserRound, Check } from "lucide-react";
+import { ChevronRight, LoaderCircle, LogOut, Settings, Store, UserRound } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Drawer, DrawerClose, DrawerPanel, DrawerPopup, DrawerTitle } from "@/components/ui/drawer";
 import { ProfileAvatar } from "@/components/ui/profile-avatar";
-import { api, type StorefrontProfile } from "@/lib/api";
-import { routes } from "@/lib/contracts";
-import { formatDocumentDate } from "@/lib/partner-documents";
-import { invalidateStorefrontProfile, readStorefrontProfile } from "@/lib/storefront-profile-cache";
-import { formatMoney } from "@/lib/utils";
+import { api } from "@/lib/api";
+import { routes, type StorefrontProfile } from "@/lib/contracts";
+import { invalidateStorefrontProfile, onExternalStorefrontSessionChange, readStorefrontProfile } from "@/lib/storefront-profile-cache";
 import { AboutEmailSignIn } from "./about-email-sign-in";
 import styles from "./storefront-account.module.css";
 import storefront from "./storefront.module.css";
 
 type ProfileResult = { profile: StorefrontProfile | null } | { error: string };
 type OpenSource = "button" | "query";
-const accountName = "Твой профиль";
 
 function canOpenAccount() {
   const { pathname, search } = window.location;
@@ -48,7 +45,6 @@ async function loadCurrentProfile(signal: AbortSignal) {
 
 export function StorefrontAccount() {
   const [open, setOpen] = useState(false);
-  const [section, setSection] = useState<"menu" | "personal">("menu");
   const [result, setResult] = useState<ProfileResult | null>(null);
   const [opening, setOpening] = useState(false);
   const [retrying, setRetrying] = useState(false);
@@ -63,7 +59,7 @@ export function StorefrontAccount() {
   const openedFromQuery = useRef(false);
   const profile = result && "profile" in result ? result.profile : null;
   const profileError = result && "error" in result ? result.error : null;
-  const view = profileError !== null ? "error" : profile ? section : "signin";
+  const view = profileError !== null ? "error" : profile ? "menu" : "signin";
 
   const remember = useCallback((next: ProfileResult) => {
     cache.current = next;
@@ -121,7 +117,6 @@ export function StorefrontAccount() {
       const { profile: next } = current?.profile ? current : await loadCurrentProfile(operation.signal);
       if (profileRequest.current !== operation) return;
       if (afterSignIn && !next) throw new Error("Не удалось открыть кабинет. Попробуй войти ещё раз.");
-      if (afterSignIn) setSection("menu");
       remember({ profile: next });
     } catch (reason) {
       if (profileRequest.current !== operation) return;
@@ -140,7 +135,6 @@ export function StorefrontAccount() {
   const requestOpen = useCallback((source: OpenSource) => {
     if (openRequested.current || !canOpenAccount()) return;
     setLogoutError("");
-    setSection("menu");
 
     const shared = readStorefrontProfile();
     const local = cache.current;
@@ -214,6 +208,10 @@ export function StorefrontAccount() {
       if (event.target instanceof Node && !trigger.current?.contains(event.target)) cancelOpening();
     }
 
+    const unsubscribe = onExternalStorefrontSessionChange(() => {
+      suspend();
+      refresh();
+    });
     if (active) hydrate();
     window.addEventListener("blur", suspend);
     window.addEventListener("focus", refresh);
@@ -224,6 +222,7 @@ export function StorefrontAccount() {
     document.addEventListener("pointerdown", followAnotherAction, true);
     return () => {
       abortProfileRequest();
+      unsubscribe();
       logoutRequest.current?.abort();
       logoutRequest.current = null;
       window.removeEventListener("blur", suspend);
@@ -292,7 +291,7 @@ export function StorefrontAccount() {
           finalFocus={trigger}
         >
           {result && (view === "signin" ? (
-            <AboutEmailSignIn open={open} heading={heading} onAuthenticated={() => loadProfile("sign-in")} />
+            <AboutEmailSignIn open={open} heading={heading} onAuthenticated={() => loadProfile("sign-in")} returnAfterEmail={routes.customer} />
           ) : (
             <>
               <DrawerClose render={<Button variant="outline" className={`sr-only focus-visible:not-sr-only ${storefront.aboutDismiss}`} />}>
@@ -302,29 +301,30 @@ export function StorefrontAccount() {
                 {view === "menu" && profile ? (
                   <>
                     <div className={styles.identity}>
-                      <ProfileAvatar />
+                      <ProfileAvatar avatarId={profile.avatarId} />
                       <div className={styles.identityText}>
                         <DrawerTitle ref={heading} tabIndex={-1} className={styles.name}>
-                          <Link href={routes.partnerProfile} onNavigate={close} className={styles.identityLink}>
-                            {profile.name || accountName}
+                          <Link href={routes.customer} onNavigate={close} className={styles.identityLink}>
+                            {profile.displayName}
                           </Link>
                         </DrawerTitle>
                         {profile.email && <p className={styles.email}>{profile.email}</p>}
                       </div>
                     </div>
                     <div className={styles.profiles}>
-                      <Button type="button" variant="ghost" className={styles.profileRow} onClick={() => setSection("personal")}>
+                      <Button variant="ghost" className={styles.profileRow} render={<Link href={routes.customer} onNavigate={close} />}>
                         <UserRound aria-hidden="true" />
-                        <span><strong>Личный профиль</strong><small>Покупки</small></span>
+                        <span><strong>Личный профиль</strong><small>Мой шкаф и заказы</small></span>
+                        <ChevronRight aria-hidden="true" className={styles.trailing} />
                       </Button>
-                      <Button variant="ghost" className={styles.profileRow} render={<Link href={routes.partner} onNavigate={close} aria-current="true" />}>
+                      <Button variant="ghost" className={styles.profileRow} render={<Link href={profile.businessProfile ? routes.partner : routes.customerBusinessRegistration} onNavigate={close} />}>
                         <Store aria-hidden="true" />
                         <span><strong>Бизнес-профиль</strong><small>Создание вещей и продажи</small></span>
-                        <Check aria-hidden="true" className={styles.trailing} />
+                        <ChevronRight aria-hidden="true" className={styles.trailing} />
                       </Button>
                     </div>
                     <div className={styles.actions}>
-                      <Button variant="ghost" className={styles.actionRow} render={<Link href={routes.partnerProfile} onNavigate={close} />}>
+                      <Button variant="ghost" className={styles.actionRow} render={<Link href={routes.customer} onNavigate={close} />}>
                         <Settings aria-hidden="true" />
                         <span>Настройки</span>
                         <ChevronRight aria-hidden="true" className={styles.trailing} />
@@ -336,28 +336,6 @@ export function StorefrontAccount() {
                       </Button>
                     </div>
                     {logoutError && <p className={styles.error} role="alert">{logoutError}</p>}
-                  </>
-                ) : view === "personal" && profile ? (
-                  <>
-                    <div className={styles.personalHeader}>
-                      <Button type="button" size="icon-xl" variant="secondary" className={styles.back} onClick={() => setSection("menu")} aria-label="Назад">
-                        <ArrowLeft aria-hidden="true" />
-                      </Button>
-                      <DrawerTitle ref={heading} tabIndex={-1} className={styles.name}>Личный профиль</DrawerTitle>
-                    </div>
-                    <h3 className={styles.ordersTitle}>Покупки</h3>
-                    {profile.orders.length ? (
-                      <ul className={styles.orders}>
-                        {profile.orders.map((order) => (
-                          <li key={order.id}>
-                            <Link href={routes.order(order.id)} onNavigate={close} className={styles.orderRow}>
-                              <span><strong>{formatDocumentDate(order.createdAt)}</strong><small>{order.status === "paid" ? "Оплачен" : "Ожидает оплаты"}</small></span>
-                              <span>{formatMoney(order.total)}</span>
-                            </Link>
-                          </li>
-                        ))}
-                      </ul>
-                    ) : <p className={styles.status}>Здесь появятся твои заказы.</p>}
                   </>
                 ) : (
                   <div className={styles.notice}>

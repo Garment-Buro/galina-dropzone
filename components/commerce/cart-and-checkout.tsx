@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { CheckoutItems } from "@/components/commerce/checkout-items";
+import { CustomerSignIn } from "@/components/customer/sign-in";
 import { StorefrontWave } from "@/components/storefront/storefront-wave";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -14,21 +15,10 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
 import { cartChanged, cartRemovalDelay, getCart, saveCart, type CartEntry } from "@/lib/cart";
-import { courierPrice, isCheckoutPhone, paymentMethodIds, paymentMethods, pickupPoint, type CheckoutInput, type DeliveryMethod, type PaymentMethod } from "@/lib/checkout";
-import { orderQuantityLimit, routes, type CartItem } from "@/lib/contracts";
+import { checkoutPolicies, courierPrice, isCheckoutPhone, paymentMethodIds, paymentMethods, pickupPoint, type CheckoutInput, type DeliveryMethod, type PaymentMethod } from "@/lib/checkout";
+import { orderQuantityLimit, routes, type CartItem, type CustomerSettings } from "@/lib/contracts";
 import { formatMoney } from "@/lib/utils";
 import styles from "./checkout.module.css";
-
-const checkoutPolicies = {
-  offer: {
-    title: "Публичная оферта",
-    text: "Заказ в «Ателье Коллаба» демонстрирует покупку с выбранными параметрами изделия и доставки. Оплата подтверждается в тестовом режиме. Деньги не списываются, отправление не создаётся.",
-  },
-  privacy: {
-    title: "Политика конфиденциальности",
-    text: "Состав корзины хранится в браузере. В демозаказе сохраняются имя и телефон получателя, параметры доставки и покупки. Эти сведения видны покупателю в его браузере. Для проверки можно указать тестовые данные.",
-  },
-} as const;
 
 function useCart(focusAfterRemoval: RefObject<boolean>) {
   const [items, setItems] = useState<CartEntry[] | null>(null);
@@ -222,6 +212,11 @@ export function CartCheckout({ overlay }: { overlay?: "history" | "catalog" }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [closing, setClosing] = useState(false);
+  const [hasCustomer, setHasCustomer] = useState<boolean>();
+  const [loginOpen, setLoginOpen] = useState(false);
+  const [savedAddresses, setSavedAddresses] = useState<CustomerSettings["addresses"]>([]);
+  const loginTrigger = useRef<HTMLButtonElement>(null);
+  const paymentChosen = useRef(false);
   const creating = useRef(false);
   const previousAttempt = useRef<CheckoutAttempt>(null);
   const deliveryDetails = useRef<HTMLDetailsElement>(null);
@@ -235,6 +230,29 @@ export function CartCheckout({ overlay }: { overlay?: "history" | "catalog" }) {
   const productsTotal = activeItems.reduce((sum, item) => sum + item.price * item.quantity, 0);
   const deliveryPrice = delivery === "courier" ? courierPrice : 0;
   const total = productsTotal + deliveryPrice;
+  const hasActiveItems = activeItems.length > 0;
+
+  function applyCustomerSettings(settings: CustomerSettings) {
+    setSavedAddresses(settings.addresses);
+    if (!paymentChosen.current) setPayment(settings.preferredPayment ?? "card");
+  }
+
+  useEffect(() => {
+    if (!hasActiveItems) return;
+    const operation = new AbortController();
+    const { signal } = operation;
+    void api.getCustomer(signal).then(async ({ customer }) => {
+      if (signal.aborted) return;
+      setHasCustomer(Boolean(customer));
+      if (customer) {
+        const { settings } = await api.customerSettings(signal);
+        if (!signal.aborted) applyCustomerSettings(settings);
+      }
+    }).catch(() => {
+      if (!signal.aborted) setHasCustomer((current) => current ?? false);
+    });
+    return () => operation.abort();
+  }, [hasActiveItems]);
 
   useLayoutEffect(() => {
     if (!focusAfterRemoval.current) return;
@@ -349,7 +367,7 @@ export function CartCheckout({ overlay }: { overlay?: "history" | "catalog" }) {
   }
 
   function keepTabInCheckout(event: KeyboardEvent<HTMLDivElement>) {
-    if (event.key !== "Tab" || event.defaultPrevented) return;
+    if (event.key !== "Tab" || event.defaultPrevented || loginOpen) return;
     if (busy) {
       event.preventDefault();
       return;
@@ -417,6 +435,10 @@ export function CartCheckout({ overlay }: { overlay?: "history" | "catalog" }) {
         <CheckoutItems items={items} onQuantityChange={changeQuantity} onRestore={restoreQuantity} />
         {activeItems.length > 0 && (
           <>
+            {hasCustomer === false && (
+              <Button ref={loginTrigger} type="button" variant="outline" className={styles.signIn} aria-haspopup="dialog"
+                onClick={() => setLoginOpen(true)}><UserRound aria-hidden="true" /> Войти, чтобы видеть заказ в кабинете</Button>
+            )}
             <section className={`${styles.section} ${styles.delivery}`} aria-labelledby="cart-delivery-heading">
               <h2 id="cart-delivery-heading">Доставка</h2>
               <div className={styles.deliveryChoices} role="group" aria-label="Способ доставки">
@@ -426,10 +448,18 @@ export function CartCheckout({ overlay }: { overlay?: "history" | "catalog" }) {
               <CheckoutSetting detailsRef={deliveryDetails} icon={<MapPin size={16} />} title={delivery === "pickup" ? pickupPoint.name : "Адрес доставки"}
                 hint={delivery === "pickup" ? pickupPoint.address : address.trim() || "Укажите улицу и дом"}>
                 {delivery === "pickup" ? <p className={styles.hint}>Пункт выдачи для тестового заказа.</p> : (
-                  <label>Адрес курьерской доставки
-                    <Input ref={addressInput} value={address} maxLength={200} autoComplete="street-address"
-                      placeholder="Город, улица, дом, квартира" onChange={(event) => { setAddress(event.target.value); setError(""); }} />
-                  </label>
+                  <>
+                    {savedAddresses.length > 0 && <div className={styles.savedAddresses} role="group" aria-label="Сохранённые адреса">
+                      {savedAddresses.map((saved) => (
+                        <Button key={saved.id} type="button" variant="outline" aria-pressed={address === saved.address}
+                          title={saved.address} onClick={() => { setAddress(saved.address); setError(""); }}>{saved.label}</Button>
+                      ))}
+                    </div>}
+                    <label>Адрес курьерской доставки
+                      <Input ref={addressInput} value={address} maxLength={200} autoComplete="street-address"
+                        placeholder="Город, улица, дом, квартира" onChange={(event) => { setAddress(event.target.value); setError(""); }} />
+                    </label>
+                  </>
                 )}
               </CheckoutSetting>
             </section>
@@ -449,7 +479,7 @@ export function CartCheckout({ overlay }: { overlay?: "history" | "catalog" }) {
               <CheckoutSetting icon={<CreditCard size={16} />} title={paymentMethods[payment]}>
                 <div className={styles.deliveryChoices} role="group" aria-label="Варианты оплаты">
                   {paymentMethodIds.map((id) => <Choice key={id} name="payment" value={id} checked={payment === id}
-                    onChange={() => setPayment(id)} title={paymentMethods[id]} />)}
+                    onChange={() => { paymentChosen.current = true; setPayment(id); }} title={paymentMethods[id]} />)}
                 </div>
                 <p className={styles.hint}>Тестовая оплата без списания денег.</p>
               </CheckoutSetting>
@@ -474,6 +504,15 @@ export function CartCheckout({ overlay }: { overlay?: "history" | "catalog" }) {
         )}
       </fieldset>
     </form>
+  );
+
+  const accountSignIn = (
+    <CustomerSignIn open={loginOpen} onOpenChange={setLoginOpen} trigger={loginTrigger} fallbackFocus={titleRef} onAuthenticated={async () => {
+      setHasCustomer(true);
+      setLoginOpen(false);
+      const response = await api.customerSettings().catch(() => undefined);
+      if (response) applyCustomerSettings(response.settings);
+    }} />
   );
 
   const footer = items === null ? (
@@ -511,6 +550,7 @@ export function CartCheckout({ overlay }: { overlay?: "history" | "catalog" }) {
           {illustration}
           <DrawerPanel className={styles.body} scrollFade={false}>{content}</DrawerPanel>
           {footer}
+          {accountSignIn}
         </DrawerPopup>
       </Drawer>
     );
@@ -523,6 +563,7 @@ export function CartCheckout({ overlay }: { overlay?: "history" | "catalog" }) {
         {illustration}
         <div className={styles.body}>{content}</div>
         {footer}
+        {accountSignIn}
       </article>
     </main>
   );

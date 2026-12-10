@@ -86,10 +86,9 @@
   border-radius: 1.2rem;
 }
 
-.profileRow strong, .orderRow strong { display: block; font-weight: 800; }
-.profileRow small, .orderRow small { display: block; color: var(--muted-foreground); font-size: .82rem; }
-.profileRow[aria-current] { background-color: #efefee; }
-.profileRow:hover, .actionRow:hover, .orderRow:hover { background-color: var(--secondary); }
+.profileRow strong { display: block; font-weight: 800; }
+.profileRow small { display: block; color: var(--muted-foreground); font-size: .82rem; }
+.profileRow:hover, .actionRow:hover { background-color: var(--secondary); }
 
 .profileRow > svg, .actionRow > svg { width: 1.375rem; height: auto; opacity: 1; }
 .profileRow > .trailing, .actionRow > .trailing { width: 1.125rem; justify-self: end; }
@@ -108,28 +107,5 @@
 
 .actionRow + .actionRow { border-top-color: var(--secondary); }
 
-.personalHeader {
-  display: flex;
-  align-items: center;
-  gap: .75rem;
-}
-
-.back { flex: none; border-radius: 50%; }
-.ordersTitle { margin-top: 1rem; font-weight: 800; }
-.orders { margin-top: .3rem; }
-.orders > li + li { border-top: 1px solid var(--secondary); }
-
-.orderRow {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: .75rem;
-  padding: .7rem .35rem;
-  border-radius: .4rem;
-  text-decoration: none;
-}
-
 .notice { display: grid; justify-items: start; gap: .75rem; }
-.status { color: var(--muted-foreground); font-size: .9rem; }
-.ordersTitle + .status { margin-top: .35rem; }
 .error { margin-block: .4rem; color: var(--destructive); font-size: .875rem; }

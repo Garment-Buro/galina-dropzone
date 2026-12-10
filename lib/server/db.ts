@@ -28,7 +28,9 @@ export function database() {
         parent_consent INTEGER NOT NULL,
         self_employed_verified INTEGER NOT NULL,
         payout_last4 TEXT,
-        verified_email TEXT
+        verified_email TEXT,
+        display_name TEXT,
+        avatar_id TEXT
       ) STRICT;
 
       CREATE TABLE IF NOT EXISTS partner_credentials (
@@ -140,6 +142,43 @@ export function database() {
       CREATE INDEX IF NOT EXISTS order_items_order ON order_items(order_id);
       CREATE INDEX IF NOT EXISTS order_items_partner_item ON order_items(partner_item_id);
 
+      CREATE TABLE IF NOT EXISTS order_fulfillment (
+        order_id TEXT PRIMARY KEY REFERENCES orders(id),
+        stage TEXT NOT NULL CHECK (stage IN ('confirmed', 'in_production', 'shipped', 'delivered', 'cancelled')),
+        updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        planned_ship_at TEXT,
+        tracking_number TEXT,
+        tracking_url TEXT,
+        delivered_at TEXT
+      ) STRICT;
+
+      CREATE TABLE IF NOT EXISTS customer_addresses (
+        id TEXT PRIMARY KEY,
+        owner_id TEXT NOT NULL REFERENCES partners(identity_id),
+        label TEXT NOT NULL,
+        address TEXT NOT NULL,
+        UNIQUE (owner_id, label, address)
+      ) STRICT;
+
+      CREATE TABLE IF NOT EXISTS customer_preferences (
+        owner_id TEXT PRIMARY KEY REFERENCES partners(identity_id),
+        preferred_payment TEXT CHECK (preferred_payment IN ('card', 'sbp')),
+        order_notifications INTEGER NOT NULL DEFAULT 1 CHECK (order_notifications IN (0, 1))
+      ) STRICT;
+
+      CREATE TABLE IF NOT EXISTS customer_configurations (
+        id TEXT PRIMARY KEY,
+        owner_id TEXT NOT NULL REFERENCES partners(identity_id),
+        selection TEXT NOT NULL,
+        name TEXT NOT NULL,
+        image TEXT NOT NULL,
+        price INTEGER NOT NULL CHECK (price > 0),
+        color TEXT NOT NULL,
+        inscription TEXT NOT NULL,
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE (owner_id, selection)
+      ) STRICT;
+
       CREATE TABLE IF NOT EXISTS commissions (
         order_id TEXT NOT NULL REFERENCES orders(id),
         partner_id TEXT NOT NULL REFERENCES partners(identity_id),
@@ -153,6 +192,12 @@ export function database() {
       const partnerColumns = db.prepare("PRAGMA table_info(partners)").all();
       if (!partnerColumns.some(({ name }) => name === "verified_email")) {
         db.exec("ALTER TABLE partners ADD COLUMN verified_email TEXT");
+      }
+      if (!partnerColumns.some(({ name }) => name === "display_name")) {
+        db.exec("ALTER TABLE partners ADD COLUMN display_name TEXT");
+      }
+      if (!partnerColumns.some(({ name }) => name === "avatar_id")) {
+        db.exec("ALTER TABLE partners ADD COLUMN avatar_id TEXT");
       }
       db.exec("CREATE UNIQUE INDEX IF NOT EXISTS partner_verified_email ON partners(verified_email)");
       const columns = db.prepare("PRAGMA table_info(order_items)").all();

@@ -1,0 +1,70 @@
+.profileRows { display: grid; }
+.profileRows > :not(:first-child) { position: relative; }
+.profileRows > :not(:first-child)::before {
+  position: absolute;
+  inset: 0 .35em auto;
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+  pointer-events: none;
+  content: "";
+}
+.profileRows > :is(a, button) { border-radius: .5em; }
+
+.settings { display: grid; width: min(100%, 38rem); gap: .75em; }
+.muted, .error {
+  font-size: .875em;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.muted { color: var(--muted-foreground); }
+.error { margin-block-start: .45em; color: var(--destructive-foreground); }
+
+.actionButton {
+  min-height: 44px;
+  height: auto;
+  max-width: 100%;
+  margin-block-start: .75em;
+  padding-block: .45em;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.form { display: grid; gap: .75em; }
+.form > .actionButton { justify-self: start; margin-block-start: 0; }
+.form + .muted, .muted + .form { margin-block-start: .6em; }
+.field { display: grid; gap: .35em; font-weight: 650; }
+.field input { min-height: 44px; font-size: 1rem; font-weight: 400; }
+
+.addresses { display: grid; }
+.address {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .6em;
+  padding-block: .5em;
+}
+.address + .address { border-top: 1px solid var(--border); }
+.address strong { display: block; font-size: .875em; font-weight: 650; overflow-wrap: anywhere; }
+.address p { color: var(--muted-foreground); font-size: .8125em; overflow-wrap: anywhere; }
+.addressActions { display: flex; }
+.addressActions button { width: 44px; height: 44px; }
+.addressActions button:last-child { color: var(--destructive-foreground); }
+
+.options { display: grid; }
+.option {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  gap: .65em;
+  font-size: .875em;
+  cursor: pointer;
+}
+.option + .option { border-top: 1px solid var(--border); }
+.option input { width: 1.125rem; height: 1.125rem; flex: none; accent-color: var(--primary); }
+.option input:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
+
+.document > summary { cursor: pointer; list-style: none; }
+.document > summary::-webkit-details-marker { display: none; }
+.document > summary:hover { background: var(--background); }
+.document[open] > summary > svg:last-child { transform: rotate(90deg); }
+.document > p { padding: .3em .4em .8em; color: var(--muted-foreground); font-size: .875em; line-height: 1.55; }

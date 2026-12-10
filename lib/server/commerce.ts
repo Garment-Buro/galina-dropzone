@@ -1,11 +1,14 @@
 import { createHash, randomUUID } from "node:crypto";
 import { getModel } from "@/lib/catalog";
 import { courierPrice, pickupPoint, type CheckoutDetails } from "@/lib/checkout";
-import { demoCommissionRate, type GarmentColor, type Lettering, type Order, type OrderInput, type Size, type Utm, type VisitInput } from "@/lib/contracts";
+import {
+  demoCommissionRate, type CartDisplay, type CustomerOrder, type FulfillmentStage, type GarmentColor,
+  type Lettering, type Order, type OrderInput, type PurchaseSelection, type Size, type Utm, type VisitInput,
+} from "@/lib/contracts";
 import { database, transaction } from "@/lib/server/db";
 import { RequestError } from "@/lib/server/errors";
 import { findPublishedItem, getPublicProduct } from "@/lib/server/products";
-import { requireModel } from "@/lib/server/validation";
+import { checkoutDetailsSchema, requireModel } from "@/lib/server/validation";
 
 interface VisitRow extends Utm {
   id: string;
@@ -22,6 +25,19 @@ interface OrderRow {
   status: Order["status"];
   total: number;
   checkout: string | null;
+}
+
+type OrderSnapshot = Pick<OrderRow, "id" | "status" | "total" | "checkout">;
+
+interface CustomerOrderRow extends OrderSnapshot {
+  createdAt: string | null;
+  paidAt: string | null;
+  stage: Exclude<FulfillmentStage, "awaiting_payment"> | null;
+  stageUpdatedAt: string | null;
+  plannedShipAt: string | null;
+  trackingNumber: string | null;
+  trackingUrl: string | null;
+  deliveredAt: string | null;
 }
 
 interface LineRow {
@@ -42,6 +58,7 @@ interface LineRow {
 
 const emptyUtm: Utm = { utm_source: "", utm_medium: "", utm_campaign: "" };
 const orderNotFound = "Тестовый заказ не найден в этом браузере.";
+const customerOrderNotFound = "Заказ не найден в личном кабинете.";
 
 export function recordVisit(input: VisitInput, shopper?: string) {
   return transaction((db) => {
@@ -74,14 +91,26 @@ export function recordVisit(input: VisitInput, shopper?: string) {
   });
 }
 
-function serializeOrder(row: OrderRow): Order {
-  const lines = database().prepare("SELECT * FROM order_items WHERE order_id = ? ORDER BY id")
-    .all(row.id) as unknown as LineRow[];
+function linesForOrder(id: string) {
+  return database().prepare("SELECT * FROM order_items WHERE order_id = ? ORDER BY id")
+    .all(id) as unknown as LineRow[];
+}
+
+function storedCheckout(value: string) {
+  try {
+    return checkoutDetailsSchema.safeParse(JSON.parse(value)).data;
+  } catch {
+    return undefined;
+  }
+}
+
+function serializeOrder(row: OrderSnapshot, lines = linesForOrder(row.id)): Order {
+  const checkout = row.checkout ? storedCheckout(row.checkout) : undefined;
   return {
     id: row.id,
     status: row.status,
     total: row.total,
-    ...(row.checkout && { checkout: JSON.parse(row.checkout) as CheckoutDetails }),
+    ...(checkout && { checkout }),
     items: lines.map((line) => ({
       id: String(line.id),
       name: line.name,
@@ -114,7 +143,63 @@ export function getOrder(id: string, shopper?: string, buyerPartnerId?: string) 
   return serializeOrder(accessibleOrder(id, shopper, buyerPartnerId));
 }
 
-function orderLine({ selection, quantity }: OrderInput["items"][number], shopper: string) {
+const customerOrderSelect = `
+  SELECT o.id, o.status, o.total, o.checkout,
+    strftime('%Y-%m-%dT%H:%M:%fZ', o.created_at) AS createdAt,
+    strftime('%Y-%m-%dT%H:%M:%fZ', o.paid_at) AS paidAt,
+    f.stage, strftime('%Y-%m-%dT%H:%M:%fZ', f.updated_at) AS stageUpdatedAt,
+    strftime('%Y-%m-%dT%H:%M:%fZ', f.planned_ship_at) AS plannedShipAt,
+    f.tracking_number AS trackingNumber, f.tracking_url AS trackingUrl,
+    strftime('%Y-%m-%dT%H:%M:%fZ', f.delivered_at) AS deliveredAt
+  FROM orders o LEFT JOIN order_fulfillment f ON f.order_id = o.id
+  WHERE o.buyer_partner_id = ?
+`;
+
+function safeTrackingUrl(value: string | null) {
+  if (!value) return undefined;
+  try {
+    const url = new URL(value);
+    if (url.protocol === "https:" && !url.username && !url.password) return url.href;
+  } catch {
+    return undefined;
+  }
+}
+
+function serializeCustomerOrder(row: CustomerOrderRow, lines?: LineRow[]): CustomerOrder {
+  const stage = row.stage ?? (row.status === "paid" ? "confirmed" : "awaiting_payment");
+  return {
+    ...serializeOrder(row, lines),
+    createdAt: row.createdAt ?? "",
+    paidAt: row.paidAt ?? undefined,
+    fulfillment: {
+      stage,
+      updatedAt: row.stageUpdatedAt ?? row.paidAt ?? row.createdAt ?? undefined,
+      plannedShipAt: row.plannedShipAt ?? undefined,
+      trackingNumber: row.trackingNumber ?? undefined,
+      trackingUrl: safeTrackingUrl(row.trackingUrl),
+      deliveredAt: row.deliveredAt ?? undefined,
+    },
+  };
+}
+
+export function getCustomerOrders(ownerId: string): CustomerOrder[] {
+  const db = database();
+  const rows = db.prepare(`${customerOrderSelect} ORDER BY o.created_at DESC, o.rowid DESC`).all(ownerId) as unknown as CustomerOrderRow[];
+  const lines = db.prepare(`
+    SELECT i.* FROM order_items i JOIN orders o ON o.id = i.order_id
+    WHERE o.buyer_partner_id = ? ORDER BY i.id
+  `).all(ownerId) as unknown as LineRow[];
+  const byOrder = Map.groupBy(lines, ({ order_id }) => order_id);
+  return rows.map((row) => serializeCustomerOrder(row, byOrder.get(row.id) ?? []));
+}
+
+export function getCustomerOrder(id: string, ownerId: string): CustomerOrder {
+  const row = database().prepare(`${customerOrderSelect} AND o.id = ?`).get(ownerId, id) as CustomerOrderRow | undefined;
+  if (!row) throw new RequestError(customerOrderNotFound, 404);
+  return serializeCustomerOrder(row);
+}
+
+function orderLine({ selection, quantity }: OrderInput["items"][number], shopper?: string) {
   if (selection.kind === "custom") {
     const design = selection.design;
     const model = requireModel(design);
@@ -137,7 +222,7 @@ function orderLine({ selection, quantity }: OrderInput["items"][number], shopper
   const item = product.source === "partner" ? findPublishedItem(product.slug)! : null;
   let visit: VisitRow | undefined;
   if (selection.visitId) {
-    visit = item ? database().prepare("SELECT * FROM visits WHERE id = ? AND item_id = ? AND shopper_id = ?")
+    visit = item && shopper ? database().prepare("SELECT * FROM visits WHERE id = ? AND item_id = ? AND shopper_id = ?")
       .get(selection.visitId, item.id, shopper) as VisitRow | undefined : undefined;
     if (!visit) throw new RequestError("Откройте ссылку на вещь заново и обновите её в корзине.");
   }
@@ -151,6 +236,11 @@ function orderLine({ selection, quantity }: OrderInput["items"][number], shopper
     partnerId: item?.partner_id ?? null, itemId: item?.id ?? null, visitId: visit?.id ?? null,
     linkId: visit?.link_id ?? null, commission: item ? Math.round(product.price * quantity * demoCommissionRate) : 0,
   };
+}
+
+export function customerConfigurationDisplay(selection: PurchaseSelection): CartDisplay {
+  const { name, image, price, color, inscription } = orderLine({ selection, quantity: 1 });
+  return { name, image, price, color, inscription };
 }
 
 export function createOrder(input: OrderInput, shopper?: string, buyerPartnerId?: string) {
@@ -215,6 +305,9 @@ export function payOrder(id: string, shopper?: string, buyerPartnerId?: string) 
   return transaction((db) => {
     const row = accessibleOrder(id, shopper, buyerPartnerId);
     if (row.status === "paid") return serializeOrder(row);
+    if (db.prepare("SELECT 1 FROM order_fulfillment WHERE order_id = ? AND stage = 'cancelled'").get(id)) {
+      throw new RequestError("Заказ отменён. Оплата недоступна.", 409);
+    }
 
     db.prepare("UPDATE orders SET status = 'paid', paid_at = CURRENT_TIMESTAMP WHERE id = ?").run(id);
     db.prepare(`

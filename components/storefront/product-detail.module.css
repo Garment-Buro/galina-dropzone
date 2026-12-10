@@ -399,6 +399,10 @@
 }
 
 .purchase[data-editing="true"] .buy { --primary: #101010; --primary-foreground: #fff; }
+.purchaseActions { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.purchaseActions .saveConfiguration { align-self: stretch; width: 48px; height: auto; border-radius: calc(var(--radius-lg) + 6px); }
+.saveNotice { color: var(--subtle-ink); font-size: .8125rem; }
+.saveNotice a, .error a { text-decoration: underline; }
 .error { color: var(--destructive-foreground); font-size: .8125rem; }
 
 @media (max-width: 767px) {

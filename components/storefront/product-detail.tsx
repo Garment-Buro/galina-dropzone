@@ -1,6 +1,6 @@
 "use client";
 
-import { CaseSensitive } from "lucide-react";
+import { Bookmark, CaseSensitive } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
@@ -9,13 +9,14 @@ import "@fontsource/lobster/400.css";
 import "@fontsource/ponomar/400.css";
 import "@fontsource/russo-one/400.css";
 import { GarmentPhoto } from "@/components/commerce/garment-photo";
+import { CustomerSignIn } from "@/components/customer/sign-in";
 import { Button } from "@/components/ui/button";
-import { api } from "@/lib/api";
+import { api, ApiRequestError } from "@/lib/api";
 import { addToCart } from "@/lib/cart";
 import { getModel } from "@/lib/catalog";
 import {
   garmentColors, letteringLimit, orderQuantityLimit, routes,
-  type GarmentColor, type Lettering, type Product, type Size, type VisitInput,
+  type GarmentColor, type Lettering, type Product, type PurchaseSelection, type Size, type VisitInput,
 } from "@/lib/contracts";
 import { useSessionInscription } from "@/lib/session-inscription";
 import { formatMoney } from "@/lib/utils";
@@ -51,25 +52,26 @@ function orderedLettering(layers: DraftLettering[]): Lettering[] {
   }));
 }
 
-function SizePicker({ placement, size, sizes, onChange }: {
+function SizePicker({ placement, size, sizes, onChange, disabled }: {
   placement: "toolbar" | "purchase";
   size: Size;
   sizes: readonly Size[];
   onChange: (size: Size) => void;
+  disabled?: boolean;
 }) {
   return (
     <label className={styles.sizePicker} data-placement={placement}>
       <span aria-hidden>Размер: {size}</span>
       <StorefrontIcon name="size" />
-      <select aria-label="Размер" value={size} onChange={(event) => onChange(event.target.value as Size)}>
+      <select aria-label="Размер" value={size} disabled={disabled} onChange={(event) => onChange(event.target.value as Size)}>
         {sizes.map((value) => <option key={value} value={value}>{value}</option>)}
       </select>
     </label>
   );
 }
 
-export function ProductDetail({ product, tracking, focusInscription }: {
-  product: Product; tracking: LinkTracking; focusInscription: boolean;
+export function ProductDetail({ product, tracking, focusInscription, savedId }: {
+  product: Product; tracking: LinkTracking; focusInscription: boolean; savedId?: string;
 }) {
   const router = useRouter();
   const model = getModel(product.modelId);
@@ -87,10 +89,19 @@ export function ProductDetail({ product, tracking, focusInscription }: {
   const [adding, setAdding] = useState(false);
   const [navigating, startNavigation] = useTransition();
   const [error, setError] = useState("");
+  const [restoring, setRestoring] = useState(Boolean(savedId));
+  const [restoreError, setRestoreError] = useState("");
+  const [restoreNeedsLogin, setRestoreNeedsLogin] = useState(false);
+  const [restoreRetry, setRestoreRetry] = useState(0);
+  const [configurationId, setConfigurationId] = useState<string>();
+  const [savedNotice, setSavedNotice] = useState(false);
+  const [savingConfiguration, setSavingConfiguration] = useState(false);
+  const [loginOpen, setLoginOpen] = useState(false);
   const nextLayer = useRef(1);
   const art = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const editTrigger = useRef<HTMLButtonElement>(null);
+  const saveTrigger = useRef<HTMLButtonElement>(null);
   const saving = useRef(false);
   const visit = useRef<{ viewId?: string; request?: Promise<string> }>({});
 
@@ -98,6 +109,7 @@ export function ProductDetail({ product, tracking, focusInscription }: {
   const inheritedLayers = baseline || focusInscription ? [initialLettering(product, baseline)] : [];
   const layers = draft ?? inheritedLayers;
   const selected = option === "lettering" ? layers.find(({ id }) => id === active) : undefined;
+  const editingLocked = restoring || savingConfiguration || Boolean(restoreError);
 
   const getVisitId = useCallback(() => {
     const current = visit.current;
@@ -119,8 +131,44 @@ export function ProductDetail({ product, tracking, focusInscription }: {
     if (focusInscription) input.current?.focus();
   }, [focusInscription]);
 
+  useEffect(() => {
+    if (!savedId) return;
+    const operation = new AbortController();
+    void api.customerConfiguration(savedId, operation.signal).then(({ configuration }) => {
+      if (operation.signal.aborted) return;
+      const { selection } = configuration;
+      if (selection.kind === "custom") {
+        if (selection.design.modelId !== product.modelId) throw new Error("Конфигурация относится к другой вещи.");
+        const { size, color, inscription } = selection.design;
+        setSize(size);
+        setColor(color);
+        setDraft(inscription ? [initialLettering(product, inscription, color)] : []);
+      } else {
+        if (selection.slug !== product.slug) throw new Error("Конфигурация относится к другой вещи.");
+        setSize(selection.size);
+        setColor(configuration.color);
+        const lettering = selection.customization?.lettering;
+        const draft = lettering?.map((layer, id) => ({ ...layer, id }))
+          ?? (product.inscription ? [initialLettering(product, product.inscription, configuration.color)] : []);
+        setDraft(draft);
+        nextLayer.current = Math.max(1, draft.length);
+      }
+      setConfigurationId(configuration.id);
+    }).catch((reason: unknown) => {
+      if (operation.signal.aborted) return;
+      const needsLogin = reason instanceof ApiRequestError && reason.status === 401;
+      setRestoreNeedsLogin(needsLogin);
+      setRestoreError(needsLogin ? "Войди в личный кабинет, чтобы открыть конфигурацию."
+        : "Не удалось открыть сохранённую конфигурацию.");
+    }).finally(() => {
+      if (!operation.signal.aborted) setRestoring(false);
+    });
+    return () => operation.abort();
+  }, [product, restoreRetry, savedId]);
+
   function saveLayers(next: DraftLettering[]) {
     setDraft(next);
+    setSavedNotice(false);
     const firstText = next[0]?.text ?? "";
     if (shareHomeInscription && firstText !== sessionInscription) setSessionInscription(firstText);
   }
@@ -162,23 +210,53 @@ export function ProductDetail({ product, tracking, focusInscription }: {
     requestAnimationFrame(() => (next.length ? input.current : editTrigger.current)?.focus());
   }
 
-  async function buy() {
-    if (saving.current || navigating) return;
-    saving.current = true;
-    setAdding(true);
-    setError("");
+  function currentSelection(): Extract<PurchaseSelection, { kind: "product" }> {
     const lettering = orderedLettering(layers);
     const original = product.inscription ? orderedLettering([initialLettering(product, product.inscription)]) : [];
     const customization = color !== product.color || JSON.stringify(lettering) !== JSON.stringify(original)
       ? { color, lettering }
       : undefined;
+    return { kind: "product", slug: product.slug, size, customization };
+  }
+
+  async function persistConfiguration() {
+    const { configuration } = await api.saveCustomerConfiguration(currentSelection(), configurationId);
+    setConfigurationId(configuration.id);
+    setSavedNotice(true);
+  }
+
+  async function saveConfiguration() {
+    if (savingConfiguration || restoring || restoreError) return;
+    setSavingConfiguration(true);
+    setError("");
+    try {
+      await persistConfiguration();
+    } catch (reason) {
+      if (reason instanceof ApiRequestError && reason.status === 401) setLoginOpen(true);
+      else setError(reason instanceof Error ? reason.message : "Не удалось сохранить конфигурацию.");
+    } finally {
+      setSavingConfiguration(false);
+    }
+  }
+
+  function setProductSize(value: Size) {
+    setSavedNotice(false);
+    setSize(value);
+  }
+
+  async function buy() {
+    if (saving.current || navigating || restoring || restoreError) return;
+    saving.current = true;
+    setAdding(true);
+    setError("");
+    const selection = currentSelection();
 
     try {
       const visitId = product.source === "partner" ? await getVisitId() : undefined;
-      addToCart({ kind: "product", slug: product.slug, size, visitId, customization }, {
+      addToCart({ ...selection, visitId }, {
         name: product.name, image: product.image, price: product.price, color,
         originalColor: product.color,
-        inscription: lettering.map(({ text }) => text).join(" · "),
+        inscription: orderedLettering(layers).map(({ text }) => text).join(" · "),
       }, quantity);
       startNavigation(() => router.push(routes.cart, { scroll: false }));
     } catch (cause) {
@@ -191,14 +269,15 @@ export function ProductDetail({ product, tracking, focusInscription }: {
 
   return (
     <main className={styles.page} data-page-surface="commerce">
-      <article className={styles.layout} aria-labelledby="product-title">
-        <Link href={routes.catalog} className={styles.back} aria-label="Назад в каталог">
+      <article className={styles.layout} aria-labelledby="product-title" aria-busy={restoring || undefined}>
+        <Link href={savedId ? `${routes.customerWardrobe}?filter=created` : routes.catalog} className={styles.back}
+          aria-label={savedId ? "Назад в мой шкаф" : "Назад в каталог"}>
           <StorefrontIcon name="back" />
-          <span aria-hidden>Назад в каталог</span>
+          <span aria-hidden>{savedId ? "Назад в мой шкаф" : "Назад в каталог"}</span>
         </Link>
-        <SizePicker placement="toolbar" size={size} sizes={product.sizes} onChange={setSize} />
+        <SizePicker placement="toolbar" size={size} sizes={product.sizes} onChange={setProductSize} disabled={editingLocked} />
 
-        <div className={styles.preview}>
+        <div className={styles.preview} inert={editingLocked}>
           <div className={styles.stage}>
             <div className={styles.art} data-atelier={isAtelier} ref={art} style={{ scale: zoom / 100 }}>
               <GarmentPhoto
@@ -228,7 +307,7 @@ export function ProductDetail({ product, tracking, focusInscription }: {
             <h1 id="product-title">{product.name}</h1>
             <p>{product.description}</p>
           </div>
-          <section className={styles.options} aria-label="Настройка вещи">
+          <section className={styles.options} aria-label="Настройка вещи" inert={editingLocked}>
             <div className={styles.segmented} role="group" aria-label="Параметр настройки">
               <Button variant="secondary" className={styles.segment} aria-pressed={option === "lettering"}
                 onClick={() => setOption("lettering")}><CaseSensitive className="size-4" aria-hidden /> Надпись</Button>
@@ -241,7 +320,7 @@ export function ProductDetail({ product, tracking, focusInscription }: {
                 {colors.map(({ id, hex, name }) => (
                   <label key={id} className={styles.swatchOption}>
                     <input type="radio" name="garment-color" className="sr-only" value={id} aria-label={name}
-                      checked={color === id} onChange={() => setColor(id)} />
+                      checked={color === id} onChange={() => { setColor(id); setSavedNotice(false); }} />
                     <span className={styles.swatch} style={{ backgroundColor: (isAtelier && atelierSwatches[id]) || hex }} />
                   </label>
                 ))}
@@ -261,7 +340,7 @@ export function ProductDetail({ product, tracking, focusInscription }: {
             )}
           </section>
 
-          <SizePicker placement="purchase" size={size} sizes={product.sizes} onChange={setSize} />
+          <SizePicker placement="purchase" size={size} sizes={product.sizes} onChange={setProductSize} disabled={editingLocked} />
           <div className={styles.purchase} data-editing={Boolean(selected)}>
             <div className={styles.purchaseRow}>
               <strong aria-label="Стоимость">{formatMoney(product.price * quantity)}</strong>
@@ -272,12 +351,44 @@ export function ProductDetail({ product, tracking, focusInscription }: {
               </div>
             </div>
             {error && <p className={styles.error} role="alert">{error}</p>}
-            <Button className={styles.buy} loading={adding || navigating} onClick={buy} aria-haspopup="dialog" data-cart-entry>
-              <StorefrontIcon name="bag" className="size-5 opacity-100" /> Купить
-            </Button>
+            {restoring && <p className={styles.saveNotice} role="status">Загружаем конфигурацию…</p>}
+            {restoreError ? (
+              <>
+                <p className={styles.error} role="alert">{restoreError} <Link href={routes.product(product.slug)}>Открыть товар</Link></p>
+                {restoreNeedsLogin && <Button ref={saveTrigger} onClick={() => setLoginOpen(true)} aria-haspopup="dialog">Войти по почте</Button>}
+              </>
+            ) : (
+              <div className={styles.purchaseActions}>
+                <Button className={styles.buy} loading={adding || navigating} disabled={editingLocked} onClick={buy} aria-haspopup="dialog" data-cart-entry>
+                  <StorefrontIcon name="bag" className="size-5 opacity-100" /> Купить
+                </Button>
+                <Button ref={saveTrigger} className={styles.saveConfiguration} variant="outline" size="icon-lg" loading={savingConfiguration}
+                  disabled={restoring || adding || navigating} type="button" title="Сохранить в мой шкаф" aria-label="Сохранить в мой шкаф"
+                  onClick={() => void saveConfiguration()}><Bookmark aria-hidden="true" fill={savedNotice ? "currentColor" : "none"} /></Button>
+              </div>
+            )}
+            {savedNotice && <p className={styles.saveNotice} role="status">Сохранено в шкафу. <Link href={`${routes.customerWardrobe}?filter=created`}>Открыть</Link></p>}
           </div>
         </div>
       </article>
+      <CustomerSignIn open={loginOpen} onOpenChange={setLoginOpen} trigger={saveTrigger} onAuthenticated={async () => {
+        setLoginOpen(false);
+        if (restoreNeedsLogin) {
+          setRestoreNeedsLogin(false);
+          setRestoreError("");
+          setRestoring(true);
+          setRestoreRetry((count) => count + 1);
+          return;
+        }
+        setSavingConfiguration(true);
+        try {
+          await persistConfiguration();
+        } catch (reason) {
+          setError(reason instanceof Error ? reason.message : "Не удалось сохранить конфигурацию.");
+        } finally {
+          setSavingConfiguration(false);
+        }
+      }} />
     </main>
   );
 }

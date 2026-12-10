@@ -1,15 +1,21 @@
 import { NextRequest, NextResponse } from "next/server";
 import type { ZodType } from "zod";
-import { createOrder, getOrder, payOrder, recordVisit } from "@/lib/server/commerce";
+import { profileAppearanceUpdateSchema } from "@/lib/profile-appearance";
+import { createOrder, getCustomerOrder, getCustomerOrders, getOrder, payOrder, recordVisit } from "@/lib/server/commerce";
+import {
+  deleteCustomerAddress, deleteCustomerConfiguration, getCustomerConfiguration, getCustomerConfigurations, getCustomerSettings,
+  saveCustomerAddress, saveCustomerConfiguration, updateCustomerPreferences,
+} from "@/lib/server/customer";
 import { RequestError } from "@/lib/server/errors";
 import { requestPartnerEmailCode, verifyPartnerEmailCode } from "@/lib/server/partner-email-code";
-import { getStorefrontProfile } from "@/lib/server/storefront-profile";
+import { getCustomerAccount, getStorefrontProfile } from "@/lib/server/storefront-profile";
 import {
   activatePartner, createPartnerLink, getDashboard, getLegacyProfiles, getPartner, loginLegacyPartner, loginPartner, logoutPartner,
-  connectPayout, partnerSessionCookie, requirePartner, savePartnerItem, sessionMaxAge, updatePartnerDetails,
+  connectPayout, partnerSessionCookie, requirePartner, savePartnerItem, sessionMaxAge, updatePartnerDetails, updateProfileAppearance,
 } from "@/lib/server/partners";
 import {
-  activationSchema, emailCodeRequestSchema, emailCodeVerifySchema, itemSchema, linkSchema, loginSchema, orderSchema,
+  activationSchema, customerAddressSchema, customerConfigurationSchema, customerPreferencesSchema, emailCodeRequestSchema,
+  emailCodeVerifySchema, itemSchema, linkSchema, loginSchema, orderSchema,
   partnerDetailsUpdateSchema, profileUpdateSchema, uuidSchema, visitSchema,
 } from "@/lib/server/validation";
 
@@ -49,6 +55,12 @@ function verifiedBuyerId(token?: string) {
   return partner?.verifiedEmail ? partner.identityId : undefined;
 }
 
+function requireCustomerId(token?: string) {
+  const ownerId = verifiedBuyerId(token);
+  if (!ownerId) throw new RequestError("Войди в личный кабинет по почте.", 401);
+  return ownerId;
+}
+
 async function handle(request: NextRequest, context: RouteContext) {
   try {
     const { path } = await context.params;
@@ -65,6 +77,29 @@ async function handle(request: NextRequest, context: RouteContext) {
     const key = `${method} ${endpoint}`;
 
     switch (key) {
+      case "GET customer":
+        return json({ customer: getCustomerAccount(getPartner(token)) });
+      case "GET customer/orders":
+        return json({ orders: getCustomerOrders(requireCustomerId(token)) });
+      case "GET customer/settings":
+        return json({ settings: getCustomerSettings(requireCustomerId(token)) });
+      case "POST customer/addresses": {
+        const ownerId = requireCustomerId(token);
+        const input = await read(request, customerAddressSchema);
+        return json({ settings: saveCustomerAddress(ownerId, input) });
+      }
+      case "POST customer/preferences": {
+        const ownerId = requireCustomerId(token);
+        const input = await read(request, customerPreferencesSchema);
+        return json({ settings: updateCustomerPreferences(ownerId, input) });
+      }
+      case "GET customer/configurations":
+        return json({ configurations: getCustomerConfigurations(requireCustomerId(token)) });
+      case "POST customer/configurations": {
+        const ownerId = requireCustomerId(token);
+        const { selection, id } = await read(request, customerConfigurationSchema);
+        return json({ configuration: saveCustomerConfiguration(ownerId, selection, id) });
+      }
       case "GET partner/session":
         return json({ partner: getPartner(token) });
       case "GET partner/me":
@@ -78,6 +113,8 @@ async function handle(request: NextRequest, context: RouteContext) {
       }
       case "POST partner/details":
         return json({ partner: updatePartnerDetails(await read(request, partnerDetailsUpdateSchema), token) });
+      case "POST partner/profile-appearance":
+        return json({ partner: updateProfileAppearance(await read(request, profileAppearanceUpdateSchema), token) });
       case "POST partner/email-code/request": {
         const { email } = await read(request, emailCodeRequestSchema);
         // The public Nginx endpoint overwrites X-Real-IP. Never trust a client-supplied forwarding chain.
@@ -130,6 +167,23 @@ async function handle(request: NextRequest, context: RouteContext) {
       const partner = requirePartner(token);
       const { downloadPartnerDocument } = await import("@/lib/server/partner-document-pdf");
       return await downloadPartnerDocument(partner, path[2]);
+    }
+
+    if (path[0] === "customer" && path.length === 3) {
+      const id = uuidSchema.safeParse(path[2]).data;
+      if (id && method === "GET" && path[1] === "orders") {
+        return json({ order: getCustomerOrder(id, requireCustomerId(token)) });
+      }
+      if (id && method === "GET" && path[1] === "configurations") {
+        return json({ configuration: getCustomerConfiguration(requireCustomerId(token), id) });
+      }
+      if (id && method === "DELETE" && path[1] === "addresses") {
+        return json({ settings: deleteCustomerAddress(requireCustomerId(token), id) });
+      }
+      if (id && method === "DELETE" && path[1] === "configurations") {
+        deleteCustomerConfiguration(requireCustomerId(token), id);
+        return json({ ok: true });
+      }
     }
 
     const orderId = uuidSchema.safeParse(path[1]).data;

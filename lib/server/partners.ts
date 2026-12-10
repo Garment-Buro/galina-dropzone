@@ -1,4 +1,4 @@
-import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomInt, randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import { getModel, partnerLinkPath } from "@/lib/catalog";
 import {
@@ -8,6 +8,7 @@ import {
   type TaxStatus, type Utm, type VerificationMethod,
 } from "@/lib/contracts";
 import { demoSigningCode, partnerAge } from "@/lib/partner-account";
+import { profileAvatars, profileAvatarSchema, type ProfileAppearanceUpdate } from "@/lib/profile-appearance";
 import { database, transaction } from "@/lib/server/db";
 import { RequestError } from "@/lib/server/errors";
 import { getPartnerMetrics } from "@/lib/server/partner-metrics";
@@ -23,6 +24,8 @@ const profileRequired = "Заполни данные партнёра в про�
 interface PartnerRow {
   identity_id: string;
   name: string | null;
+  display_name: string | null;
+  avatar_id: string | null;
   birth_date: string | null;
   email: string | null;
   verified_email: string | null;
@@ -42,9 +45,14 @@ interface LinkRow extends Utm {
 
 function serializePartner(row: PartnerRow): PartnerProfile {
   const legacy = legacyIdentities.find((entry) => entry.id === row.identity_id);
+  // Accounts from before the migration get stable defaults based on their opaque ID.
+  const identityDigest = digest(row.identity_id);
+  const defaultAvatar = profileAvatars[parseInt(identityDigest.slice(6, 14), 16) % profileAvatars.length].id;
   return {
     identityId: row.identity_id,
     name: row.name ?? legacy?.name ?? null,
+    displayName: row.display_name ?? defaultDisplayName(identityDigest),
+    avatarId: profileAvatarSchema.safeParse(row.avatar_id).data ?? defaultAvatar,
     email: row.email,
     verifiedEmail: Boolean(row.verified_email),
     profileComplete: Boolean((row.birth_date || legacy) && row.offer_accepted_at && row.data_accepted_at),
@@ -62,6 +70,10 @@ function serializePartner(row: PartnerRow): PartnerProfile {
 
 function digest(token: string) {
   return createHash("sha256").update(token).digest("hex");
+}
+
+function defaultDisplayName(identityDigest: string) {
+  return `Автор ${identityDigest.slice(0, 6).toUpperCase()}`;
 }
 
 const partnerSelect = `
@@ -161,10 +173,10 @@ export function signInVerifiedPartner(db: DatabaseSync, email: string, previousT
   } else {
     // Empty values preserve the old schema's NOT NULL constraints until profile completion.
     db.prepare(`
-      INSERT INTO partners (identity_id, verified_email, verification_method, tax_status, offer_accepted_at,
+      INSERT INTO partners (identity_id, verified_email, display_name, avatar_id, verification_method, tax_status, offer_accepted_at,
         data_accepted_at, parent_consent, self_employed_verified)
-      VALUES (?, ?, '', '', '', '', 0, 0)
-    `).run(identityId, email);
+      VALUES (?, ?, ?, ?, '', '', '', '', 0, 0)
+    `).run(identityId, email, defaultDisplayName(digest(identityId)), profileAvatars[randomInt(profileAvatars.length)].id);
   }
   return login(partnerByIdentity(identityId)!, previousToken);
 }
@@ -229,6 +241,17 @@ export function updatePartnerDetails(input: PartnerDetailsUpdate, token?: string
     const { changes } = db.prepare("UPDATE partner_credentials SET name = ?, birth_date = ? WHERE partner_id = ?")
       .run(input.name, input.birthDate, partner.identityId);
     if (changes !== 1) throw new RequestError("Не удалось обновить данные этого аккаунта.", 409);
+    return partnerByIdentity(partner.identityId)!;
+  });
+}
+
+export function updateProfileAppearance(input: ProfileAppearanceUpdate, token?: string) {
+  return transaction((db) => {
+    const partner = requirePartner(token);
+    db.prepare(`
+      UPDATE partners SET display_name = COALESCE(?, display_name), avatar_id = COALESCE(?, avatar_id)
+      WHERE identity_id = ?
+    `).run(input.displayName ?? null, input.avatarId ?? null, partner.identityId);
     return partnerByIdentity(partner.identityId)!;
   });
 }

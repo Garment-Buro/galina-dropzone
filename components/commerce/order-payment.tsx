@@ -55,17 +55,22 @@ export function OrderPayment({ id }: { id: string }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [retry, setRetry] = useState(0);
+  const [inCabinet, setInCabinet] = useState(false);
   const paying = useRef(false);
   const paid = order?.status === "paid";
 
   useEffect(() => {
     let active = true;
+    const operation = new AbortController();
     api.getOrder(id).then(({ order }) => {
       if (active) setOrder(order);
     }).catch((failure: unknown) => {
       if (active) setError(failure instanceof Error ? failure.message : "Не удалось загрузить заказ.");
     });
-    return () => { active = false; };
+    void api.customerOrder(id, operation.signal).then(() => {
+      if (active) setInCabinet(true);
+    }).catch(() => { if (active) setInCabinet(false); });
+    return () => { active = false; operation.abort(); };
   }, [id, retry]);
 
   async function pay() {
@@ -137,7 +142,9 @@ export function OrderPayment({ id }: { id: string }) {
             <strong className="text-[1.65rem] font-extrabold tabular-nums">{formatMoney(order.total)}</strong>
           </div>
           {paid ? (
-            <ActionLink href={routes.catalog}>Вернуться в каталог</ActionLink>
+            <ActionLink href={inCabinet ? routes.customerOrder(order.id) : routes.catalog}>
+              {inCabinet ? "Открыть заказ в кабинете" : "Вернуться в каталог"}
+            </ActionLink>
           ) : (
             <>
               <p className="text-xs leading-relaxed text-muted-foreground">Деньги не списываются. В этом заказе оплата имитируется.</p>
