@@ -3,13 +3,15 @@
 import { Shirt, UserRound } from "lucide-react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { CabinetFrame, CabinetHeaderLink, CabinetIcon, CabinetPanel, type CabinetTab } from "@/components/partner/cabinet-shell";
+import { CabinetFrame, CabinetHeaderLink, CabinetIcon, CabinetNotifications, CabinetPanel, type CabinetTab } from "@/components/partner/cabinet-shell";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import skeletonStyles from "@/components/ui/skeleton.module.css";
 import { api, ApiRequestError } from "@/lib/api";
 import { routes, type CustomerAccount, type CustomerConfiguration, type CustomerOrder, type CustomerSettings } from "@/lib/contracts";
-import { readCustomerView, type CustomerView } from "@/lib/customer-navigation";
+import { isCustomerSettingsDrawer, readCustomerView, type CustomerView } from "@/lib/customer-navigation";
 import { onExternalStorefrontSessionChange } from "@/lib/storefront-profile-cache";
+import { CustomerNotificationFeed } from "./notifications";
 import { CustomerOrderView, CustomerOrdersView } from "./orders-view";
 import { CustomerProfileView, type CustomerProfileChange } from "./profile-view";
 import { CustomerSignIn } from "./sign-in";
@@ -26,8 +28,13 @@ function errorText(reason: unknown) {
   return reason instanceof Error ? reason.message : "Не удалось загрузить данные. Попробуй ещё раз.";
 }
 
-function LoadingRows() {
-  return <div className={styles.loading} aria-hidden="true"><Skeleton /><Skeleton /></div>;
+function LoadingRows({ delayed = false }: { delayed?: boolean }) {
+  return (
+    <div className={delayed ? `${styles.loading} ${skeletonStyles.delayed}` : styles.loading} aria-hidden="true">
+      <Skeleton />
+      <Skeleton />
+    </div>
+  );
 }
 
 export function CustomerCabinetLoading() {
@@ -66,7 +73,7 @@ function CustomerSection({ view, customer, orderId, filter, revision, onCustomer
   const detail = view.kind === "order" ? view.id : undefined;
   const profileSection = view.kind === "profile" ? view.section : undefined;
   const loadOrders = view.kind === "orders" || view.kind === "wardrobe" || profileSection === "notifications";
-  const loadSettings = profileSection === "addresses" || profileSection === "payments" || profileSection === "notifications";
+  const loadSettings = profileSection === "notifications";
   const loadConfigurations = view.kind === "wardrobe";
   const supportOrder = profileSection === "support" ? orderId : undefined;
   const needsData = Boolean(detail || supportOrder || loadOrders || loadSettings || loadConfigurations);
@@ -111,7 +118,7 @@ function CustomerSection({ view, customer, orderId, filter, revision, onCustomer
   }
 
   if (error) return <CustomerCabinetError message={error} retry={() => setRetry((count) => count + 1)} />;
-  if (needsData && !data) return <><span className="sr-only" role="status">Загружаем данные</span><LoadingRows /></>;
+  if (needsData && !data) return <><span className="sr-only" role="status">Загружаем данные</span><LoadingRows delayed /></>;
 
   if (view.kind === "orders") return <CustomerOrdersView orders={data?.orders ?? []} history={filter === "history"} />;
   if (view.kind === "order") return data?.order && <CustomerOrderView order={data.order} />;
@@ -125,7 +132,7 @@ function CustomerSection({ view, customer, orderId, filter, revision, onCustomer
 
   return <CustomerProfileView section={profileSection} customer={customer} settings={data?.settings}
     orders={supportOrder && data?.order ? [data.order] : data?.orders} orderId={supportOrder}
-    onCustomerChanged={applyProfileChange} onLogout={onLogout} />;
+    onCustomerChanged={applyProfileChange} onLogout={onLogout} onSessionLost={onSessionLost} />;
 }
 
 export function CustomerCabinet() {
@@ -201,24 +208,16 @@ export function CustomerCabinet() {
   if (!view) return null;
   const orderId = query.get("order") ?? undefined;
   const relatedOrder = orderId && /^[a-z\d-]{1,128}$/i.test(orderId) ? orderId : undefined;
-  const from = query.get("from");
-  const back = view.kind === "order"
-    ? from === "wardrobe" ? { href: routes.customerWardrobe, label: "В мой шкаф" }
-      : { href: from === "history" ? `${routes.customerOrders}?filter=history` : routes.customerOrders, label: "К заказам" }
-    : view.kind === "profile" && view.section
-      ? view.section === "support" && relatedOrder ? { href: routes.customerOrder(relatedOrder), label: "К заказу" }
-        : { href: routes.customer, label: "В профиль" }
-      : { href: routes.home, label: "В каталог" };
 
   if (!customer) {
     if (error) return (
-      <CabinetFrame title={view.title} kind="customer" back={back}>
+      <CabinetFrame title={view.title} kind="customer">
         <CustomerCabinetError message={error} retry={() => reload(true)} />
       </CabinetFrame>
     );
     if (customer === undefined) return <CustomerCabinetLoading />;
     return (
-      <CabinetFrame title={view.title} kind="customer" back={{ href: routes.home, label: "В каталог" }}>
+      <CabinetFrame title={view.title} kind="customer">
         <CabinetPanel className={styles.loginCopy}>
           <p>Войди по почте, чтобы посмотреть свои заказы, вещи и настройки профиля.</p>
           <Button ref={signIn} onClick={() => setLoginOpen(true)} aria-haspopup="dialog">Войти по почте</Button>
@@ -234,21 +233,23 @@ export function CustomerCabinet() {
 
   if (checkingSession) return <CustomerCabinetLoading />;
 
-  const profileCurrent = view.kind === "profile" ? view.section ? "location" : "page" : undefined;
+  const settingsDrawer = view.kind === "profile" && isCustomerSettingsDrawer(view.section);
+  const profileCurrent = view.kind === "profile" ? view.section && !settingsDrawer ? "location" : "page" : undefined;
   const section = view.kind === "order" ? "orders" : view.kind;
-  const contentWidth = section === "orders" ? "orders" : view.kind === "profile" && view.section ? "settings" : undefined;
+  const contentWidth = section === "orders" ? "orders" : profileCurrent === "location" ? "settings" : undefined;
 
   return (
-    <CabinetFrame title={view.title} back={back} kind="customer" tabs={tabs} section={section}
+    <CabinetFrame title={settingsDrawer ? "Профиль" : view.title} kind="customer" tabs={tabs} section={section}
       contentWidth={contentWidth}
       actions={(
         <>
-          <CabinetHeaderLink label="Уведомления" current={view.kind === "profile" && view.section === "notifications" ? "page" : undefined}
-            href={routes.customerProfile("notifications")}><CabinetIcon name="bell" /></CabinetHeaderLink>
+          <CabinetNotifications>
+            <CustomerNotificationFeed revision={revision} onSessionLost={loseSession} />
+          </CabinetNotifications>
           <CabinetHeaderLink label="Профиль" current={profileCurrent} href={routes.customer}><UserRound aria-hidden="true" /></CabinetHeaderLink>
         </>
       )}>
-      <CustomerSection key={`${customer.email}:${pathname}:${view.kind === "profile" && view.section === "support" ? relatedOrder ?? "" : ""}`}
+      <CustomerSection key={`${customer.email}:${settingsDrawer ? routes.customer : pathname}:${view.kind === "profile" && view.section === "support" ? relatedOrder ?? "" : ""}`}
         customer={customer} view={view} orderId={relatedOrder} filter={query.get("filter")} revision={revision}
         onCustomerChanged={(change) => {
           if (!("settings" in change)) setCustomer((current) => current?.email === customer.email ? { ...current, ...change } : current);

@@ -5,8 +5,21 @@
   background-color: var(--skeleton-fill, color-mix(in srgb, currentColor 13%, transparent));
 }
 
+.delayed {
+  animation: reveal 120ms ease-out 250ms both;
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .skeleton { animation: pulse 1.65s ease-in-out infinite alternate; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .delayed { animation-duration: 0s; }
+}
+
+@keyframes reveal {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
 @keyframes pulse {

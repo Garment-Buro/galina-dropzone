@@ -317,7 +317,7 @@ export function StorefrontAccount() {
                         <span><strong>Личный профиль</strong><small>Мой шкаф и заказы</small></span>
                         <ChevronRight aria-hidden="true" className={styles.trailing} />
                       </Button>
-                      <Button variant="ghost" className={styles.profileRow} render={<Link href={profile.businessProfile ? routes.partner : routes.customerBusinessRegistration} onNavigate={close} />}>
+                      <Button variant="ghost" className={styles.profileRow} render={<Link href={routes.partner} onNavigate={close} />}>
                         <Store aria-hidden="true" />
                         <span><strong>Бизнес-профиль</strong><small>Создание вещей и продажи</small></span>
                         <ChevronRight aria-hidden="true" className={styles.trailing} />
@@ -329,9 +329,10 @@ export function StorefrontAccount() {
                         <span>Настройки</span>
                         <ChevronRight aria-hidden="true" className={styles.trailing} />
                       </Button>
-                      <Button type="button" variant="ghost" className={styles.actionRow} onClick={() => void logout()} disabled={loggingOut}>
+                      <Button type="button" variant="ghost" className={styles.actionRow}
+                        onClick={() => void logout()} disabled={loggingOut} aria-busy={loggingOut || undefined}>
                         <LogOut aria-hidden="true" />
-                        <span>{loggingOut ? "Выходим…" : "Выйти"}</span>
+                        <span>Выйти</span>
                         <ChevronRight aria-hidden="true" className={styles.trailing} />
                       </Button>
                     </div>

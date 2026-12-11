@@ -4,7 +4,7 @@ const nextPaths = {
   profile: routes.partnerProfile,
   draft: routes.partnerSaveDraft,
   register: routes.register,
-  "customer-register": routes.customerBusinessRegistration,
+  "customer-register": routes.partner,
 } as const;
 
 export type PartnerEmailNext = keyof typeof nextPaths;

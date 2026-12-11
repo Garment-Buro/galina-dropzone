@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -41,6 +42,15 @@ export function database() {
         password_hash TEXT NOT NULL
       ) STRICT;
 
+      CREATE TABLE IF NOT EXISTS partner_payout_accounts (
+        id TEXT PRIMARY KEY,
+        partner_id TEXT NOT NULL REFERENCES partners(identity_id),
+        last4 TEXT NOT NULL CHECK (last4 GLOB '[0-9][0-9][0-9][0-9]'),
+        is_primary INTEGER NOT NULL CHECK (is_primary IN (0, 1))
+      ) STRICT;
+      CREATE INDEX IF NOT EXISTS partner_payout_accounts_owner ON partner_payout_accounts(partner_id);
+      CREATE UNIQUE INDEX IF NOT EXISTS partner_payout_accounts_primary ON partner_payout_accounts(partner_id) WHERE is_primary = 1;
+
       CREATE TABLE IF NOT EXISTS partner_sessions (
         token_digest TEXT PRIMARY KEY,
         partner_id TEXT NOT NULL REFERENCES partners(identity_id),
@@ -55,6 +65,7 @@ export function database() {
         requested_at INTEGER NOT NULL,
         expires_at INTEGER NOT NULL,
         attempts INTEGER NOT NULL DEFAULT 0,
+        delivery_failed INTEGER NOT NULL DEFAULT 0 CHECK (delivery_failed IN (0, 1)),
         status TEXT NOT NULL CHECK (status IN ('pending', 'sent', 'closed'))
       ) STRICT;
       CREATE INDEX IF NOT EXISTS partner_email_codes_by_email ON partner_email_codes(email, requested_at);
@@ -77,10 +88,26 @@ export function database() {
         color TEXT NOT NULL,
         size TEXT NOT NULL,
         inscription TEXT NOT NULL,
+        lettering TEXT,
         status TEXT NOT NULL CHECK (status IN ('draft', 'published')),
         updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
       ) STRICT;
       CREATE INDEX IF NOT EXISTS partner_items_owner ON partner_items(partner_id);
+
+      CREATE TABLE IF NOT EXISTS partner_constructor_designs (
+        id TEXT PRIMARY KEY,
+        item_id TEXT NOT NULL REFERENCES partner_items(id),
+        product_id INTEGER NOT NULL,
+        document TEXT NOT NULL,
+        price INTEGER NOT NULL,
+        size TEXT NOT NULL,
+        color TEXT NOT NULL,
+        status TEXT NOT NULL CHECK (status IN ('draft', 'published')),
+        current INTEGER NOT NULL CHECK (current IN (0, 1)),
+        front BLOB NOT NULL,
+        back BLOB NOT NULL
+      ) STRICT;
+      CREATE UNIQUE INDEX IF NOT EXISTS partner_constructor_current ON partner_constructor_designs(item_id) WHERE current = 1;
 
       CREATE TABLE IF NOT EXISTS partner_links (
         id TEXT PRIMARY KEY,
@@ -128,6 +155,7 @@ export function database() {
         size TEXT NOT NULL,
         inscription TEXT NOT NULL,
         lettering TEXT,
+        fit TEXT,
         quantity INTEGER NOT NULL CHECK (quantity BETWEEN 1 AND 10),
         price INTEGER NOT NULL CHECK (price > 0),
         partner_id TEXT REFERENCES partners(identity_id),
@@ -140,6 +168,7 @@ export function database() {
         commission INTEGER NOT NULL CHECK (commission >= 0)
       ) STRICT;
       CREATE INDEX IF NOT EXISTS order_items_order ON order_items(order_id);
+      CREATE INDEX IF NOT EXISTS order_items_model ON order_items(model_id);
       CREATE INDEX IF NOT EXISTS order_items_partner_item ON order_items(partner_item_id);
 
       CREATE TABLE IF NOT EXISTS order_fulfillment (
@@ -164,6 +193,12 @@ export function database() {
         owner_id TEXT PRIMARY KEY REFERENCES partners(identity_id),
         preferred_payment TEXT CHECK (preferred_payment IN ('card', 'sbp')),
         order_notifications INTEGER NOT NULL DEFAULT 1 CHECK (order_notifications IN (0, 1))
+      ) STRICT;
+
+      CREATE TABLE IF NOT EXISTS customer_payment_methods (
+        owner_id TEXT NOT NULL REFERENCES partners(identity_id),
+        method TEXT NOT NULL CHECK (method IN ('card', 'sbp')),
+        PRIMARY KEY (owner_id, method)
       ) STRICT;
 
       CREATE TABLE IF NOT EXISTS customer_configurations (
@@ -200,9 +235,34 @@ export function database() {
         db.exec("ALTER TABLE partners ADD COLUMN avatar_id TEXT");
       }
       db.exec("CREATE UNIQUE INDEX IF NOT EXISTS partner_verified_email ON partners(verified_email)");
+      const savedPayouts = db.prepare(`
+        SELECT identity_id, payout_last4 FROM partners
+        WHERE payout_last4 GLOB '[0-9][0-9][0-9][0-9]'
+          AND NOT EXISTS (SELECT 1 FROM partner_payout_accounts WHERE partner_id = identity_id AND is_primary = 1)
+      `).all() as { identity_id: string; payout_last4: string }[];
+      const importPayout = db.prepare("INSERT INTO partner_payout_accounts (id, partner_id, last4, is_primary) VALUES (?, ?, ?, 1)");
+      for (const { identity_id, payout_last4 } of savedPayouts) importPayout.run(randomUUID(), identity_id, payout_last4);
+      db.exec(`
+        INSERT OR IGNORE INTO customer_payment_methods (owner_id, method)
+        SELECT owner_id, preferred_payment FROM customer_preferences WHERE preferred_payment IS NOT NULL
+      `);
+      const emailCodeColumns = db.prepare("PRAGMA table_info(partner_email_codes)").all();
+      if (!emailCodeColumns.some(({ name }) => name === "delivery_failed")) {
+        db.exec("ALTER TABLE partner_email_codes ADD COLUMN delivery_failed INTEGER NOT NULL DEFAULT 0 CHECK (delivery_failed IN (0, 1))");
+      }
+      const itemColumns = db.prepare("PRAGMA table_info(partner_items)").all();
+      if (!itemColumns.some(({ name }) => name === "lettering")) {
+        db.exec("ALTER TABLE partner_items ADD COLUMN lettering TEXT");
+      }
       const columns = db.prepare("PRAGMA table_info(order_items)").all();
       if (!columns.some(({ name }) => name === "lettering")) {
         db.exec("ALTER TABLE order_items ADD COLUMN lettering TEXT");
+      }
+      if (!columns.some(({ name }) => name === "fit")) {
+        db.exec("ALTER TABLE order_items ADD COLUMN fit TEXT");
+      }
+      if (!columns.some(({ name }) => name === "constructor_design_id")) {
+        db.exec("ALTER TABLE order_items ADD COLUMN constructor_design_id TEXT REFERENCES partner_constructor_designs(id)");
       }
       const orderColumns = db.prepare("PRAGMA table_info(orders)").all();
       if (!orderColumns.some(({ name }) => name === "checkout")) {

@@ -49,9 +49,21 @@ export interface GarmentDesign {
   inscription: string;
 }
 
+export interface ProductBatch {
+  total?: number;
+  remaining: number;
+}
+
+export interface PurchaseFit {
+  sleeveMode: "standard" | "height";
+  lengthCm: number;
+  widthCm: number;
+}
+
 export interface Product {
   slug: string;
   source: "catalog" | "partner";
+  constructorDesignId?: string;
   name: string;
   description: string;
   image: string;
@@ -61,6 +73,7 @@ export interface Product {
   defaultSize?: Size;
   color: GarmentColor;
   inscription: string;
+  lettering?: Lettering[];
 }
 
 export const legacyIdentities = [
@@ -114,7 +127,12 @@ export interface CustomerPreferences {
 
 export interface CustomerSettings extends CustomerPreferences {
   addresses: CustomerAddress[];
+  savedPaymentMethods: PaymentMethod[];
 }
+
+export type CustomerPaymentChange =
+  | { action: "save"; method: PaymentMethod; previousMethod?: PaymentMethod; preferred: boolean }
+  | { action: "delete"; method: PaymentMethod };
 
 export interface PartnerCredentials {
   email: string;
@@ -130,6 +148,16 @@ export interface PartnerPayoutDetails {
   bankBik: string;
   accountNumber: string;
 }
+
+export interface PartnerPayoutAccount {
+  id: string;
+  last4: string;
+  primary: boolean;
+}
+
+export type PartnerPayoutChange =
+  | ({ action: "add" | "edit"; id: string } & PartnerPayoutDetails)
+  | { action: "primary" | "delete"; id: string };
 
 export interface PartnerActivation extends Omit<PartnerDetails, "password"> {
   password?: string;
@@ -159,7 +187,11 @@ export interface PartnerLink extends Utm {
   path: string;
 }
 
-export interface PartnerItem extends GarmentDesign {
+export interface PartnerGarmentDesign extends GarmentDesign {
+  lettering?: Lettering[];
+}
+
+export interface PartnerItem extends PartnerGarmentDesign {
   id: string;
   slug: string;
   name: string;
@@ -169,7 +201,7 @@ export interface PartnerItem extends GarmentDesign {
   links: PartnerLink[];
 }
 
-export type PartnerItemInput = GarmentDesign & {
+export type PartnerItemInput = PartnerGarmentDesign & {
   id?: string;
   draftRequestId?: string;
   name: string;
@@ -213,7 +245,7 @@ export interface VisitInput extends Partial<Utm> {
 }
 
 export type PurchaseSelection =
-  | { kind: "product"; slug: string; size: Size; visitId?: string; customization?: ProductCustomization }
+  | { kind: "product"; slug: string; size: Size; visitId?: string; constructorDesignId?: string; fit?: PurchaseFit; customization?: ProductCustomization }
   | { kind: "custom"; design: GarmentDesign };
 
 export interface CartItem extends CartDisplay {
@@ -277,7 +309,6 @@ export const routes = {
   home: "/",
   accountEmail: "/?account=email",
   customer: "/account",
-  customerBusinessRegistration: "/partner/register?from=customer",
   customerOrders: "/account/orders",
   customerWardrobe: "/account/wardrobe",
   customerOrder: (id: string) => `/account/orders/${encodeURIComponent(id)}`,

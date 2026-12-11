@@ -409,7 +409,7 @@ export function PartnerDashboardView() {
       break;
     case "finance":
       title = "Финансы";
-      content = <PartnerFinance data={data} loadError={loadError} />;
+      content = <PartnerFinance data={data} loadError={loadError} onProfileSaved={updateProfile} />;
       break;
     case "products":
       title = "Товары";

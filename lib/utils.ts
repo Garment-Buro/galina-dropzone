@@ -1,3 +1,4 @@
+import type { PurchaseFit } from "@/lib/contracts";
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
 
@@ -13,4 +14,10 @@ const rubles = new Intl.NumberFormat("ru-RU", {
 
 export function formatMoney(amount: number) {
   return rubles.format(amount);
+}
+
+
+export function formatPurchaseFit(fit: PurchaseFit) {
+  const sleeves = fit.sleeveMode === "height" ? "рукава под рост" : "стандартные рукава";
+  return `Рост ${fit.lengthCm} см · ширина ${fit.widthCm} см · ${sleeves}`;
 }

@@ -3,12 +3,14 @@
 import {
   AppWindow, ArrowRight, Layers3, Lightbulb, Link as LinkIcon, type LucideIcon, Package, Share2, Truck, createLucideIcon,
 } from "lucide-react";
-import { type KeyboardEvent, type RefObject, type TouchEvent, useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { type KeyboardEvent, type RefObject, type TouchEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Button } from "@/components/ui/button";
 import {
   Drawer, DrawerClose, DrawerDescription, DrawerFooter, DrawerHeader, DrawerPanel, DrawerPopup, DrawerTitle,
 } from "@/components/ui/drawer";
+import { api } from "@/lib/api";
 import { routes } from "@/lib/contracts";
 import { AboutEmailSignIn } from "./about-email-sign-in";
 import { StorefrontWave } from "./storefront-wave";
@@ -168,23 +170,34 @@ function AboutSteps({ open, heading, startWithEmail, returnAfterEmail, changeCon
   returnAfterEmail: string;
   changeContent: (update: () => void) => void;
 }) {
+  const router = useRouter();
   const [stepIndex, setStepIndex] = useState(startWithEmail ? steps.length - 1 : 0);
   const [emailOpen, setEmailOpen] = useState(startWithEmail);
+  const [checkingSession, setCheckingSession] = useState(false);
+  const [sessionError, setSessionError] = useState("");
+  const sessionRequest = useRef<AbortController | null>(null);
   const next = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const swipe = useRef<{ id: number; x: number; y: number; horizontal?: boolean } | null>(null);
-  const step = steps[stepIndex];
   const lastStep = stepIndex === steps.length - 1;
+  const step = steps[stepIndex];
+
+  useLayoutEffect(() => () => {
+    sessionRequest.current?.abort();
+    sessionRequest.current = null;
+  }, [open]);
 
   function moveStep(direction: number) {
+    if (sessionRequest.current) return;
     const index = stepIndex + direction;
     if (index === steps.length) {
-      enterEmail();
+      void start();
       return;
     }
     if (index < 0) return;
     const viewport = panel.current?.closest<HTMLElement>('[data-slot="scroll-area-viewport"]');
     if (viewport) viewport.scrollTop = 0;
+    setSessionError("");
     setStepIndex(index);
   }
 
@@ -223,6 +236,29 @@ function AboutSteps({ open, heading, startWithEmail, returnAfterEmail, changeCon
   function enterEmail() {
     changeContent(() => setEmailOpen(true));
     heading.current?.focus({ preventScroll: true });
+  }
+
+  async function start() {
+    if (!open || sessionRequest.current) return;
+    const operation = new AbortController();
+    sessionRequest.current = operation;
+    setCheckingSession(true);
+    setSessionError("");
+    try {
+      const { partner } = await api.session(operation.signal);
+      if (operation.signal.aborted) return;
+      if (partner) router.push(routes.partner);
+      else enterEmail();
+    } catch (reason) {
+      if (!operation.signal.aborted) {
+        setSessionError(reason instanceof Error ? reason.message : "Не удалось проверить вход. Попробуй ещё раз.");
+      }
+    } finally {
+      if (sessionRequest.current === operation) {
+        sessionRequest.current = null;
+        setCheckingSession(false);
+      }
+    }
   }
 
   function returnToIntro() {
@@ -270,9 +306,12 @@ function AboutSteps({ open, heading, startWithEmail, returnAfterEmail, changeCon
         <div className={styles.aboutProgress} aria-hidden="true">
           {steps.map(({ title }, index) => <span key={title} data-active={index === stepIndex} />)}
         </div>
+        {sessionError && <p className={styles.aboutAuthError} role="alert">{sessionError}</p>}
         <Button
           ref={next}
-          onClick={lastStep ? enterEmail : () => moveStep(1)}
+          onClick={() => moveStep(1)}
+          aria-busy={checkingSession || undefined}
+          aria-disabled={checkingSession || undefined}
           onKeyDown={(event) => {
             if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
               event.preventDefault();

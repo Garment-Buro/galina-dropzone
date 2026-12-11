@@ -1,14 +1,18 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 const exitGuard = "dropzoneGuestConstructor";
 
-export function useConstructorExit(guarded: boolean) {
+export function useConstructorExit(guarded: boolean, dismissOnBack?: () => void) {
   const router = useRouter();
   const [confirmExit, setConfirmExit] = useState(false);
   const destination = useRef<string | null>(null);
+  const confirmOrDismiss = useEffectEvent(() => {
+    if (dismissOnBack) dismissOnBack();
+    else setConfirmExit(true);
+  });
 
   useEffect(() => {
     if (!guarded) return;
@@ -29,7 +33,7 @@ export function useConstructorExit(guarded: boolean) {
         return;
       }
       pushGuard();
-      setConfirmExit(true);
+      confirmOrDismiss();
     }
 
     if (!window.history.state?.[exitGuard]) pushGuard();
@@ -39,7 +43,7 @@ export function useConstructorExit(guarded: boolean) {
 
   function leave(href: string) {
     if (destination.current) return;
-    if (window.history.state?.[exitGuard]) {
+    if (guarded && window.history.state?.[exitGuard]) {
       destination.current = href;
       window.history.back();
     } else {

@@ -6,8 +6,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, type CSSProperties, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
-import { Drawer, DrawerDescription, DrawerHeader, DrawerPopup, DrawerTitle, DrawerTrigger } from "@/components/ui/drawer";
+import { Drawer, DrawerDescription, DrawerHeader, DrawerPanel, DrawerPopup, DrawerTitle, DrawerTrigger } from "@/components/ui/drawer";
 import { Skeleton } from "@/components/ui/skeleton";
+import skeletonStyles from "@/components/ui/skeleton.module.css";
 import { useSegmentedNavigation } from "@/components/ui/use-segmented-navigation";
 import { routes, type PartnerDashboard } from "@/lib/contracts";
 import { partnerEmailHref } from "@/lib/partner-email-route";
@@ -94,7 +95,7 @@ function CabinetBottomNav({ active, tabs, useCabinetHistory }: {
 
 type CabinetBack = { href: string; label: string };
 
-function CabinetNotifications({ unreadCount = 0 }: { unreadCount?: number }) {
+export function CabinetNotifications({ unreadCount = 0, children }: { unreadCount?: number; children?: ReactNode }) {
   const bell = useRef<HTMLButtonElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const hasUnread = Number.isSafeInteger(unreadCount) && unreadCount > 0;
@@ -116,10 +117,13 @@ function CabinetNotifications({ unreadCount = 0 }: { unreadCount?: number }) {
           <DrawerTitle ref={heading} tabIndex={-1} className="text-xl leading-tight font-extrabold tracking-tight">
             Уведомления
           </DrawerTitle>
-          <DrawerDescription>
-            {hasUnread ? `Непрочитано ${unreadCount}. Список уведомлений пока недоступен.` : "Пока уведомлений нет"}
-          </DrawerDescription>
+          {!children && (
+            <DrawerDescription>
+              {hasUnread ? `Непрочитано ${unreadCount}. Список уведомлений пока недоступен.` : "Пока уведомлений нет"}
+            </DrawerDescription>
+          )}
         </DrawerHeader>
+        {children && <DrawerPanel>{children}</DrawerPanel>}
       </DrawerPopup>
     </Drawer>
   );
@@ -143,7 +147,7 @@ function CabinetHeader({ back, backLink: BackLink = Link, actions, loading }: {
         <Link className={styles.brand} href={routes.home}>Ателье Коллаба</Link>
       </div>
       {actions && (loading ? (
-        <div className={styles.headerActions}>
+        <div className={cn(styles.headerActions, skeletonStyles.delayed)}>
           <Skeleton className={styles.headerPlaceholder} />
           <Skeleton className={styles.headerPlaceholder} />
         </div>
@@ -227,13 +231,13 @@ export function CabinetFrame({ title, hideTitle, back, actions, section, tabs, u
         <main className={styles.main} data-content-width={contentWidth} aria-busy={loading ? true : undefined}>
           <h1 className={hideTitle ? "sr-only" : styles.pageTitle} aria-live="polite">
             {loading && !hideTitle ? (
-              <span className={styles.loadingTitle}>
+              <span className={cn(styles.loadingTitle, skeletonStyles.delayed)}>
                 <span className={styles.loadingTitleMeasure}>{title}</span>
                 <Skeleton className={styles.loadingTitleBar} />
               </span>
             ) : title}
           </h1>
-          {children}
+          {loading ? <div className={skeletonStyles.delayed}>{children}</div> : children}
         </main>
       </div>
       {tabs && <CabinetBottomNav active={section} tabs={tabs} useCabinetHistory={useCabinetHistory} />}

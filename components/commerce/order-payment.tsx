@@ -6,6 +6,7 @@ import { ActionLink, CommerceError, CommerceFrame } from "@/components/commerce/
 import { OrderLines, OrderLinesSkeleton } from "@/components/commerce/order-lines";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import skeletonStyles from "@/components/ui/skeleton.module.css";
 import { api } from "@/lib/api";
 import { paymentMethods, pickupPoint } from "@/lib/checkout";
 import { routes, type Order } from "@/lib/contracts";
@@ -19,7 +20,7 @@ function OrderPaymentSkeleton() {
   return (
     <>
       <p className="sr-only" role="status">Загружаем заказ</p>
-      <div className={orderLayout} aria-busy="true" aria-hidden="true">
+      <div className={`${orderLayout} ${skeletonStyles.delayed}`} aria-busy="true" aria-hidden="true">
         <Skeleton className="h-4 w-52 max-w-full" />
         <OrderLinesSkeleton />
         <div className={checkoutDetails}>

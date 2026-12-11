@@ -1,8 +1,9 @@
 import type {
-  CustomerAccount, CustomerAddressInput, CustomerConfiguration, CustomerOrder, CustomerPreferences, CustomerSettings,
+  CustomerAccount, CustomerAddressInput, CustomerConfiguration, CustomerOrder, CustomerPaymentChange, CustomerPreferences, CustomerSettings,
   Order, OrderInput, PartnerActivation, PartnerDashboard, PartnerDetailsUpdate, PartnerItem, PartnerItemInput, PartnerLink,
-  PartnerProfile, PartnerCredentials, LegacyIdentityId, legacyIdentities, PurchaseSelection, StorefrontProfile, Utm, VisitInput,
+  PartnerProfile, PartnerCredentials, PartnerPayoutAccount, PartnerPayoutChange, LegacyIdentityId, legacyIdentities, PurchaseSelection, StorefrontProfile, Utm, VisitInput,
 } from "@/lib/contracts";
+import type { ConstructorSave, SavedConstructor } from "@/lib/gb-constructor/snapshot";
 import type { ProfileAppearanceUpdate } from "@/lib/profile-appearance";
 import {
   invalidateStorefrontProfile, notifyStorefrontSessionChange, readStorefrontProfile, rememberStorefrontProfile, storefrontProfileRevision,
@@ -92,6 +93,8 @@ export const api = {
     request<{ settings: CustomerSettings }>(`customer/addresses/${encodeURIComponent(id)}`, undefined, "DELETE"),
   updateCustomerPreferences: (input: Partial<CustomerPreferences>) =>
     request<{ settings: CustomerSettings }>("customer/preferences", input),
+  changeCustomerPaymentMethod: (input: CustomerPaymentChange) =>
+    request<{ settings: CustomerSettings }>("customer/payment-methods", input),
   customerConfigurations: (signal?: AbortSignal) =>
     request<{ configurations: CustomerConfiguration[] }>("customer/configurations", undefined, "GET", signal),
   customerConfiguration: (id: string, signal?: AbortSignal) =>
@@ -100,7 +103,7 @@ export const api = {
     request<{ configuration: CustomerConfiguration }>("customer/configurations", { id, selection }),
   deleteCustomerConfiguration: (id: string) =>
     request<{ ok: true }>(`customer/configurations/${encodeURIComponent(id)}`, undefined, "DELETE"),
-  session: () => request<{ partner: PartnerProfile | null }>("partner/session"),
+  session: (signal?: AbortSignal) => request<{ partner: PartnerProfile | null }>("partner/session", undefined, "GET", signal),
   me,
   activate: (input: PartnerActivation) => request<{ partner: PartnerProfile }>("partner/activate", input).then(refreshProfile),
   updatePartnerDetails: (input: PartnerDetailsUpdate) =>
@@ -123,7 +126,15 @@ export const api = {
     return response;
   },
   connectPayout: () => request<{ partner: PartnerProfile }>("partner/profile", { action: "payout" }),
+  payoutAccounts: (signal?: AbortSignal) =>
+    request<{ accounts: PartnerPayoutAccount[] }>("partner/payout-accounts", undefined, "GET", signal),
+  changePayoutAccount: (input: PartnerPayoutChange) =>
+    request<{ accounts: PartnerPayoutAccount[]; partner: PartnerProfile }>("partner/payout-accounts", input),
   dashboard: () => request<PartnerDashboard>("partner/dashboard"),
+  partnerConstructor: (id: string, signal?: AbortSignal) =>
+    request<SavedConstructor | { legacy: true }>(`partner/constructor/${encodeURIComponent(id)}`, undefined, "GET", signal),
+  savePartnerConstructor: (input: ConstructorSave) =>
+    request<{ item: SavedConstructor["item"]; revision: string }>("partner/constructor", input),
   saveItem: (input: PartnerItemInput) => request<{ item: PartnerItem }>("partner/items", input),
   createLink: (itemId: string, utm: Utm) => request<{ link: PartnerLink }>("partner/links", { itemId, ...utm }),
   recordVisit: (input: VisitInput) => request<{ visitId: string }>("visits", input),

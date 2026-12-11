@@ -14,14 +14,13 @@ const returnPaths = {
   analytics: routes.partnerAnalytics,
   finance: routes.partnerFinance,
   profile: routes.partnerProfile,
-  customer: routes.customer,
 };
 
 export default async function PartnerRegisterPage({ searchParams }: {
   searchParams: Promise<{ from?: string | string[]; edit?: string | string[]; payout?: string | string[] }>;
 }) {
   const { from, edit, payout } = await searchParams;
-  const origin = from === "cabinet" || from === "analytics" || from === "finance" || from === "profile" || from === "customer" ? from : undefined;
+  const origin = from === "cabinet" || from === "analytics" || from === "finance" || from === "profile" ? from : undefined;
   const backHref = origin ? returnPaths[origin] : routes.partnerProfile;
   const cabinetOrigin = origin === "profile" || origin === "finance";
   const payoutRequested = cabinetOrigin && payout === "1" && edit !== "1";
@@ -29,7 +28,7 @@ export default async function PartnerRegisterPage({ searchParams }: {
   const session = getPartner((await cookies()).get(partnerSessionCookie)?.value);
 
   if (from === "constructor") redirect(session ? routes.partnerSaveDraft : partnerEmailHref("draft"));
-  if (origin === "customer" && (!session?.verifiedEmail || !session.email)) redirect(partnerEmailHref("customer-register"));
+  if (from === "customer") redirect(session ? routes.partner : partnerEmailHref());
   if (!session) redirect(partnerEmailHref(origin === "profile" ? "profile" : origin ? undefined : "register"));
   if (session.profileComplete && !editing) redirect(routes.partnerProfile);
   if (!session.verifiedEmail || !session.email) redirect(partnerEmailHref("register"));

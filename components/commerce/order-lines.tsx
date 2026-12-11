@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { models } from "@/lib/catalog";
 import { garmentColors, orderQuantityLimit, type CartItem } from "@/lib/contracts";
-import { formatMoney } from "@/lib/utils";
+import { formatMoney, formatPurchaseFit } from "@/lib/utils";
 
 const lineList = "divide-y divide-border border-y border-border";
 const lineLayout = "grid grid-cols-[4rem_minmax(0,1fr)] gap-3 py-4 sm:grid-cols-[5.5rem_minmax(0,1fr)_auto] sm:gap-4";
@@ -42,6 +42,7 @@ export function OrderLines({
     <ul className={lineList}>
       {items.map((item) => {
         const size = item.selection.kind === "product" ? item.selection.size : item.selection.design.size;
+        const fit = item.selection.kind === "product" ? item.selection.fit : undefined;
         const color = garmentColors.find((candidate) => candidate.id === item.color);
         const model = models.find((candidate) => candidate.image === item.image);
 
@@ -59,6 +60,7 @@ export function OrderLines({
             <div className={lineDetails}>
               <h2 className="font-extrabold">{item.name}</h2>
               <p className="text-xs text-muted-foreground">{color?.name} · Размер {size}</p>
+              {fit && <p className="text-xs text-muted-foreground">{formatPurchaseFit(fit)}</p>}
               {item.inscription && <p className="text-xs text-muted-foreground">Надпись «{item.inscription}»</p>}
               <p className="text-xs font-semibold text-muted-foreground">{formatMoney(item.price)} за шт.</p>
             </div>

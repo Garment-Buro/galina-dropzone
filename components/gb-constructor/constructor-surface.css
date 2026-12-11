@@ -1,0 +1,13 @@
+html:has([data-gb-constructor]) {
+    background: #fff;
+    --font-manrope: "Manrope Variable", Arial, sans-serif;
+    --font-inter: "Atelier Inter", Arial, sans-serif;
+    --font-ibm-plex-mono: "IBM Plex Mono", monospace;
+}
+
+html:has([data-gb-constructor]) .viewportOverlayRoot {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    box-sizing: border-box;
+}

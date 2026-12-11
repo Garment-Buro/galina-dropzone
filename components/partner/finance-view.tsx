@@ -1,14 +1,13 @@
 "use client";
 
 import { ArrowDownToLine, ArrowRight, ChevronDown, FileText } from "lucide-react";
-import Link from "next/link";
 import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { routes, type PartnerDashboard, type PartnerDayMetrics } from "@/lib/contracts";
+import { routes, type PartnerDashboard, type PartnerDayMetrics, type PartnerProfile } from "@/lib/contracts";
 import { formatMoney } from "@/lib/utils";
 import { CabinetIcon, CabinetPanel, CabinetSectionHeading, CabinetStat } from "./cabinet-shell";
 import { count, formatCabinetDate, insidePeriod, percent, periods, readCabinetPeriod, summarizeDays, trendBuckets, type CabinetPeriod } from "./cabinet-metrics";
-import { getPayoutSetupAction, PayoutDetailsAction } from "./payout-account";
+import { PayoutDetailsAction } from "./payout-account";
 import { CabinetLink } from "./cabinet-link";
 import styles from "./cabinet.module.css";
 import partnerStyles from "./partner.module.css";
@@ -47,14 +46,14 @@ function exportAccruals(days: PartnerDayMetrics[]) {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export function PartnerFinance({ data, loadError }: {
+export function PartnerFinance({ data, loadError, onProfileSaved }: {
   data: PartnerDashboard;
   loadError: string;
+  onProfileSaved: (partner: PartnerProfile) => void;
 }) {
   const [expanded, setExpanded] = useState(false);
   const [incomePeriod, setIncomePeriod] = useState<CabinetPeriod>("month");
   const { partner, activity } = data;
-  const payoutSetup = getPayoutSetupAction(partner, "finance");
   const { all: days } = activity.days;
   const { asOf } = activity;
   const accrued = summarizeDays(days);
@@ -80,15 +79,10 @@ export function PartnerFinance({ data, loadError }: {
               </div>
               <CabinetIcon name="coins" />
             </div>
-            {partner.payoutLast4 ? (
-              <PayoutDetailsAction last4={partner.payoutLast4} className={styles.orangeAction}>
-                Реквизиты для выплат
-              </PayoutDetailsAction>
-            ) : (
-              <Button className={styles.orangeAction} render={<Link href={payoutSetup.href} />}>
-                {payoutSetup.label}
-              </Button>
-            )}
+            <PayoutDetailsAction key={partner.identityId} partner={partner} from="finance"
+              onSaved={onProfileSaved} className={styles.orangeAction}>
+              Реквизиты для выплат
+            </PayoutDetailsAction>
           </CabinetPanel>
           <dl className={styles.stats} aria-label="Показатели финансов">
             <CabinetStat label="Начислено" value={formatMoney(accrued.commission)} tone="dark" />

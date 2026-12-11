@@ -4,16 +4,18 @@ import { getModel, partnerLinkPath } from "@/lib/catalog";
 import {
   legacyIdentities,
   type LegacyIdentityId, type PartnerActivation, type PartnerCredentials, type PartnerDashboard, type PartnerDetailsUpdate,
-  type PartnerItem, type PartnerItemInput, type PartnerLink, type PartnerProfile,
+  type PartnerItem, type PartnerItemInput, type PartnerLink, type PartnerPayoutAccount, type PartnerPayoutChange, type PartnerProfile,
   type TaxStatus, type Utm, type VerificationMethod,
 } from "@/lib/contracts";
 import { demoSigningCode, partnerAge } from "@/lib/partner-account";
 import { profileAvatars, profileAvatarSchema, type ProfileAppearanceUpdate } from "@/lib/profile-appearance";
 import { database, transaction } from "@/lib/server/db";
 import { RequestError } from "@/lib/server/errors";
+import { constructorPreview } from "@/lib/gb-constructor/snapshot";
+import { currentConstructorDesign } from "@/lib/server/partner-constructor";
 import { getPartnerMetrics } from "@/lib/server/partner-metrics";
 import { verifyPartnerPassword } from "@/lib/server/passwords";
-import type { ItemRow } from "@/lib/server/products";
+import { itemLettering, type ItemRow } from "@/lib/server/products";
 import { requireModel } from "@/lib/server/validation";
 
 export const sessionMaxAge = 60 * 60 * 24 * 30;
@@ -186,6 +188,22 @@ function checkTaxStatus(age: number, taxStatus: TaxStatus, selfEmployedVerified:
   if (taxStatus === "self" && !selfEmployedVerified) throw new RequestError("Подтвердите самозанятость в демо.");
 }
 
+function updatePrimaryPayoutSummary(db: DatabaseSync, partnerId: string) {
+  db.prepare(`
+    UPDATE partners SET payout_last4 = (
+      SELECT last4 FROM partner_payout_accounts WHERE partner_id = ? AND is_primary = 1
+    ) WHERE identity_id = ?
+  `).run(partnerId, partnerId);
+}
+
+function savePrimaryPayout(db: DatabaseSync, partnerId: string, last4: string) {
+  db.prepare(`
+    INSERT INTO partner_payout_accounts (id, partner_id, last4, is_primary) VALUES (?, ?, ?, 1)
+    ON CONFLICT (partner_id) WHERE is_primary = 1 DO UPDATE SET last4 = excluded.last4
+  `).run(randomUUID(), partnerId, last4);
+  updatePrimaryPayoutSummary(db, partnerId);
+}
+
 function savePartnerAgreement(db: DatabaseSync, identityId: string, input: PartnerActivation, acceptedAt: string | null = null) {
   const age = partnerAge(input.birthDate);
   if (!input.offerConsent || !input.dataConsent) throw new RequestError("Подтвердите оба согласия.");
@@ -193,15 +211,13 @@ function savePartnerAgreement(db: DatabaseSync, identityId: string, input: Partn
   checkTaxStatus(age, input.taxStatus, input.selfEmployedVerified);
   db.prepare(`
     UPDATE partners SET verification_method = ?, tax_status = ?, offer_accepted_at = COALESCE(?, CURRENT_TIMESTAMP),
-      data_accepted_at = COALESCE(?, CURRENT_TIMESTAMP), parent_consent = ?, self_employed_verified = ?,
-      payout_last4 = COALESCE(?, payout_last4)
+      data_accepted_at = COALESCE(?, CURRENT_TIMESTAMP), parent_consent = ?, self_employed_verified = ?
     WHERE identity_id = ?
   `).run(
     input.verificationMethod, input.taxStatus, acceptedAt, acceptedAt, Number(age < 18 && input.parentConsent),
-    Number(input.taxStatus === "self" && input.selfEmployedVerified),
-    input.payoutDetails?.accountNumber.slice(-4) ?? null,
-    identityId,
+    Number(input.taxStatus === "self" && input.selfEmployedVerified), identityId,
   );
+  if (input.payoutDetails) savePrimaryPayout(db, identityId, input.payoutDetails.accountNumber.slice(-4));
 }
 
 export function activatePartner(input: PartnerActivation, previousToken?: string) {
@@ -258,9 +274,66 @@ export function updateProfileAppearance(input: ProfileAppearanceUpdate, token?: 
 
 export function connectPayout(partner: PartnerProfile) {
   if (!partner.profileComplete) throw new RequestError(profileRequired, 403);
-  database().prepare("UPDATE partners SET payout_last4 = '0024' WHERE identity_id = ? AND payout_last4 IS NULL")
-    .run(partner.identityId);
-  return partnerByIdentity(partner.identityId)!;
+  return transaction((db) => {
+    const current = partnerByIdentity(partner.identityId)!;
+    if (!current.payoutLast4) savePrimaryPayout(db, current.identityId, "0024");
+    return partnerByIdentity(current.identityId)!;
+  });
+}
+
+export function getPartnerPayoutAccounts(partnerId: string): PartnerPayoutAccount[] {
+  const rows = database().prepare(`
+    SELECT id, last4, is_primary FROM partner_payout_accounts WHERE partner_id = ? ORDER BY is_primary DESC, rowid
+  `).all(partnerId) as { id: string; last4: string; is_primary: number }[];
+  return rows.map(({ id, last4, is_primary }) => ({ id, last4, primary: Boolean(is_primary) }));
+}
+
+export function updatePartnerPayoutAccounts(change: PartnerPayoutChange, token?: string) {
+  return transaction((db) => {
+    const { identityId, verifiedEmail, profileComplete } = requirePartner(token);
+    if (!verifiedEmail) throw new RequestError("Подтверди почту, чтобы изменить реквизиты.", 403);
+    if (!profileComplete) throw new RequestError(profileRequired, 403);
+
+    switch (change.action) {
+      case "add": {
+        const { changes } = db.prepare(`
+          INSERT INTO partner_payout_accounts (id, partner_id, last4, is_primary)
+          VALUES (?, ?, ?, NOT EXISTS (SELECT 1 FROM partner_payout_accounts WHERE partner_id = ? AND is_primary = 1))
+          ON CONFLICT (id) DO UPDATE SET last4 = excluded.last4
+            WHERE partner_payout_accounts.partner_id = excluded.partner_id
+        `).run(change.id, identityId, change.accountNumber.slice(-4), identityId);
+        if (!changes) throw new RequestError("Не удалось добавить счёт.", 409);
+        break;
+      }
+      case "edit": {
+        const { changes } = db.prepare("UPDATE partner_payout_accounts SET last4 = ? WHERE id = ? AND partner_id = ?")
+          .run(change.accountNumber.slice(-4), change.id, identityId);
+        if (!changes) throw new RequestError("Счёт не найден.", 404);
+        break;
+      }
+      case "primary": {
+        const account = db.prepare("SELECT id FROM partner_payout_accounts WHERE id = ? AND partner_id = ?").get(change.id, identityId);
+        if (!account) throw new RequestError("Счёт не найден.", 404);
+        db.prepare("UPDATE partner_payout_accounts SET is_primary = 0 WHERE partner_id = ? AND is_primary = 1").run(identityId);
+        db.prepare("UPDATE partner_payout_accounts SET is_primary = 1 WHERE id = ? AND partner_id = ?").run(change.id, identityId);
+        break;
+      }
+      case "delete": {
+        const deleted = db.prepare("DELETE FROM partner_payout_accounts WHERE id = ? AND partner_id = ? RETURNING is_primary")
+          .get(change.id, identityId) as { is_primary: number } | undefined;
+        if (deleted?.is_primary) {
+          db.prepare(`
+            UPDATE partner_payout_accounts SET is_primary = 1
+            WHERE id = (SELECT id FROM partner_payout_accounts WHERE partner_id = ? ORDER BY rowid LIMIT 1)
+          `).run(identityId);
+        }
+        break;
+      }
+    }
+
+    updatePrimaryPayoutSummary(db, identityId);
+    return { accounts: getPartnerPayoutAccounts(identityId), partner: partnerByIdentity(identityId)! };
+  });
 }
 
 function serializeLink(row: LinkRow, slug: string): PartnerLink {
@@ -269,11 +342,13 @@ function serializeLink(row: LinkRow, slug: string): PartnerLink {
 }
 
 function serializeItem(row: ItemRow, links: PartnerLink[]): PartnerItem {
-  const model = getModel(row.model_id)!;
+  const design = currentConstructorDesign(row.id);
+  const model = getModel(row.model_id);
   return {
     id: row.id, slug: row.slug, name: row.name, status: row.status,
     modelId: row.model_id, color: row.color, size: row.size, inscription: row.inscription,
-    price: model.price, image: model.image, links,
+    lettering: itemLettering(row),
+    price: design?.price ?? model?.price ?? 0, image: design ? constructorPreview(design.id) : model?.image ?? "", links,
   };
 }
 
@@ -292,6 +367,8 @@ function partnerItem(id: string, owner: string) {
 
 export function savePartnerItem(partner: PartnerProfile, input: PartnerItemInput) {
   requireModel(input);
+  const inscription = input.lettering ? input.lettering[0]?.text ?? "" : input.inscription;
+  const lettering = input.lettering ? JSON.stringify(input.lettering) : null;
   return transaction((db) => {
     if (input.draftRequestId && db.prepare("SELECT 1 FROM partner_items WHERE id = ?").get(input.draftRequestId)) {
       const saved = partnerItem(input.draftRequestId, partner.identityId);
@@ -301,21 +378,22 @@ export function savePartnerItem(partner: PartnerProfile, input: PartnerItemInput
     let id = input.id;
     if (id) {
       const current = partnerItem(id, partner.identityId);
+      if (currentConstructorDesign(id)) throw new RequestError("Откройте вещь в конструкторе Garment Buro.", 409);
       const status = current.status === "published" ? "published" : input.status;
       if (current.status !== "published" && status === "published" && !partner.profileComplete) {
         throw new RequestError(profileRequired, 403);
       }
       db.prepare(`
-        UPDATE partner_items SET name = ?, model_id = ?, color = ?, size = ?, inscription = ?,
+        UPDATE partner_items SET name = ?, model_id = ?, color = ?, size = ?, inscription = ?, lettering = ?,
           status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?
-      `).run(input.name, input.modelId, input.color, input.size, input.inscription, status, id);
+      `).run(input.name, input.modelId, input.color, input.size, inscription, lettering, status, id);
     } else {
       if (input.status === "published" && !partner.profileComplete) throw new RequestError(profileRequired, 403);
       id = input.draftRequestId ?? randomUUID();
       db.prepare(`
-        INSERT INTO partner_items (id, partner_id, slug, name, model_id, color, size, inscription, status)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-      `).run(id, partner.identityId, `item-${id}`, input.name, input.modelId, input.color, input.size, input.inscription, input.status);
+        INSERT INTO partner_items (id, partner_id, slug, name, model_id, color, size, inscription, lettering, status)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(id, partner.identityId, `item-${id}`, input.name, input.modelId, input.color, input.size, inscription, lettering, input.status);
     }
     const item = partnerItem(id, partner.identityId);
     return serializeItem(item, itemLinks(item));

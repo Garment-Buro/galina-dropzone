@@ -3,7 +3,7 @@
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { type RefObject, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { type RefObject, useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { DrawerClose, DrawerDescription, DrawerPanel, DrawerTitle } from "@/components/ui/drawer";
@@ -16,6 +16,11 @@ const codeLength = 6;
 const codeSlots = Array.from({ length: codeLength }, (_, index) => index);
 type Challenge = Awaited<ReturnType<typeof api.requestPartnerEmailCode>>;
 type RequestKind = "request" | "verify";
+type FormError = { kind: "email" | RequestKind; cause: Error };
+
+function requestError(cause: unknown) {
+  return cause instanceof Error ? cause : new Error("Не удалось выполнить действие. Попробуйте ещё раз.");
+}
 
 function secondsUntil(resendAt: string) {
   return Math.max(0, Math.ceil((Date.parse(resendAt) - Date.now()) / 1000));
@@ -25,28 +30,39 @@ function formatCountdown(seconds: number) {
   return `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
-export function AboutEmailSignIn({ open, heading, onBack, onAuthenticated, returnAfterEmail = routes.partner }: {
+export function AboutEmailSignIn({ open, heading, onBack, onAuthenticated, returnAfterEmail = routes.partner, passwordLoginInNewTab = false }: {
   open: boolean;
   heading: RefObject<HTMLHeadingElement | null>;
   onBack?: () => void;
   onAuthenticated?: () => Promise<void> | void;
   returnAfterEmail?: string;
+  passwordLoginInNewTab?: boolean;
 }) {
   const router = useRouter();
   const fieldId = useId();
+  const descriptionId = useId();
   const errorId = useId();
   const input = useRef<HTMLInputElement>(null);
   const request = useRef<AbortController | null>(null);
   const [email, setEmail] = useState("");
+  const [codeStep, setCodeStep] = useState(false);
   const [challenge, setChallenge] = useState<Challenge | null>(null);
   const [code, setCode] = useState("");
   const [remaining, setRemaining] = useState(0);
   const [pending, setPending] = useState<RequestKind | null>(null);
-  const [error, setError] = useState<Error | null>(null);
+  const [error, setError] = useState<FormError | null>(null);
 
-  useLayoutEffect(() => () => {
-    request.current?.abort();
-    request.current = null;
+  useLayoutEffect(() => {
+    if (!open) {
+      setCode("");
+      setError(null);
+      setPending(null);
+      return;
+    }
+    return () => {
+      request.current?.abort();
+      request.current = null;
+    };
   }, [open]);
 
   useEffect(() => {
@@ -63,54 +79,44 @@ export function AboutEmailSignIn({ open, heading, onBack, onAuthenticated, retur
     request.current?.abort();
     request.current = null;
     flushSync(() => {
+      setCodeStep(false);
       setChallenge(null);
       setCode("");
+      setRemaining(0);
       setError(null);
       setPending(null);
     });
     heading.current?.focus({ preventScroll: true });
   }
 
-  async function submit(kind: RequestKind) {
+  async function sendCode() {
     if (!open || request.current) return;
-    if (kind === "verify" && (!challenge || code.length !== codeLength)) return;
-    if (kind === "request" && !challenge && (!email.trim() || input.current?.validity.typeMismatch)) {
-      setError(new Error("Введите корректный email."));
+    const address = email.trim();
+    if (!codeStep && (!address || input.current?.validity.typeMismatch)) {
+      setError({ kind: "email", cause: new Error("Введите корректный email.") });
       return;
     }
 
     const operation = new AbortController();
     request.current = operation;
-    setPending(kind);
-    setError(null);
+    flushSync(() => {
+      setEmail(address);
+      setCodeStep(true);
+      setChallenge(null);
+      setCode("");
+      setRemaining(0);
+      setError(null);
+      setPending("request");
+    });
+    input.current?.focus({ preventScroll: true });
 
     try {
-      if (kind === "verify" && challenge) {
-        await api.verifyPartnerEmailCode(challenge.challengeId, code, operation.signal);
-        if (request.current !== operation) return;
-        if (onAuthenticated) {
-          await onAuthenticated();
-        } else {
-          router.push(returnAfterEmail);
-          request.current = null;
-        }
-      } else {
-        const address = email.trim();
-        const updated = await api.requestPartnerEmailCode(address, operation.signal);
-        if (request.current !== operation) return;
-        request.current = null;
-        flushSync(() => {
-          setEmail(address);
-          setCode("");
-          setChallenge(updated);
-          setRemaining(secondsUntil(updated.resendAt));
-          setPending(null);
-        });
-        input.current?.focus({ preventScroll: true });
-      }
-    } catch (cause) {
+      const updated = await api.requestPartnerEmailCode(address, operation.signal);
       if (request.current !== operation) return;
-      setError(cause instanceof Error ? cause : new Error("Не удалось выполнить действие. Попробуйте ещё раз."));
+      setChallenge(updated);
+      setRemaining(secondsUntil(updated.resendAt));
+    } catch (cause) {
+      if (request.current === operation) setError({ kind: "request", cause: requestError(cause) });
     } finally {
       if (request.current === operation) {
         request.current = null;
@@ -119,9 +125,49 @@ export function AboutEmailSignIn({ open, heading, onBack, onAuthenticated, retur
     }
   }
 
-  const step = challenge ? "code" : "email";
+  async function verifyCode(challengeId: string, value: string) {
+    if (!open || request.current || value.length !== codeLength) return;
+    const operation = new AbortController();
+    request.current = operation;
+    setPending("verify");
+    setError(null);
+
+    try {
+      await api.verifyPartnerEmailCode(challengeId, value, operation.signal);
+      if (request.current !== operation) return;
+      if (onAuthenticated) {
+        await onAuthenticated();
+      } else {
+        router.push(returnAfterEmail);
+        request.current = null;
+      }
+    } catch (cause) {
+      if (request.current !== operation) return;
+      setError({ kind: "verify", cause: requestError(cause) });
+      if (cause instanceof ApiRequestError && cause.status === 400 && document.activeElement === input.current) {
+        input.current?.select();
+      }
+    } finally {
+      if (request.current === operation) {
+        request.current = null;
+        setPending(null);
+      }
+    }
+  }
+
+  const verifyOnComplete = useEffectEvent(verifyCode);
+  const challengeId = challenge?.challengeId;
+  useEffect(() => {
+    if (open && challengeId && code.length === codeLength) void verifyOnComplete(challengeId, code);
+  }, [open, challengeId, code]);
+
+  const status = error?.cause instanceof ApiRequestError ? error.cause.status : undefined;
+  const invalidCode = error?.kind === "verify" && status === 400;
+  const retryVerification = error?.kind === "verify" && (status === undefined || status >= 500 || (status === 409 && passwordLoginInNewTab));
+  const step = codeStep ? "code" : "email";
   const inputId = `${fieldId}-${step}`;
-  const back = challenge ? editEmail : onBack;
+  const inputDescription = [codeStep && descriptionId, error && errorId].filter(Boolean).join(" ") || undefined;
+  const back = codeStep ? editEmail : onBack;
 
   return (
     <>
@@ -136,47 +182,53 @@ export function AboutEmailSignIn({ open, heading, onBack, onAuthenticated, retur
             </Button>
           )}
           <DrawerTitle ref={heading} tabIndex={-1} className={styles.aboutAuthTitle}>
-            {challenge ? "Введи код из письма" : "Вход по почте"}
+            {codeStep ? "Введи код из письма" : "Вход по почте"}
           </DrawerTitle>
-          <DrawerDescription className={styles.aboutAuthDescription}>
-            {challenge ? <>Отправили 6-значный код на <strong>{email}</strong></> : "Введи email, мы отправим код для входа."}
+          <DrawerDescription id={descriptionId} className={styles.aboutAuthDescription}>
+            {codeStep ? <>Код из 6 цифр для <strong>{email}</strong></> : "Введи email, мы отправим код для входа."}
           </DrawerDescription>
         </div>
         <form key={step} noValidate className={styles.aboutAuthForm} onSubmit={(event) => {
           event.preventDefault();
-          void submit(challenge ? "verify" : "request");
+          if (!codeStep) void sendCode();
         }}>
-          <div className={styles.aboutAuthField} data-code={Boolean(challenge)}>
-            <label htmlFor={inputId} className={challenge ? "sr-only" : styles.aboutAuthFieldLabel}>
-              {challenge ? "Код из письма" : "Электронная почта"}
+          <div className={styles.aboutAuthField} data-code={codeStep} data-invalid-code={invalidCode || undefined}>
+            <label htmlFor={inputId} className={codeStep ? "sr-only" : styles.aboutAuthFieldLabel}>
+              {codeStep ? "Код из письма" : "Электронная почта"}
             </label>
             <Input
               ref={input}
               id={inputId}
               unstyled
               nativeInput
-              className={challenge ? styles.aboutAuthCodeInput : styles.aboutAuthEmailInput}
+              className={codeStep ? styles.aboutAuthCodeInput : styles.aboutAuthEmailInput}
               name={step}
-              type={challenge ? "text" : "email"}
-              inputMode={challenge ? "numeric" : "email"}
-              autoComplete={challenge ? "one-time-code" : "username"}
+              type={codeStep ? "text" : "email"}
+              inputMode={codeStep ? "numeric" : "email"}
+              autoComplete={codeStep ? "one-time-code" : "username"}
               autoCapitalize="none"
               spellCheck={false}
-              maxLength={challenge ? undefined : 254}
-              placeholder={challenge ? undefined : "name@example.com"}
+              maxLength={codeStep ? undefined : 254}
+              placeholder={codeStep ? undefined : "name@example.com"}
               required
-              readOnly={pending !== null}
-              value={challenge ? code : email}
-              aria-invalid={Boolean(error) || undefined}
-              aria-describedby={error ? errorId : undefined}
+              readOnly={pending === "verify"}
+              value={codeStep ? code : email}
+              aria-invalid={error?.kind === "email" || invalidCode || undefined}
+              aria-describedby={inputDescription}
               onChange={(event) => {
-                setError(null);
                 const text = event.target.value;
-                if (challenge) setCode(text.replace(/[^0-9]/g, "").slice(0, codeLength));
-                else setEmail(text);
+                if (!codeStep) {
+                  setError(null);
+                  setEmail(text);
+                  return;
+                }
+                const digits = text.replace(/[^0-9]/g, "").slice(0, codeLength);
+                if (digits === code) return;
+                if (error?.kind === "verify") setError(null);
+                setCode(digits);
               }}
             />
-            {challenge && (
+            {codeStep && (
               <div className={styles.aboutAuthSlots} aria-hidden="true">
                 {codeSlots.map((index) => <span key={index} data-current={index === Math.min(code.length, codeLength - 1)}>{code[index]}</span>)}
               </div>
@@ -184,31 +236,34 @@ export function AboutEmailSignIn({ open, heading, onBack, onAuthenticated, retur
           </div>
           {error && (
             <div className={styles.aboutAuthActions}>
-              <p id={errorId} className={styles.aboutAuthError} role="alert">{error.message}</p>
-              {challenge && error instanceof ApiRequestError && error.status === 409 && (
-                <Button variant="link" render={<Link href={returnAfterEmail === routes.partnerSaveDraft ? routes.partnerDraftLogin : routes.partnerLogin} />}>
-                  Открыть вход с паролем
+              <p id={errorId} className={styles.aboutAuthError} role="alert">{error.cause.message}</p>
+              {error.kind === "verify" && status === 409 && (
+                <Button variant="link" render={<Link href={returnAfterEmail === routes.partnerSaveDraft ? routes.partnerDraftLogin : routes.partnerLogin}
+                  target={passwordLoginInNewTab ? "_blank" : undefined} rel={passwordLoginInNewTab ? "noopener" : undefined} />}>
+                  {passwordLoginInNewTab ? "Открыть вход с паролем в новой вкладке" : "Открыть вход с паролем"}
+                </Button>
+              )}
+              {retryVerification && challengeId && (
+                <Button type="button" variant="link" onClick={() => void verifyCode(challengeId, code)}>
+                  Проверить код ещё раз
                 </Button>
               )}
             </div>
           )}
-          <Button
-            type="submit"
-            className={styles.aboutAuthSubmit}
-            disabled={Boolean(pending) || (challenge ? code.length !== codeLength : email.trim() === "")}
-            aria-busy={pending === "request" && !challenge || undefined}
-          >
-            {pending === "verify" ? "Входим…" : challenge ? "Войти" : "Получить код"}
-          </Button>
-          {challenge && (
+          {!codeStep ? (
+            <Button type="submit" className={styles.aboutAuthSubmit} disabled={email.trim() === ""}>
+              Получить код
+            </Button>
+          ) : (
             <div className={styles.aboutAuthActions}>
-              {remaining > 0 ? (
+              {pending === "request" ? <p role="status">Отправляем код…</p> : remaining > 0 ? (
                 <p role="timer">Отправить код повторно через {formatCountdown(remaining)}</p>
               ) : (
-                <Button type="button" variant="link" disabled={Boolean(pending)} aria-busy={pending === "request" || undefined} onClick={() => void submit("request")}>
+                <Button type="button" variant="link" disabled={Boolean(pending)} onClick={() => void sendCode()}>
                   Отправить код повторно
                 </Button>
               )}
+              {pending === "verify" && <p role="status">Проверяем код…</p>}
             </div>
           )}
         </form>

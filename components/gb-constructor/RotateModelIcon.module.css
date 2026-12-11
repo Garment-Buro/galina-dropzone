@@ -1,0 +1,10 @@
+@layer components {
+    .root {
+        position: relative;
+        z-index: 1;
+        height: 18px;
+        width: 27px;
+        flex-shrink: 0;
+        color: #969696;
+    }
+}

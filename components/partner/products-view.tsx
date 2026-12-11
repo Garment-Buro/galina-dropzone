@@ -95,7 +95,7 @@ export function PartnerProducts({ data, loadError, onManage }:
           <CabinetIcon name="open-sales" />
         </div>
         <Button className={styles.orangeAction} render={needsProfileDetails
-          ? <Link href={routes.register} />
+          ? <Link href={routes.partnerGuestRegistration} />
           : data ? <CabinetLink href={hasPayout ? routes.partnerAnalytics : routes.partnerFinance} />
             : <Link href={partnerEmailHref()} />}>
           {needsProfileDetails ? "Заполнить данные партнёра"

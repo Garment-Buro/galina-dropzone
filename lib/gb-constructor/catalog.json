@@ -1,0 +1,407 @@
+[
+  {
+    "schema_version": 1,
+    "id": 5,
+    "title": "худи на молнии \"Cold Оверсайз\"",
+    "price": 3900.0,
+    "stock_quantity": 98,
+    "sizes": [
+      "S",
+      "M",
+      "L",
+      "XL"
+    ],
+    "images": [
+      {
+        "media_id": 71,
+        "role": "desktop_slider_images",
+        "sort_order": 0
+      },
+      {
+        "media_id": 72,
+        "role": "desktop_slider_images",
+        "sort_order": 1
+      }
+    ],
+    "variants": [
+      {
+        "id": 56,
+        "size": "XS",
+        "color": "Черный",
+        "color_hex": "#1A1A1A",
+        "stock_quantity": 30,
+        "width_cm": null,
+        "height_cm": null,
+        "images": []
+      },
+      {
+        "id": 57,
+        "size": "S",
+        "color": "Черный",
+        "color_hex": "#1A1A1A",
+        "stock_quantity": 30,
+        "width_cm": null,
+        "height_cm": null,
+        "images": []
+      },
+      {
+        "id": 58,
+        "size": "M",
+        "color": "Черный",
+        "color_hex": "#1A1A1A",
+        "stock_quantity": 30,
+        "width_cm": null,
+        "height_cm": null,
+        "images": []
+      },
+      {
+        "id": 59,
+        "size": "L",
+        "color": "Черный",
+        "color_hex": "#1A1A1A",
+        "stock_quantity": 10,
+        "width_cm": null,
+        "height_cm": null,
+        "images": []
+      }
+    ],
+    "media_assets": [
+      {
+        "id": 71,
+        "url": "/gb-constructor/models/71.webp",
+        "content_type": "image/webp"
+      },
+      {
+        "id": 72,
+        "url": "/gb-constructor/models/72.webp",
+        "content_type": "image/webp"
+      }
+    ]
+  },
+  {
+    "schema_version": 1,
+    "id": 4,
+    "title": "худи на молнии с мехом \"Dark Прямой\"",
+    "price": 5980.0,
+    "stock_quantity": 98,
+    "sizes": [
+      "S",
+      "M",
+      "L",
+      "XL"
+    ],
+    "images": [
+      {
+        "media_id": 53,
+        "role": "desktop_slider_images",
+        "sort_order": 0
+      },
+      {
+        "media_id": 54,
+        "role": "desktop_slider_images",
+        "sort_order": 1
+      }
+    ],
+    "variants": [
+      {
+        "id": 60,
+        "size": "M",
+        "color": "Черный",
+        "color_hex": "#1A1A1A",
+        "stock_quantity": 29,
+        "width_cm": null,
+        "height_cm": null,
+        "images": []
+      },
+      {
+        "id": 61,
+        "size": "L",
+        "color": "Черный",
+        "color_hex": "#1A1A1A",
+        "stock_quantity": 29,
+        "width_cm": null,
+        "height_cm": null,
+        "images": []
+      },
+      {
+        "id": 62,
+        "size": "XL",
+        "color": "Черный",
+        "color_hex": "#1A1A1A",
+        "stock_quantity": 30,
+        "width_cm": null,
+        "height_cm": null,
+        "images": []
+      },
+      {
+        "id": 63,
+        "size": "S",
+        "color": "Черный",
+        "color_hex": "#1A1A1A",
+        "stock_quantity": 10,
+        "width_cm": null,
+        "height_cm": null,
+        "images": []
+      }
+    ],
+    "media_assets": [
+      {
+        "id": 53,
+        "url": "/gb-constructor/models/53.webp",
+        "content_type": "image/webp"
+      },
+      {
+        "id": 54,
+        "url": "/gb-constructor/models/54.webp",
+        "content_type": "image/webp"
+      }
+    ]
+  },
+  {
+    "schema_version": 1,
+    "id": 3,
+    "title": "худи на молнии с мехом \"Cold Оверсайз\"",
+    "price": 5980.0,
+    "stock_quantity": 99,
+    "sizes": [
+      "S",
+      "M",
+      "L",
+      "XL"
+    ],
+    "images": [
+      {
+        "media_id": 38,
+        "role": "desktop_slider_images",
+        "sort_order": 0
+      },
+      {
+        "media_id": 39,
+        "role": "desktop_slider_images",
+        "sort_order": 1
+      }
+    ],
+    "variants": [
+      {
+        "id": 64,
+        "size": "XS",
+        "color": "Черный",
+        "color_hex": "#1A1A1A",
+        "stock_quantity": 30,
+        "width_cm": null,
+        "height_cm": null,
+        "images": []
+      },
+      {
+        "id": 65,
+        "size": "S",
+        "color": "Черный",
+        "color_hex": "#1A1A1A",
+        "stock_quantity": 30,
+        "width_cm": null,
+        "height_cm": null,
+        "images": []
+      },
+      {
+        "id": 66,
+        "size": "M",
+        "color": "Черный",
+        "color_hex": "#1A1A1A",
+        "stock_quantity": 30,
+        "width_cm": null,
+        "height_cm": null,
+        "images": []
+      },
+      {
+        "id": 67,
+        "size": "L",
+        "color": "Черный",
+        "color_hex": "#1A1A1A",
+        "stock_quantity": 10,
+        "width_cm": null,
+        "height_cm": null,
+        "images": []
+      },
+      {
+        "id": 68,
+        "size": "S",
+        "color": "Белый",
+        "color_hex": "#FFFFFF",
+        "stock_quantity": 10,
+        "width_cm": null,
+        "height_cm": null,
+        "images": []
+      }
+    ],
+    "media_assets": [
+      {
+        "id": 38,
+        "url": "/gb-constructor/models/38.webp",
+        "content_type": "image/webp"
+      },
+      {
+        "id": 39,
+        "url": "/gb-constructor/models/39.webp",
+        "content_type": "image/webp"
+      }
+    ]
+  },
+  {
+    "schema_version": 1,
+    "id": 2,
+    "title": "худи на молнии с мехом \"Cold Оверсайз\"",
+    "price": 5980.0,
+    "stock_quantity": 99,
+    "sizes": [
+      "S",
+      "M",
+      "L",
+      "XL"
+    ],
+    "images": [
+      {
+        "media_id": 20,
+        "role": "desktop_slider_images",
+        "sort_order": 0
+      },
+      {
+        "media_id": 21,
+        "role": "desktop_slider_images",
+        "sort_order": 1
+      }
+    ],
+    "variants": [
+      {
+        "id": 48,
+        "size": "M",
+        "color": "Черный",
+        "color_hex": "#1A1A1A",
+        "stock_quantity": 30,
+        "width_cm": null,
+        "height_cm": null,
+        "images": []
+      },
+      {
+        "id": 49,
+        "size": "L",
+        "color": "Черный",
+        "color_hex": "#1A1A1A",
+        "stock_quantity": 30,
+        "width_cm": null,
+        "height_cm": null,
+        "images": []
+      },
+      {
+        "id": 50,
+        "size": "XL",
+        "color": "Черный",
+        "color_hex": "#1A1A1A",
+        "stock_quantity": 30,
+        "width_cm": null,
+        "height_cm": null,
+        "images": []
+      },
+      {
+        "id": 51,
+        "size": "XXL",
+        "color": "Черный",
+        "color_hex": "#1A1A1A",
+        "stock_quantity": 10,
+        "width_cm": null,
+        "height_cm": null,
+        "images": []
+      }
+    ],
+    "media_assets": [
+      {
+        "id": 20,
+        "url": "/gb-constructor/models/20.webp",
+        "content_type": "image/webp"
+      },
+      {
+        "id": 21,
+        "url": "/gb-constructor/models/21.webp",
+        "content_type": "image/webp"
+      }
+    ]
+  },
+  {
+    "schema_version": 1,
+    "id": 1,
+    "title": "худи на молнии с мехом \"Night Слим\"",
+    "price": 5980.0,
+    "stock_quantity": 94,
+    "sizes": [
+      "S",
+      "M",
+      "L",
+      "XL"
+    ],
+    "images": [
+      {
+        "media_id": 2,
+        "role": "desktop_slider_images",
+        "sort_order": 0
+      },
+      {
+        "media_id": 3,
+        "role": "desktop_slider_images",
+        "sort_order": 1
+      }
+    ],
+    "variants": [
+      {
+        "id": 52,
+        "size": "XS",
+        "color": "Черный",
+        "color_hex": "#1A1A1A",
+        "stock_quantity": 29,
+        "width_cm": null,
+        "height_cm": null,
+        "images": []
+      },
+      {
+        "id": 53,
+        "size": "S",
+        "color": "Черный",
+        "color_hex": "#1A1A1A",
+        "stock_quantity": 30,
+        "width_cm": null,
+        "height_cm": null,
+        "images": []
+      },
+      {
+        "id": 54,
+        "size": "M",
+        "color": "Черный",
+        "color_hex": "#1A1A1A",
+        "stock_quantity": 30,
+        "width_cm": null,
+        "height_cm": null,
+        "images": []
+      },
+      {
+        "id": 55,
+        "size": "L",
+        "color": "Черный",
+        "color_hex": "#1A1A1A",
+        "stock_quantity": 10,
+        "width_cm": null,
+        "height_cm": null,
+        "images": []
+      }
+    ],
+    "media_assets": [
+      {
+        "id": 2,
+        "url": "/gb-constructor/models/2.webp",
+        "content_type": "image/webp"
+      },
+      {
+        "id": 3,
+        "url": "/gb-constructor/models/3.webp",
+        "content_type": "image/webp"
+      }
+    ]
+  }
+]

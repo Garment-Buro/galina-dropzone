@@ -1,0 +1,22 @@
+@layer components {
+    .overlay {
+        z-index: 2147483646;
+        display: flex;
+        cursor: pointer;
+        align-items: flex-start;
+        justify-content: flex-end;
+        background-color: rgb(0 0 0 / 50%);
+        padding: var(--instruction-top) var(--instruction-right) 12px 15px;
+    }
+
+    .instruction {
+        position: relative;
+        z-index: 10;
+        height: clamp(125px, 40.54vw, 150px);
+        max-height: max(0px, calc(100dvh - var(--instruction-top) - 12px));
+        width: clamp(220px, 71.62vw, 265px);
+        max-width: calc(100vw - 40px);
+        object-fit: contain;
+        object-position: top right;
+    }
+}

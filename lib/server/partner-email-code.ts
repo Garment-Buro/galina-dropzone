@@ -44,7 +44,7 @@ export async function requestPartnerEmailCode(email: string, address: string | n
     const cutoff = now - deliveryWindow;
     db.prepare("DELETE FROM partner_email_codes WHERE requested_at <= ?").run(cutoff);
     const recent = db.prepare(`
-      SELECT COUNT(*) AS count, MAX(requested_at) AS latest
+      SELECT COUNT(*) AS count, MAX(CASE WHEN delivery_failed = 0 THEN requested_at END) AS latest
       FROM partner_email_codes WHERE email = ? AND requested_at > ?
     `).get(email, cutoff) as { count: number; latest: number | null };
     const perIp = db.prepare("SELECT COUNT(*) AS count FROM partner_email_codes WHERE ip_key = ? AND requested_at > ?")
@@ -64,7 +64,7 @@ export async function requestPartnerEmailCode(email: string, address: string | n
   try {
     await sendPartnerSignInCode(email, code);
   } catch {
-    database().prepare("UPDATE partner_email_codes SET status = 'closed', code_digest = '' WHERE id = ?")
+    database().prepare("UPDATE partner_email_codes SET status = 'closed', code_digest = '', delivery_failed = 1 WHERE id = ?")
       .run(challengeId);
     throw new RequestError("Не удалось отправить код. Попробуйте позже.", 503);
   }

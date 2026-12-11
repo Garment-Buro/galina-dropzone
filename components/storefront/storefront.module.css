@@ -735,7 +735,19 @@
   font-weight: 750;
 }
 
-.aboutAuthField:focus-within .aboutAuthSlots [data-current="true"] { border-color: var(--muted-foreground); }
+.aboutAuthField:not([data-invalid-code]):focus-within .aboutAuthSlots [data-current="true"] { border-color: var(--muted-foreground); }
+
+.aboutAuthField[data-invalid-code] .aboutAuthSlots span { border-color: var(--destructive); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .aboutAuthField[data-invalid-code] .aboutAuthSlots { animation: about-code-shake 240ms ease-out; }
+}
+
+@keyframes about-code-shake {
+  25% { transform: translateX(-4px); }
+  50% { transform: translateX(4px); }
+  75% { transform: translateX(-2px); }
+}
 
 .aboutAuthField:focus-within .aboutAuthSlots [data-current="true"]:empty::after {
   width: 1px;

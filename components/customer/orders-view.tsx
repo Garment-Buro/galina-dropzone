@@ -144,7 +144,7 @@ function HistoryOrder({ order }: { order: CustomerOrder }) {
   const date = order.fulfillment.deliveredAt ?? order.createdAt;
   return (
     <CabinetPanel className={styles.orderCard}>
-      <Link href={`${routes.customerOrder(order.id)}?from=history`} className={styles.historyLink}>
+      <Link href={routes.customerOrder(order.id)} className={styles.historyLink}>
         {first ? <CustomerGarment item={first} /> : <Package aria-hidden="true" />}
         <span className={styles.summaryCopy}>
           <strong className={styles.orderNumber}>№ {customerOrderShortNumber(order.id)}</strong>
@@ -165,7 +165,7 @@ export function CustomerOrdersView({ orders, history }: { orders: CustomerOrder[
 
   return (
     <div className={styles.flow}>
-      <CustomerFilters label="Показать заказы" filters={[
+      <CustomerFilters label="Показать заказы" draggableSelection filters={[
         { title: "Активные", href: routes.customerOrders, count: current.length, current: !history },
         { title: "История", href: `${routes.customerOrders}?filter=history`, count: past.length, current: history },
       ]} />

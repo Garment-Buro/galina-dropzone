@@ -7,7 +7,7 @@ import type { CartEntry } from "@/lib/cart";
 import { getCatalogProduct, getModel, models } from "@/lib/catalog";
 import { garmentColors, orderQuantityLimit } from "@/lib/contracts";
 import { letteringFontOptions, letteringInkOptions } from "@/lib/lettering-options";
-import { formatMoney } from "@/lib/utils";
+import { formatMoney, formatPurchaseFit } from "@/lib/utils";
 import styles from "./checkout.module.css";
 
 type ChangeQuantity = (id: string, delta: number) => void;
@@ -22,6 +22,7 @@ function CheckoutItem({ item, onQuantityChange, onRestore }: {
   const size = selection.kind === "product" ? selection.size : selection.design.size;
   const color = garmentColors.find((option) => option.id === item.color)?.name;
   const model = models.find((option) => option.image === item.image);
+  const fit = selection.kind === "product" ? selection.fit : undefined;
   const customization = selection.kind === "product" ? selection.customization : undefined;
   const lettering = customization?.lettering.filter(({ text }) => text.trim()) ?? [];
   const inscription = customization ? "" : (selection.kind === "custom" ? selection.design.inscription : item.inscription);
@@ -55,6 +56,7 @@ function CheckoutItem({ item, onQuantityChange, onRestore }: {
         <h3>{item.name}</h3>
         <p>Цвет: {color?.toLocaleLowerCase("ru-RU") ?? "—"}</p>
         <p>Размер: {size}</p>
+        {fit && <p>{formatPurchaseFit(fit)}</p>}
       </div>
       <div className={styles.itemSide}>
         {!pending && <strong>{formatMoney(item.price * item.quantity)}</strong>}

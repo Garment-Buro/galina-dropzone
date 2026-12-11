@@ -45,11 +45,11 @@
   inset: var(--filter-padding) auto var(--filter-padding) var(--filter-padding);
   width: calc((100% - 2 * var(--filter-padding) - (var(--filter-count) - 1) * var(--filter-gap)) / var(--filter-count));
   border-radius: .72em;
-  background: var(--cabinet-nav-active);
+  background: var(--primary);
   transform: translateX(calc(var(--filter-offset) * (100% + var(--filter-gap))));
   pointer-events: none;
 }
-.filters[data-draggable] a[data-highlighted] { background: transparent; font-weight: 700; }
+.filters[data-draggable] a[data-highlighted] { background: transparent; color: var(--primary-foreground); font-weight: 700; }
 .filters[data-dragging] a:hover { background: transparent; }
 @media (prefers-reduced-motion: no-preference) {
   .filters[data-draggable]:not([data-dragging])::before {

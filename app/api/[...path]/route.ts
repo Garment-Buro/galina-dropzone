@@ -1,22 +1,24 @@
 import { NextRequest, NextResponse } from "next/server";
 import type { ZodType } from "zod";
+import { constructorSaveSchema, maxDesignBytes } from "@/lib/gb-constructor/snapshot";
 import { profileAppearanceUpdateSchema } from "@/lib/profile-appearance";
 import { createOrder, getCustomerOrder, getCustomerOrders, getOrder, payOrder, recordVisit } from "@/lib/server/commerce";
 import {
-  deleteCustomerAddress, deleteCustomerConfiguration, getCustomerConfiguration, getCustomerConfigurations, getCustomerSettings,
+  changeCustomerPaymentMethod, deleteCustomerAddress, deleteCustomerConfiguration, getCustomerConfiguration, getCustomerConfigurations, getCustomerSettings,
   saveCustomerAddress, saveCustomerConfiguration, updateCustomerPreferences,
 } from "@/lib/server/customer";
+import { loadPartnerConstructor, partnerConstructorPreview, savePartnerConstructor } from "@/lib/server/partner-constructor";
 import { RequestError } from "@/lib/server/errors";
 import { requestPartnerEmailCode, verifyPartnerEmailCode } from "@/lib/server/partner-email-code";
 import { getCustomerAccount, getStorefrontProfile } from "@/lib/server/storefront-profile";
 import {
-  activatePartner, createPartnerLink, getDashboard, getLegacyProfiles, getPartner, loginLegacyPartner, loginPartner, logoutPartner,
-  connectPayout, partnerSessionCookie, requirePartner, savePartnerItem, sessionMaxAge, updatePartnerDetails, updateProfileAppearance,
+  activatePartner, createPartnerLink, getDashboard, getLegacyProfiles, getPartner, getPartnerPayoutAccounts, loginLegacyPartner, loginPartner, logoutPartner,
+  connectPayout, partnerSessionCookie, requirePartner, savePartnerItem, sessionMaxAge, updatePartnerDetails, updatePartnerPayoutAccounts, updateProfileAppearance,
 } from "@/lib/server/partners";
 import {
-  activationSchema, customerAddressSchema, customerConfigurationSchema, customerPreferencesSchema, emailCodeRequestSchema,
+  activationSchema, customerAddressSchema, customerConfigurationSchema, customerPaymentChangeSchema, customerPreferencesSchema, emailCodeRequestSchema,
   emailCodeVerifySchema, itemSchema, linkSchema, loginSchema, orderSchema,
-  partnerDetailsUpdateSchema, profileUpdateSchema, uuidSchema, visitSchema,
+  partnerDetailsUpdateSchema, partnerPayoutChangeSchema, profileUpdateSchema, uuidSchema, visitSchema,
 } from "@/lib/server/validation";
 
 export const runtime = "nodejs";
@@ -93,6 +95,10 @@ async function handle(request: NextRequest, context: RouteContext) {
         const input = await read(request, customerPreferencesSchema);
         return json({ settings: updateCustomerPreferences(ownerId, input) });
       }
+      case "POST customer/payment-methods": {
+        const ownerId = requireCustomerId(token);
+        return json({ settings: changeCustomerPaymentMethod(ownerId, await read(request, customerPaymentChangeSchema)) });
+      }
       case "GET customer/configurations":
         return json({ configurations: getCustomerConfigurations(requireCustomerId(token)) });
       case "POST customer/configurations": {
@@ -142,8 +148,40 @@ async function handle(request: NextRequest, context: RouteContext) {
         await read(request, profileUpdateSchema);
         return json({ partner: connectPayout(partner) });
       }
+      case "GET partner/payout-accounts":
+        return json({ accounts: getPartnerPayoutAccounts(requirePartner(token).identityId) });
+      case "POST partner/payout-accounts":
+        return json(await updatePartnerPayoutAccounts(await read(request, partnerPayoutChangeSchema), token));
       case "GET partner/dashboard":
         return json(getDashboard(requirePartner(token)));
+      case "POST partner/constructor": {
+        const partner = requirePartner(token);
+        if (Number(request.headers.get("content-length")) > maxDesignBytes) {
+          throw new RequestError("Макет слишком большой.", 413);
+        }
+        const reader = request.body?.getReader();
+        const decoder = new TextDecoder();
+        let body = "";
+        let bytes = 0;
+        if (reader) {
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            bytes += value.byteLength;
+            if (bytes > maxDesignBytes) {
+              await reader.cancel();
+              throw new RequestError("Макет слишком большой.", 413);
+            }
+            body += decoder.decode(value, { stream: true });
+          }
+          body += decoder.decode();
+        }
+        let payload: unknown;
+        try { payload = JSON.parse(body); } catch { throw new RequestError("Не удалось прочитать макет."); }
+        const design = constructorSaveSchema.safeParse(payload);
+        if (!design.success) throw new RequestError("Проверьте размер, цвет и изображения макета.");
+        return json(await savePartnerConstructor(partner, design.data));
+      }
       case "POST partner/items": {
         const partner = requirePartner(token);
         return json({ item: savePartnerItem(partner, await read(request, itemSchema)) });
@@ -163,6 +201,12 @@ async function handle(request: NextRequest, context: RouteContext) {
       }
     }
 
+    if (method === "GET" && path[0] === "gb-preview" && path.length === 3 && (path[2] === "front" || path[2] === "back")) {
+      return partnerConstructorPreview(path[1], path[2], getPartner(token)?.identityId ?? null);
+    }
+    if (method === "GET" && path[0] === "partner" && path[1] === "constructor" && path.length === 3) {
+      return json(loadPartnerConstructor(requirePartner(token).identityId, path[2]));
+    }
     if (method === "GET" && path[0] === "partner" && path[1] === "documents" && path.length === 3) {
       const partner = requirePartner(token);
       const { downloadPartnerDocument } = await import("@/lib/server/partner-document-pdf");

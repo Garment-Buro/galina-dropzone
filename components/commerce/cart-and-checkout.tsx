@@ -13,6 +13,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Drawer, DrawerClose, DrawerHeader, DrawerPanel, DrawerPopup, DrawerTitle } from "@/components/ui/drawer";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import skeletonStyles from "@/components/ui/skeleton.module.css";
 import { api } from "@/lib/api";
 import { cartChanged, cartRemovalDelay, getCart, saveCart, type CartEntry } from "@/lib/cart";
 import { checkoutPolicies, courierPrice, isCheckoutPhone, paymentMethodIds, paymentMethods, pickupPoint, type CheckoutInput, type DeliveryMethod, type PaymentMethod } from "@/lib/checkout";
@@ -145,7 +146,7 @@ function CartSkeleton() {
   return (
     <>
       <p className="sr-only" role="status">Загружаем корзину</p>
-      <div className={`${styles.sections} ${styles.skeletonSections}`} aria-busy="true" aria-hidden="true">
+      <div className={`${styles.sections} ${styles.skeletonSections} ${skeletonStyles.delayed}`} aria-busy="true" aria-hidden="true">
         <div className={`${styles.section} ${styles.itemsSection}`}>
           <Skeleton className={`${styles.skeletonHeading} w-1/4`} />
           <div className={styles.item}>
@@ -516,7 +517,7 @@ export function CartCheckout({ overlay }: { overlay?: "history" | "catalog" }) {
   );
 
   const footer = items === null ? (
-    <div className={styles.footer}><Skeleton className={styles.pay} /></div>
+    <div className={`${styles.footer} ${skeletonStyles.delayed}`} aria-hidden="true"><Skeleton className={styles.pay} /></div>
   ) : (activeItems.length > 0 || error) && (
     <footer className={styles.footer}>
       {error && <p role="alert" className={styles.error}>{error}</p>}

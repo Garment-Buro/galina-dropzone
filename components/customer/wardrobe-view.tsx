@@ -102,7 +102,7 @@ export function CustomerWardrobeView({ orders, configurations, filter, onDelete 
             <h2>{customerOrderStatusLabels[stage]}</h2>
             <p>{current.items[0]?.name ?? "Заказ"} · № {customerOrderShortNumber(current.id)}</p>
           </div>
-          <Button variant="outline" size="icon-lg" render={<Link href={`${routes.customerOrder(current.id)}?from=wardrobe`} aria-label="Открыть актуальный заказ" />}>
+          <Button variant="outline" size="icon-lg" render={<Link href={routes.customerOrder(current.id)} aria-label="Открыть актуальный заказ" />}>
             <ChevronRight aria-hidden="true" />
           </Button>
           {step >= 0 && <div className={styles.bannerMeter} aria-hidden="true"><span style={{ width: `${(step + 1) / customerOrderSteps.length * 100}%` }} /></div>}
@@ -112,7 +112,7 @@ export function CustomerWardrobeView({ orders, configurations, filter, onDelete 
         <ul className={styles.wardrobeGrid}>
           {visibleItems.map(({ order, item, purchased }) => (
             <li key={`${order.id}:${item.id}`}>
-              <WardrobeCard item={item} selection={item.selection} href={`${routes.customerOrder(order.id)}?from=wardrobe`} purchased={purchased}
+              <WardrobeCard item={item} selection={item.selection} href={routes.customerOrder(order.id)} purchased={purchased}
                 status={purchased ? "Куплено" : customerOrderStatusLabels[order.fulfillment.stage]}
                 meta={`№ ${customerOrderShortNumber(order.id)}${item.quantity > 1 ? ` · ${item.quantity} шт.` : ""}`} />
             </li>

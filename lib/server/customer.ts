@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import type {
-  CustomerAddress, CustomerAddressInput, CustomerConfiguration, CustomerSettings, CustomerPreferences, PurchaseSelection,
+  CustomerAddress, CustomerAddressInput, CustomerConfiguration, CustomerPaymentChange, CustomerSettings, CustomerPreferences, PurchaseSelection,
 } from "@/lib/contracts";
 import { customerConfigurationDisplay } from "@/lib/server/commerce";
 import { database, transaction } from "@/lib/server/db";
@@ -18,8 +18,11 @@ function readSettings(db: DatabaseSync, ownerId: string): CustomerSettings {
     .all(ownerId) as unknown as CustomerAddress[];
   const preferences = db.prepare("SELECT preferred_payment, order_notifications FROM customer_preferences WHERE owner_id = ?")
     .get(ownerId) as PreferenceRow | undefined;
+  const methods = db.prepare("SELECT method FROM customer_payment_methods WHERE owner_id = ? ORDER BY rowid")
+    .all(ownerId) as { method: CustomerSettings["savedPaymentMethods"][number] }[];
   return {
     addresses,
+    savedPaymentMethods: methods.map(({ method }) => method),
     preferredPayment: preferences?.preferred_payment ?? null,
     orderNotifications: preferences ? Boolean(preferences.order_notifications) : true,
   };
@@ -58,18 +61,45 @@ export function deleteCustomerAddress(ownerId: string, id: string) {
   });
 }
 
+function savePreferences(db: DatabaseSync, ownerId: string, { preferredPayment, orderNotifications }: CustomerPreferences) {
+  db.prepare(`
+    INSERT INTO customer_preferences (owner_id, preferred_payment, order_notifications) VALUES (?, ?, ?)
+    ON CONFLICT (owner_id) DO UPDATE SET
+      preferred_payment = excluded.preferred_payment,
+      order_notifications = excluded.order_notifications
+  `).run(ownerId, preferredPayment, Number(orderNotifications));
+}
+
 export function updateCustomerPreferences(ownerId: string, input: Partial<CustomerPreferences>) {
   return transaction((db) => {
     const current = readSettings(db, ownerId);
-    const preferredPayment = input.preferredPayment === undefined ? current.preferredPayment : input.preferredPayment;
-    const orderNotifications = input.orderNotifications ?? current.orderNotifications;
-    db.prepare(`
-      INSERT INTO customer_preferences (owner_id, preferred_payment, order_notifications) VALUES (?, ?, ?)
-      ON CONFLICT (owner_id) DO UPDATE SET
-        preferred_payment = excluded.preferred_payment,
-        order_notifications = excluded.order_notifications
-    `).run(ownerId, preferredPayment, Number(orderNotifications));
-    return { addresses: current.addresses, preferredPayment, orderNotifications };
+    if (input.preferredPayment) {
+      db.prepare("INSERT OR IGNORE INTO customer_payment_methods (owner_id, method) VALUES (?, ?)")
+        .run(ownerId, input.preferredPayment);
+    }
+    savePreferences(db, ownerId, {
+      preferredPayment: input.preferredPayment === undefined ? current.preferredPayment : input.preferredPayment,
+      orderNotifications: input.orderNotifications ?? current.orderNotifications,
+    });
+    return readSettings(db, ownerId);
+  });
+}
+
+export function changeCustomerPaymentMethod(ownerId: string, change: CustomerPaymentChange) {
+  return transaction((db) => {
+    const current = readSettings(db, ownerId);
+    const removing = change.action === "delete" ? change.method : change.previousMethod;
+    if (removing && (change.action === "delete" || removing !== change.method)) {
+      db.prepare("DELETE FROM customer_payment_methods WHERE owner_id = ? AND method = ?").run(ownerId, removing);
+    }
+    if (change.action === "save") {
+      db.prepare("INSERT OR IGNORE INTO customer_payment_methods (owner_id, method) VALUES (?, ?)")
+        .run(ownerId, change.method);
+    }
+    const preferredPayment = change.action === "save" && change.preferred ? change.method
+      : current.preferredPayment === removing ? null : current.preferredPayment;
+    savePreferences(db, ownerId, { preferredPayment, orderNotifications: current.orderNotifications });
+    return readSettings(db, ownerId);
   });
 }
 
@@ -99,7 +129,7 @@ export function saveCustomerConfiguration(ownerId: string, selection: PurchaseSe
   return transaction((db) => {
     // A referral visit belongs to its original browser. A saved design can be opened on any device.
     const savedSelection: PurchaseSelection = selection.kind === "product"
-      ? { kind: "product", slug: selection.slug, size: selection.size, customization: selection.customization }
+      ? { kind: "product", slug: selection.slug, size: selection.size, fit: selection.fit, customization: selection.customization, constructorDesignId: selection.constructorDesignId }
       : selection;
     const serialized = JSON.stringify(savedSelection);
     const display = customerConfigurationDisplay(savedSelection);

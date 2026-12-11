@@ -9,6 +9,10 @@ export const customerProfileTitles = {
 
 export type CustomerProfileSection = keyof typeof customerProfileTitles;
 
+export function isCustomerSettingsDrawer(section?: CustomerProfileSection): section is "addresses" | "payments" {
+  return section === "addresses" || section === "payments";
+}
+
 export type CustomerView =
   | { kind: "profile"; title: string; section?: CustomerProfileSection }
   | { kind: "orders" | "wardrobe"; title: string }

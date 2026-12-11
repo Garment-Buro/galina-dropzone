@@ -16,7 +16,7 @@ import { partnerEmailHref } from "@/lib/partner-email-route";
 import type { ProfileAppearanceUpdate } from "@/lib/profile-appearance";
 import { invalidateStorefrontProfile } from "@/lib/storefront-profile-cache";
 import { CabinetLink } from "./cabinet-link";
-import { cabinetSupportEmail, getPayoutSetupAction, PayoutDetailsAction } from "./payout-account";
+import { cabinetSupportEmail, PayoutDetailsAction } from "./payout-account";
 import partnerStyles from "./partner.module.css";
 
 const verificationNames: Record<VerificationMethod, string> = {
@@ -157,7 +157,6 @@ export function PartnerProfileView({ partner, loadError, onProfileSaved }: {
   const confirmEmail = partner.email && !partner.verifiedEmail;
   const canEdit = partner.profileComplete && partner.verifiedEmail && partner.email && partner.offerAcceptedAt;
   const hasDetails = partner.name || partner.birthDate || partner.age !== null || partner.taxStatus || partner.verificationMethod || partner.parentConsent;
-  const payoutSetup = getPayoutSetupAction(partner, "profile");
 
   return (
     <>
@@ -214,19 +213,12 @@ export function PartnerProfileView({ partner, loadError, onProfileSaved }: {
         )}
         actions={(
           <div className={styles.actions}>
-            {partner.payoutLast4 ? (
-              <PayoutDetailsAction last4={partner.payoutLast4} variant="ghost" className={styles.actionRow}
-                disabled={pending} descriptionId={payoutStatusId}
-              >
-                <ActionRowContent icon={CreditCard} label="Реквизиты для выплат"
-                  detail={`Счёт •• ${partner.payoutLast4}`} detailId={payoutStatusId} chevron
-                />
-              </PayoutDetailsAction>
-            ) : (
-              <Button variant="ghost" className={styles.actionRow} render={<Link href={payoutSetup.href} />}>
-                <ActionRowContent icon={CreditCard} label={payoutSetup.label} detail="Реквизиты для выплат не добавлены" chevron />
-              </Button>
-            )}
+            <PayoutDetailsAction key={partner.identityId} partner={partner} from="profile" onSaved={onProfileSaved}
+              variant="ghost" className={styles.actionRow} disabled={pending} descriptionId={payoutStatusId}>
+              <ActionRowContent icon={CreditCard} label="Реквизиты для выплат"
+                detail={partner.payoutLast4 ? `Счёт •• ${partner.payoutLast4}` : "Реквизиты не добавлены"} detailId={payoutStatusId} chevron
+              />
+            </PayoutDetailsAction>
             <Button variant="ghost" className={styles.actionRow} render={<CabinetLink href={routes.partnerDocuments} />}>
               <ActionRowContent icon={FileText} label="Документы и политики" chevron />
             </Button>
@@ -239,7 +231,7 @@ export function PartnerProfileView({ partner, loadError, onProfileSaved }: {
             <Button variant="ghost" className={`${styles.actionRow} ${styles.logout}`}
               disabled={pending} aria-busy={pending || undefined} onClick={() => void logout()}
             >
-              <ActionRowContent icon={LogOut} label={pending ? "Выходим…" : "Выйти из кабинета"} />
+              <ActionRowContent icon={LogOut} label="Выйти из кабинета" />
             </Button>
           </div>
         )}

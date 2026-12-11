@@ -1,0 +1,83 @@
+@layer components {
+    .card {
+        display: flex;
+        width: 50px;
+        flex-shrink: 0;
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
+        transition-property: color, background-color, border-color, outline-color, text-decoration-color, fill, stroke, opacity, box-shadow, transform, translate, scale, rotate, filter, -webkit-backdrop-filter, backdrop-filter, display, content-visibility, overlay, pointer-events;
+        transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+        transition-duration: 150ms;
+    }
+
+    .card:active {
+        scale: 95% 95%;
+    }
+
+    .preview {
+        display: block;
+        height: 50px;
+        width: 50px;
+        overflow: hidden;
+        background-color: transparent;
+    }
+
+    .previewImage {
+        height: 100%;
+        width: 100%;
+        object-fit: cover;
+    }
+
+    .name {
+        margin-top: 0;
+        display: block;
+        width: 50px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        text-align: center;
+        font-family: var(--font-manrope);
+        font-size: 10px;
+        line-height: 150%;
+        font-weight: 600;
+        letter-spacing: -0.4px;
+        color: #505050;
+    }
+
+    .price {
+        text-align: center;
+        font-family: var(--font-manrope);
+        font-size: 8px;
+        line-height: 150%;
+        font-weight: 500;
+        letter-spacing: -0.32px;
+        color: #C1C1C1;
+    }
+
+    .uploadPlus {
+        display: flex;
+        height: 50px;
+        width: 50px;
+        align-items: center;
+        justify-content: center;
+        border-radius: 5px;
+        background-color: #fff;
+        font-family: var(--font-manrope);
+        font-size: 36px;
+        line-height: 11.582px;
+        font-weight: 200;
+        color: #000;
+        box-shadow: 0 1px 1.4px 0 rgba(0,0,0,0.25) inset;
+    }
+
+    .captionVisible {
+        translate: 0 0;
+        opacity: 100%;
+    }
+
+    .captionHidden {
+        translate: 0 0.5rem;
+        opacity: 0%;
+    }
+}

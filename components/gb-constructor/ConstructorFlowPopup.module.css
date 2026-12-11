@@ -1,0 +1,109 @@
+@layer components {
+    .buttons {
+        margin-top: 30px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 5px;
+    }
+
+    .popupButton {
+        display: flex;
+        height: 30px;
+        width: 150px;
+        align-items: center;
+        justify-content: center;
+        border-radius: 5px;
+        border-style: solid;
+        border-width: 0;
+        background-color: #FFF;
+        padding: 0;
+        text-align: center;
+        font-family: var(--font-manrope);
+        font-size: 14px;
+        line-height: 11.582px;
+        font-weight: 600;
+        transition-property: color, background-color, border-color, outline-color, text-decoration-color, fill, stroke, opacity, box-shadow, transform, translate, scale, rotate, filter, -webkit-backdrop-filter, backdrop-filter, display, content-visibility, overlay, pointer-events;
+        transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+        transition-duration: 150ms;
+        leading-trim: both;
+        text-edge: cap;
+    }
+
+    .popupButton:active {
+        scale: 95% 95%;
+    }
+
+    .secondaryButton {
+        color: #676767;
+        box-shadow: 0 0.934px 1.681px 0 rgba(0,0,0,0.26);
+    }
+
+    .panel {
+        background-color: #fff;
+    }
+
+    .backdrop {
+        background-color: rgb(0 0 0 / 50%);
+    }
+
+    .content {
+        display: flex;
+        min-height: 255px;
+        flex-direction: column;
+        align-items: center;
+        padding-inline: 15px;
+        padding-top: 50px;
+        padding-bottom: 25px;
+        text-align: center;
+        font-family: var(--font-manrope);
+    }
+
+    .question {
+        font-size: 12px;
+        line-height: 1.5;
+        font-weight: 500;
+        color: #A0A0A0;
+        leading-trim: both;
+        text-edge: cap;
+    }
+
+    .consequence {
+        margin-top: 8px;
+        font-size: 10px;
+        line-height: 1.5;
+        font-weight: 500;
+        color: #A0A0A0;
+        leading-trim: both;
+        text-edge: cap;
+    }
+
+    .prompt {
+        margin-top: 25px;
+        font-size: 16px;
+        line-height: 1.5;
+        font-weight: 500;
+        color: #2D2D2D;
+        leading-trim: both;
+        text-edge: cap;
+    }
+
+    .error {
+        margin-top: 0.75rem;
+        font-size: 0.875rem;
+        line-height: 1.4286;
+        color: oklch(50.5% 0.213 27.518);
+    }
+
+    .exitContent {
+        display: flex;
+        height: 255px;
+        flex-direction: column;
+        align-items: center;
+        padding-inline: 15px;
+        padding-top: 50px;
+        padding-bottom: 25px;
+        text-align: center;
+        font-family: var(--font-manrope);
+    }
+}
