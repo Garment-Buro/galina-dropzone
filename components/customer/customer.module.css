@@ -1,5 +1,4 @@
 .flow { display: grid; min-width: 0; gap: .75em; }
-.narrow { width: min(100%, 46rem); }
 .muted { color: var(--muted-foreground); font-size: .8125em; line-height: 1.5; }
 .error { color: var(--destructive-foreground); font-size: .875em; }
 

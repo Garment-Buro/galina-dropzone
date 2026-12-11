@@ -164,7 +164,7 @@ export function CustomerOrdersView({ orders, history }: { orders: CustomerOrder[
   const visible = history ? past : current;
 
   return (
-    <div className={cn(styles.flow, styles.narrow)}>
+    <div className={styles.flow}>
       <CustomerFilters label="Показать заказы" filters={[
         { title: "Активные", href: routes.customerOrders, count: current.length, current: !history },
         { title: "История", href: `${routes.customerOrders}?filter=history`, count: past.length, current: history },
@@ -201,7 +201,7 @@ export function CustomerOrderView({ order }: { order: CustomerOrder }) {
   const { checkout, fulfillment } = order;
   const canPay = fulfillment.stage === "awaiting_payment";
   return (
-    <div className={cn(styles.flow, styles.narrow)}>
+    <div className={styles.flow}>
       <CabinetPanel className={styles.orderCard}>
         <div className={styles.orderHighlight}>
           <OrderIntro order={order} />
