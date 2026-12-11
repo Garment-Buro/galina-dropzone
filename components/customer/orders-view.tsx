@@ -1,9 +1,12 @@
 import { CalendarDays, Check, ChevronRight, MessageCircle, Package, Truck } from "lucide-react";
 import Link from "next/link";
+import type { CSSProperties } from "react";
 import { GarmentPhoto } from "@/components/commerce/garment-photo";
 import { OrderLines } from "@/components/commerce/order-lines";
+import { CabinetLink, navigateCabinet } from "@/components/partner/cabinet-link";
 import { CabinetPanel } from "@/components/partner/cabinet-shell";
 import { Button } from "@/components/ui/button";
+import { useSegmentedNavigation } from "@/components/ui/use-segmented-navigation";
 import { models } from "@/lib/catalog";
 import { paymentMethods, pickupPoint } from "@/lib/checkout";
 import { garmentColors, routes, type CartDisplay, type CartItem, type CustomerOrder } from "@/lib/contracts";
@@ -15,16 +18,31 @@ import { cn, formatMoney } from "@/lib/utils";
 import { CustomerEmpty } from "./customer-empty";
 import styles from "./customer.module.css";
 
-export function CustomerFilters({ label, filters }: {
+export function CustomerFilters({ label, filters, draggableSelection = false }: {
   label: string;
   filters: { title: string; href: string; count: number; current: boolean }[];
+  draggableSelection?: boolean;
 }) {
+  const activeIndex = filters.findIndex(({ current }) => current);
+  const { offset, highlightedIndex, dragging, handlers } = useSegmentedNavigation<HTMLElement>(activeIndex, (index) => {
+    navigateCabinet(filters[index].href, { scroll: false });
+  });
+  const FilterLink = draggableSelection ? CabinetLink : Link;
+
   return (
-    <nav className={styles.filters} aria-label={label}>
-      {filters.map(({ href, title, count, current }) => (
-        <Link key={href} href={href} scroll={false} aria-current={current ? "page" : undefined}>
+    <nav className={styles.filters} aria-label={label}
+      data-draggable={draggableSelection || undefined} data-dragging={draggableSelection && dragging || undefined}
+      style={draggableSelection ? { "--filter-count": filters.length, "--filter-offset": offset } as CSSProperties : undefined}
+      {...(draggableSelection ? handlers : undefined)}
+      onDragStart={draggableSelection ? (event) => event.preventDefault() : undefined}
+    >
+      {filters.map(({ href, title, count, current }, index) => (
+        <FilterLink key={href} href={href} scroll={false} aria-current={current ? "page" : undefined}
+          draggable={draggableSelection ? false : undefined} data-segment={draggableSelection || undefined}
+          data-highlighted={draggableSelection && highlightedIndex === index || undefined}
+        >
           {title} <span className={styles.filterCount}>{count}</span>
-        </Link>
+        </FilterLink>
       ))}
     </nav>
   );

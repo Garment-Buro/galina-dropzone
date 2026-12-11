@@ -91,7 +91,7 @@ export function CustomerWardrobeView({ orders, configurations, filter, onDelete 
 
   return (
     <div className={styles.flow}>
-      <CustomerFilters label="Показать вещи в шкафу" filters={[
+      <CustomerFilters label="Показать вещи в шкафу" draggableSelection filters={[
         { title: "Все", href: routes.customerWardrobe, count: orderItems.length + configurations.length, current: filter === "all" },
         { title: "Купленные", href: `${routes.customerWardrobe}?filter=purchased`, count: purchased.length, current: filter === "purchased" },
         { title: "Созданные", href: `${routes.customerWardrobe}?filter=created`, count: configurations.length, current: filter === "created" },
@@ -124,7 +124,7 @@ export function CustomerWardrobeView({ orders, configurations, filter, onDelete 
       ) : filter === "created" ? (
         <CustomerEmpty variant="configuration" title="Пока нет конфигураций"
           description="Сохрани свою версию вещи в конструкторе, чтобы вернуться к ней позже."
-          action={{ href: routes.constructor, label: "Настроить вещь" }} />
+          action={{ href: routes.constructor, label: "Настроить вещь", variant: "secondary" }} />
       ) : (
         <CustomerEmpty variant={filter === "purchased" ? "purchases" : "wardrobe"}
           title={filter === "purchased" ? "Пока нет покупок" : "Шкаф пока пуст"}
