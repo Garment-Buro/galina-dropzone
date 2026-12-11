@@ -5,7 +5,7 @@ import dynamic from "next/dynamic";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition, type PointerEvent } from "react";
 import { flushSync } from "react-dom";
 import "@fontsource/lobster/400.css";
 import "@fontsource/ponomar/400.css";
@@ -100,6 +100,7 @@ export function ProductDetail({ product, batch, tracking, focusInscription, save
   const editTrigger = useRef<HTMLButtonElement>(null);
   const saveTrigger = useRef<HTMLButtonElement>(null);
   const saving = useRef(false);
+  const purchaseDrag = useRef<{ pointerId: number | null; x: number; y: number; moved: boolean } | null>(null);
   const visit = useRef<{ viewId?: string; request?: Promise<string> }>({});
 
   const baseline = product.inscription || (shareHomeInscription ? sessionInscription : "");
@@ -108,6 +109,7 @@ export function ProductDetail({ product, batch, tracking, focusInscription, save
   const layers = draft ?? inheritedLayers;
   const selected = option === "lettering" ? layers.find(({ id }) => id === active) : undefined;
   const editingLocked = restoring || savingConfiguration || Boolean(restoreError);
+  const buyDisabled = editingLocked || !quantityLimit || adding || navigating;
 
   const getVisitId = useCallback(() => {
     const current = visit.current;
@@ -252,7 +254,7 @@ export function ProductDetail({ product, batch, tracking, focusInscription, save
   }
 
   async function buy() {
-    if (saving.current || navigating || restoring || restoreError || !quantityLimit) return;
+    if (saving.current || buyDisabled) return;
     saving.current = true;
     setAdding(true);
     setError("");
@@ -280,6 +282,28 @@ export function ProductDetail({ product, batch, tracking, focusInscription, save
     } finally {
       saving.current = false;
       setAdding(false);
+    }
+  }
+
+  function startPurchaseDrag(event: PointerEvent<HTMLDivElement>) {
+    if (!event.isPrimary || event.button !== 0) return;
+    purchaseDrag.current = null;
+    if (buyDisabled) return;
+    const control = (event.target as Element).closest("a, button");
+    if (control && !control.matches("[data-cart-entry], [data-cart-drag-handle]")) return;
+    purchaseDrag.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, moved: false };
+    (control ?? event.currentTarget).setPointerCapture(event.pointerId);
+  }
+
+  function trackPurchaseDrag(event: PointerEvent<HTMLDivElement>) {
+    const drag = purchaseDrag.current;
+    if (drag?.pointerId !== event.pointerId) return;
+    const dx = event.clientX - drag.x;
+    const dy = drag.y - event.clientY;
+    if (Math.hypot(dx, dy) >= 12) drag.moved = true;
+    if (event.type === "pointerup") {
+      drag.pointerId = null;
+      if (dy >= 44 && dy > Math.abs(dx)) void buy();
     }
   }
 
@@ -324,13 +348,6 @@ export function ProductDetail({ product, batch, tracking, focusInscription, save
         </div>
 
         <div className={styles.sidebar}>
-          <div className={styles.purchaseCopy}>
-            <div className={styles.titleRow}>
-              <h1 id="product-title">{product.name}</h1>
-              {batch && <span className={styles.batch}>{batchLabel(batch)}</span>}
-            </div>
-            <p>{product.description}</p>
-          </div>
           <section className={styles.options} aria-label="Настройка вещи" inert={editingLocked}>
             <div className={styles.segmented} role="group" aria-label="Параметр настройки">
               <Button variant="secondary" className={styles.segment} aria-pressed={option === "lettering"}
@@ -365,33 +382,55 @@ export function ProductDetail({ product, batch, tracking, focusInscription, save
           </section>
 
           <SizePicker placement="purchase" size={size} onOpen={openFit} disabled={editingLocked} />
-          <div className={styles.purchase} data-editing={Boolean(selected)}>
-            <div className={styles.purchaseRow}>
-              <strong aria-label="Стоимость">{formatMoney(product.price * quantity)}</strong>
-              <div className={styles.quantity} role="group" aria-label="Количество">
-                <Button variant="ghost" size="icon" aria-label="Уменьшить количество" disabled={quantity <= 1} onClick={() => setQuantity(quantity - 1)}><StorefrontIcon name="minus" className="size-3.5 opacity-100" /></Button>
-                <output aria-label="Количество вещей">{quantity}</output>
-                <Button variant="ghost" size="icon" aria-label="Увеличить количество" disabled={quantity >= quantityLimit} onClick={() => setQuantity(quantity + 1)}><StorefrontIcon name="plus" className="size-3.5 opacity-100" /></Button>
+          <div className={styles.purchaseBar}>
+            <div className={styles.purchaseCopy}>
+              <div className={styles.titleRow}>
+                <h1 id="product-title">{product.name}</h1>
+                {batch && <span className={styles.batch}>{batchLabel(batch)}</span>}
               </div>
+              <p>{product.description}</p>
             </div>
-            {error && <p className={styles.error} role="alert">{error}</p>}
-            {restoring && <p className={styles.saveNotice} role="status">Загружаем конфигурацию…</p>}
-            {restoreError ? (
-              <>
-                <p className={styles.error} role="alert">{restoreError} <Link href={routes.product(product.slug)}>Открыть товар</Link></p>
-                {restoreNeedsLogin && <Button ref={saveTrigger} onClick={() => setLoginOpen(true)} aria-haspopup="dialog">Войти по почте</Button>}
-              </>
-            ) : (
-              <div className={styles.purchaseActions}>
-                <Button className={styles.buy} loading={adding || navigating} disabled={editingLocked || !quantityLimit} onClick={buy} aria-haspopup="dialog" data-cart-entry>
-                  <StorefrontIcon name="bag" className="size-5 opacity-100" /> {quantityLimit ? "Купить" : "Партия распродана"}
-                </Button>
-                <Button ref={saveTrigger} className={styles.saveConfiguration} variant="outline" size="icon-lg" loading={savingConfiguration}
-                  disabled={restoring || adding || navigating} type="button" title="Сохранить в мой шкаф" aria-label="Сохранить в мой шкаф"
-                  onClick={() => void saveConfiguration()}><Bookmark aria-hidden="true" fill={savedNotice ? "currentColor" : "none"} /></Button>
+            <div className={styles.purchase} data-editing={Boolean(selected)}
+              onPointerDown={startPurchaseDrag} onPointerMove={trackPurchaseDrag} onPointerUp={trackPurchaseDrag}
+              onPointerCancel={(event) => {
+                if (purchaseDrag.current?.pointerId === event.pointerId) purchaseDrag.current = null;
+              }}
+              onClickCapture={(event) => {
+                // A captured pointer can still produce a click after a drag.
+                if (event.detail !== 0 && purchaseDrag.current?.moved) {
+                  event.preventDefault();
+                  event.stopPropagation();
+                }
+              }}>
+              <button type="button" className={styles.purchaseHandle} data-cart-drag-handle
+                aria-label="Добавить вещь и открыть корзину" aria-haspopup="dialog" disabled={buyDisabled} onClick={buy} />
+              <div className={styles.purchaseRow}>
+                <strong aria-label="Стоимость">{formatMoney(product.price * quantity)}</strong>
+                <div className={styles.quantity} role="group" aria-label="Количество">
+                  <Button variant="ghost" size="icon" aria-label="Уменьшить количество" disabled={quantity <= 1} onClick={() => setQuantity(quantity - 1)}><StorefrontIcon name="minus" className="size-3.5 opacity-100" /></Button>
+                  <output aria-label="Количество вещей">{quantity}</output>
+                  <Button variant="ghost" size="icon" aria-label="Увеличить количество" disabled={quantity >= quantityLimit} onClick={() => setQuantity(quantity + 1)}><StorefrontIcon name="plus" className="size-3.5 opacity-100" /></Button>
+                </div>
               </div>
-            )}
-            {savedNotice && <p className={styles.saveNotice} role="status">Сохранено в шкафу. <Link href={`${routes.customerWardrobe}?filter=created`}>Открыть</Link></p>}
+              {error && <p className={styles.error} role="alert">{error}</p>}
+              {restoring && <p className={styles.saveNotice} role="status">Загружаем конфигурацию…</p>}
+              {restoreError ? (
+                <>
+                  <p className={styles.error} role="alert">{restoreError} <Link href={routes.product(product.slug)}>Открыть товар</Link></p>
+                  {restoreNeedsLogin && <Button ref={saveTrigger} onClick={() => setLoginOpen(true)} aria-haspopup="dialog">Войти по почте</Button>}
+                </>
+              ) : (
+                <div className={styles.purchaseActions}>
+                  <Button className={styles.buy} loading={adding || navigating} disabled={buyDisabled} onClick={buy} aria-haspopup="dialog" data-cart-entry>
+                    <StorefrontIcon name="bag" className="size-5 opacity-100" /> {quantityLimit ? "Купить" : "Партия распродана"}
+                  </Button>
+                  <Button ref={saveTrigger} className={styles.saveConfiguration} variant="outline" size="icon-lg" loading={savingConfiguration}
+                    disabled={restoring || adding || navigating} type="button" title="Сохранить в мой шкаф" aria-label="Сохранить в мой шкаф"
+                    onClick={() => void saveConfiguration()}><Bookmark aria-hidden="true" fill={savedNotice ? "currentColor" : "none"} /></Button>
+                </div>
+              )}
+              {savedNotice && <p className={styles.saveNotice} role="status">Сохранено в шкафу. <Link href={`${routes.customerWardrobe}?filter=created`}>Открыть</Link></p>}
+            </div>
           </div>
         </div>
       </article>
