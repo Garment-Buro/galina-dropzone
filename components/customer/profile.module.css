@@ -10,7 +10,7 @@
 }
 .profileRows > :is(a, button) { border-radius: .5em; }
 
-.settings { display: grid; width: min(100%, 38rem); gap: .75em; }
+.settings { display: grid; gap: .75em; }
 .muted, .error {
   font-size: .875em;
   line-height: 1.5;

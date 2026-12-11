@@ -202,7 +202,7 @@ export function CabinetHeaderLink({ href, label, current, useCabinetHistory, chi
   );
 }
 
-export function CabinetFrame({ title, hideTitle, back, actions, section, tabs, useCabinetHistory, kind, loading, children }: {
+export function CabinetFrame({ title, hideTitle, back, actions, section, tabs, useCabinetHistory, kind, contentWidth, loading, children }: {
   title: string;
   hideTitle?: boolean;
   back?: CabinetBack;
@@ -211,6 +211,7 @@ export function CabinetFrame({ title, hideTitle, back, actions, section, tabs, u
   tabs?: readonly CabinetTab[];
   useCabinetHistory?: boolean;
   kind?: "customer";
+  contentWidth?: "orders" | "settings";
   loading?: "cabinet" | "standalone";
   children: ReactNode;
 }) {
@@ -223,7 +224,7 @@ export function CabinetFrame({ title, hideTitle, back, actions, section, tabs, u
       <div className={styles.frame}>
         <CabinetHeader back={back} backLink={backLink} actions={actions} loading={Boolean(loading)} />
         {loading && <span className="sr-only" role="status">Загружаем данные</span>}
-        <main className={styles.main} aria-busy={loading ? true : undefined}>
+        <main className={styles.main} data-content-width={contentWidth} aria-busy={loading ? true : undefined}>
           <h1 className={hideTitle ? "sr-only" : styles.pageTitle} aria-live="polite">
             {loading && !hideTitle ? (
               <span className={styles.loadingTitle}>

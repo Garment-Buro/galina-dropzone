@@ -235,8 +235,12 @@ export function CustomerCabinet() {
   if (checkingSession) return <CustomerCabinetLoading />;
 
   const profileCurrent = view.kind === "profile" ? view.section ? "location" : "page" : undefined;
+  const section = view.kind === "order" ? "orders" : view.kind;
+  const contentWidth = section === "orders" ? "orders" : view.kind === "profile" && view.section ? "settings" : undefined;
+
   return (
-    <CabinetFrame title={view.title} back={back} kind="customer" tabs={tabs} section={view.kind === "order" ? "orders" : view.kind}
+    <CabinetFrame title={view.title} back={back} kind="customer" tabs={tabs} section={section}
+      contentWidth={contentWidth}
       actions={(
         <>
           <CabinetHeaderLink label="Уведомления" current={view.kind === "profile" && view.section === "notifications" ? "page" : undefined}

@@ -96,15 +96,17 @@
   transform-origin: top left;
 }
 
-.main { min-width: 0; }
-.cabinet[data-account-kind="customer"][data-section="orders"] .main {
-  width: min(100%, 46rem);
+.main {
+  min-width: 0;
+  max-width: var(--cabinet-content-width, none);
   margin-inline: auto;
 }
 
+.main[data-content-width="orders"] { --cabinet-content-width: 46rem; }
+.main[data-content-width="settings"] { --cabinet-content-width: 38rem; }
+
 .cabinet[data-cabinet-standalone] .main {
-  width: min(100%, 33rem);
-  margin-inline: auto;
+  --cabinet-content-width: 33rem;
   padding-block-start: clamp(2rem, 8vh, 5rem);
 }
 
