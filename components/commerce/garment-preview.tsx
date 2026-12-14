@@ -52,7 +52,7 @@ export function GarmentPreview({ model, design, layers, active, onSelect, onChan
       </label>
     }>
       <div className={productStyles.art} data-atelier={model.id === "atelier-collaba"} ref={art} style={{ scale: zoom / 100 }} inert={disabled}>
-        <GarmentPhoto src={model.image} alt={model.name} color={design.color} originalColor={model.defaultColor}
+        <GarmentPhoto detail src={model.image} alt={model.name} color={design.color} originalColor={model.defaultColor}
           className={productStyles.photo} fetchPriority="high" />
         {layers.filter((layer) => layer.text.trim() || layer.id === active).map((layer) => (
           <LetteringOnGarment key={layer.id} layer={layer} active={layer.id === active} art={art}

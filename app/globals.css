@@ -133,7 +133,8 @@ html:has([data-page-surface="cabinet"]) { --page-surface: var(--cabinet-surface)
     [data-slot="drawer-viewport"] { --drawer-bottom-surface-min-height: 12px; }
   }
 
-  [data-slot="drawer-bottom-surface"] {
+  [data-slot="drawer-bottom-surface"],
+  [data-slot="product-bottom-surface"] {
     /* A solid fixed element lets Safari extend the sheet into its bottom toolbar. */
     --drawer-device-inset: max(env(safe-area-inset-bottom, 0px), var(--page-max-bottom-inset));
     --drawer-edge-bleed: calc(var(--drawer-toolbar-bleed, 0px) + var(--drawer-device-inset));
@@ -147,7 +148,21 @@ html:has([data-page-surface="cabinet"]) { --page-surface: var(--cabinet-surface)
   }
 
   @supports (height: 100dvh) {
-    [data-slot="drawer-bottom-surface"] { --drawer-toolbar-bleed: max(0px, calc(100lvh - 100dvh)); }
+    [data-slot="drawer-bottom-surface"],
+    [data-slot="product-bottom-surface"] { --drawer-toolbar-bleed: max(0px, calc(100lvh - 100dvh)); }
+  }
+
+  [data-slot="product-bottom-surface"] {
+    --drawer-bottom-surface-min-height: 12px;
+    --drawer-bottom-surface-color: var(--purchase);
+  }
+
+  @media (width >= 768px) {
+    [data-slot="product-bottom-surface"] { display: none; }
+  }
+
+  @media (width < 768px) {
+    body:has([data-slot="product-bottom-surface"]) > [data-slot="page-bottom-surface"] { display: none; }
   }
 
   [data-slot="drawer-viewport"]:has(> [data-slot="drawer-popup"][data-closed])

@@ -75,7 +75,7 @@ export function ProductFitDialog({ open, onClose, onSave, trigger, product, colo
               selectedColor={colorName}
               selectedFit={initialFit ?? null}
               renderPreview={(selectedColor, src) => (
-                <GarmentPhoto src={src} alt={product.name} color={colors.find(option => option.name === selectedColor)?.id ?? color}
+                <GarmentPhoto detail src={src} alt={product.name} color={colors.find(option => option.name === selectedColor)?.id ?? color}
                   originalColor={originalColor} className={styles.fitPhoto} />
               )}
               onClose={onClose}

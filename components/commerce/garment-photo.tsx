@@ -2,6 +2,7 @@
 
 import type { ComponentProps, SyntheticEvent } from "react";
 import { useRef, useState } from "react";
+import { models } from "@/lib/catalog";
 import { garmentColors, type GarmentColor } from "@/lib/contracts";
 import { cn } from "@/lib/utils";
 
@@ -48,14 +49,24 @@ type PhotoProps = Omit<ComponentProps<"img">, "color"> & {
   alt: string;
   color: GarmentColor;
   originalColor: GarmentColor;
+  detail?: boolean;
 };
 
-export function GarmentPhoto({ color, originalColor, ...props }: PhotoProps) {
+// Saved carts and orders still identify catalog models by their original PNG paths.
+function photoSource(src: string, detail: boolean) {
+  const model = models.find((entry) => entry.image === src);
+  if (!model) return src;
+  if (model.id === "atelier-collaba") return "/storefront/product/atelier-source.webp";
+  return `/storefront/catalog/${model.id}-${detail ? 800 : 400}.webp`;
+}
+
+export function GarmentPhoto({ color, originalColor, src, detail = false, ...props }: PhotoProps) {
+  const image = photoSource(src, detail);
   const tint = garmentColors.find((candidate) => candidate.id === color)?.hex;
   if (color === originalColor || !tint) {
-    return <img {...props} />;
+    return <img {...props} src={image} />;
   }
-  return <TintedPhoto key={`${props.src}:${color}`} {...props} tint={tint} />;
+  return <TintedPhoto key={`${image}:${color}`} {...props} src={image} tint={tint} />;
 }
 
 function TintedPhoto({
@@ -63,7 +74,7 @@ function TintedPhoto({
   onLoad,
   className,
   ...props
-}: Omit<PhotoProps, "color" | "originalColor"> & { tint: string }) {
+}: Omit<PhotoProps, "color" | "originalColor" | "detail"> & { tint: string }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [ready, setReady] = useState(false);
 

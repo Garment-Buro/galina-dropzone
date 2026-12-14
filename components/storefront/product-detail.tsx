@@ -326,6 +326,7 @@ export function ProductDetail({ product, batch, tracking, focusInscription, save
           <div className={styles.stage}>
             <div className={styles.art} data-atelier={isAtelier} ref={art} style={{ scale: zoom / 100 }}>
               <GarmentPhoto
+                detail
                 src={product.image} alt={product.name} className={styles.photo}
                 color={color} originalColor={model?.defaultColor ?? product.color} fetchPriority="high"
               />
@@ -434,6 +435,7 @@ export function ProductDetail({ product, batch, tracking, focusInscription, save
           </div>
         </div>
       </article>
+      <div aria-hidden="true" data-slot="product-bottom-surface" />
       {fitOpen !== undefined && (
         <ProductFitDialog open={fitOpen} onClose={() => setFitOpen(false)} onSave={saveFit} trigger={fitTrigger}
           product={product} colors={colors} size={size} color={color} fit={fit}
