@@ -49,6 +49,26 @@ test("Главная и кабинет открывают пустой конс�
   }
 });
 
+test("Старая ссылка и калькулятор партнёра открывают сцену без основы и сохраняют надпись", async ({ page }) => {
+  await page.goto("/partner?create=1");
+  await expect(page).toHaveURL("/constructor?mode=partner");
+  await expect(page.getByRole("button", { name: /^Основа/ })).toBeVisible();
+  await expect(page.locator("[data-constructor-canvas]")).toHaveCount(0);
+
+  await page.goto("/partner?intro=1");
+  const calculator = page.getByRole("dialog");
+  await calculator.getByLabel("Надпись на худи").fill("Лето");
+  await calculator.getByRole("link", { name: "Создать свою вещь" }).click();
+  await expect(page).toHaveURL("/constructor?mode=partner&focus=inscription");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.getByRole("button", { name: /^Основа/ }).click();
+  const picker = page.getByRole("dialog", { name: "Выбор основы" });
+  await picker.getByRole("radio").first().check();
+  await picker.getByRole("button", { name: "Далее" }).click();
+  await expect(page.locator("[data-hardware]").getByAltText("Лето")).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
 test("Перед выходом из конструктора виден кадр без затемнения и фиксации страницы", async ({ page }) => {
   for (const partner of [true, false]) {
     const destination = partner ? "/partner" : "/";
