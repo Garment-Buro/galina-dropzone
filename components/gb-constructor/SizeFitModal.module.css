@@ -1,12 +1,18 @@
 @layer components {
-    .overlay {
-        z-index: 2147483645;
+    .overlay[open] {
+        margin: 0;
+        max-width: none;
+        max-height: none;
+        height: 100dvh;
+        border: 0;
         display: flex;
         align-items: center;
         justify-content: center;
-        background-color: rgb(0 0 0 / 50%);
+        background: transparent;
         padding: 5px;
     }
+
+    .overlay::backdrop { background: rgb(0 0 0 / 45%); }
 
     .modal {
         position: relative;
@@ -45,8 +51,8 @@
 
     .closeButton {
         display: flex;
-        height: 15px;
-        width: 15px;
+        height: 38px;
+        width: 38px;
         align-items: center;
         justify-content: center;
         color: #787878;
@@ -92,13 +98,13 @@
 
     .sizeCaption {
         position: absolute;
-        top: 20px;
+        top: 4px;
         left: 0;
         padding-left: 10px;
-        font-size: 8px;
+        font-size: 11px;
         line-height: 1.5;
         font-weight: 500;
-        color: #B8B8B8;
+        color: #626262;
         leading-trim: both;
         text-edge: cap;
     }
@@ -118,17 +124,25 @@
         object-fit: contain;
     }
 
+    /* Measurements sit outside the product pixels, including on narrow screens. */
+    .slide:has(.dimensions) .photo {
+        height: calc(100% - 44px);
+        padding-left: 0;
+    }
+
     .dimensions {
         position: absolute;
-        bottom: 0;
-        left: 0;
-        padding-left: 10px;
-        font-size: 8px;
-        line-height: 150%;
+        inset: auto 0 0;
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 6px;
+        padding-inline: 8px;
+        font-size: clamp(11px, 3.1vw, 13px);
         font-weight: 500;
-        color: #B8B8B8;
-        leading-trim: both;
-        text-edge: cap;
+        line-height: 1.5;
+        font-variant-numeric: tabular-nums;
+        color: #484848;
     }
 
     .dimensionList {
@@ -137,8 +151,7 @@
     }
 
     .sleeves {
-        margin-top: 15px;
-        white-space: nowrap;
+        text-align: right;
     }
 
     .scheme {
@@ -188,23 +201,61 @@
     }
 
     .colorField {
-        margin-top: 0.75rem;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        gap: 0.75rem;
-        font-size: 0.875rem;
-        line-height: 1.4286;
+        min-width: 0;
+        margin-top: 16px;
+        padding: 0;
+        border: 0;
+        font-size: 13px;
     }
 
-    .colorSelect {
-        max-width: 100%;
-        min-width: 0;
-        border-radius: 0.25rem;
-        border-style: solid;
-        border-width: 1px;
-        padding-inline: 0.5rem;
-        padding-block: 0.25rem;
+    .colorField legend {
+        padding: 0;
+        margin: auto;
+        font-weight: 600;
+    }
+
+    .colorOptions {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 6px;
+        margin-top: 8px;
+    }
+
+    .colorOption {
+        position: relative;
+        display: inline-flex;
+        align-items: center;
+        min-height: 42px;
+        gap: 8px;
+        padding: 6px 12px;
+        border-radius: 12px;
+        border: 1px solid #e2e2e2;
+        color: #333;
+        cursor: pointer;
+    }
+
+    .colorOption input {
+        position: absolute;
+        opacity: 0;
+        width: 1px;
+        height: 1px;
+    }
+
+    .colorOption:has(:checked) {
+        background: #f7f7f7;
+        border-color: #181818;
+        color: #181818;
+        box-shadow: inset 0 0 0 .5px;
+    }
+
+    .colorOption:has(:focus-visible) { outline: 2px solid #0067bc; outline-offset: 2px; }
+    .colorOption:has(:disabled) { opacity: .46; text-decoration: line-through; cursor: default; }
+    .swatch {
+        width: 21px;
+        height: 21px;
+        border: 1px solid rgb(0 0 0 / 16%);
+        border-radius: 50%;
     }
 
     .selectionHint {
@@ -279,7 +330,7 @@
     }
 
     .sleeveOptionInactive {
-        color: #B8B8B8;
+        color: #626262;
     }
 
     .sleeveIcon {
@@ -291,10 +342,10 @@
     .sleeveHint {
         grid-column-start: 2;
         margin-top: 7px;
-        font-size: 8px;
+        font-size: 11px;
         line-height: 150%;
         font-weight: 500;
-        color: #B8B8B8;
+        color: #626262;
         leading-trim: both;
         text-edge: cap;
     }
@@ -328,7 +379,7 @@
         font-size: 14px;
         line-height: 11.582px;
         font-weight: 600;
-        color: #C4C4C4;
+        color: #676767;
         text-decoration-line: underline;
         text-decoration-style: solid;
         text-decoration-thickness: 8%;

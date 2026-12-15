@@ -9,7 +9,7 @@ export function partnerEmailCodeSecret() {
   return secret;
 }
 
-function createPartnerEmailTransport() {
+export function createPartnerEmailTransport() {
   try {
     const url = new URL(process.env.DROPZONE_SMTP_URL ?? "");
     const secure = url.protocol === "smtps:";

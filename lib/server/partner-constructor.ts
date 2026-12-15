@@ -1,5 +1,6 @@
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { getProductDimensions, getModelBounds, getFitRangeForSize } from "@/lib/gb-constructor/utils/constructor";
+import { claimOriginal, originalForSave } from "./design-originals";
+import { renderSide } from "./design-render";
 import sharp from "sharp";
 import { type GarmentColor, type PartnerProfile, type Size } from "@/lib/contracts";
 import { constructorProduct } from "@/lib/gb-constructor/catalog";
@@ -52,58 +53,9 @@ export function loadPartnerConstructor(owner: string, itemId: string): SavedCons
     return { item: { id, slug, name, status }, productId: row.product_id, revision: row.id, draft: JSON.parse(row.document) };
 }
 
-async function pngSource(source: string) {
-    const bytes = source.startsWith("data:image/")
-        ? Buffer.from(source.slice(source.indexOf(",") + 1), "base64")
-        : await readFile(join(process.cwd(), "public", source));
-    const image = sharp(bytes, { limitInputPixels: 16_777_216 });
-    const { format } = await image.metadata();
-    if (format !== "png" && format !== "jpeg" && format !== "webp") {
-        throw new RequestError("Для украшения используйте PNG, JPEG или WebP.");
-    }
-    const { data, info } = await image.rotate().resize(1000, 1000, { fit: "inside", withoutEnlargement: true })
-        .png().toBuffer({ resolveWithObject: true });
-    return { uri: `data:image/png;base64,${data.toString("base64")}`, width: info.width, height: info.height };
-}
-
-async function designPreviews(draft: ConstructorSave["draft"]) {
-    const { customization: { modelImages, decorations }, modelBounds, canvasPixelSize } = draft;
-    const sources = new Map<string, ReturnType<typeof pngSource>>();
-    function image(source: string) {
-        const previous = sources.get(source);
-        if (previous) return previous;
-        const loading = pngSource(source);
-        sources.set(source, loading);
-        return loading;
-    }
-    const render = async (side: "front" | "back") => {
-        const modelSrc = await image(modelImages[side]);
-        const symbols = new Map<string, { id: string; svg: string }>();
-        // Resolve unique raster sources sequentially to bound peak native image memory.
-        const overlays: string[] = [];
-        for (const decoration of decorations) {
-            if (decoration.view !== side) continue;
-            let symbol = symbols.get(decoration.image);
-            if (!symbol) {
-                const { uri, width, height } = await image(decoration.image);
-                const id = `asset-${symbols.size}`;
-                symbol = { id, svg: `<symbol id="${id}" viewBox="0 0 ${width} ${height}"><image href="${uri}" width="${width}" height="${height}"/></symbol>` };
-                symbols.set(decoration.image, symbol);
-            }
-            const width = (decoration.originalWidth ?? 50) * decoration.scale;
-            const height = (decoration.originalHeight ?? decoration.originalWidth ?? 50) * decoration.scale;
-            overlays.push(`<use href="#${symbol.id}" x="${decoration.x - width / 2}" y="${decoration.y - height / 2}" width="${width}" height="${height}" transform="rotate(${decoration.rotation} ${decoration.x} ${decoration.y})"/>`);
-        }
-        const { x, y, width, height } = modelBounds;
-        const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="800" viewBox="0 0 ${canvasPixelSize.width} ${canvasPixelSize.height}"><defs>${Array.from(symbols.values(), symbol => symbol.svg).join("")}</defs><image href="${modelSrc.uri}" x="${x}" y="${y}" width="${width}" height="${height}"/>${overlays.join("")}</svg>`;
-        return sharp(Buffer.from(svg)).trim({ background: "#00000000" }).webp({ quality: 92 }).toBuffer();
-    };
-    return { front: await render("front"), back: await render("back") };
-}
-
-export async function savePartnerConstructor(partner: PartnerProfile, input: ConstructorSave) {
+export async function savePartnerConstructor(partner: PartnerProfile, input: ConstructorSave, uploader?:string) {
     const owner = partner.identityId;
-    const { requestId, productId, name, draft } = input;
+    const { requestId, productId, draft } = input;
     const id = input.itemId ?? requestId;
 
     function existingResult() {
@@ -117,8 +69,10 @@ export async function savePartnerConstructor(partner: PartnerProfile, input: Con
     const replay = existingResult();
     if (replay) return replay;
     const existing = input.itemId && readOwnedItem(owner, input.itemId);
-    const status = existing && existing.status === "published" ? "published" : input.status;
-    if (status === "published" && !partner.profileComplete) throw new RequestError("Заполни данные партнёра в профиле.", 403);
+    if (existing && existing.status === "published") throw new RequestError("Опубликованную вещь нельзя изменять.",409);
+    if (input.status !== "draft") throw new RequestError("Сначала согласуй образец на странице вещи.",409);
+    const status = "draft" as const;
+    const name = existing ? existing.name : input.name;
     const product = constructorProduct(productId);
     if (!product) throw new RequestError("Модель недоступна.");
     const customization = draft.customization;
@@ -130,15 +84,50 @@ export async function savePartnerConstructor(partner: PartnerProfile, input: Con
     const images = variantImages.length >= 2 ? variantImages : getProductImageList(product);
     customization.modelImages = { front: images[0], back: images[1] };
 
+    // Do not accept client-supplied physical dimensions, artwork sources or price overrides.
+    if (productId >= 6) {
+        const fit = customization.fit;
+        const range = getFitRangeForSize(size);
+        if (fit && (fit.selectedSize !== size || fit.widthCm<range.width.min || fit.widthCm>range.width.max ||
+            fit.lengthCm<range.length.min || fit.lengthCm>range.length.max)) throw new RequestError("Проверьте мерки в размерах.");
+        const garment = getProductDimensions(product,size,selection.color);
+        if (fit) garment.widthCm = fit.widthCm;
+        const box = getModelBounds(garment);
+        if (draft.canvasPixelSize.width!==800 || draft.canvasPixelSize.height!==800 ||
+            Math.abs(draft.modelBounds.width-box.width)>1 || Math.abs(draft.modelBounds.height-box.height)>1)
+            throw new RequestError("Проверьте масштаб макета и выбранный размер.");
+        draft.modelBounds = box;
+        customization.garment = garment;
+        customization.canvas = {widthCm:80,heightCm:80};
+        customization.geometry = {canvasPixelSize:draft.canvasPixelSize,modelBounds:box};
+    }
+    const normalized = new Map<string,string>();
     for (const decoration of customization.decorations) {
         const preset = presets.get(decoration.variantId);
+        if (!preset) decoration.categoryId = 'prints';
         if (preset) {
+            if (decoration.originalId || decoration.text) throw new RequestError("Проверьте источник украшения.");
+            decoration.originalWidth = preset.defaultWidth;
+            decoration.originalHeight = preset.defaultHeight ?? preset.defaultWidth;
             decoration.image = preset.src;
             decoration.categoryId = preset.categoryId;
+        } else if (decoration.originalId) {
+            if (decoration.text) throw new RequestError("Некорректный тип слоя.");
+            const original = originalForSave(decoration.originalId,owner,uploader);
+            if (!normalized.has(original.id)) {
+                if (normalized.size >= 5) throw new RequestError("В макете доступно до пяти своих изображений.");
+                const small = await sharp(original.bytes).autoOrient().resize(960,960,{fit:"inside",withoutEnlargement:true})
+                    .webp({quality:90}).toBuffer();
+                normalized.set(original.id,`data:image/webp;base64,${small.toString("base64")}`);
+            }
+            decoration.image = normalized.get(original.id)!;
         } else if (!decoration.image.startsWith("data:image/")) {
             throw new RequestError("Загрузите файл для пользовательского украшения.");
         }
+        decoration.widthCm = (decoration.originalWidth ?? 50)*decoration.scale/10;
+        decoration.heightCm = (decoration.originalHeight ?? decoration.originalWidth ?? 50)*decoration.scale/10;
     }
+    // Incomplete drafts may be saved. Check printability before ordering the sample and before publication.
 
     const quote = constructorQuote(product, customization.decorations);
     customization.totalPrice = quote.totalPrice;
@@ -147,23 +136,21 @@ export async function savePartnerConstructor(partner: PartnerProfile, input: Con
     const color = buyerColor(variant.color_hex);
     const modelId = `garment-buro-${productId}`;
     const slug = existing ? existing.slug : `item-${id}`;
-    const previews = await designPreviews(draft).catch(() => {
-        throw new RequestError("Не удалось подготовить изображения вещи. Проверьте загруженные файлы.");
-    });
+    const previews = {front: await renderSide(draft,productId,"front"), back: await renderSide(draft,productId,"back")};
 
     return transaction((db) => {
         const replay = existingResult();
         if (replay) return replay;
+        for (const originalId of normalized.keys()) claimOriginal(db,originalId,owner,uploader);
         if (existing) {
             const current = currentConstructorDesign(id);
-            if (!current || current.id !== input.previousRevision) {
+            if (!current || current.status === "published" || current.id !== input.previousRevision) {
                 throw new RequestError("Вещь изменена в другом окне. Откройте свежую версию в кабинете.", 409);
             }
-            db.prepare("UPDATE partner_items SET name = ?, model_id = ?, color = ?, size = ?, status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
-                .run(name, modelId, color, size, status, id);
+            db.prepare("UPDATE partner_items SET model_id = ?, color = ?, size = ?, status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
+                .run(modelId, color, size, status, id);
             db.prepare("UPDATE partner_constructor_designs SET current = 0 WHERE item_id = ? AND current = 1").run(id);
-            // Old published revisions remain available for previous orders. Superseded draft images have no consumers.
-            db.prepare("DELETE FROM partner_constructor_designs WHERE item_id = ? AND current = 0 AND status = 'draft'").run(id);
+            // A superseded draft may still be in the workshop as an ordered sample.
         } else {
             db.prepare("INSERT INTO partner_items (id, partner_id, slug, name, model_id, color, size, inscription, status) VALUES (?, ?, ?, ?, ?, ?, ?, '', ?)")
                 .run(id, owner, slug, name, modelId, color, size, status);

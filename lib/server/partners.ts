@@ -367,6 +367,7 @@ function partnerItem(id: string, owner: string) {
 
 export function savePartnerItem(partner: PartnerProfile, input: PartnerItemInput) {
   requireModel(input);
+  if (input.status !== "draft") throw new RequestError("Сначала согласуй образец на странице вещи.",409);
   const inscription = input.lettering ? input.lettering[0]?.text ?? "" : input.inscription;
   const lettering = input.lettering ? JSON.stringify(input.lettering) : null;
   return transaction((db) => {
@@ -379,16 +380,13 @@ export function savePartnerItem(partner: PartnerProfile, input: PartnerItemInput
     if (id) {
       const current = partnerItem(id, partner.identityId);
       if (currentConstructorDesign(id)) throw new RequestError("Откройте вещь в конструкторе Garment Buro.", 409);
-      const status = current.status === "published" ? "published" : input.status;
-      if (current.status !== "published" && status === "published" && !partner.profileComplete) {
-        throw new RequestError(profileRequired, 403);
-      }
+      if (current.status === "published") throw new RequestError("Опубликованную вещь нельзя изменять.",409);
+      const status = "draft";
       db.prepare(`
         UPDATE partner_items SET name = ?, model_id = ?, color = ?, size = ?, inscription = ?, lettering = ?,
           status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?
       `).run(input.name, input.modelId, input.color, input.size, inscription, lettering, status, id);
     } else {
-      if (input.status === "published" && !partner.profileComplete) throw new RequestError(profileRequired, 403);
       id = input.draftRequestId ?? randomUUID();
       db.prepare(`
         INSERT INTO partner_items (id, partner_id, slug, name, model_id, color, size, inscription, lettering, status)
@@ -430,7 +428,7 @@ export function getDashboard(partner: PartnerProfile): PartnerDashboard {
       SELECT oi.order_id, oi.partner_item_id
       FROM order_items oi
       JOIN commissions c ON c.order_id = oi.order_id AND c.partner_id = oi.partner_id
-      WHERE oi.partner_id = ?
+      WHERE oi.partner_id = ? AND NOT EXISTS (SELECT 1 FROM order_fulfillment f WHERE f.order_id=oi.order_id AND f.stage='cancelled')
     )
     SELECT NULL AS itemId, COUNT(DISTINCT order_id) AS count FROM paid
     UNION ALL

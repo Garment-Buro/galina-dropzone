@@ -16,7 +16,7 @@ import { partnerEmailHref } from "@/lib/partner-email-route";
 import type { ProfileAppearanceUpdate } from "@/lib/profile-appearance";
 import { invalidateStorefrontProfile } from "@/lib/storefront-profile-cache";
 import { CabinetLink } from "./cabinet-link";
-import { cabinetSupportEmail, PayoutDetailsAction } from "./payout-account";
+import { PayoutDetailsAction } from "./payout-account";
 import partnerStyles from "./partner.module.css";
 
 const verificationNames: Record<VerificationMethod, string> = {
@@ -222,8 +222,8 @@ export function PartnerProfileView({ partner, loadError, onProfileSaved }: {
             <Button variant="ghost" className={styles.actionRow} render={<CabinetLink href={routes.partnerDocuments} />}>
               <ActionRowContent icon={FileText} label="Документы и политики" chevron />
             </Button>
-            <Button variant="ghost" className={styles.actionRow} render={<a href={`mailto:${cabinetSupportEmail}`} />}>
-              <ActionRowContent icon={LifeBuoy} label="Поддержка" detail={cabinetSupportEmail} chevron />
+            <Button variant="ghost" className={styles.actionRow} render={<Link href={routes.customerProfile("support")} />}>
+              <ActionRowContent icon={LifeBuoy} label="Поддержка" detail="Обращения и ответы" chevron />
             </Button>
             <Button variant="ghost" className={styles.actionRow} render={<Link href={routes.customer} />}>
               <ActionRowContent icon={ArrowLeftRight} label="Перейти в личный профиль" chevron />

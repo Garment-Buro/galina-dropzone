@@ -13,9 +13,10 @@ export type DraftLettering = Lettering & { id: number };
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(value, min));
 
-export function LetteringOnGarment({ layer, active, onSelect, onChange, onDuplicate, onRemove, canDuplicate, art }: {
+export function LetteringOnGarment({ layer, active, onSelect, onChange, onDuplicate, onRemove, canDuplicate, art, readOnly }: {
   layer: DraftLettering;
   active: boolean;
+  readOnly?: boolean;
   onSelect: () => void;
   onChange: (changes: Partial<Lettering>) => void;
   onDuplicate: () => void;
@@ -61,9 +62,11 @@ export function LetteringOnGarment({ layer, active, onSelect, onChange, onDuplic
       <button
         type="button"
         className={styles.letteringText}
+        disabled={readOnly}
+        style={{ color: layer.color, fontSize: `${layer.scale * 6.1}cqw`, pointerEvents: readOnly ? "none" : undefined }}
+        data-layer-drag
         data-font={layer.font}
-        style={{ color: layer.color, fontSize: `${layer.scale * 6.1}cqw` }}
-        aria-label={layer.text ? `Редактировать надпись ${layer.text}` : "Новая надпись"}
+        aria-label={readOnly ? layer.text : layer.text ? `Редактировать надпись ${layer.text}` : "Новая надпись"}
         aria-pressed={active}
         onClick={onSelect}
         onPointerDown={start}
@@ -87,6 +90,7 @@ export function LetteringOnGarment({ layer, active, onSelect, onChange, onDuplic
           type="button"
           tabIndex={corner === "br" ? 0 : -1}
           className={styles.letteringHandle}
+          data-layer-drag
           data-corner={corner}
           aria-label="Изменить размер надписи"
           onPointerDown={(event) => start(event, true, corner.endsWith("l") ? -1 : 1)}
@@ -105,6 +109,41 @@ export function LetteringOnGarment({ layer, active, onSelect, onChange, onDuplic
   );
 }
 
+export function LetteringInput({ input, text, onChange, onDone, maxLength = inscriptionLimit,
+  label = "Текст надписи", placeholder = "Введите текст" }: {
+  input: RefObject<HTMLInputElement | null>;
+  text: string;
+  onChange: (text: string) => void;
+  onDone: () => void;
+  maxLength?: number;
+  label?: string;
+  placeholder?: string;
+}) {
+  return (
+    <div className={`${styles.letteringInputRow} ${inputStyles.surface}`}>
+      <Input
+        ref={input}
+        aria-label={label}
+        autoComplete="off"
+        value={text}
+        maxLength={maxLength}
+        placeholder={placeholder}
+        enterKeyHint="done"
+        unstyled
+        className={`${styles.letteringInput} ${inputStyles.control}`}
+        onChange={(event) => onChange(event.target.value)}
+        onKeyDown={(event) => {
+          if ((event.key === "Enter" || event.key === "Escape") && !event.nativeEvent.isComposing) {
+            event.preventDefault();
+            onDone();
+          }
+        }}
+      />
+      <Button variant="secondary" size="icon" className={`${styles.editorAction} ${inputStyles.confirm}`} aria-label="Готово" onClick={onDone}><Check aria-hidden /></Button>
+    </div>
+  );
+}
+
 export function LetteringEditor({ layer, input, onChange, onDone }: {
   layer: DraftLettering;
   input: RefObject<HTMLInputElement | null>;
@@ -113,27 +152,7 @@ export function LetteringEditor({ layer, input, onChange, onDone }: {
 }) {
   return (
     <div className={styles.letteringEditor} id="product-lettering-options">
-      <div className={`${styles.letteringInputRow} ${inputStyles.surface}`}>
-        <Input
-          ref={input}
-          aria-label="Текст надписи"
-          autoComplete="off"
-          value={layer.text}
-          maxLength={inscriptionLimit}
-          placeholder="Введите текст"
-          enterKeyHint="done"
-          unstyled
-          className={`${styles.letteringInput} ${inputStyles.control}`}
-          onChange={(event) => onChange({ text: event.target.value })}
-          onKeyDown={(event) => {
-            if ((event.key === "Enter" || event.key === "Escape") && !event.nativeEvent.isComposing) {
-              event.preventDefault();
-              onDone();
-            }
-          }}
-        />
-        <Button variant="secondary" size="icon" className={`${styles.editorAction} ${inputStyles.confirm}`} aria-label="Готово" onClick={onDone}><Check aria-hidden /></Button>
-      </div>
+      <LetteringInput input={input} text={layer.text} onChange={text => onChange({ text })} onDone={onDone} />
       <fieldset>
         <legend>Шрифт</legend>
         <div className={styles.fonts}>

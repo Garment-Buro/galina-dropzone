@@ -20,7 +20,7 @@ import {
   garmentColors, letteringLimit, routes, type GarmentDesign, type GarmentModel, type Lettering,
   type PartnerGarmentDesign, type PartnerItem,
 } from "@/lib/contracts";
-import { discardGuestPartnerDraft, partnerItemNameLimit, readGuestPartnerDraft, stageGuestPartnerDraft } from "@/lib/guest-partner-draft";
+import { discardGuestPartnerDraft, readGuestPartnerDraft, stageGuestPartnerDraft } from "@/lib/guest-partner-draft";
 import { defaultLettering, orderedLettering } from "@/lib/lettering-options";
 import { readSessionInscription } from "@/lib/session-inscription";
 import { formatMoney } from "@/lib/utils";
@@ -189,6 +189,7 @@ export function Constructor({ itemId, focusInscription, resumeDraft }: {
             setPartnerAccess("missing");
             return;
           }
+          if (existing.status === "published") { window.location.replace(routes.partnerItem(existing.id)); return; }
           setItem(existing);
           restoreDesign(existing);
           setName(existing.name);
@@ -319,12 +320,7 @@ export function Constructor({ itemId, focusInscription, resumeDraft }: {
         draftRequestId: requestId,
       });
       if (requestId) discardGuestPartnerDraft(requestId);
-      if (!item) window.history.replaceState(null, "", routes.editItem(saved.id));
-      setName(saved.name);
-      setItem(saved);
-      setNotice(item?.status === "published"
-        ? "Изменения сохранены."
-        : saved.status === "published" ? "Вещь опубликована." : "Черновик сохранён.");
+      window.location.replace(routes.partnerItem(saved.id));
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "Сохранить вещь не удалось.");
     } finally {
@@ -418,21 +414,6 @@ export function Constructor({ itemId, focusInscription, resumeDraft }: {
             </div>
 
             <div className={styles.details}>
-              <div>
-                <label htmlFor="design-name" className={fieldLabel}>Название вещи</label>
-                <Input
-                  id="design-name"
-                  value={name}
-                  maxLength={partnerItemNameLimit}
-                  disabled={Boolean(busyAction)}
-                  onChange={(event) => {
-                    setName(event.target.value);
-                    clearFeedback();
-                  }}
-                  placeholder={model.name}
-                  className="shadow-none [&_input]:h-11"
-                />
-              </div>
               <div className={styles.price}>
                 <span className="text-sm font-bold">Цена вещи</span>
                 <strong className="text-2xl font-extrabold tabular-nums">{formatMoney(model.price)}</strong>
@@ -441,17 +422,9 @@ export function Constructor({ itemId, focusInscription, resumeDraft }: {
             <div className={styles.actions}>
               {error && <CommerceError message={error} />}
               {guest ? (
-                <PrimaryAction ref={saveTrigger} onClick={openSignInToSave}>Сохранить вещь</PrimaryAction>
+                <PrimaryAction ref={saveTrigger} onClick={openSignInToSave}>Сохранить черновик</PrimaryAction>
               ) : <div className="grid gap-2">
-                <Button
-                  className="dz-primary w-full justify-between gap-3 whitespace-normal text-left"
-                  onClick={() => void saveDesign("published")}
-                  loading={busyAction === "published"}
-                  disabled={busyAction === "draft"}
-                >
-                  {item?.status === "published" ? "Сохранить изменения" : "Опубликовать вещь"}
-                  <ArrowRight aria-hidden="true" />
-                </Button>
+
                 {item?.status !== "published" && (
                   <Button
                     ref={saveTrigger}

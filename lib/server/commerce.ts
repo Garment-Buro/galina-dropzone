@@ -1,11 +1,19 @@
+import { sampleForOrder } from "./partner-release";
+import { prepareRender } from "./design-previews";
+import { updateFulfillment } from "./fulfillment";
+import { buyerOrderEvents } from "./order-events";
+import { prepareUnits } from "./unit-spec";
+import { designDocument } from "./products";
 import { createHash, randomUUID } from "node:crypto";
 import { getModel } from "@/lib/catalog";
-import { courierPrice, pickupPoint, type CheckoutDetails } from "@/lib/checkout";
+import { confirmDelivery } from "@/lib/server/cdek";
+import { checkoutStore } from "@/lib/server/checkout-store";
+import { rememberCheckout } from "@/lib/server/customer";
 import {
   demoCommissionRate, type CartDisplay, type CustomerOrder, type FulfillmentStage, type GarmentColor,
   type Lettering, type Order, type OrderInput, type PurchaseFit, type PurchaseSelection, type Size, type Utm, type VisitInput,
 } from "@/lib/contracts";
-import { requireBatchStock } from "@/lib/server/batches";
+import { requireBatchStock, reservationMinutes, activeOrder } from "@/lib/server/batches";
 import { database, transaction } from "@/lib/server/db";
 import { RequestError } from "@/lib/server/errors";
 import { findPublishedItem, getPublicProduct } from "@/lib/server/products";
@@ -37,6 +45,11 @@ interface CustomerOrderRow extends OrderSnapshot {
   stageUpdatedAt: string | null;
   plannedShipAt: string | null;
   trackingNumber: string | null;
+  carrierStatus: string | null;
+  refunded: number | null;
+  refundPending: number | null;
+  paymentReview: number | null;
+  reservationExpired: number;
   trackingUrl: string | null;
   deliveredAt: string | null;
 }
@@ -54,13 +67,15 @@ interface LineRow {
   inscription: string;
   lettering: string | null;
   fit: string | null;
+  design_fields: string | null;
+  sample: number;
   quantity: number;
   price: number;
   visit_id: string | null;
 }
 
 const emptyUtm: Utm = { utm_source: "", utm_medium: "", utm_campaign: "" };
-const orderNotFound = "Тестовый заказ не найден в этом браузере.";
+const orderNotFound = "Заказ не найден в этом аккаунте.";
 const customerOrderNotFound = "Заказ не найден в личном кабинете.";
 
 export function recordVisit(input: VisitInput, shopper?: string) {
@@ -125,6 +140,8 @@ function serializeOrder(row: OrderSnapshot, lines = linesForOrder(row.id)): Orde
       selection: line.product_slug ? {
         kind: "product", slug: line.product_slug, size: line.size, visitId: line.visit_id ?? undefined,
         ...(line.constructor_design_id && { constructorDesignId: line.constructor_design_id }),
+        ...(line.sample && {sample:true}),
+        ...(line.design_fields && {customization:{color:line.color,lettering:[],fields:JSON.parse(line.design_fields)}}),
         ...(line.fit && { fit: JSON.parse(line.fit) as PurchaseFit }),
         ...(line.lettering && { customization: { color: line.color, lettering: JSON.parse(line.lettering) as Lettering[] } }),
       } : {
@@ -155,8 +172,15 @@ const customerOrderSelect = `
     f.stage, strftime('%Y-%m-%dT%H:%M:%fZ', f.updated_at) AS stageUpdatedAt,
     strftime('%Y-%m-%dT%H:%M:%fZ', f.planned_ship_at) AS plannedShipAt,
     f.tracking_number AS trackingNumber, f.tracking_url AS trackingUrl,
+    c.message AS carrierStatus,
+    (SELECT SUM(r.amount) FROM checkout_refunds r WHERE r.order_id=o.id AND r.status='succeeded') AS refunded,
+    (SELECT SUM(r.amount) FROM checkout_refunds r WHERE r.order_id=o.id AND r.status='pending') AS refundPending,
+    (p.status='attention') AS paymentReview,
+    (o.status='pending' AND o.created_at <= datetime('now','-${reservationMinutes} minutes')) AS reservationExpired,
     strftime('%Y-%m-%dT%H:%M:%fZ', f.delivered_at) AS deliveredAt
   FROM orders o LEFT JOIN order_fulfillment f ON f.order_id = o.id
+    LEFT JOIN checkout_carrier_status c ON c.order_id=o.id
+    LEFT JOIN checkout_payments p ON p.order_id=o.id
   WHERE o.buyer_partner_id = ?
 `;
 
@@ -181,6 +205,11 @@ function serializeCustomerOrder(row: CustomerOrderRow, lines?: LineRow[]): Custo
       updatedAt: row.stageUpdatedAt ?? row.paidAt ?? row.createdAt ?? undefined,
       plannedShipAt: row.plannedShipAt ?? undefined,
       trackingNumber: row.trackingNumber ?? undefined,
+      carrierStatus: row.carrierStatus ?? undefined,
+      refunded: row.refunded ?? undefined,
+      refundPending: row.refundPending ?? undefined,
+      paymentReview: Boolean(row.paymentReview),
+      reservationExpired: Boolean(row.reservationExpired),
       trackingUrl: safeTrackingUrl(row.trackingUrl),
       deliveredAt: row.deliveredAt ?? undefined,
     },
@@ -188,38 +217,46 @@ function serializeCustomerOrder(row: CustomerOrderRow, lines?: LineRow[]): Custo
 }
 
 export function getCustomerOrders(ownerId: string): CustomerOrder[] {
-  const db = database();
+  const db = checkoutStore();
   const rows = db.prepare(`${customerOrderSelect} ORDER BY o.created_at DESC, o.rowid DESC`).all(ownerId) as unknown as CustomerOrderRow[];
   const lines = db.prepare(`
     SELECT i.* FROM order_items i JOIN orders o ON o.id = i.order_id
     WHERE o.buyer_partner_id = ? ORDER BY i.id
   `).all(ownerId) as unknown as LineRow[];
   const byOrder = Map.groupBy(lines, ({ order_id }) => order_id);
-  return rows.map((row) => serializeCustomerOrder(row, byOrder.get(row.id) ?? []));
+  const events = buyerOrderEvents(db, ownerId);
+  return rows.map((row) => {
+    const order = serializeCustomerOrder(row, byOrder.get(row.id) ?? []);
+    order.fulfillment.events = events.get(row.id);
+    return order;
+  });
 }
 
 export function getCustomerOrder(id: string, ownerId: string): CustomerOrder {
-  const row = database().prepare(`${customerOrderSelect} AND o.id = ?`).get(ownerId, id) as CustomerOrderRow | undefined;
+  const row = checkoutStore().prepare(`${customerOrderSelect} AND o.id = ?`).get(ownerId, id) as CustomerOrderRow | undefined;
   if (!row) throw new RequestError(customerOrderNotFound, 404);
-  return serializeCustomerOrder(row);
+  const order = serializeCustomerOrder(row);
+  order.fulfillment.events = buyerOrderEvents(database(), ownerId, id).get(id);
+  return order;
 }
 
-function orderLine({ selection, quantity }: OrderInput["items"][number], shopper?: string) {
+function orderLine({ selection, quantity }: OrderInput["items"][number], shopper?: string, buyerPartnerId?:string, retain=false) {
   if (selection.kind === "custom") {
     const design = selection.design;
     const model = requireModel(design);
     return {
-      ...design, ...emptyUtm, quantity, name: model.name, image: model.image, price: model.price,
+      ...design, ...emptyUtm, quantity, fields:null, sample:null, name: model.name, image: model.image, price: model.price,
       productSlug: null, constructorDesignId: null, lettering: null, fit: null, partnerId: null, itemId: null, visitId: null, linkId: null, commission: 0,
     };
   }
 
-  const product = getPublicProduct(selection.slug);
+  const sample = selection.sample ? sampleForOrder(selection,buyerPartnerId) : null;
+  const product = sample?.product ?? getPublicProduct(selection.slug);
   if (!product || !product.sizes.includes(selection.size)) {
     throw new RequestError("Вещь или размер больше недоступны. Обновите корзину.");
   }
 
-  if (selection.constructorDesignId && selection.constructorDesignId !== product.constructorDesignId) {
+  if (selection.constructorDesignId !== product.constructorDesignId) {
     throw new RequestError("Партнёр обновил вещь. Откройте её заново и обновите корзину.", 409);
   }
   const customization = selection.customization;
@@ -228,7 +265,14 @@ function orderLine({ selection, quantity }: OrderInput["items"][number], shopper
     throw new RequestError("Выбранный цвет недоступен для этой вещи.");
   }
 
-  const item = product.source === "partner" ? findPublishedItem(product.slug)! : null;
+  if ((product.source==="partner" && (customization?.lettering.length || customization && customization.color!==product.color)) ||
+      (!product.constructorDesignId && customization?.fields && Object.keys(customization.fields).length))
+    throw new RequestError("Изменить можно только поля, которые открыл автор.");
+  const render = product.constructorDesignId
+    ? prepareRender(product,selection.size,customization?.fields,Boolean(sample),retain,selection.fit) : undefined;
+  const fit = sample && product.constructorDesignId
+    ? designDocument(product.constructorDesignId).customization.fit : selection.fit;
+  const item = product.source === "partner" && !sample ? findPublishedItem(product.slug)! : null;
   let visit: VisitRow | undefined;
   if (selection.visitId) {
     visit = item && shopper ? database().prepare("SELECT * FROM visits WHERE id = ? AND item_id = ? AND shopper_id = ?")
@@ -238,18 +282,27 @@ function orderLine({ selection, quantity }: OrderInput["items"][number], shopper
 
   return {
     ...emptyUtm, ...visit,
-    productSlug: product.slug, constructorDesignId: product.constructorDesignId ?? null, name: product.name, image: product.image, price: product.price,
+    sample, fields:render ? JSON.stringify(render.fields) : null,
+    productSlug: product.slug, constructorDesignId: product.constructorDesignId ?? null,
+    name:(sample ? "Образец · " : "")+product.name,
+    image:render ? render[product.coverSide ?? "front"] : product.image, price: product.price,
     modelId: product.modelId, size: selection.size, color: customization?.color ?? product.color,
-    inscription: lettering ? lettering.map(({ text }) => text).join(" · ") : product.inscription,
-    lettering: lettering ? JSON.stringify(lettering) : null, fit: selection.fit ? JSON.stringify(selection.fit) : null, quantity,
+    inscription: render ? Object.values(render.fields).join(" · ") : lettering ? lettering.map(({ text }) => text).join(" · ") : product.inscription,
+    lettering: lettering?.length && !render ? JSON.stringify(lettering) : null, fit: fit ? JSON.stringify(fit) : null, quantity,
     partnerId: item?.partner_id ?? null, itemId: item?.id ?? null, visitId: visit?.id ?? null,
     linkId: visit?.link_id ?? null, commission: item ? Math.round(product.price * quantity * demoCommissionRate) : 0,
   };
 }
 
 export function customerConfigurationDisplay(selection: PurchaseSelection): CartDisplay {
-  const { name, image, price, color, inscription } = orderLine({ selection, quantity: 1 });
+  const { name, image, price, color, inscription } = orderLine({ selection, quantity: 1 },undefined,undefined,true);
   return { name, image, price, color, inscription };
+}
+
+export function quoteOrderLines(items: OrderInput["items"], shopper?: string, buyerPartnerId?: string, retain=false) {
+  if (items.some(line=>line.selection.kind==="product" && line.selection.sample) && (items.length!==1 || items[0].quantity!==1))
+    throw new RequestError("Оформи один образец отдельным заказом.");
+  return items.map(line => orderLine(line, shopper,buyerPartnerId,retain));
 }
 
 export function createOrder(input: OrderInput, shopper?: string, buyerPartnerId?: string) {
@@ -277,13 +330,9 @@ export function createOrder(input: OrderInput, shopper?: string, buyerPartnerId?
     const shopperId = shopper ?? randomUUID();
     // Keep an old shopper-only reader from accepting the browser cookie for a linked order.
     const orderShopperId = buyerPartnerId ? randomUUID() : shopperId;
-    const lines = input.items.map((line) => orderLine(line, shopperId));
+    const lines = quoteOrderLines(input.items,shopperId,buyerPartnerId,true);
     requireBatchStock(lines);
-    const checkout: CheckoutDetails | undefined = input.checkout && {
-      ...input.checkout,
-      deliveryPrice: input.checkout.delivery.method === "courier" ? courierPrice : 0,
-      deliveryAddress: input.checkout.delivery.method === "courier" ? input.checkout.delivery.address : pickupPoint.address,
-    };
+    const checkout = input.checkout && confirmDelivery(input.checkout, lines);
     const total = lines.reduce((sum, line) => sum + line.price * line.quantity, checkout?.deliveryPrice ?? 0);
     const id = randomUUID();
     db.prepare(`
@@ -296,22 +345,25 @@ export function createOrder(input: OrderInput, shopper?: string, buyerPartnerId?
 
     const insertLine = db.prepare(`
       INSERT INTO order_items (order_id, product_slug, model_id, name, image, color, size, inscription, lettering, quantity, price,
-        partner_id, partner_item_id, visit_id, link_id, utm_source, utm_medium, utm_campaign, commission, constructor_design_id, fit)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        partner_id, partner_item_id, visit_id, link_id, utm_source, utm_medium, utm_campaign, commission, constructor_design_id, fit, design_fields, sample)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     for (const line of lines) {
       insertLine.run(
         id, line.productSlug, line.modelId, line.name, line.image, line.color, line.size, line.inscription, line.lettering,
         line.quantity, line.price, line.partnerId, line.itemId, line.visitId, line.linkId,
-        line.utm_source, line.utm_medium, line.utm_campaign, line.commission, line.constructorDesignId, line.fit,
+        line.utm_source, line.utm_medium, line.utm_campaign, line.commission, line.constructorDesignId, line.fit, line.fields, line.sample ? 1 : 0,
       );
+      if (line.sample) db.prepare("INSERT INTO sample_orders(order_id,item_id,revision) VALUES(?,?,?)")
+        .run(id,line.sample.id,line.sample.revision);
     }
 
+    if (checkout && buyerPartnerId) rememberCheckout(db, buyerPartnerId, checkout);
     return { order: getOrder(id, shopperId, buyerPartnerId), shopper: shopperId };
   });
 }
 
-export function payOrder(id: string, shopper?: string, buyerPartnerId?: string) {
+export function payOrder(id: string, shopper?: string, buyerPartnerId?: string, acceptLate=false) {
   return transaction((db) => {
     const row = accessibleOrder(id, shopper, buyerPartnerId);
     if (row.status === "paid") return serializeOrder(row);
@@ -320,7 +372,13 @@ export function payOrder(id: string, shopper?: string, buyerPartnerId?: string) 
     }
 
     const lines = linesForOrder(id);
-    requireBatchStock(lines.map(({ model_id, quantity, name }) => ({ modelId: model_id, quantity, name })));
+    if (!acceptLate && db.prepare(`SELECT 1 FROM orders WHERE id=? AND created_at<=datetime('now','-${reservationMinutes} minutes')`).get(id))
+      throw new RequestError("Резерв истёк. Оформи новый заказ.",409);
+    if (db.prepare(`SELECT 1 FROM sample_orders a JOIN sample_orders b ON a.item_id=b.item_id AND a.revision=b.revision
+        JOIN orders o ON b.order_id=o.id LEFT JOIN order_fulfillment f ON f.order_id=o.id
+        WHERE a.order_id=? AND b.order_id<>a.order_id AND ${activeOrder}`).get(id))
+      throw new RequestError("Другой образец этой версии уже в работе.",409);
+    requireBatchStock(lines.map(({ model_id, quantity, name,size,color }) => ({ modelId: model_id, quantity, name,size,color })),id);
     db.prepare("UPDATE orders SET status = 'paid', paid_at = CURRENT_TIMESTAMP WHERE id = ?").run(id);
     db.prepare(`
       INSERT INTO commissions (order_id, partner_id, amount)
@@ -328,6 +386,8 @@ export function payOrder(id: string, shopper?: string, buyerPartnerId?: string) 
       WHERE order_id = ? AND partner_id IS NOT NULL
       GROUP BY order_id, partner_id HAVING SUM(commission) > 0
     `).run(id);
+    updateFulfillment(db,id,"confirmed",{actor:"payment"});
+    prepareUnits(db,id);
     return serializeOrder({ ...row, status: "paid" }, lines);
   });
 }

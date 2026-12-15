@@ -36,6 +36,8 @@ async function request<T>(path: string, body?: object, method = body ? "POST" : 
   return data as T;
 }
 
+export { request as checkoutRequest };
+
 type ProfileResponse = { profile: StorefrontProfile | null };
 let loadingProfile: { revision: number; promise: Promise<ProfileResponse> } | undefined;
 

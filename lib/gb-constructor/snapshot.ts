@@ -21,6 +21,7 @@ const decoration = z.object({
     name: z.string().max(200),
     price: z.number().min(0).max(100000),
     image: z.union([vanillaImage, raster]),
+    originalId: z.uuid().optional(),
     originalWidth: dimension.optional(),
     originalHeight: dimension.optional(),
     widthCm: centimeters,
@@ -31,10 +32,15 @@ const decoration = z.object({
     rotation: z.number().min(-36000).max(36000),
     text: z.object({
         content: z.string().max(200),
+        editable: z.boolean().optional(),
+        maxLength: z.int().min(1).max(48).optional(),
         fontId: z.enum(["manrope", "inter", "mono", "serif"]),
         fontSize: z.number().min(12).max(120),
         color: z.string().regex(/^#[0-9a-f]{6}$/i),
-    }).optional(),
+    }).refine(text => !text.editable || (
+        text.maxLength !== undefined && text.content.length <= text.maxLength
+        && text.content.trim().length > 0 && !/[\r\n]/.test(text.content)
+    ), { message: "Поле покупателя должно содержать пример в одну строку в пределах лимита." }).optional(),
 });
 
 export const constructorDraftSchema = z.object({

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import hoodieClosed from "@/assets/hoodie-opening/closed.webp";
+import { openModelPicker } from "@/components/gb-constructor/ModelPicker";
 import { routes } from "@/lib/contracts";
 import { partnerEmailDestination } from "@/lib/partner-email-route";
 import { AboutDrawer } from "./about-drawer";
@@ -19,7 +20,7 @@ const staticOpeningDuration = 220;
 const aboutEntry = "dropzoneAbout";
 const photoSizes = "(width < 640px) 100vw, (width < 768px) 445px, 371px";
 const actions = [
-  { href: routes.constructor, direction: "left", label: ["Создать", "вещь"] },
+  { href: routes.chooseModel, direction: "left", label: ["Создать", "вещь"] },
   { href: routes.about, direction: "right", label: ["Стать", "партнёром"] },
 ] as const;
 
@@ -179,14 +180,18 @@ export function StorefrontHero() {
       return;
     }
 
-    if (reduceMotion) return;
     event.preventDefault();
     if (opening || aboutOpen) return;
+    if (reduceMotion) {
+      openModelPicker();
+      return;
+    }
 
     playOpening("left");
     createNavigation.current = window.setTimeout(() => {
       createNavigation.current = null;
-      router.push(action.href);
+      setOpening(null);
+      openModelPicker();
     }, openingDuration);
   }
 
@@ -234,10 +239,10 @@ export function StorefrontHero() {
               key={action.direction}
               href={action.href}
               ref={action.direction === "right" ? partnerTrigger : undefined}
-              scroll={action.direction === "right" ? false : undefined}
-              prefetch={action.direction === "right" ? false : undefined}
+              scroll={false}
+              prefetch={false}
               aria-label={action.label.join(" ")}
-              aria-haspopup={action.direction === "right" ? "dialog" : undefined}
+              aria-haspopup="dialog"
               aria-expanded={action.direction === "right" ? aboutOpen : undefined}
               tabIndex={0}
               className={styles.heroAction}

@@ -7,11 +7,12 @@ import styles from './TextDecorationEditor.module.css';
 
 type Props = {
     initialValue?: TextDecoration;
+    editing: boolean;
     onClose: () => void;
     onSave: (result: UploadedImage & { text: TextDecoration }) => void;
 };
 
-export function TextDecorationEditor({ initialValue, onClose, onSave }: Props) {
+export function TextDecorationEditor({ initialValue, editing, onClose, onSave }: Props) {
     const dialogRef = useRef<HTMLDialogElement>(null);
     const [value, setValue] = useState(initialValue || DEFAULT_TEXT_DECORATION);
     const [busy, setBusy] = useState(false);
@@ -37,15 +38,25 @@ export function TextDecorationEditor({ initialValue, onClose, onSave }: Props) {
         <dialog ref={dialogRef} className={styles.dialog} onCancel={(event) => { event.preventDefault(); if (!busy) onClose(); }} aria-labelledby="text-editor-title">
             <form onSubmit={(event) => { event.preventDefault(); void save(); }}>
                 <header className={styles.header}>
-                    <h2 id="text-editor-title">{initialValue ? 'Изменить текст' : 'Добавить текст'}</h2>
+                    <h2 id="text-editor-title">{value.editable ? 'Текст покупателя' : editing ? 'Изменить текст' : 'Добавить текст'}</h2>
                     <button type="button" onClick={onClose} disabled={busy} aria-label="Закрыть редактор текста">×</button>
                 </header>
-                <label>Текст<textarea autoFocus maxLength={200} rows={3} value={value.content} onChange={(event) => setValue({ ...value, content: event.target.value })} placeholder="Ваша надпись" required /></label>
+                {value.editable ? (
+                    <>
+                        <p className={styles.note}>Покупатель заменит пример своей надписью в одну строку. Шрифт, цвет и положение задаёте вы.</p>
+                        <div className={styles.fields}>
+                            <label>Пример надписи<input autoFocus type="text" maxLength={48} value={value.content}
+                                onChange={event => setValue({ ...value, content: event.target.value })} required /></label>
+                            <label>Лимит знаков<input type="number" min={1} max={48} value={value.maxLength || ''}
+                                onChange={event => setValue({ ...value, maxLength: Number(event.target.value) })} required /></label>
+                        </div>
+                    </>
+                ) : <label>Текст<textarea autoFocus maxLength={200} rows={3} value={value.content} onChange={(event) => setValue({ ...value, content: event.target.value })} placeholder="Ваша надпись" required /></label>}
                 <div className={styles.controls}>
                     <label>Шрифт<select value={value.fontId} onChange={(event) => setValue({ ...value, fontId: event.target.value as TextDecoration['fontId'] })}>
                         {TEXT_FONTS.map((entry) => <option key={entry.id} value={entry.id}>{entry.label}</option>)}
                     </select></label>
-                    <label>Размер<input aria-label="Размер текста" type="number" min={12} max={120} value={value.fontSize} onChange={(event) => setValue({ ...value, fontSize: Number(event.target.value) })} required /></label>
+                    <label>Размер<input aria-label="Размер текста" type="number" min={12} max={120} value={value.fontSize || ''} onChange={(event) => setValue({ ...value, fontSize: Number(event.target.value) })} required /></label>
                     <label>Цвет<input type="color" value={value.color} onInput={(event) => setValue({ ...value, color: event.currentTarget.value })} onChange={(event) => setValue({ ...value, color: event.target.value })} /></label>
                 </div>
                 <div className={styles.swatches} aria-label="Цвет надписи">
@@ -54,9 +65,9 @@ export function TextDecorationEditor({ initialValue, onClose, onSave }: Props) {
                     ))}
                 </div>
                 <div className={styles.preview} aria-label="Предпросмотр надписи" style={{ fontFamily: font.family, fontWeight: font.weight, fontSize: Math.min(32, Math.max(12, value.fontSize)), color: value.color }}>{value.content || 'Ваша надпись'}</div>
-                <p className={styles.note}>До 6 строк. На изделии надпись можно перемещать, поворачивать и масштабировать двумя пальцами.</p>
+                <p className={styles.note}>{value.editable ? 'До 48 знаков. ' : 'До 6 строк. '}Перетащите надпись на нужное место. Двумя пальцами можно повернуть её или изменить размер.</p>
                 {error && <p role="alert">{error}</p>}
-                <button className={styles.save} type="submit" disabled={busy || !value.content.trim()}>{busy ? 'Сохраняем…' : initialValue ? 'Сохранить' : 'Добавить на изделие'}</button>
+                <button className={styles.save} type="submit" disabled={busy || !value.content.trim()}>{busy ? 'Сохраняем…' : editing ? 'Сохранить' : 'Добавить на изделие'}</button>
             </form>
         </dialog>
     );

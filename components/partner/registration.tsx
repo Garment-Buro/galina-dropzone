@@ -8,7 +8,10 @@ import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { preload } from "react-dom";
+import { SettingsPanel, SettingsPopup } from "@/components/customer/settings-popup";
+import storefrontStyles from "@/components/storefront/storefront.module.css";
 import { Button } from "@/components/ui/button";
+import { Drawer } from "@/components/ui/drawer";
 import { api } from "@/lib/api";
 import {
   demoCommissionRate, routes, type PartnerDetails, type PartnerPayoutDetails, type PartnerProfile, type TaxStatus,
@@ -360,7 +363,7 @@ export function PartnerRegistration({ backHref, email, editProfile: profileEdit,
           <PrimaryAction onClick={() => { setDemoReceipts(true); closeSheet(); }}>Подтвердить в демо</PrimaryAction>
         </>
       );
-      case "method": return <VerificationChoices value={methodDraft} onChange={setMethodDraft} />;
+      case "method": return null;
       case "signingCode": return (
         <form className={styles.signingForm} noValidate onSubmit={sign}>
           <p>Введи тестовый код. Для этой подписи используем код <strong>{demoSigningCode}</strong>.</p>
@@ -455,7 +458,7 @@ export function PartnerRegistration({ backHref, email, editProfile: profileEdit,
                 <PartnerStatusChoices value={taxStatus} onChange={chooseStatus} />
                 <div className={styles.statusNote}>
                   <RegistrationNote icon={CheckCircle2} success>
-                    Подтверждённая почта<br /><span className="break-all">{email}</span>
+                    Почта подтверждена <span title={email} dir="ltr">{email}</span>
                   </RegistrationNote>
                 </div>
               </RegistrationStep>
@@ -667,18 +670,23 @@ export function PartnerRegistration({ backHref, email, editProfile: profileEdit,
           </div>
         </main>
       </div>
+      <Drawer open={sheet === "method"} onOpenChange={open => { if (!open) closeSheet(); }}>
+        <SettingsPopup>
+          <SettingsPanel title={sheetTitles.method}>
+            <div className={storefrontStyles.aboutAuthForm}>
+              <VerificationChoices value={methodDraft} onChange={setMethodDraft} />
+              <Button className={storefrontStyles.aboutAuthSubmit}
+                onClick={() => { setMethod(methodDraft); setMethodConfirmed(true); closeSheet(); }}>
+                Подтвердить в демо
+              </Button>
+            </div>
+          </SettingsPanel>
+        </SettingsPopup>
+      </Drawer>
       <PartnerSheet
-        title={title} onClose={closeSheet} desktopCentered
+        title={sheet === "method" ? null : title} onClose={closeSheet} desktopCentered
         className={cn(styles.sheet, isSigning && styles.signingSheet)}
-        showBar={isSigning || sheet === "method"} eyebrow={isSigning ? "3. Подпись договора" : undefined}
-        footer={sheet === "method" && (
-          <PrimaryAction
-            className={styles.primary}
-            onClick={() => { setMethod(methodDraft); setMethodConfirmed(true); closeSheet(); }}
-          >
-            Подтвердить в демо
-          </PrimaryAction>
-        )}
+        showBar={isSigning} eyebrow={isSigning ? "3. Подпись договора" : undefined}
       >
         {sheetContent()}
       </PartnerSheet>

@@ -91,7 +91,7 @@ export const useKonvaCanvasController = ({
 
     const getFittedScale = (width: number, height: number, bounds = modelBounds) => {
         const fitScale = Math.min(width / bounds.width, height / bounds.height, MAX_STAGE_SCALE);
-        return Math.min(MAX_STAGE_SCALE, Math.max(MIN_STAGE_SCALE, fitScale));
+        return fitScale > 0 ? fitScale : MIN_STAGE_SCALE;
     };
 
     const clampStageScale = (scale: number) => {
@@ -116,7 +116,7 @@ export const useKonvaCanvasController = ({
             const { offsetWidth, offsetHeight } = element;
             const bounds = modelBounds;
             const visibleHeight = getVisibleCanvasHeight(offsetHeight, bottomInset);
-            const nextFittedScale = getFittedScale(offsetWidth, offsetHeight, bounds);
+            const nextFittedScale = getFittedScale(offsetWidth, visibleHeight, bounds);
             const wasZoomed = canPanStage(stageScaleRef.current, fittedScaleRef.current);
             const nextScale = shouldResetScale || !wasZoomed ? nextFittedScale : Math.max(nextFittedScale, stageScaleRef.current);
 
@@ -133,14 +133,30 @@ export const useKonvaCanvasController = ({
         const shouldResetScale = initialModelIdRef.current !== modelId;
         initialModelIdRef.current = modelId;
         updateSize(shouldResetScale);
-        const handleResize = () => updateSize(false);
-        window.addEventListener("resize", handleResize);
-
-        return () => {
-            window.removeEventListener("resize", handleResize);
-        };
+        const observer = new ResizeObserver(() => updateSize(false));
+        if (containerRef.current) observer.observe(containerRef.current);
+        return () => observer.disconnect();
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [bottomInset, selectedModel?.id, isMounted, modelBounds]);
+
+    const previousItems = useRef(placedItems);
+    useLayoutEffect(() => {
+        const previous = previousItems.current;
+        previousItems.current = placedItems;
+        const element = containerRef.current;
+        if (!element || !selectedHardwareUid || previous.some(item => item.uid === selectedHardwareUid)) return;
+        const added = placedItems.find(item => item.uid === selectedHardwareUid);
+        if (!added || !canPanStage(stageScale, fittedScale)) return;
+        // A newly placed print can be outside the visible crop. Bring it into view
+        // without resetting zoom or fighting the next manual pan.
+        const width = element.offsetWidth;
+        const height = getVisibleCanvasHeight(element.offsetHeight, bottomInset);
+        const x = added.x * stageScale;
+        const y = added.y * stageScale;
+        if (x + stagePos.x < 52 || x + stagePos.x > width - 52 || y + stagePos.y < 72 || y + stagePos.y > height - 72) {
+            setStagePos(clampStagePos({ x: width / 2 - x, y: height / 2 - y }, stageScale));
+        }
+    }, [placedItems, selectedHardwareUid, bottomInset, stageScale, stagePos, fittedScale]);
 
     useEffect(() => {
         const element = containerRef.current;

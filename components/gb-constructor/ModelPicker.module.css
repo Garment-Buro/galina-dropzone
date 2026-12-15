@@ -1,0 +1,205 @@
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgb(0 0 0 / 36%);
+  touch-action: none;
+}
+
+.viewport {
+  position: fixed;
+  inset: 0;
+  z-index: 61;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  place-items: center;
+  pointer-events: none;
+  padding-block: max(10px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-bottom));
+  padding-inline: max(8px, env(safe-area-inset-left)) max(8px, env(safe-area-inset-right));
+}
+
+.popup {
+  width: min(100%, 470px);
+  height: min(100%, 840px);
+  min-width: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  overflow: hidden;
+  border-radius: var(--radius-3xl);
+  /* Match the studio background at the edges of the fit videos. */
+  background: #f2f2f2;
+  color: var(--foreground);
+  outline: none;
+  pointer-events: auto;
+  font: 500 14px/1.35 "Atelier Inter", Arial, sans-serif;
+}
+
+.header, .footer, .views, .filter { display: flex; align-items: center; }
+.header {
+  padding: 9px 16px 9px 6px;
+  border-bottom: 1px solid var(--border);
+  gap: 5px;
+}
+.header .back { color: var(--muted-foreground); }
+.header .back:hover { background: var(--muted); }
+.header .back svg { width: 22px; height: 22px; }
+.title { font-size: clamp(16px, 4.7vw, 19px); letter-spacing: -.035em; font-weight: 600; }
+.filter { position: relative; margin-left: auto; color: var(--muted-foreground); }
+.filter select {
+  appearance: none;
+  padding: 0 21px 0 4px;
+  height: 44px;
+  font-size: 15px;
+  cursor: pointer;
+  text-align: right;
+}
+.filter svg { position: absolute; right: 0; pointer-events: none; }
+.list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+  padding-inline: 12px;
+}
+.model {
+  display: grid;
+  grid-template-columns: 35% minmax(0, 1fr);
+  align-items: center;
+  position: relative;
+  padding: 18px 4px 12px;
+}
+.model + .model { border-top: 1px solid var(--border); }
+.model label, .model button, .model input { cursor: pointer; }
+.model input {
+  position: absolute;
+  z-index: 2;
+  top: 3px;
+  right: -7px;
+  width: 44px;
+  height: 44px;
+  opacity: 0;
+}
+.model:has(input:focus-visible) { outline: 2px solid var(--ring); outline-offset: -2px; }
+.model:has(input:disabled) { opacity: .5; }
+.mark {
+  position: absolute;
+  top: 12px;
+  right: 2px;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--background);
+  color: transparent;
+  pointer-events: none;
+  z-index: 1;
+}
+.model:hover .mark { border-color: var(--muted-foreground); }
+.model input:checked + .mark { color: #fff; background: var(--primary); border-color: var(--primary); }
+.fit, .gallery { min-width: 0; }
+.film, .track { mix-blend-mode: darken; }
+.film {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 584 / 1300;
+  overflow: hidden;
+}
+.film img, .film video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+  clip-path: inset(2px 0);
+}
+.film video { opacity: 0; }
+.film video[data-ready] { opacity: 1; }
+.fitCaption, .controls, .controls button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 38px;
+  color: var(--muted-foreground);
+}
+.fitCaption { font-size: clamp(9px, 2.7vw, 11px); letter-spacing: -.025em; }
+.gallery {
+  display: grid;
+  align-self: stretch;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 1fr auto;
+}
+.track {
+  display: flex;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  user-select: none;
+}
+.track::-webkit-scrollbar { display: none; }
+.track label { flex: 0 0 100%; scroll-snap-align: start; }
+.track img { display: block; width: 100%; aspect-ratio: 1; object-fit: contain; }
+.controls { font-size: 12px; }
+.controls button:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+.controls span { width: 60px; text-align: center; }
+.controls button { width: 40px; border-radius: var(--radius-md); }
+.controls button:hover { color: var(--foreground); }
+@media (prefers-reduced-motion: no-preference) {
+  .track { scroll-behavior: smooth; }
+  .film video[data-ready] { transition: opacity 100ms linear; }
+}
+.caption {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 5px 8px;
+  margin-top: 10px;
+}
+.name { text-wrap: balance; letter-spacing: -.025em; }
+.sizes { font-size: 12px; color: var(--muted-foreground); }
+.caption strong { font-weight: 650; }
+.list[data-grid="true"] { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding-block: 12px; }
+.list[data-grid="true"] .model {
+  grid-template-columns: 1fr;
+  align-items: start;
+  padding: 15px 4px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+}
+.list[data-grid="true"] .mark { top: 7px; right: 7px; }
+.list[data-grid="true"] input { top: -2px; right: -2px; }
+.list[data-grid="true"] .caption { grid-template-columns: 1fr; }
+.list[data-grid="true"] .caption { text-align: center; font-size: 13px; }
+.list[data-grid="true"] .name { min-height: 2lh; }
+.list[data-grid="true"] .sizes { grid-row: 2; font-size: 11px; }
+@media (width < 365px) {
+  .header { padding-right: 9px; gap: 2px; }
+  .filter select { font-size: 13px; padding-right: 17px; }
+  .caption { font-size: 13px; }
+}
+.footer { justify-content: space-between; padding: 12px 16px; border-top: 1px solid var(--border); }
+.views { background: var(--muted); border-radius: var(--radius-lg); padding: 3px; }
+.views button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 38px;
+  border-radius: var(--radius-md);
+  color: var(--muted-foreground);
+  cursor: pointer;
+}
+.views button[aria-pressed="true"] { background: white; color: var(--foreground); box-shadow: 0 1px 3px #0002; }
+.footer .next { width: 46%; max-width: 168px; height: 46px; justify-content: space-between; font-size: 15px; }
+.footer .next:disabled { opacity: .45; }
+@media (height < 500px) {
+  .header, .footer { padding-block: 3px; }
+  .film, .track img { max-height: 48dvh; }
+}

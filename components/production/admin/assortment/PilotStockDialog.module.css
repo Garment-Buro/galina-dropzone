@@ -1,0 +1,18 @@
+.grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    align-items: center;
+    gap: 12px;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+}
+.grid > span { color: #656565; font-size: 13px; }
+.row { display: contents; }
+.row label { justify-self: center; }
+.row input { min-width: 0; width: 100%; }
+.row output { font-weight: 650; }
+@media (width < 460px) {
+    .grid { gap: 6px; grid-template-columns: .85fr 1.2fr 1fr 1fr; }
+    .grid > span { font-size: 11px; }
+    .row input[type='number'] { padding-inline: 5px; }
+}

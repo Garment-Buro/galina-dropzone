@@ -1,15 +1,15 @@
 "use client";
 
-import { useRef } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { CustomerSignIn } from "@/components/customer/sign-in";
 import { ConstructorExitPopup } from "@/components/gb-constructor/ConstructorFlowPopup";
-import Link from "next/link";
+import { CircleHelp, Pencil, Ruler } from "lucide-react";
 import { ConstructorHeader } from "./ConstructorHeader";
-import { constructorCatalog } from "@/lib/gb-constructor/catalog";
-import { routes } from "@/lib/contracts";
+import { formatMoney } from "@/lib/utils";
+import { ConstructorInstructionOverlay, constructorSteps } from "./ConstructorInstructionOverlay";
 import { KonvaCanvas } from "@/components/gb-constructor/KonvaCanvas";
-import { DecorationOptionCard, UploadDecorationCard } from "@/components/gb-constructor/DecorationOptionCard";
+import { DecorationOptionCard, TextOptionCards, UploadDecorationCard } from "@/components/gb-constructor/DecorationOptionCard";
 import { RotateModelIcon } from "@/components/gb-constructor/RotateModelIcon";
 import { SizeFitModal } from "@/components/gb-constructor/SizeFitModal";
 import { TextDecorationEditor } from "@/components/gb-constructor/TextDecorationEditor";
@@ -46,12 +46,10 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
         handleUpdateItem,
         handleRemoveHardware,
         handleCanvasInteraction,
-        canvasViewportRef,
         getHardwareScaleLimits,
         isPanelExpanded,
         setIsPanelExpanded,
         modelView,
-        glassRefreshId,
         rotateBottom,
         toggleModelView,
         panelBottom,
@@ -77,35 +75,45 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
         isCustomizationDetailsOpen,
         customizationPrice,
         placedItemDetails,
-        commentInputRef,
-        comment,
-        setComment,
         resetConstructorViewportAfterKeyboard,
         totalPrice,
         handlePanelPrimaryAction,
         product,
         handleSaveDraft,
-        item, name, setName, saving, guest, saveNotice,
+        item, saving, guest, saveNotice,
     } = controller;
+    const [measure, setMeasure] = useState(false);
+    const [tourIndex, setTourIndex] = useState(0);
+    const categories = useRef<HTMLDivElement>(null);
+    const tourTarget = isInstructionMounted ? constructorSteps[tourIndex].target : null;
+    const showFonts = tourTarget ? ["fonts", "customer"].includes(tourTarget) : controller.textRail;
+    const details = measure ? placedItemDetails.find(({ item }) => item.uid === selectedItemUid) : undefined;
+    const fontCards = <TextOptionCards onAdd={(fontId, editable) => controller.openTextEditor(null, fontId, editable)} />;
+    useLayoutEffect(() => {
+        if (tourTarget && categories.current) categories.current.scrollLeft = 0;
+        if (decorationsScrollerRef.current) decorationsScrollerRef.current.scrollLeft = 0;
+    }, [decorationsScrollerRef, showFonts, tourTarget]);
+
+    const showDetails = isPanelExpanded && isCustomizationDetailsOpen;
+    const price = (amount?: number) => controller.pricing.quote && amount !== undefined ? formatMoney(amount) : "…";
 
     return (
         <>
         <div
             inert={saving}
             data-gb-constructor
-            className={`${styles.workspace} constructorViewport ${styles.viewportBackground}`}
+            data-side-panel={controller.sidePanel || undefined}
+            className={styles.workspace}
         >
             <div className={`${styles.screen} constructorVisibleViewport`}>
 
                 <ConstructorHeader
+                    toHome={controller.toHome}
                     sizeLabel={selectedSize ? `Размер: ${selectedSize}` : "Цвет/Размер"}
                     onSizeClick={() => {
                         setIsInstructionMounted(false);
                         setIsSizeModalOpen(true);
                     }}
-                    showInstruction={isInstructionMounted && !isSizeModalOpen && !isExitPopupOpen}
-                    portalTarget={instructionPortalTarget}
-                    onDismissInstruction={() => setIsInstructionMounted(false)}
                     onLogoClick={() => {
                         setIsInstructionMounted(false);
                         setIsExitPopupOpen(true);
@@ -113,8 +121,10 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
                 />
 
                 <div className={styles.partnerNotice} aria-live="polite">
-                    {saving ? "Сохраняем вещь…" : saveNotice}
-                    {item?.status === "published" && <Link href={routes.product(item.slug)}>Страница вещи</Link>}
+                    {saving ? "Сохраняем черновик…" : saveNotice ?? (controller.placementWarning
+                        ? <span className={styles.warning}>Переместите элемент в зону нанесения</span>
+                        : details ? `${formatCm(details.widthCm)} × ${formatCm(details.heightCm)}`
+                        : item ? "Открыт черновик." : "Вещь ещё не сохранена в аккаунте.")}
                 </div>
 
                 <main
@@ -135,53 +145,69 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
                         onUpdateItem={handleUpdateItem}
                         onRemoveHardware={handleRemoveHardware}
                         onCanvasInteraction={handleCanvasInteraction}
-                        onViewportChange={(viewport) => {
-                            canvasViewportRef.current = viewport;
-                        }}
+                        zones={selectedItemUid || measure || tourTarget === "canvas" ? controller.zones : undefined}
+                        placementWarning={Boolean(controller.placementWarning)}
+                        rulerSettings={measure && !isPanelExpanded ? { pixelsPerCm: controller.pixelsPerCm, bottom: rotateBottom } : undefined}
                         getHardwareScaleLimits={getHardwareScaleLimits}
                     />
+                    <div className={styles.tourCanvas} style={{ bottom: `calc(${rotateBottom} + 52px)` }}>
+                        <div data-tour="canvas" />
+                    </div>
                 </div>
 
                 <button
                     type="button"
                     aria-label="Назад"
                     onClick={() => setIsExitPopupOpen(true)}
-                    className={`${styles.exitButton} ${styles.glassButton}`}
+                    className={`${styles.exitButton} ${styles.canvasButton}`}
                 >
                     <AppIcon name="arrow-left" width={16.8} height={16.8} strokeWidth={1} className={styles.exitIcon} />
                 </button>
 
-                {controller.selectedTextItem && (
-                    <button type="button" onClick={() => controller.openTextEditor(controller.selectedTextItem!.uid)}
-                        className={styles.textButton}>
-                        Изменить текст
+                {!isPanelExpanded && <div className={styles.tools}>
+                    {controller.selectedTextItem && (
+                        <button type="button" onClick={() => controller.openTextEditor(controller.selectedTextItem!.uid)}
+                            aria-label="Изменить текст" title="Изменить текст" className={styles.canvasButton}>
+                            <Pencil size={17} />
+                        </button>
+                    )}
+                    <button type="button" className={styles.canvasButton} data-tour="measure" aria-label="Рулетка"
+                        title={measure ? "Скрыть линейки" : "Рулетка"} aria-pressed={measure} onClick={() => setMeasure(value => !value)}>
+                        <Ruler size={19} />
                     </button>
-                )}
+                    <button type="button" className={styles.canvasButton} aria-label="Инструкция конструктора"
+                        title="Инструкция конструктора" onClick={() => {
+                            setSelectedCategory("prints");
+                            setTourIndex(0);
+                            setIsInstructionMounted(true);
+                        }}>
+                        <CircleHelp size={19} />
+                    </button>
+                </div>}
 
                 {!isPanelExpanded && (
                     <div
-                        key={`rotate-controls-${modelView}-${selectedItemUid || "empty"}-${glassRefreshId}`}
                         className={styles.rotateControls}
+                        data-tour="side"
                         style={{ bottom: rotateBottom }}
                     >
                         <button
                             type="button"
                             onClick={toggleModelView}
-                            className={`${styles.rotateButton} ${styles.glassButton}`}
+                            className={`${styles.rotateButton} ${styles.canvasButton}`}
                             aria-label="Повернуть изделие влево"
                         >
                             <RotateModelIcon direction="left" />
                         </button>
 
                         <div className={styles.rotateLabel}>
-                            <span>{modelView === "front" ? "вид спереди" : "вид сзади"}</span>
-                            <span>повернуть</span>
+                            <span>{modelView === "front" ? "Спереди" : "Сзади"}</span>
                         </div>
 
                         <button
                             type="button"
                             onClick={toggleModelView}
-                            className={`${styles.rotateButton} ${styles.glassButton}`}
+                            className={`${styles.rotateButton} ${styles.canvasButton}`}
                             aria-label="Повернуть изделие вправо"
                         >
                             <RotateModelIcon direction="right" />
@@ -194,6 +220,7 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
                     style={{ bottom: panelBottom }}
                 >
                     <div
+                        data-tour-rail
                         ref={panelRef}
                         onPointerDownCapture={handlePanelSwipePointerDown}
                         className={styles.panel}
@@ -202,6 +229,7 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
                         <button
                             type="button"
                             data-panel-handle
+                            aria-expanded={isPanelExpanded}
                             aria-label={isPanelExpanded ? "Свернуть панель украшений" : "Развернуть панель украшений"}
                             onPointerDown={handlePanelHandlePointerDown}
                             onClick={() => {
@@ -214,16 +242,20 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
                             <span className={styles.panelHandleBar} />
                         </button>
 
-                        <div className={`${styles.categories} scrollbar-hide`}>
+                        <div ref={categories} className={`${styles.categories} scrollbar-hide`}>
                             <div className={styles.categoryList}>
-                                <button type="button" onClick={() => controller.openTextEditor()} className={styles.textCategory}>Текст +</button>
-                        {CONSTRUCTOR_CATEGORIES.map((cat) => (
+                                <button type="button" onClick={() => controller.setTextRail(true)} aria-pressed={showFonts}
+                                    className={`${styles.category} ${showFonts ? styles.categoryActive : styles.categoryInactive}`}>
+                                    Текст
+                                </button>
+                                {CONSTRUCTOR_CATEGORIES.map((cat) => (
                                     <button
                                         key={cat.id}
                                         type="button"
-                                        onClick={() => setSelectedCategory(cat.id)}
+                                        aria-pressed={!showFonts && selectedCategory === cat.id}
+                                        onClick={() => { controller.setTextRail(false); setSelectedCategory(cat.id); }}
                                         className={`${styles.category} ${
-                                            selectedCategory === cat.id ? styles.categoryActive : styles.categoryInactive
+                                            !showFonts && selectedCategory === cat.id ? styles.categoryActive : styles.categoryInactive
                                         }`}
                                     >
                                         {cat.name}
@@ -233,7 +265,7 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
                         </div>
 
                         <div className={styles.categoryDivider} />
-                        {!canUploadCustomDecoration && currentVariants.length === 0 && <p className={styles.emptyCategory}>В этой категории пока нет доступных украшений.</p>}
+                        {!showFonts && !canUploadCustomDecoration && currentVariants.length === 0 && <p className={styles.emptyCategory}>В этой категории пока нет доступных украшений.</p>}
 
                         <input
                             ref={uploadInputRef}
@@ -246,8 +278,9 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
 
                         {!isPanelExpanded ? (
                             <div
+                                data-tour={showFonts ? "fonts" : "prints"}
                                 className={styles.decorations}
-                                style={{ maxHeight: decorationViewportHeight }}
+                                style={{ maxHeight: showFonts ? 84 : decorationViewportHeight }}
                             >
                                 <div
                                     ref={decorationsScrollerRef}
@@ -255,7 +288,8 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
                                     className={`${styles.decorationRow} scrollbar-hide`}
                                     onScroll={revealDecorationCaptionsFromScroll}
                                 >
-                                    {canUploadCustomDecoration && (
+                                    {showFonts && fontCards}
+                                    {!showFonts && canUploadCustomDecoration && (
                                         <UploadDecorationCard
                                             variant="rail"
                                             captionsVisible={areDecorationCaptionsVisible}
@@ -263,11 +297,11 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
                                         />
                                     )}
 
-                                    {currentVariants.map((variant) => (
+                                    {!showFonts && currentVariants.map((variant) => (
                                         <DecorationOptionCard
                                             key={variant.id}
                                             decoration={variant}
-                                        priceLabel={getDecorationPanelPrice(variant)}
+                                            priceLabel={getDecorationPanelPrice(variant)}
                                             variant="rail"
                                             captionsVisible={areDecorationCaptionsVisible}
                                             onSelect={handleAddHardware}
@@ -278,13 +312,14 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
                         ) : (
                             <div ref={decorationsScrollerRef} data-decoration-scroller className={`${styles.decorationPager} scrollbar-hide`}>
                                 <div className={styles.decorationPages}>
-                                    {decorationPages.map((page, pageIndex) => (
+                                    {(showFonts ? [[]] : decorationPages).map((page, pageIndex) => (
                                         <div
                                             key={pageIndex}
                                             className={styles.decorationPage}
                                         >
                                             <div className={styles.decorationGrid}>
-                                                {pageIndex === 0 && canUploadCustomDecoration && (
+                                                {showFonts && fontCards}
+                                                {!showFonts && pageIndex === 0 && canUploadCustomDecoration && (
                                                     <UploadDecorationCard
                                                         variant="grid"
                                                         onUpload={() => uploadInputRef.current?.click()}
@@ -307,106 +342,71 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
                             </div>
                         )}
 
-                        <div
-                            inert={!isPanelExpanded}
-                            aria-hidden={!isPanelExpanded}
-                            className={`${styles.details} ${
-                                isPanelExpanded ? styles.detailsInteractive : styles.detailsPassive
-                            }`}
-                        >
-                            <div className={`${styles.detailsSheet} ${
-                                isPanelExpanded ? styles.detailsShown : styles.detailsHidden
-                            }`}>
-                                <div className={`${styles.detailsScroll} scrollbar-hide ${isCustomizationDetailsOpen ? styles.detailsScrollCompact : styles.detailsScrollSpaced}`}>
-                                    <label className={styles.partnerField}>
-                                        Модель
-                                        <select value={product?.id} onChange={(event) => controller.changeProduct(Number(event.target.value))}>
-                                            {constructorCatalog.map(option => <option key={option.id} value={option.id}>{option.title}</option>)}
-                                        </select>
-                                    </label>
-                                    <label className={styles.partnerField}>
-                                        Название вещи
-                                        <input value={name} onChange={(event) => setName(event.target.value)}
-                                            maxLength={80} placeholder={product?.title} />
-                                    </label>
+                        <div className={styles.details} aria-hidden={!isPanelExpanded} inert={!isPanelExpanded}>
+                            <div className={`${styles.detailsSheet} ${isPanelExpanded ? styles.detailsShown : styles.detailsHidden}`}>
+                                <div className={`${styles.detailsScroll} scrollbar-hide ${showDetails ? styles.detailsScrollCompact : styles.detailsScrollSpaced}`}>
                                     <div className={styles.detailLine}>
-                                        <span className={styles.detailName} title={selectedModel?.name || "Товар"}>{selectedModel?.name || "Товар"}</span>
-                                        <span className={styles.detailPrice}>{controller.pricing.quote ? `${controller.pricing.quote.basePrice.toLocaleString("ru-RU")} ₽` : '…'}</span>
+                                        <span className={styles.detailName} title={selectedModel?.name}>{selectedModel?.name || "Основа"}</span>
+                                        <span className={styles.detailPrice}>{price(controller.pricing.quote?.basePrice)}</span>
                                     </div>
 
                                     <button
                                         type="button"
-                                        onClick={() => setIsCustomizationDetailsOpen((value) => !value)}
+                                        aria-expanded={showDetails}
+                                        onClick={() => setIsCustomizationDetailsOpen(!showDetails)}
                                         className={styles.customizationToggle}
                                     >
                                         <span className={styles.customizationLabel}>
-                                            <span>Кастомизация</span>
-                                            <AppIcon
-                                                name="chevron-down"
-                                                viewBox="4 3 16 16"
-                                                className={`${styles.customizationChevron} ${isCustomizationDetailsOpen ? styles.chevronFlipped : ""}`}
-                                            />
+                                            Кастомизация · {placedItemDetails.length} шт.
+                                            <AppIcon name="chevron-down" viewBox="4 3 16 16"
+                                                className={`${styles.customizationChevron} ${showDetails ? styles.chevronFlipped : ""}`} />
                                         </span>
-                                        <span>{controller.pricing.quote ? `${customizationPrice.toLocaleString("ru-RU")} ₽` : '…'}</span>
+                                        <span>{price(customizationPrice)}</span>
                                     </button>
 
-                                    {isCustomizationDetailsOpen && (
-                                        <div className={`${styles.customizationList} scrollbar-hide`}>
-                                            {placedItemDetails.length > 0 ? placedItemDetails.map((detail) => (
-                                                <div key={detail.item.uid} className={styles.detailLine}>
-                                                    <span className={styles.customizationItem} title={`${detail.hardware?.name || "Украшение"} · ${formatCm(detail.widthCm)} × ${formatCm(detail.heightCm)}`}>
-                                                        {detail.hardware?.name || "Украшение"} · {formatCm(detail.widthCm)} × {formatCm(detail.heightCm)}
-                                                    </span>
-                                                    <span>{controller.pricing.quote ? `${detail.price.toLocaleString("ru-RU")} ₽` : '…'}</span>
-                                                </div>
-                                            )) : (
-                                                <div className={styles.detailLine}>
-                                                    <span>украшения не добавлены</span>
-                                                    <span>0 ₽</span>
-                                                </div>
+                                    {showDetails && (
+                                        <ul data-details-scroller className={`${styles.customizationList} scrollbar-hide`}>
+                                            {placedItemDetails.map(({ item, hardware, widthCm, heightCm, view, price: itemPrice }) => {
+                                                const description = [
+                                                    hardware?.text?.editable ? `Поле покупателя «${hardware.name}»` : hardware?.name || "Украшение",
+                                                    view === "front" ? "Спереди" : "Сзади",
+                                                    `${formatCm(widthCm)} × ${formatCm(heightCm)}`,
+                                                ].join(" · ");
+                                                return (
+                                                    <li key={item.uid} className={styles.detailLine}>
+                                                        <span className={styles.customizationItem} title={description}>{description}</span>
+                                                        <span className={styles.detailPrice}>{price(itemPrice)}</span>
+                                                    </li>
+                                                );
+                                            })}
+                                            {!placedItemDetails.length && (
+                                                <li className={styles.detailLine}>
+                                                    <span>Украшения не добавлены</span>
+                                                    <span>{price(0)}</span>
+                                                </li>
                                             )}
-                                        </div>
+                                        </ul>
                                     )}
 
-                                    <label className={styles.comment}>
-                                        <AppIcon name="chat" width={19} height={19} className={styles.commentIcon} />
-                                        <input
-                                            ref={commentInputRef}
-                                            value={comment}
-                                            maxLength={300}
-                                            onChange={(event) => setComment(event.target.value)}
-                                            onFocus={() => {
-                                                setIsPanelExpanded(true);
-                                            }}
-                                            onBlur={() => {
-                                                resetConstructorViewportAfterKeyboard();
-                                                window.setTimeout(resetConstructorViewportAfterKeyboard, 120);
-                                                window.setTimeout(resetConstructorViewportAfterKeyboard, 320);
-                                            }}
-                                            className={styles.commentInput}
-                                            placeholder="Комментарий"
-                                        />
-                                    </label>
                                 </div>
-
-                                <div className={styles.commentDivider} />
+                                <div className={styles.totalDivider} />
                                 <div className={styles.total}>
                                     <span>Итого</span>
-                                    <span>{controller.pricing.quote ? `${totalPrice.toLocaleString("ru-RU")} ₽` : '…'}</span>
+                                    <span>{price(totalPrice)}</span>
                                 </div>
                             </div>
                         </div>
 
-                        <div className={styles.panelActions}>
-                            <button ref={saveTrigger} type="button" onClick={() => void handleSaveDraft(item?.status)}
-                                disabled={!product || saving} aria-haspopup={guest ? "dialog" : undefined} className={styles.secondaryAction}>
-                                СОХРАНИТЬ
+                        <div className={styles.panelActions} data-tour="save">
+                            <button ref={saveTrigger} type="button" onClick={() => void handleSaveDraft()}
+                                disabled={!product || saving || !controller.selectionAvailable} aria-haspopup={guest ? "dialog" : undefined} className={styles.secondaryAction}>
+                                СОХРАНИТЬ ЧЕРНОВИК
                             </button>
-                            {(!isPanelExpanded || !guest) && <>
+                            {!isPanelExpanded && <>
                                 <span className={styles.actionsDivider} />
                                 <button type="button" onClick={handlePanelPrimaryAction}
-                                    disabled={saving || (isPanelExpanded && !controller.selectionAvailable)} className={styles.primaryAction}>
-                                    {!isPanelExpanded ? "ДАЛЕЕ" : item?.status === "published" ? "ОБНОВИТЬ" : "ОПУБЛИКОВАТЬ"}
+                                    disabled={saving} className={styles.primaryAction}>
+                                    ДАЛЕЕ
                                 </button>
                             </>}
                         </div>
@@ -414,6 +414,16 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
                 </section>
 
                 </main>
+
+                {isInstructionMounted && !isSizeModalOpen && !isExitPopupOpen && instructionPortalTarget && createPortal(
+                    <ConstructorInstructionOverlay
+                        index={tourIndex}
+                        onChange={setTourIndex}
+                        onDismiss={() => setIsInstructionMounted(false)}
+                        onSizeClick={() => { setIsInstructionMounted(false); setIsSizeModalOpen(true); }}
+                    />,
+                    instructionPortalTarget,
+                )}
 
                 {isSizeModalOpen && instructionPortalTarget
                     ? createPortal(
@@ -431,6 +441,7 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
                     : null}
 
                 <ConstructorExitPopup
+                    toHome={controller.toHome}
                     isOpen={isExitPopupOpen}
                     onClose={() => setIsExitPopupOpen(false)}
                     onLeave={controller.leaveEditor}
@@ -439,6 +450,7 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
                 {controller.isTextEditorOpen && createPortal(
                     <TextDecorationEditor
                         initialValue={controller.editingText}
+                        editing={controller.isEditingText}
                         onClose={() => { controller.setIsTextEditorOpen(false); resetConstructorViewportAfterKeyboard(); }}
                         onSave={controller.saveTextDecoration}
                     />,

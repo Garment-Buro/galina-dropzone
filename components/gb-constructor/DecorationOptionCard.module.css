@@ -23,6 +23,8 @@
         background-color: transparent;
     }
 
+    .preview:has(img[src^="data:"]) { background: var(--muted-foreground); border-radius: var(--radius-md); }
+
     .previewImage {
         height: 100%;
         width: 100%;
@@ -80,4 +82,35 @@
         translate: 0 0.5rem;
         opacity: 0%;
     }
+}
+
+.customerPlus {
+    background: #fff8e4;
+    border: 1px solid #dcb660;
+    color: #b57d09;
+    box-shadow: none;
+    font-weight: 400;
+}
+
+.fontSample {
+    display: grid;
+    place-items: center;
+    width: 50px;
+    height: 50px;
+    border-radius: 6px;
+    border: 1px solid #ececec;
+    font-size: 24px;
+    line-height: 1;
+    color: #181818;
+}
+
+.fontName {
+    color: #505050;
+    font: 600 10px/15px var(--font-manrope);
+    letter-spacing: -.4px;
+    white-space: nowrap;
+}
+
+@media (width <= 340px), (height <= 500px) {
+    .fontName { font-size: 9px; letter-spacing: -.5px; }
 }

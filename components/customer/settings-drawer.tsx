@@ -1,22 +1,20 @@
 "use client";
 
-import { ArrowLeft, CreditCard, MapPin, PencilLine, Plus, Trash2, X } from "lucide-react";
+import { ArrowLeft, CreditCard, MapPin, PencilLine, Plus, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type RefObject } from "react";
 import storefrontStyles from "@/components/storefront/storefront.module.css";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Drawer, DrawerClose, DrawerDescription, DrawerPanel, DrawerPopup, DrawerTitle, DrawerTrigger } from "@/components/ui/drawer";
+import { Drawer, DrawerTrigger } from "@/components/ui/drawer";
 import { Input } from "@/components/ui/input";
 import { ActionRowContent, RowIcon } from "@/components/ui/profile-ui";
 import profileStyles from "@/components/ui/profile.module.css";
-import { Skeleton } from "@/components/ui/skeleton";
-import skeletonStyles from "@/components/ui/skeleton.module.css";
 import { api, ApiRequestError } from "@/lib/api";
 import { paymentMethodIds, paymentMethods, type PaymentMethod } from "@/lib/checkout";
 import { routes, type CustomerAddress, type CustomerSettings } from "@/lib/contracts";
-import { cn } from "@/lib/utils";
 import styles from "./settings-drawer.module.css";
+import { SettingsPanel, SettingsPopup } from "./settings-popup";
 
 type SettingsSection = "addresses" | "payments";
 type Step =
@@ -28,8 +26,8 @@ type Step =
 
 const listStep: Step = { kind: "list" };
 const sections = {
-  addresses: { title: "Мои адреса", icon: MapPin, description: "Сохранённые адреса можно выбрать при оформлении доставки." },
-  payments: { title: "Способы оплаты", icon: CreditCard, description: "Основной способ подставится при оформлении заказа." },
+  addresses: { title: "Мои адреса", icon: MapPin },
+  payments: { title: "Способы оплаты", icon: CreditCard },
 };
 
 function stepTitle(step: Step, section: SettingsSection) {
@@ -42,55 +40,13 @@ function stepTitle(step: Step, section: SettingsSection) {
   }
 }
 
-export function CustomerSettingsDrawer({ section, routeOpen, onSessionLost }: {
-  section: SettingsSection;
-  routeOpen: boolean;
-  onSessionLost: () => void;
-}) {
-  const router = useRouter();
-  const [open, setOpen] = useState(false);
-  const trigger = useRef<HTMLButtonElement>(null);
-  const heading = useRef<HTMLHeadingElement>(null);
-  const saving = useRef(false);
-  const { title, icon } = sections[section];
-
-  return (
-    <Drawer open={routeOpen || open} onOpenChange={(next, details) => {
-      if (!next && saving.current) {
-        details.cancel();
-        return;
-      }
-      setOpen(next);
-      if (!next && routeOpen) router.replace(routes.customer, { scroll: false });
-    }}>
-      <DrawerTrigger ref={trigger} render={<Button variant="ghost" className={profileStyles.actionRow} />}>
-        <ActionRowContent icon={icon} label={title} chevron />
-      </DrawerTrigger>
-      <DrawerPopup variant="responsive" backdrop="dim" showBar bottomSurface="var(--popover)"
-        className={cn(storefrontStyles.aboutDrawer, styles.drawer)} initialFocus={heading} finalFocus={trigger}>
-        <SettingsContent section={section} heading={heading} saving={saving} onSessionLost={onSessionLost} />
-      </DrawerPopup>
-    </Drawer>
-  );
-}
-
-function SettingsContent({ section, heading, saving, onSessionLost }: {
-  section: SettingsSection;
-  heading: RefObject<HTMLHeadingElement | null>;
-  saving: RefObject<boolean>;
-  onSessionLost: () => void;
-}) {
-  const [step, setStep] = useState<Step>(listStep);
+// Fetch once per profile mount, before either drawer opens. Both lists use
+// the same server response after an edit, without a second layout change.
+export function useProfileSettings(onSessionLost: () => void) {
   const [settings, setSettings] = useState<CustomerSettings>();
+  const [section, setSection] = useState<SettingsSection>();
   const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  const active = useRef(true);
-
-  useEffect(() => {
-    active.current = true;
-    return () => { active.current = false; };
-  }, []);
 
   useEffect(() => {
     const operation = new AbortController();
@@ -103,6 +59,62 @@ function SettingsContent({ section, heading, saving, onSessionLost }: {
     });
     return () => operation.abort();
   }, [attempt, onSessionLost]);
+
+  return { settings, setSettings, section, setSection, error, retry: () => { setError(""); setAttempt(value => value + 1); } };
+}
+
+type ProfileSettings = ReturnType<typeof useProfileSettings>;
+
+export function CustomerSettingsDrawer({ section, routeOpen, data, onSessionLost }: {
+  data: ProfileSettings;
+  section: SettingsSection;
+  routeOpen: boolean;
+  onSessionLost: () => void;
+}) {
+  const router = useRouter();
+  const open = routeOpen || data.section === section;
+  const trigger = useRef<HTMLButtonElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const saving = useRef(false);
+  const { title, icon } = sections[section];
+  const loading = !data.settings && !data.error;
+
+  return (
+    <Drawer open={open && !loading} onOpenChange={(next, details) => {
+      if (!next && saving.current) {
+        details.cancel();
+        return;
+      }
+      data.setSection(next ? section : undefined);
+      if (!next && routeOpen) router.replace(routes.customer, { scroll: false });
+    }}>
+      <DrawerTrigger ref={trigger} render={<Button variant="ghost" loading={loading && open} className={profileStyles.actionRow} />}>
+        <ActionRowContent icon={icon} label={title} chevron />
+      </DrawerTrigger>
+      <SettingsPopup initialFocus={heading} finalFocus={trigger}>
+        <SettingsContent data={data} section={section} heading={heading} saving={saving} onSessionLost={onSessionLost} />
+      </SettingsPopup>
+    </Drawer>
+  );
+}
+
+function SettingsContent({ section, heading, saving, data, onSessionLost }: {
+  data: ProfileSettings;
+  section: SettingsSection;
+  heading: RefObject<HTMLHeadingElement | null>;
+  saving: RefObject<boolean>;
+  onSessionLost: () => void;
+}) {
+  const [step, setStep] = useState<Step>(listStep);
+  const { settings, setSettings } = data;
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const active = useRef(true);
+
+  useEffect(() => {
+    active.current = true;
+    return () => { active.current = false; };
+  }, []);
 
   useLayoutEffect(() => {
     heading.current?.focus({ preventScroll: true });
@@ -163,19 +175,13 @@ function SettingsContent({ section, heading, saving, onSessionLost }: {
 
   const listing = step.kind === "list";
   const removing = step.kind === "delete-address" || step.kind === "delete-payment";
-  const description = listing ? sections[section].description : step.kind === "delete-address" ? step.address.address
+  const description = step.kind === "delete-address" ? step.address.address
     : step.kind === "delete-payment" ? paymentMethods[step.method] : undefined;
 
   return (
-    <DrawerPanel className={storefrontStyles.aboutAuthPanel} scrollFade={false}>
-      <div className={cn(storefrontStyles.aboutAuthHeading, styles.heading)}>
-        {!listing && <Button type="button" size="icon" variant="secondary" className={styles.back}
-          aria-label="К списку" disabled={busy} onClick={() => show(listStep)}><ArrowLeft aria-hidden="true" /></Button>}
-        <DrawerClose aria-label="Закрыть" disabled={busy}
-          render={<Button variant="secondary" size="icon" className={styles.close} />}><X aria-hidden="true" /></DrawerClose>
-        <DrawerTitle ref={heading} tabIndex={-1} className={storefrontStyles.aboutAuthTitle}>{stepTitle(step, section)}</DrawerTitle>
-        {description && <DrawerDescription className={storefrontStyles.aboutAuthDescription}>{description}</DrawerDescription>}
-      </div>
+    <SettingsPanel title={stepTitle(step, section)} heading={heading} description={description}
+      back={!listing && <Button type="button" size="icon" variant="secondary" className={styles.back}
+        aria-label="К списку" disabled={busy} onClick={() => show(listStep)}><ArrowLeft aria-hidden="true" /></Button>}>
       {settings ? listing ? (
         <SettingsList section={section} settings={settings} show={show} />
       ) : (
@@ -188,20 +194,13 @@ function SettingsContent({ section, heading, saving, onSessionLost }: {
           </Button>
           <Button type="button" variant="ghost" disabled={busy} onClick={() => show(listStep)}>Отмена</Button>
         </form>
-      ) : error ? (
-        <div className={storefrontStyles.aboutAuthForm}>
-          <p className={storefrontStyles.aboutAuthError} role="alert">{error}</p>
-          <Button variant="outline" onClick={() => { setError(""); setAttempt((value) => value + 1); }}>Повторить</Button>
-        </div>
       ) : (
-        <>
-          <p className="sr-only" role="status">Загружаем настройки…</p>
-          <div className={cn(storefrontStyles.aboutAuthForm, skeletonStyles.delayed)} aria-hidden="true">
-            <Skeleton className={styles.placeholder} />
-          </div>
-        </>
+        <div className={storefrontStyles.aboutAuthForm}>
+          <p className={storefrontStyles.aboutAuthError} role="alert">{data.error}</p>
+          <Button variant="outline" onClick={data.retry}>Повторить</Button>
+        </div>
       )}
-    </DrawerPanel>
+    </SettingsPanel>
   );
 }
 
@@ -218,7 +217,7 @@ function SettingsList({ section, settings, show }: { section: SettingsSection; s
 
   return (
     <div className={storefrontStyles.aboutAuthForm}>
-      {entries.length ? (
+      {entries.length > 0 && (
         <ul className={styles.list}>
           {entries.map(({ id, label, detail, edit, remove }) => (
             <li className={styles.card} key={id}>
@@ -238,7 +237,7 @@ function SettingsList({ section, settings, show }: { section: SettingsSection; s
             </li>
           ))}
         </ul>
-      ) : <p className={styles.empty}>{addresses ? "Пока нет сохранённых адресов." : "Пока нет сохранённых способов оплаты."}</p>}
+      )}
       {(addresses || entries.length < paymentMethodIds.length) && (
         <Button type="button" className={storefrontStyles.aboutAuthSubmit}
           onClick={() => show(addresses ? { kind: "address" } : { kind: "payment" })}>

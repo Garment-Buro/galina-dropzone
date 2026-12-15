@@ -2,7 +2,8 @@
 
 import Image from "next/image";
 
-import type { HardwareVariant } from "@/lib/gb-constructor/types";
+import { TEXT_FONTS } from "@/lib/gb-constructor/utils/textDecoration";
+import type { HardwareVariant, TextDecoration } from "@/lib/gb-constructor/types";
 
 import styles from './DecorationOptionCard.module.css';
 
@@ -91,4 +92,26 @@ export function UploadDecorationCard({
             </span>
         </button>
     );
+}
+
+export function TextOptionCards({ onAdd }: { onAdd: (fontId: TextDecoration["fontId"], editable: boolean) => void }) {
+    return <>
+        <button
+            type="button"
+            onClick={() => onAdd("manrope", true)}
+            className={styles.card}
+            aria-label="Добавить поле для текста покупателя"
+            data-tour="customer"
+        >
+            <span className={`${styles.uploadPlus} ${styles.customerPlus}`}>+</span>
+            <span className={styles.name}>Клиент</span>
+        </button>
+        {TEXT_FONTS.map(font => (
+            <button type="button" className={styles.card} key={font.id} onClick={() => onAdd(font.id, false)}
+                aria-label={`Добавить текст · ${font.label}`}>
+                <span className={styles.fontSample} style={{ fontFamily: font.family, fontWeight: font.weight }}>Аа</span>
+                <span className={styles.fontName}>{font.label}</span>
+            </button>
+        ))}
+    </>;
 }

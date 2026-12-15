@@ -63,12 +63,6 @@
     text-edge: cap;
 }
 
-.sizeButtonElevated {
-    position: fixed;
-    z-index: 2147483647;
-    margin: 0;
-}
-
 .sizeIcon {
     width: clamp(15px, 3.2vw, 20px);
     height: clamp(11px, 2.35vw, 15px);

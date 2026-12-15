@@ -1,3 +1,5 @@
+@import "./text-fonts.css";
+
 html:has([data-gb-constructor]) {
     background: #fff;
     --font-manrope: "Manrope Variable", Arial, sans-serif;

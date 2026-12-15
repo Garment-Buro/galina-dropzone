@@ -33,7 +33,7 @@ function sizeCatalog(product: Product, colors: readonly ColorOption[], remaining
         size,
         color: name,
         color_hex: hex,
-        stock_quantity: remaining,
+        stock_quantity: Math.min(remaining,product.stockBySize?.[size] ?? remaining),
         width_cm: known?.width_cm ?? null,
         height_cm: known?.height_cm ?? null,
         images: [],
@@ -55,7 +55,7 @@ export function ProductFitDialog({ open, onClose, onSave, trigger, product, colo
   originalColor: GarmentColor;
   remaining: number;
 }) {
-  const sizeOnly = product.modelId === "rhinestone-denim";
+  const hideSleeves = product.modelId === "rhinestone-denim";
   const catalog = useMemo(() => sizeCatalog(product, colors, remaining), [product, colors, remaining]);
   const colorName = colors.find(option => option.id === color)?.name ?? null;
   const initialFit = fit && { ...createDefaultFit(size, getProductDimensions(catalog, size, colorName)), ...fit };
@@ -68,7 +68,7 @@ export function ProductFitDialog({ open, onClose, onSave, trigger, product, colo
           <Dialog.Popup className={styles.fitPopup} aria-label="Настройка посадки" finalFocus={trigger}>
             <SizeFitModal
               embedded
-              sizeOnly={sizeOnly}
+              hideSleeves={hideSleeves}
               product={catalog}
               productImageSrc={product.image}
               selectedSize={size}
@@ -83,7 +83,7 @@ export function ProductFitDialog({ open, onClose, onSave, trigger, product, colo
                 const garmentColor = colors.find(option => option.name === selectedColor);
                 const garmentSize = product.sizes.find(option => option === selectedSize);
                 if (garmentSize && garmentColor) {
-                  onSave(garmentSize, garmentColor.id, sizeOnly ? undefined : { sleeveMode, lengthCm, widthCm });
+                  onSave(garmentSize, garmentColor.id, { sleeveMode: hideSleeves ? "standard" : sleeveMode, lengthCm, widthCm });
                 }
               }}
             />

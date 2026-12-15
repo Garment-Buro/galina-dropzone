@@ -9,13 +9,9 @@ import { ActionRowContent } from "@/components/ui/profile-ui";
 import profile from "@/components/ui/profile.module.css";
 import { api, ApiRequestError } from "@/lib/api";
 import { routes, type CustomerOrder } from "@/lib/contracts";
-import { customerOrderShortNumber, customerOrderStatusLabels, formatCustomerDate } from "@/lib/customer-orders";
+import { customerOrderShortNumber, recentCustomerUpdates, formatCustomerDate } from "@/lib/customer-orders";
 import { cn } from "@/lib/utils";
 import styles from "./profile.module.css";
-
-function orderUpdateTime(order: CustomerOrder) {
-  return order.fulfillment.updatedAt ?? order.paidAt ?? order.createdAt;
-}
 
 export function CustomerOrderUpdates({ orders, enabled, inDrawer = false }: {
   orders: readonly CustomerOrder[];
@@ -26,18 +22,17 @@ export function CustomerOrderUpdates({ orders, enabled, inDrawer = false }: {
   if (!enabled) return <p className={emptyClass}>Обновления заказов выключены.</p>;
   if (!orders.length) return <p className={emptyClass}>{inDrawer ? "Пока уведомлений нет" : "Пока нет обновлений."}</p>;
 
-  const recentOrders = [...orders].sort((a, b) => orderUpdateTime(b).localeCompare(orderUpdateTime(a))).slice(0, 10);
+  const updates = recentCustomerUpdates(orders);
   return (
     <ul className={cn(styles.profileRows, inDrawer && "[--cabinet-nav-active:var(--muted)]")}>
-      {recentOrders.map((order) => {
-        const time = orderUpdateTime(order);
-        const link = <Link href={routes.customerOrder(order.id)} />;
+      {updates.map(({ orderId, id, time, title, detail }) => {
+        const link = <Link href={routes.customerOrder(orderId)} />;
         return (
-          <li key={order.id}>
+          <li key={orderId + "-" + id}>
             <Button variant="ghost" className={profile.actionRow}
               render={inDrawer ? <DrawerClose render={link} nativeButton={false} role="link" /> : link}>
-              <ActionRowContent icon={Bell} label={customerOrderStatusLabels[order.fulfillment.stage]}
-                detail={<>{customerOrderShortNumber(order.id)} · <time dateTime={time}>{formatCustomerDate(time)}</time></>}
+              <ActionRowContent icon={Bell} label={title}
+                detail={<>{detail && <span className="block">{detail}</span>}{customerOrderShortNumber(orderId)} · <time dateTime={time}>{formatCustomerDate(time)}</time></>}
                 chevron
               />
             </Button>

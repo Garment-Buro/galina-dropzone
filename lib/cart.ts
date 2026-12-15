@@ -19,10 +19,23 @@ function scheduleCartRemoval(items: CartEntry[]) {
   }
 }
 
+// The author's one-off sample lives in this tab only, leaving their shopping bag intact.
+function currentCart() {
+  const sample = location.pathname === "/checkout" && new URLSearchParams(location.search).get("sample");
+  return sample ? {storage:sessionStorage,key:storageKey+"-sample-"+sample} : {storage:localStorage,key:storageKey};
+}
+
+export function startSample(selection:PurchaseSelection,display:CartPresentation) {
+  const id = crypto.randomUUID();
+  sessionStorage.setItem(storageKey+"-sample-"+id,JSON.stringify([{id,selection,...display,quantity:1}]));
+  return "/checkout?sample="+id;
+}
+
 export function getCart(): CartEntry[] {
   let items: CartEntry[];
   try {
-    const stored: unknown = JSON.parse(localStorage.getItem(storageKey) ?? "[]");
+    const {storage,key} = currentCart();
+    const stored: unknown = JSON.parse(storage.getItem(key) ?? "[]");
     items = Array.isArray(stored) ? stored : [];
   } catch {
     return [];
@@ -43,7 +56,8 @@ export function getCart(): CartEntry[] {
 }
 
 export function saveCart(items: CartEntry[]) {
-  localStorage.setItem(storageKey, JSON.stringify(items));
+  const {storage,key} = currentCart();
+  storage.setItem(key, JSON.stringify(items));
   scheduleCartRemoval(items);
   window.dispatchEvent(new Event(cartChanged));
 }

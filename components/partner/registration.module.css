@@ -240,8 +240,21 @@
 
 .choiceIcon { width: 1.6em; height: 1.6em; }
 .statusNote { margin-top: .25em; }
+.statusNote .note { font-size: clamp(.75rem, 3.25cqi, 1rem); }
+.statusNote .note > div {
+  min-width: 0;
+  display: flex;
+  gap: .45em;
+  white-space: nowrap;
+}
+.statusNote .note span {
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  color: var(--foreground);
+}
 
-.verificationChoices { gap: .45em; }
+.verificationChoices { --progress: #ff802e; --selection-tint: #fff0e4; --selection-border: #fae1ce; gap: .45em; }
 .verificationChoices legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .verificationChoices .choiceText { font-size: .875em; }
 .verificationChoices .choice input { width: 1.125em; height: 1.125em; }

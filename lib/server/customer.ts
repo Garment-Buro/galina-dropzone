@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
+import type { CheckoutDetails } from "@/lib/checkout";
+import { checkoutStore } from "@/lib/server/checkout-store";
 import type {
   CustomerAddress, CustomerAddressInput, CustomerConfiguration, CustomerPaymentChange, CustomerSettings, CustomerPreferences, PurchaseSelection,
 } from "@/lib/contracts";
@@ -14,18 +16,51 @@ type PreferenceRow = {
 type ConfigurationRow = Omit<CustomerConfiguration, "selection"> & { selection: string };
 
 function readSettings(db: DatabaseSync, ownerId: string): CustomerSettings {
-  const addresses = db.prepare("SELECT id, label, address FROM customer_addresses WHERE owner_id = ? ORDER BY rowid")
-    .all(ownerId) as unknown as CustomerAddress[];
+  checkoutStore(db);
+  const rows = db.prepare(`SELECT a.id, a.label, a.address, d.destination FROM customer_addresses a
+    LEFT JOIN checkout_destinations d ON d.address_id = a.id WHERE a.owner_id = ? ORDER BY a.rowid`)
+    .all(ownerId) as unknown as (Omit<CustomerAddress, "destination"> & { destination: string | null })[];
+  const addresses = rows.map(({ destination, ...address }) => destination
+    ? { ...address, destination: JSON.parse(destination) as CustomerAddress["destination"] } : address);
+  const contact = db.prepare(`SELECT name,phone FROM checkout_contacts WHERE owner_id=?
+    UNION ALL SELECT name,'' AS phone FROM partner_credentials WHERE partner_id=? AND trim(name)<>'' LIMIT 1`)
+    .get(ownerId, ownerId) as CustomerSettings["contact"];
   const preferences = db.prepare("SELECT preferred_payment, order_notifications FROM customer_preferences WHERE owner_id = ?")
     .get(ownerId) as PreferenceRow | undefined;
   const methods = db.prepare("SELECT method FROM customer_payment_methods WHERE owner_id = ? ORDER BY rowid")
     .all(ownerId) as { method: CustomerSettings["savedPaymentMethods"][number] }[];
   return {
     addresses,
+    contact,
     savedPaymentMethods: methods.map(({ method }) => method),
     preferredPayment: preferences?.preferred_payment ?? null,
     orderNotifications: preferences ? Boolean(preferences.order_notifications) : true,
   };
+}
+
+// Keep the recipient snapshot on the order even for a gift. Only the owner's
+// own details are eligible for automatic completion of their address book.
+export function rememberCheckout(db: DatabaseSync, ownerId: string, checkout: CheckoutDetails) {
+  if (!checkout.remember) return;
+  checkoutStore(db);
+  db.prepare("INSERT OR IGNORE INTO customer_payment_methods (owner_id, method) VALUES (?, ?)").run(ownerId, checkout.payment);
+  db.prepare(`INSERT INTO customer_preferences(owner_id, preferred_payment) VALUES (?, ?)
+    ON CONFLICT(owner_id) DO UPDATE SET preferred_payment = COALESCE(preferred_payment, excluded.preferred_payment)`)
+    .run(ownerId, checkout.payment);
+  if (checkout.anotherRecipient) return;
+  db.prepare(`INSERT OR IGNORE INTO checkout_contacts(owner_id,name,phone)
+    VALUES(?, COALESCE((SELECT NULLIF(trim(name),'') FROM partner_credentials WHERE partner_id=?),?), ?)`)
+    .run(ownerId, ownerId, checkout.recipient.name, checkout.recipient.phone);
+  const address = checkout.deliveryAddress;
+  const pickup = checkout.delivery.method === "pickup";
+  const label = (pickup ? "СДЭК · " : "") + (checkout.city?.city ?? "Адрес доставки");
+  const duplicate = db.prepare(`SELECT id FROM customer_addresses WHERE owner_id=? AND address=?`).get(ownerId, address);
+  const id = duplicate?.id ?? randomUUID();
+  if (!duplicate) db.prepare("INSERT INTO customer_addresses (id, owner_id, label, address) VALUES (?, ?, ?, ?)")
+    .run(id, ownerId, label.slice(0, 60), address);
+  if (checkout.city) db.prepare("INSERT OR IGNORE INTO checkout_destinations(address_id,destination) VALUES(?,?)").run(
+    id, JSON.stringify({ city: checkout.city, ...(checkout.delivery.method === "pickup"
+      ? { pointCode: checkout.delivery.pointCode } : { street: checkout.delivery.address }) }));
 }
 
 export function getCustomerSettings(ownerId: string) {
@@ -42,6 +77,9 @@ export function saveCustomerAddress(ownerId: string, { id, label, address }: Cus
         .get(ownerId, label, address, id);
       if (duplicate) throw new RequestError("Такой адрес уже сохранён.", 409);
 
+      // Editing free text invalidates the previously verified carrier endpoint.
+      checkoutStore(db).prepare(`DELETE FROM checkout_destinations WHERE address_id=? AND EXISTS
+        (SELECT 1 FROM customer_addresses WHERE id=? AND address<>?)`).run(id,id,address);
       db.prepare("UPDATE customer_addresses SET label = ?, address = ? WHERE owner_id = ? AND id = ?")
         .run(label, address, ownerId, id);
     } else {
@@ -62,6 +100,11 @@ export function deleteCustomerAddress(ownerId: string, id: string) {
 }
 
 function savePreferences(db: DatabaseSync, ownerId: string, { preferredPayment, orderNotifications }: CustomerPreferences) {
+  if (!orderNotifications) {
+    db.prepare(`UPDATE fulfillment_mail SET state='skipped' WHERE state IN ('pending','retry')
+      AND event_id IN (SELECT h.id FROM fulfillment_history h JOIN orders o ON h.order_id=o.id
+        WHERE o.buyer_partner_id=?)`).run(ownerId);
+  }
   db.prepare(`
     INSERT INTO customer_preferences (owner_id, preferred_payment, order_notifications) VALUES (?, ?, ?)
     ON CONFLICT (owner_id) DO UPDATE SET

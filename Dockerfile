@@ -5,6 +5,8 @@ ENV NEXT_TELEMETRY_DISABLED=1
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY . .
+# The tile host is public and is folded into the browser bundle at build time.
+ARG NEXT_PUBLIC_DROPZONE_MAP_TILES
 RUN DROPZONE_STANDALONE=1 npm run build
 
 FROM node:24-bookworm-slim AS runtime

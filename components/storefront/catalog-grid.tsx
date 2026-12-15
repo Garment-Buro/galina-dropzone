@@ -1,5 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
+import { ModelPickerLink } from "@/components/gb-constructor/ModelPicker";
 import { catalog } from "@/lib/catalog";
 import { routes, type Product } from "@/lib/contracts";
 import { formatMoney } from "@/lib/utils";
@@ -54,10 +55,10 @@ export function CatalogGrid() {
       <CatalogHeader count={homeProducts.length} />
       <ul className={styles.catalogGrid}>
         <li className={`${styles.catalogTile} ${styles.catalogCreateTile}`}>
-          <Link href={routes.constructor} className={`${styles.tileLink} ${styles.createTile}`}>
+          <ModelPickerLink className={`${styles.tileLink} ${styles.createTile}`}>
             <StorefrontIcon name="catalog-plus" />
             <span>Создать вещь</span>
-          </Link>
+          </ModelPickerLink>
         </li>
         {homeProducts.map((product) => <CatalogProductTile key={product.slug} product={product} />)}
       </ul>

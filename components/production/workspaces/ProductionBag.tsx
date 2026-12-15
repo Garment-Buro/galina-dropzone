@@ -1,0 +1,262 @@
+/* eslint-disable @next/next/no-img-element -- order snapshots and generated QR */
+'use client';
+import { useState } from 'react';
+import {
+    PiCaretDown,
+    PiChatCircleDots,
+    PiPackage,
+    PiPrinter,
+} from 'react-icons/pi';
+import {
+    labels,
+    stateLabels,
+    type Employee,
+    type Project,
+    type SendCommand,
+    type Station,
+} from '@/lib/production/types';
+import {
+    canAct,
+    currentStage,
+    orderBlocked,
+    safeImage,
+} from '@/lib/production/workflow';
+import { BagActions } from '../BagActions';
+import { ProductionUnit } from '../ProductionUnit';
+import { ProductionViews } from './ProductionViews';
+import { ProductionJournal } from './ProductionJournal';
+import { ProductionTechCard } from './ProductionTechCard';
+import type { PrintTarget } from '../PrintSheet';
+import { thingsCount } from '@/lib/production/workspaces';
+import styles from './ProductionFlow.module.css';
+
+export function ProductionBag({
+    project,
+    employee,
+    station,
+    busy,
+    send,
+    print,
+    printing,
+    requestedUnit,
+}: {
+    project: Project;
+    employee: Employee;
+    station: Station;
+    busy: boolean;
+    send: SendCommand;
+    print: (target: PrintTarget) => void;
+    printing: boolean;
+    requestedUnit?: number | null;
+}) {
+    const [opened, setOpened] = useState<number | null>(
+        requestedUnit ??
+            (project.units.length === 1 ? project.units[0]?.id : null),
+    );
+    const blocked = orderBlocked(project);
+    const wide =
+        station === 'tech' || station === 'dtf' || station === 'packing';
+    const localStations = canAct(employee.stations, station) ? [station] : [];
+    const qr = `/api/qr-code?surface=production&size=256&path=${encodeURIComponent(project.public_token ? `/production/label?token=${project.public_token}` : `/production?project=${project.project_id}`)}`;
+    return (
+        <div className={styles.bagBody}>
+            <div className={styles.bagSummary}>
+                <div>
+                    <h2>Мешок {project.customer}</h2>
+                    <p>
+                        Заказ №{project.order_id} ·{' '}
+                        {thingsCount(project.units_count)}
+                    </p>
+                    <div className={styles.meta}>
+                        <span>
+                            Статус
+                            <strong>
+                                {
+                                    stateLabels[
+                                        project.display_state || project.state
+                                    ]
+                                }
+                            </strong>
+                        </span>
+                    </div>
+                    {(station === 'dtf' || station === 'cut') &&
+                        canAct(employee.stations, station) && (
+                            <button
+                                disabled={
+                                    busy ||
+                                    printing ||
+                                    !project.units.every(
+                                        (u) => u.specification,
+                                    ) ||
+                                    (project.flow_version === 2 &&
+                                        (station === 'cut'
+                                            ? !project.units.some(
+                                                  (u) => u.public_token,
+                                              )
+                                            : !project.units.some(
+                                                  (unit) =>
+                                                      unit.dtf_ready &&
+                                                      unit.public_token,
+                                              )))
+                                }
+                                onClick={() => print('units')}
+                            >
+                                <PiPrinter />
+                                {printing
+                                    ? 'Готовим…'
+                                    : 'Печать QR мешков изделий'}
+                            </button>
+                        )}
+                </div>
+                {wide &&
+                    (project.flow_version !== 2 || project.public_token) && (
+                        <div className={styles.qr}>
+                            <img
+                                src={qr}
+                                alt={`QR мешка заказа ${project.order_id}`}
+                                width={112}
+                                height={112}
+                            />
+                            <strong>QR мешка заказа</strong>
+                            <small>Мешок №{project.order_id}</small>
+                        </div>
+                    )}
+            </div>
+            {blocked && (
+                <p className={styles.error} role="alert">
+                    Заказ заблокирован для работы. Проверьте оплату и статус
+                    заказа у технолога.
+                </p>
+            )}
+            {!canAct(employee.stations, station) && (
+                <p className={styles.callout}>
+                    Просмотр участка. Изменения доступны сотрудникам этого
+                    участка.
+                </p>
+            )}
+            {project.units.filter(unit => station !== 'dtf' || Boolean(unit.requires_dtf || unit.specification?.print_file_ids.length)).map((unit) => {
+                const rawComment = unit.source.customization?.comment;
+                const comment = typeof rawComment === 'string' ? rawComment.trim() : '';
+                const stage = currentStage(unit);
+                const image = safeImage(unit.source.image);
+                const isOpen = opened === unit.id;
+                return (
+                    <section
+                        className={styles.item}
+                        key={unit.id}
+                        data-problem={!!unit.issue}
+                    >
+                        <button
+                            className={styles.itemToggle}
+                            onClick={() => setOpened(isOpen ? null : unit.id)}
+                            aria-expanded={isOpen}
+                            data-open={isOpen}
+                        >
+                            <span className={styles.thumb}>
+                                {image ? (
+                                    <img src={image} alt="" />
+                                ) : (
+                                    <PiPackage aria-hidden />
+                                )}
+                                <b>
+                                    {unit.number}/{project.units_count}
+                                </b>
+                            </span>
+                            <span>
+                                <strong>
+                                    {unit.source.title} · {unit.source.size}
+                                </strong>
+                                <small>
+                                    {unit.source.color}
+                                    {unit.source.sku
+                                        ? ` · ${unit.source.sku}`
+                                        : ''}
+                                </small>
+                                <em
+                                    className={styles.pill}
+                                    data-tone={
+                                        unit.issue
+                                            ? 'bad'
+                                            : !stage && unit.specification
+                                              ? 'good'
+                                              : 'work'
+                                    }
+                                >
+                                    {unit.issue
+                                        ? 'Проблема'
+                                        : stage
+                                          ? unit.lane
+                                              ? stateLabels[unit.lane]
+                                              : labels[stage]
+                                          : unit.specification
+                                            ? 'Готово'
+                                            : 'Нужна техкарта'}
+                                </em>
+                            </span>
+                            <PiCaretDown aria-hidden />
+                        </button>
+                        <div className={styles.bagComment} data-empty={!comment}>
+                            <PiChatCircleDots aria-hidden />
+                            <div>
+                                <strong>Комментарий к вещи</strong>
+                                <p>{comment || 'Комментарий не оставлен'}</p>
+                            </div>
+                        </div>
+                        {isOpen && (
+                            <div className={styles.itemBody} data-wide={wide && station !== 'tech'}>
+                                {wide ? (
+                                    <>
+                                        <ProductionUnit
+                                            key={`${unit.id}-${project.version}-${station}`}
+                                            unit={unit}
+                                            project={project}
+                                            station={station}
+                                            stations={localStations}
+                                            send={send}
+                                            busy={busy || blocked}
+                                            print={print}
+                                        />
+                                        {station !== 'tech' && <ProductionViews
+                                            unit={unit}
+                                            compact={
+                                                station === 'dtf'
+                                            }
+                                            station={station}
+                                        />}
+                                    </>
+                                ) : (
+                                    <>
+                                        <ProductionTechCard unit={unit} />
+                                        <ProductionUnit
+                                            key={`${unit.id}-${project.version}-${station}`}
+                                            unit={unit}
+                                            project={project}
+                                            station={station}
+                                            stations={localStations}
+                                            send={send}
+                                            busy={busy || blocked}
+                                        />
+                                    </>
+                                )}
+                            </div>
+                        )}
+                    </section>
+                );
+            })}
+            {['tech', 'dtf', 'kit', 'packing', 'shipping'].includes(station) && (
+                <BagActions
+                    key={`${project.project_id}-${station}`}
+                    project={project}
+                    stations={localStations}
+                    send={send}
+                    busy={busy || blocked}
+                    print={() => print('bag')}
+                    printing={printing}
+                />
+            )}
+            {['tech', 'kit', 'packing'].includes(station) && (
+                <ProductionJournal project={project} />
+            )}
+        </div>
+    );
+}

@@ -1,3 +1,4 @@
+import { DesignViewer } from "./design-viewer";
 import { Minus, Plus, Trash2 } from "lucide-react";
 import { GarmentPhoto } from "@/components/commerce/garment-photo";
 import { Button } from "@/components/ui/button";
@@ -49,6 +50,7 @@ export function OrderLines({
         return (
           <li key={item.id} className={lineLayout}>
             <div className={linePhoto}>
+              <DesignViewer image={item.image} name={item.name} className="absolute inset-0 size-full cursor-zoom-in">
               <GarmentPhoto
                 src={item.image}
                 alt=""
@@ -56,11 +58,12 @@ export function OrderLines({
                 originalColor={model?.defaultColor ?? item.color}
                 className="absolute inset-0 size-full object-contain p-2"
               />
+              </DesignViewer>
             </div>
             <div className={lineDetails}>
               <h2 className="font-extrabold">{item.name}</h2>
               <p className="text-xs text-muted-foreground">{color?.name} · Размер {size}</p>
-              {fit && <p className="text-xs text-muted-foreground">{formatPurchaseFit(fit)}</p>}
+              {fit && <p className="text-xs text-muted-foreground">{formatPurchaseFit(fit, model?.id)}</p>}
               {item.inscription && <p className="text-xs text-muted-foreground">Надпись «{item.inscription}»</p>}
               <p className="text-xs font-semibold text-muted-foreground">{formatMoney(item.price)} за шт.</p>
             </div>

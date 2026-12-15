@@ -1,0 +1,8 @@
+.operations, .operations fieldset { display: grid; min-width: 0; gap: .75rem; overflow-wrap: anywhere; }
+.operations fieldset > div { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .5rem; }
+.operations label { display: grid; gap: .2rem; font-size: .8rem; }
+.operations fieldset input { min-height: 40px; padding: .5rem .75rem; border: 1px solid #dedbe0; border-radius: 10px; }
+.operations .warning { color: #a53d2a; }
+.operations details summary { cursor: pointer; font-weight: 600; }
+.operations details p { padding-block: .5rem; border-bottom: 1px solid #eeecea; }
+

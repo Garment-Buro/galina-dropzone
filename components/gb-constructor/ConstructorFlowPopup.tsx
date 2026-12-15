@@ -1,11 +1,13 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import { Popup } from "@/components/gb-constructor/Popup";
 
 import styles from './ConstructorFlowPopup.module.css';
 
 type ConstructorExitPopupProps = {
     isOpen: boolean;
+    toHome: boolean;
     onClose: () => void;
     onLeave: () => void;
     onSave: () => void;
@@ -44,7 +46,26 @@ const ExitPopupButton = ({
     </button>
 );
 
-export function ConstructorExitPopup({ isOpen, onClose, onLeave, onSave }: ConstructorExitPopupProps) {
+export function ConstructorExitPopup({ isOpen, toHome, onClose, onLeave, onSave }: ConstructorExitPopupProps) {
+    const leaveFrame = useRef<number | null>(null);
+
+    useEffect(() => () => {
+        if (leaveFrame.current !== null) cancelAnimationFrame(leaveFrame.current);
+    }, []);
+
+    function confirmLeave() {
+        if (leaveFrame.current !== null) return;
+        onClose();
+        // Let Safari paint the top edge without the fixed backdrop and body lock
+        // for one frame before the router replaces the page.
+        leaveFrame.current = requestAnimationFrame(() => {
+            leaveFrame.current = requestAnimationFrame(() => {
+                leaveFrame.current = null;
+                onLeave();
+            });
+        });
+    }
+
     if (!isOpen) return null;
 
     return (
@@ -68,7 +89,7 @@ export function ConstructorExitPopup({ isOpen, onClose, onLeave, onSave }: Const
                     Сохранить в личном кабинете?
                 </p>
                 <ExitPopupButtons>
-                    <ExitPopupButton onClick={onLeave}>В КАБИНЕТ</ExitPopupButton>
+                    <ExitPopupButton onClick={confirmLeave}>{toHome ? "НА ГЛАВНУЮ" : "В КАБИНЕТ"}</ExitPopupButton>
                     <ExitPopupButton onClick={onSave}>СОХРАНИТЬ</ExitPopupButton>
                 </ExitPopupButtons>
             </div>

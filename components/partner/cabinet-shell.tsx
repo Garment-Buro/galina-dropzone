@@ -158,7 +158,7 @@ function CabinetHeader({ back, backLink: BackLink = Link, actions, loading }: {
   );
 }
 
-export function CabinetShell({ title, hideTitle, back, profileCurrent, section, data, preview = false, loading, children }: {
+export function CabinetShell({ title, hideTitle, back, profileCurrent, section, data, externalRoute = false, preview = false, loading, children }: {
   title: string;
   hideTitle?: boolean;
   back?: CabinetBack;
@@ -166,6 +166,7 @@ export function CabinetShell({ title, hideTitle, back, profileCurrent, section, 
   section?: CabinetSection;
   data?: PartnerDashboard;
   preview?: boolean;
+  externalRoute?: boolean;
   loading?: "cabinet" | "standalone";
   children: ReactNode;
 }) {
@@ -177,14 +178,14 @@ export function CabinetShell({ title, hideTitle, back, profileCurrent, section, 
       </CabinetHeaderLink>
     ) : <CabinetNotifications unreadCount={data?.unreadNotificationCount} />}
     <CabinetHeaderLink label="Профиль" current={profileCurrent}
-      href={preview ? partnerEmailHref("profile") : routes.partnerProfile} useCabinetHistory={!preview}>
+      href={preview ? partnerEmailHref("profile") : routes.partnerProfile} useCabinetHistory={!preview && !externalRoute}>
       <UserRound aria-hidden="true" />
     </CabinetHeaderLink>
   </>);
 
   return (
     <CabinetFrame title={title} hideTitle={hideTitle} back={back} actions={actions} section={section}
-      tabs={showNavigation ? partnerNavigation : undefined} loading={loading} useCabinetHistory>
+      tabs={showNavigation ? partnerNavigation : undefined} loading={loading} useCabinetHistory={!externalRoute}>
       {children}
     </CabinetFrame>
   );

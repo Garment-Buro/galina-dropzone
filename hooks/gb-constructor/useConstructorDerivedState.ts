@@ -87,7 +87,7 @@ export const useConstructorDerivedState = ({
         };
     }, [displayActiveImageSrc, product]);
     const visibleCustomDecorations = useMemo(
-        () => customDecorations.filter((decoration) => decoration.categoryId === selectedCategory),
+        () => customDecorations.filter((decoration) => !decoration.text && decoration.categoryId === selectedCategory),
         [customDecorations, selectedCategory],
     );
     const currentVariants = useMemo(

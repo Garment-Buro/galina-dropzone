@@ -124,7 +124,7 @@ export function CustomerWardrobeView({ orders, configurations, filter, onDelete 
       ) : filter === "created" ? (
         <CustomerEmpty variant="configuration" title="Пока нет конфигураций"
           description="Сохрани свою версию вещи в конструкторе, чтобы вернуться к ней позже."
-          action={{ href: routes.constructor, label: "Настроить вещь", variant: "secondary" }} />
+          action={{ href: routes.product("atelier-collaba"), label: "Настроить вещь", variant: "secondary" }} />
       ) : (
         <CustomerEmpty variant={filter === "purchased" ? "purchases" : "wardrobe"}
           title={filter === "purchased" ? "Пока нет покупок" : "Шкаф пока пуст"}

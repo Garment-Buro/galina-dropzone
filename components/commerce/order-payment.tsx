@@ -7,8 +7,9 @@ import { OrderLines, OrderLinesSkeleton } from "@/components/commerce/order-line
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import skeletonStyles from "@/components/ui/skeleton.module.css";
-import { api } from "@/lib/api";
-import { paymentMethods, pickupPoint } from "@/lib/checkout";
+import { api, checkoutRequest } from "@/lib/api";
+import type { PaymentInfo } from "@/lib/server/checkout-payment";
+import { formatDeliveryTime, paymentMethods, pickupPoint } from "@/lib/checkout";
 import { routes, type Order } from "@/lib/contracts";
 import { formatMoney } from "@/lib/utils";
 
@@ -51,37 +52,72 @@ function OrderPaymentSkeleton() {
   );
 }
 
-export function OrderPayment({ id }: { id: string }) {
+export function OrderPayment({ id, reservationMinutes }: { id: string; reservationMinutes: number }) {
   const [order, setOrder] = useState<Order>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [retry, setRetry] = useState(0);
   const [inCabinet, setInCabinet] = useState(false);
+  const [payment, setPayment] = useState<PaymentInfo>();
+  const [checking, setChecking] = useState(true);
+  const [refunded, setRefunded] = useState(0);
+  const [cancelled, setCancelled] = useState(false);
+  const [deadline, setDeadline] = useState(0);
+  const [expired, setExpired] = useState(false);
+  const demo = order?.checkout?.mode === "demo";
+  const test = order?.checkout?.mode === "sandbox" || demo;
   const paying = useRef(false);
   const paid = order?.status === "paid";
 
   useEffect(() => {
     let active = true;
+    setChecking(true);
     const operation = new AbortController();
-    api.getOrder(id).then(({ order }) => {
-      if (active) setOrder(order);
-    }).catch((failure: unknown) => {
+    void (async () => {
+      const customer = await api.customerOrder(id, operation.signal).catch(() => undefined);
+      const current = customer ?? await api.getOrder(id);
+      if (!active) return;
+      setOrder(current.order);
+      if (!customer) return;
+      setInCabinet(true);
+      setCancelled(customer.order.fulfillment.stage === "cancelled");
+      setRefunded(customer.order.fulfillment.refunded ?? 0);
+      setDeadline(Date.parse(customer.order.createdAt) + reservationMinutes * 60_000);
+      if (current.order.checkout?.mode && current.order.checkout.mode !== "demo" && current.order.status !== "paid") {
+        const { payment } = await checkoutRequest<{ payment: PaymentInfo }>("payments/refresh", { id }, "POST", operation.signal);
+        if (!active) return;
+        setPayment(payment);
+        if (payment.status === "paid") setOrder({ ...current.order, status: "paid" });
+      }
+    })().catch((failure: unknown) => {
       if (active) setError(failure instanceof Error ? failure.message : "Не удалось загрузить заказ.");
-    });
-    void api.customerOrder(id, operation.signal).then(() => {
-      if (active) setInCabinet(true);
-    }).catch(() => { if (active) setInCabinet(false); });
+    }).finally(() => { if (active) setChecking(false); });
     return () => { active = false; operation.abort(); };
-  }, [id, retry]);
+  }, [id, retry, reservationMinutes]);
+
+  useEffect(() => {
+    if (!deadline || paid) return;
+    if (Date.now() >= deadline) { setExpired(true); return; }
+    const timer = setTimeout(() => setExpired(true), deadline - Date.now());
+    return () => clearTimeout(timer);
+  }, [deadline, paid]);
 
   async function pay() {
-    if (!order || paid || paying.current) return;
+    if (!order || paid || cancelled || expired || checking || paying.current) return;
     paying.current = true;
     setBusy(true);
     setError("");
     try {
-      const response = await api.payOrder(order.id);
-      setOrder(response.order);
+      if (demo) {
+        const response = await api.payOrder(order.id);
+        setOrder(response.order);
+      } else {
+        const response = await checkoutRequest<{ payment: PaymentInfo; redirect?: string }>("payments/start", { id });
+        setPayment(response.payment);
+        if (response.payment.status === "paid") setOrder({ ...order, status: "paid" });
+        else if (response.redirect) window.location.assign(response.redirect);
+        else if (response.payment.status === "pending") setError("Проверяем платёж. Повторите проверку чуть позже.");
+      }
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "Не удалось подтвердить оплату.");
     } finally {
@@ -91,11 +127,11 @@ export function OrderPayment({ id }: { id: string }) {
   }
 
   return (
-    <CommerceFrame title={paid ? "Заказ оплачен" : "Тестовая оплата"} backHref={routes.catalog} backLabel="В каталог" narrow>
-      {paid && (
+    <CommerceFrame badge={test ? "Демо" : ""} title={cancelled ? "Заказ отменён" : paid ? "Заказ оплачен" : test ? "Тестовая оплата" : "Оплата заказа"} backHref={routes.catalog} backLabel="В каталог" narrow>
+      {paid && !cancelled && (
         <div role="status" className="mb-6 flex items-center gap-3 rounded-lg border border-accent/25 bg-accent/5 p-4 text-sm font-bold">
           <Check className="shrink-0 text-accent" size={24} aria-hidden="true" />
-          Платёж подтверждён в демо.
+          {test ? "Платёж подтверждён в демо." : "ЮKassa подтвердила оплату."}
         </div>
       )}
       {error && <div className="mb-4"><CommerceError message={error} /></div>}
@@ -125,6 +161,8 @@ export function OrderPayment({ id }: { id: string }) {
                 <dt className="font-bold">Доставка</dt>
                 <dd>{order.checkout.delivery.method === "pickup" ? `Пункт выдачи ${pickupPoint.name}` : "Курьер"}</dd>
                 <dd className="break-words text-xs text-muted-foreground">{order.checkout.deliveryAddress}</dd>
+                {order.checkout.productionDays && <dd className="text-xs">Изготовление · {order.checkout.productionDays} дн.</dd>}
+                <dd className="text-xs">В пути · {formatDeliveryTime(order.checkout)}</dd>
                 <dd className="text-xs">{order.checkout.deliveryPrice ? formatMoney(order.checkout.deliveryPrice) : "Бесплатно"}</dd>
               </div>
               <div>
@@ -139,19 +177,32 @@ export function OrderPayment({ id }: { id: string }) {
             </dl>
           )}
           <div className={orderTotal}>
-            <span className="text-sm font-bold">{paid ? "Оплачено" : "К оплате"}</span>
+            <span className="text-sm font-bold">{cancelled ? "Сумма заказа" : paid ? "Оплачено" : "К оплате"}</span>
             <strong className="text-[1.65rem] font-extrabold tabular-nums">{formatMoney(order.total)}</strong>
           </div>
-          {paid ? (
+          {refunded > 0 && <p>Возвращено {formatMoney(refunded)}</p>}
+          {paid || cancelled ? (
             <ActionLink href={inCabinet ? routes.customerOrder(order.id) : routes.catalog}>
               {inCabinet ? "Открыть заказ в кабинете" : "Вернуться в каталог"}
             </ActionLink>
           ) : (
             <>
-              <p className="text-xs leading-relaxed text-muted-foreground">Деньги не списываются. В этом заказе оплата имитируется.</p>
-              <Button className="dz-primary w-full justify-between" onClick={() => void pay()} loading={busy}>
-                Подтвердить тестовую оплату <ArrowRight aria-hidden="true" />
-              </Button>
+              {payment?.status === "attention" ? <p role="status">Платёж на сверке. Повторно оплачивать заказ не нужно.</p> :
+                expired ? <p role="status">Время оплаты истекло. Если деньги списаны, проверьте статус платежа.</p> :
+                !order.checkout?.mode ? <p>По вопросам оплаты обратитесь в поддержку.</p> : <>
+                  {payment?.status === "cancelled" && <p role="status">Платёж отменён. Попробуйте ещё раз.</p>}
+                  <p className="text-xs leading-relaxed text-muted-foreground">
+                    {test ? "Деньги не списываются. Оплата тестовая." : "Оплата на защищённой странице ЮKassa."}
+                    {deadline > 0 && " Резерв до " + new Date(deadline).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" }) + "."}
+                  </p>
+                  <Button className="dz-primary w-full justify-between" onClick={() => void pay()} loading={busy || checking}>
+                    {demo ? "Подтвердить тестовую оплату" : "Перейти к оплате"} <ArrowRight aria-hidden="true" />
+                  </Button>
+                </>}
+              {!demo && <Button variant="outline" disabled={busy || checking} onClick={() => { setError(""); setRetry(value => value + 1); }}>
+                Проверить статус платежа
+              </Button>}
+              {inCabinet && <ActionLink href={routes.customerOrder(order.id)}>Открыть заказ в кабинете</ActionLink>}
             </>
           )}
         </div>

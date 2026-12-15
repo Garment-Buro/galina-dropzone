@@ -1,3 +1,6 @@
+import { getRelease, changeRelease, releaseAction } from "@/lib/server/partner-release";
+import { freezeOrderImages } from "@/lib/server/design-previews";
+import { uploadCookie } from "@/lib/server/design-originals";
 import { NextRequest, NextResponse } from "next/server";
 import type { ZodType } from "zod";
 import { constructorSaveSchema, maxDesignBytes } from "@/lib/gb-constructor/snapshot";
@@ -9,6 +12,10 @@ import {
 } from "@/lib/server/customer";
 import { loadPartnerConstructor, partnerConstructorPreview, savePartnerConstructor } from "@/lib/server/partner-constructor";
 import { RequestError } from "@/lib/server/errors";
+import { checkoutMode, checkoutStore } from "@/lib/server/checkout-store";
+import { recheckDelivery } from "@/lib/server/cdek";
+import { checkPaymentSettings } from "@/lib/server/checkout-payment";
+import { quoteOrderLines } from "@/lib/server/commerce";
 import { requestPartnerEmailCode, verifyPartnerEmailCode } from "@/lib/server/partner-email-code";
 import { getCustomerAccount, getStorefrontProfile } from "@/lib/server/storefront-profile";
 import {
@@ -180,7 +187,7 @@ async function handle(request: NextRequest, context: RouteContext) {
         try { payload = JSON.parse(body); } catch { throw new RequestError("Не удалось прочитать макет."); }
         const design = constructorSaveSchema.safeParse(payload);
         if (!design.success) throw new RequestError("Проверьте размер, цвет и изображения макета.");
-        return json(await savePartnerConstructor(partner, design.data));
+        return json(await savePartnerConstructor(partner, design.data, request.cookies.get(uploadCookie)?.value));
       }
       case "POST partner/items": {
         const partner = requirePartner(token);
@@ -195,12 +202,25 @@ async function handle(request: NextRequest, context: RouteContext) {
         return withCookie({ visitId }, shopperCookie, shopper, sessionMaxAge, 201);
       }
       case "POST orders": {
+        const owner = requireCustomerId(token);
         const input = await read(request, orderSchema);
-        const { order, shopper } = createOrder(input, shopperId, verifiedBuyerId(token));
+        if (!input.checkout) throw new RequestError("Выберите доставку и получателя.");
+        if (checkoutMode() !== "demo" && !checkoutStore().prepare("SELECT 1 FROM orders WHERE request_id=? AND buyer_partner_id=?")
+          .get(input.requestId, owner)) {
+          checkPaymentSettings();
+          await recheckDelivery(input.checkout, quoteOrderLines(input.items, shopperId, owner));
+        }
+        const { order, shopper } = createOrder(input, shopperId, owner);
+        await freezeOrderImages(order.items,owner);
         return withCookie({ order }, shopperCookie, shopper, sessionMaxAge, 201);
       }
     }
 
+    if (path[0]==="partner" && path[1]==="items" && path.length===3 && (method==="GET" || method==="POST")) {
+      const partner = requirePartner(token);
+      return json(method==="GET" ? getRelease(partner.identityId,path[2],partner.profileComplete)
+        : changeRelease(partner,path[2],await read(request,releaseAction)));
+    }
     if (method === "GET" && path[0] === "gb-preview" && path.length === 3 && (path[2] === "front" || path[2] === "back")) {
       return partnerConstructorPreview(path[1], path[2], getPartner(token)?.identityId ?? null);
     }
@@ -234,7 +254,14 @@ async function handle(request: NextRequest, context: RouteContext) {
     if (path[0] === "orders" && orderId) {
       if (method === "GET" && path.length === 2) return json({ order: getOrder(orderId, shopperId, verifiedBuyerId(token)) });
       if (method === "POST" && path.length === 3 && path[2] === "pay") {
-        return json({ order: payOrder(orderId, shopperId, verifiedBuyerId(token)) });
+        const owner = requireCustomerId(token);
+        const order = getCustomerOrder(orderId,owner);
+        if (checkoutMode() !== "demo" || order.checkout?.mode !== "demo") {
+          throw new RequestError("Статус этого заказа подтверждается платёжной системой.", 409);
+        }
+        // A previous request may have stopped between the reservation and rendering.
+        await freezeOrderImages(order.items,owner);
+        return json({ order: payOrder(orderId, shopperId, owner) });
       }
     }
     throw new RequestError("Маршрут не найден.", 404);

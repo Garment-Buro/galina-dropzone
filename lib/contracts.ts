@@ -29,6 +29,7 @@ export interface Lettering {
 export interface ProductCustomization {
   color: GarmentColor;
   lettering: Lettering[];
+  fields?: Record<string, string>;
 }
 
 export interface GarmentModel {
@@ -64,6 +65,8 @@ export interface Product {
   slug: string;
   source: "catalog" | "partner";
   constructorDesignId?: string;
+  coverSide?: "front" | "back";
+  textFields?: { id: string; side: "front" | "back"; example: string; maxLength: number }[];
   name: string;
   description: string;
   image: string;
@@ -71,6 +74,8 @@ export interface Product {
   modelId: string;
   sizes: readonly Size[];
   defaultSize?: Size;
+  defaultFit?: PurchaseFit;
+  stockBySize?: Partial<Record<Size, number>>;
   color: GarmentColor;
   inscription: string;
   lettering?: Lettering[];
@@ -116,6 +121,7 @@ export interface CustomerAddress {
   id: string;
   label: string;
   address: string;
+  destination?: { city: import("./checkout").City; pointCode?: string; street?: string };
 }
 
 export type CustomerAddressInput = Omit<CustomerAddress, "id"> & { id?: string };
@@ -128,6 +134,7 @@ export interface CustomerPreferences {
 export interface CustomerSettings extends CustomerPreferences {
   addresses: CustomerAddress[];
   savedPaymentMethods: PaymentMethod[];
+  contact?: { name: string; phone: string };
 }
 
 export type CustomerPaymentChange =
@@ -245,7 +252,7 @@ export interface VisitInput extends Partial<Utm> {
 }
 
 export type PurchaseSelection =
-  | { kind: "product"; slug: string; size: Size; visitId?: string; constructorDesignId?: string; fit?: PurchaseFit; customization?: ProductCustomization }
+  | { kind: "product"; slug: string; size: Size; sample?: boolean; visitId?: string; constructorDesignId?: string; fit?: PurchaseFit; customization?: ProductCustomization }
   | { kind: "custom"; design: GarmentDesign };
 
 export interface CartItem extends CartDisplay {
@@ -284,7 +291,24 @@ export type FulfillmentStage =
   | "delivered"
   | "cancelled";
 
+export type OrderEvent = {
+  id: number;
+  at: string;
+  kind: "stage" | "plan" | "delay" | "overdue" | "packed" | "carrier";
+  stage: FulfillmentStage;
+  planned?: string;
+  previous?: string;
+  tracking?: string;
+  carrier?: string;
+};
+
 export interface OrderFulfillment {
+  events?: OrderEvent[];
+  carrierStatus?: string;
+  refunded?: number;
+  refundPending?: number;
+  paymentReview?: boolean;
+  reservationExpired?: boolean;
   stage: FulfillmentStage;
   updatedAt?: string;
   plannedShipAt?: string;
@@ -323,6 +347,7 @@ export const routes = {
   partnerFinanceRegistration: "/partner/register?from=finance",
   partnerDraftRegistration: "/partner/register?from=constructor",
   partner: "/partner",
+  partnerItem: (id: string) => `/partner/items/${encodeURIComponent(id)}`,
   partnerIntro: "/partner?intro=1",
   partnerLogin: "/partner?login=1",
   partnerDraftLogin: "/partner?login=1&save=draft",
@@ -332,9 +357,10 @@ export const routes = {
   partnerProfile: "/partner/profile",
   partnerDocuments: "/partner/documents",
   partnerItemAnalytics: (id: string) => `/partner/analytics/${encodeURIComponent(id)}`,
-  constructor: "/product/atelier-collaba",
-  inscription: "/product/atelier-collaba?focus=inscription",
-  partnerConstructor: "/constructor?mode=partner",
+  chooseModel: "/?create=1",
+  partnerChooseModel: "/partner?create=1",
+  newItem: (productId: number, partner: boolean) =>
+    `/constructor?${partner ? "mode=partner&" : ""}productId=${productId}`,
   resumePartnerDraft: "/constructor?mode=partner&resume=1",
   editItem: (id: string) => `/constructor?mode=partner&item=${encodeURIComponent(id)}`,
   product: (slug: string) => `/product/${encodeURIComponent(slug)}`,

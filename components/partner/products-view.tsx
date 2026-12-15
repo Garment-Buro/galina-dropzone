@@ -3,6 +3,7 @@
 import { ArrowRight, ArrowUpRight, ChartNoAxesColumnIncreasing, Ellipsis, PenLine, Plus } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { ModelPicker, ModelPickerLink } from "@/components/gb-constructor/ModelPicker";
 import { Button } from "@/components/ui/button";
 import { garmentColors, routes, type PartnerDashboard, type PartnerItem, type PartnerLink } from "@/lib/contracts";
 import { partnerEmailHref } from "@/lib/partner-email-route";
@@ -32,9 +33,9 @@ function ProductTile({ item, visits, orders, onManage }: {
   const itemName = item.name;
   return (
     <article className={styles.productTile}>
-      <Link href={published ? routes.product(item.slug) : routes.editItem(item.id)} className={styles.tileLink}>
+      <Link href={routes.partnerItem(item.id)} className={styles.tileLink}>
         <CabinetProductImage item={item} />
-        <div className={styles.tileProductLine}><h2>{itemName}</h2><strong>{formatMoney(item.price)}</strong></div>
+        <div className={styles.tileProductLine}><h2>{itemName}{!published && <small className="block text-xs font-medium text-muted-foreground">Черновик</small>}</h2><strong>{formatMoney(item.price)}</strong></div>
       </Link>
       <dl className={styles.tileMetrics}>
         <div><dt>Просмотры</dt><dd>{count.format(visits)}</dd></div>
@@ -54,7 +55,7 @@ export function ProductActions({ item, onCreateLink, copyButton, copyFallbackFie
       <>
         <p>{published ? "Опубликован" : "Черновик"} · {garmentColors.find((color) => color.id === item.color)?.name} · {item.size}</p>
         <div className={styles.tileActions}>
-          <Button variant="outline" render={<Link href={routes.editItem(item.id)} />}><PenLine aria-hidden="true" /> Редактировать</Button>
+          <Button variant="outline" render={<Link href={routes.partnerItem(item.id)} />}><PenLine aria-hidden="true" /> {published ? "Ссылки и статистика" : "Карточка и образец"}</Button>
           <Button variant="outline" render={<CabinetLink href={routes.partnerItemAnalytics(item.id)} />}><ChartNoAxesColumnIncreasing aria-hidden="true" /> Аналитика</Button>
           {published && <Button variant="outline" render={<Link href={routes.product(item.slug)} />}>Открыть вещь <ArrowUpRight aria-hidden="true" /></Button>}
           {published && <Button onClick={() => onCreateLink(item)}>Создать UTM-ссылку</Button>}
@@ -104,10 +105,11 @@ export function PartnerProducts({ data, loadError, onManage }:
       </CabinetPanel>
       {loadError && <p className={partnerStyles.error} role="alert">{loadError}</p>}
       <div className={styles.productGrid}>
-        <Link id="partner-create-item" href={routes.partnerConstructor} className={styles.createTile}>
+        <ModelPickerLink partner id="partner-create-item" className={styles.createTile}>
           <Plus aria-hidden="true" />
           <span>Создать вещь</span>
-        </Link>
+        </ModelPickerLink>
+        <ModelPicker partner />
         {data && onManage && data.items.map((item) => (
           <ProductTile
             key={item.id} item={item}

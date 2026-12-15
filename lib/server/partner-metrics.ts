@@ -29,7 +29,7 @@ export function getPartnerMetrics(db: DatabaseSync, partnerId: string): Pick<Par
         COUNT(DISTINCT oi.order_id) AS paid_orders, SUM(oi.commission) AS commission
       FROM order_items oi
       JOIN owned ON owned.id = oi.partner_item_id
-      JOIN orders o ON o.id = oi.order_id AND o.status = 'paid'
+      JOIN orders o ON o.id = oi.order_id AND o.status = 'paid' AND NOT EXISTS (SELECT 1 FROM order_fulfillment f WHERE f.order_id=o.id AND f.stage='cancelled')
       JOIN commissions c ON c.order_id = o.id AND c.partner_id = oi.partner_id
       CROSS JOIN periods p
       WHERE p.starts_at IS NULL OR COALESCE(o.paid_at, c.created_at) >= p.starts_at
@@ -62,7 +62,7 @@ export function getPartnerMetrics(db: DatabaseSync, partnerId: string): Pick<Par
       SELECT DISTINCT oi.visit_id, oi.partner_item_id AS item_id
       FROM order_items oi
       JOIN owned ON owned.id = oi.partner_item_id AND owned.partner_id = oi.partner_id
-      JOIN orders o ON o.id = oi.order_id AND o.status = 'paid'
+      JOIN orders o ON o.id = oi.order_id AND o.status = 'paid' AND NOT EXISTS (SELECT 1 FROM order_fulfillment f WHERE f.order_id=o.id AND f.stage='cancelled')
       JOIN commissions c ON c.order_id = o.id AND c.partner_id = oi.partner_id
       WHERE oi.visit_id IS NOT NULL
     ), counts AS (
@@ -73,7 +73,7 @@ export function getPartnerMetrics(db: DatabaseSync, partnerId: string): Pick<Par
       GROUP BY date, v.item_id
     ), partner_sales AS (
       SELECT c.order_id, DATE(COALESCE(o.paid_at, c.created_at), '+3 hours') AS date, c.amount
-      FROM commissions c JOIN orders o ON o.id = c.order_id AND o.status = 'paid'
+      FROM commissions c JOIN orders o ON o.id = c.order_id AND o.status = 'paid' AND NOT EXISTS (SELECT 1 FROM order_fulfillment f WHERE f.order_id=o.id AND f.stage='cancelled')
       WHERE c.partner_id = ?
     ), metrics AS (
       SELECT * FROM counts

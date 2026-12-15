@@ -1,0 +1,11 @@
+@layer components {
+    .gallery {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.75rem;
+    }
+
+    .thumbnail {
+        object-fit: contain;
+    }
+}

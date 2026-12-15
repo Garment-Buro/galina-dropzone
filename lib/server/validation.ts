@@ -75,6 +75,7 @@ export const visitSchema = utmSchema.partial().extend({
 export const purchaseSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("product"), slug: slugSchema, size: z.enum(sizes), visitId: uuidSchema.optional(), constructorDesignId: uuidSchema.optional(),
+    sample: z.boolean().optional(),
     fit: z.object({
       sleeveMode: z.enum(["standard", "height"]),
       lengthCm: z.int(),
@@ -83,6 +84,7 @@ export const purchaseSchema = z.discriminatedUnion("kind", [
     customization: z.object({
       color: garmentColorSchema,
       lettering: letteringSchema,
+      fields: z.record(z.string().regex(/^[A-Za-z0-9_-]{1,100}$/), z.string().trim().min(1).max(48)).optional(),
     }).optional(),
   }),
   z.object({ kind: z.literal("custom"), design: designSchema }),
@@ -94,11 +96,16 @@ export const purchaseSchema = z.discriminatedUnion("kind", [
 });
 
 const deliveryAddressSchema = z.string().trim().min(5).max(200);
+const cityCode = z.int().positive();
+export const deliveryTargetSchema = z.discriminatedUnion("method", [
+  z.object({ method: z.literal("pickup"), pointCode: z.string().trim().min(1).max(64).optional(), cityCode: cityCode.optional() }),
+  z.object({ method: z.literal("courier"), address: deliveryAddressSchema, cityCode: cityCode.optional() }),
+]);
 const checkoutSchema = z.object({
-  delivery: z.discriminatedUnion("method", [
-    z.object({ method: z.literal("pickup") }),
-    z.object({ method: z.literal("courier"), address: deliveryAddressSchema }),
-  ]),
+  delivery: deliveryTargetSchema,
+  quoteId: uuidSchema.optional(),
+  anotherRecipient: z.boolean().optional(),
+  remember: z.boolean().optional(),
   recipient: z.object({
     name: z.string().trim().min(2).max(100),
     phone: z.string().trim().max(32).refine(isCheckoutPhone),
@@ -110,7 +117,15 @@ const checkoutSchema = z.object({
 
 export const checkoutDetailsSchema = checkoutSchema.extend({
   deliveryPrice: z.int().min(0),
-  deliveryAddress: deliveryAddressSchema,
+  deliveryAddress: z.string().trim().min(1).max(512),
+  city: z.object({ code: cityCode, city: z.string(), region: z.string().optional() }).optional(),
+  mode: z.enum(["demo", "sandbox", "live"]).optional(),
+  packages: z.array(z.object({ weight: z.int().positive(), length: z.int().positive(), height: z.int().positive(), width: z.int().positive() })).optional(),
+  tariff: z.int().positive().optional(),
+  senderCityCode: cityCode.optional(),
+  periodMin: z.int().nonnegative().optional(),
+  periodMax: z.int().nonnegative().optional(),
+  productionDays: z.int().nonnegative().optional(),
 });
 
 export const orderSchema = z.object({

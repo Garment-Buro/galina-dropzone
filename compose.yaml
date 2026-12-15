@@ -2,9 +2,15 @@ name: galina-dropzone
 
 services:
   app:
-    build: .
+    build:
+      context: .
+      args:
+        NEXT_PUBLIC_DROPZONE_MAP_TILES: "${NEXT_PUBLIC_DROPZONE_MAP_TILES:-}"
     init: true
     restart: unless-stopped
+    env_file:
+      - path: .env.checkout
+        required: false
     environment:
       DROPZONE_PUBLIC_ORIGIN: "${DROPZONE_PUBLIC_ORIGIN:-}"
       DROPZONE_SMTP_URL: "${DROPZONE_SMTP_URL:-}"

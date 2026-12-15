@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, ChevronRight, CreditCard, MapPin, UserRound, X } from "lucide-react";
+import { ArrowRight, ChevronRight, CreditCard, UserRound, X } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -14,9 +14,10 @@ import { Drawer, DrawerClose, DrawerHeader, DrawerPanel, DrawerPopup, DrawerTitl
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import skeletonStyles from "@/components/ui/skeleton.module.css";
-import { api } from "@/lib/api";
+import { DeliveryFields, useDelivery } from "./delivery";
+import { api, ApiRequestError } from "@/lib/api";
 import { cartChanged, cartRemovalDelay, getCart, saveCart, type CartEntry } from "@/lib/cart";
-import { checkoutPolicies, courierPrice, isCheckoutPhone, paymentMethodIds, paymentMethods, pickupPoint, type CheckoutInput, type DeliveryMethod, type PaymentMethod } from "@/lib/checkout";
+import { checkoutPolicies, isCheckoutPhone, paymentMethodIds, paymentMethods, type CheckoutInput, type PaymentMethod } from "@/lib/checkout";
 import { orderQuantityLimit, routes, type CartItem, type CustomerSettings } from "@/lib/contracts";
 import { formatMoney } from "@/lib/utils";
 import styles from "./checkout.module.css";
@@ -44,17 +45,17 @@ function useCart(focusAfterRemoval: RefObject<boolean>) {
 }
 
 const attemptStorageKey = "galina-dropzone-checkout-attempt";
-type CheckoutAttempt = { signature: string; id: string };
+type CheckoutAttempt = { signature: string; id: string; quoteId: string };
 
-function findAttempt(signature: string, previous: CheckoutAttempt | null): CheckoutAttempt {
+function findAttempt(signature: string, quoteId: string, previous: CheckoutAttempt | null): CheckoutAttempt {
   if (previous?.signature === signature) return previous;
   try {
     const stored = JSON.parse(sessionStorage.getItem(attemptStorageKey) ?? "null") as Partial<CheckoutAttempt> | null;
-    if (stored?.signature === signature && typeof stored.id === "string") return { signature, id: stored.id };
+    if (stored?.signature === signature && typeof stored.id === "string" && stored.quoteId) return { signature, id: stored.id, quoteId: stored.quoteId };
   } catch {
     // Keep retries within this panel available when browser storage is blocked.
   }
-  const attempt = { signature, id: crypto.randomUUID() };
+  const attempt = { signature, quoteId, id: crypto.randomUUID() };
   try {
     sessionStorage.setItem(attemptStorageKey, JSON.stringify(attempt));
   } catch {
@@ -203,9 +204,13 @@ export function CartCheckout({ overlay }: { overlay?: "history" | "catalog" }) {
   const closeRef = useRef<HTMLButtonElement>(null);
   const emptyActionRef = useRef<HTMLAnchorElement>(null);
   const payRef = useRef<HTMLButtonElement>(null);
-  const [delivery, setDelivery] = useState<DeliveryMethod>("pickup");
-  const [address, setAddress] = useState("");
-  const [recipient, setRecipient] = useState({ name: "", phone: "" });
+  const [anotherRecipient, setAnotherRecipient] = useState(false);
+  const [remember, setRemember] = useState(false);
+  const [self, setSelf] = useState({ name: "", phone: "" });
+  const [gift, setGift] = useState({ name: "", phone: "" });
+  const recipient = anotherRecipient ? gift : self;
+  const setRecipient = anotherRecipient ? setGift : setSelf;
+  const [buyer, setBuyer] = useState("");
   const [payment, setPayment] = useState<PaymentMethod>("card");
   const [offerAccepted, setOfferAccepted] = useState(false);
   const [privacyAccepted, setPrivacyAccepted] = useState(false);
@@ -222,19 +227,28 @@ export function CartCheckout({ overlay }: { overlay?: "history" | "catalog" }) {
   const previousAttempt = useRef<CheckoutAttempt>(null);
   const deliveryDetails = useRef<HTMLDetailsElement>(null);
   const recipientDetails = useRef<HTMLDetailsElement>(null);
-  const addressInput = useRef<HTMLInputElement>(null);
   const nameInput = useRef<HTMLInputElement>(null);
   const phoneInput = useRef<HTMLInputElement>(null);
   const consentOffer = useRef<HTMLElement>(null);
   const consentPrivacy = useRef<HTMLElement>(null);
   const activeItems = items?.filter((item) => !item.removeAt) ?? [];
   const productsTotal = activeItems.reduce((sum, item) => sum + item.price * item.quantity, 0);
-  const deliveryPrice = delivery === "courier" ? courierPrice : 0;
-  const total = productsTotal + deliveryPrice;
+  const delivery = useDelivery(activeItems, hasCustomer);
+  const { quote } = delivery;
+  const deliveryPrice = quote?.price;
+  const total = quote ? quote.subtotal + quote.price : undefined;
+  const [acceptedQuote, acceptQuote] = useState("");
+  const priceChanged = Boolean(quote && quote.subtotal !== productsTotal && acceptedQuote !== quote.id);
+  const mixedSample = activeItems.some(item => item.selection.kind === "product" && item.selection.sample &&
+    (activeItems.length !== 1 || item.quantity !== 1));
   const hasActiveItems = activeItems.length > 0;
 
   function applyCustomerSettings(settings: CustomerSettings) {
     setSavedAddresses(settings.addresses);
+    if (settings.contact) {
+      const contact = settings.contact;
+      setSelf(old => ({ name: old.name || contact.name, phone: old.phone || contact.phone }));
+    }
     if (!paymentChosen.current) setPayment(settings.preferredPayment ?? "card");
   }
 
@@ -245,6 +259,7 @@ export function CartCheckout({ overlay }: { overlay?: "history" | "catalog" }) {
     void api.getCustomer(signal).then(async ({ customer }) => {
       if (signal.aborted) return;
       setHasCustomer(Boolean(customer));
+      setBuyer(customer?.email ?? "");
       if (customer) {
         const { settings } = await api.customerSettings(signal);
         if (!signal.aborted) applyCustomerSettings(settings);
@@ -275,7 +290,7 @@ export function CartCheckout({ overlay }: { overlay?: "history" | "catalog" }) {
 
   function changeQuantity(id: string, delta: number) {
     updateCartItem(id, (item) => {
-      if (item.removeAt) return item;
+      if (item.removeAt || (delta > 0 && item.selection.kind === "product" && item.selection.sample)) return item;
       const quantity = item.quantity + delta;
       return quantity < 1
         ? { ...item, removeAt: Date.now() + cartRemovalDelay }
@@ -291,12 +306,6 @@ export function CartCheckout({ overlay }: { overlay?: "history" | "catalog" }) {
     });
   }
 
-  function selectDelivery(value: DeliveryMethod) {
-    setDelivery(value);
-    setError("");
-    if (deliveryDetails.current) deliveryDetails.current.open = value === "courier";
-  }
-
   function updateRecipient(field: "name" | "phone", value: string) {
     setRecipient((current) => ({ ...current, [field]: value }));
     setError("");
@@ -307,15 +316,19 @@ export function CartCheckout({ overlay }: { overlay?: "history" | "catalog" }) {
     const current = getCart().filter((item) => !item.removeAt);
     if (creating.current || !current.length) return;
 
-    const cleanAddress = address.trim();
+    if (!hasCustomer) { setLoginOpen(true); return; }
+    if (mixedSample) { setError("Образец оформляется отдельно, в одном экземпляре."); return; }
     const name = recipient.name.trim();
     const phone = recipient.phone.trim();
-    if (delivery === "courier" && cleanAddress.length < 5) {
-      if (deliveryDetails.current) deliveryDetails.current.open = true;
-      addressInput.current?.focus();
-      setError("Укажите адрес доставки.");
+    if (!quote || quote.expiresAt <= Date.now()) {
+      if (deliveryDetails.current) {
+        deliveryDetails.current.open = true;
+        deliveryDetails.current.querySelector<HTMLInputElement>("input")?.focus();
+      }
+      setError(delivery.error || (delivery.pending ? "Дождитесь расчёта доставки." : "Выберите город и способ получения."));
       return;
     }
+    if (priceChanged) { setError("Подтвердите обновлённую сумму заказа."); return; }
     if (name.length < 2 || !isCheckoutPhone(phone)) {
       if (recipientDetails.current) recipientDetails.current.open = true;
       (name.length < 2 ? nameInput.current : phoneInput.current)?.focus();
@@ -329,7 +342,7 @@ export function CartCheckout({ overlay }: { overlay?: "history" | "catalog" }) {
     }
 
     const checkout: CheckoutInput = {
-      delivery: delivery === "courier" ? { method: delivery, address: cleanAddress } : { method: delivery },
+      delivery: delivery.delivery, remember, anotherRecipient,
       recipient: { name, phone },
       payment, offerAccepted, privacyAccepted,
     };
@@ -339,14 +352,14 @@ export function CartCheckout({ overlay }: { overlay?: "history" | "catalog" }) {
 
     try {
       const encoded = new TextEncoder().encode(JSON.stringify([
-        current.map(({ id, selection, quantity }) => [id, selection, quantity]), checkout,
+        current.map(({ id, selection, quantity }) => [id, selection, quantity]), checkout, buyer, quote.price, quote.address, quote.subtotal,
       ]));
       const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", encoded));
       const signature = Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("");
-      const attempt = findAttempt(signature, previousAttempt.current);
+      const attempt = findAttempt(signature, quote.id, previousAttempt.current);
       previousAttempt.current = attempt;
       const selections = current.map(({ selection, quantity }) => ({ selection, quantity }));
-      const { order } = await api.createOrder({ requestId: attempt.id, items: selections, checkout });
+      const { order } = await api.createOrder({ requestId: attempt.id, items: selections, checkout: { ...checkout, quoteId: attempt.quoteId } });
       try {
         removeOrderedItems(current);
         sessionStorage.removeItem(attemptStorageKey);
@@ -355,6 +368,15 @@ export function CartCheckout({ overlay }: { overlay?: "history" | "catalog" }) {
       }
       router.replace(routes.order(order.id));
     } catch (failure) {
+      if (failure instanceof ApiRequestError && failure.status === 401) {
+        setHasCustomer(false);
+        setLoginOpen(true);
+      }
+      if (failure instanceof ApiRequestError && failure.status === 409) {
+        previousAttempt.current = null;
+        try { sessionStorage.removeItem(attemptStorageKey); } catch { /* Memory-only retry */ }
+        delivery.recalculate();
+      }
       setError(failure instanceof Error ? failure.message : "Не удалось создать заказ.");
       creating.current = false;
       setBusy(false);
@@ -419,7 +441,7 @@ export function CartCheckout({ overlay }: { overlay?: "history" | "catalog" }) {
   const content = items === null ? (
     <CartSkeleton />
   ) : items.length === 0 ? (
-    busy ? <p role="status" className={styles.empty}>Открываем тестовую оплату…</p> : (
+    busy ? <p role="status" className={styles.empty}>Открываем оплату…</p> : (
       <div className={styles.emptyCart}>
         <div className={styles.emptyCopy}>
           <h2>Пока пусто</h2>
@@ -438,41 +460,24 @@ export function CartCheckout({ overlay }: { overlay?: "history" | "catalog" }) {
           <>
             {hasCustomer === false && (
               <Button ref={loginTrigger} type="button" variant="outline" className={styles.signIn} aria-haspopup="dialog"
-                onClick={() => setLoginOpen(true)}><UserRound aria-hidden="true" /> Войти, чтобы видеть заказ в кабинете</Button>
+                onClick={() => setLoginOpen(true)}><UserRound aria-hidden="true" /> Подтвердить почту для заказа</Button>
             )}
-            <section className={`${styles.section} ${styles.delivery}`} aria-labelledby="cart-delivery-heading">
-              <h2 id="cart-delivery-heading">Доставка</h2>
-              <div className={styles.deliveryChoices} role="group" aria-label="Способ доставки">
-                <Choice name="delivery" value="pickup" checked={delivery === "pickup"} onChange={() => selectDelivery("pickup")} title="Пункт выдачи" hint="Бесплатно, 2–4 дня" />
-                <Choice name="delivery" value="courier" checked={delivery === "courier"} onChange={() => selectDelivery("courier")} title="Курьер" hint={`${formatMoney(courierPrice)}, 1–3 дня`} />
-              </div>
-              <CheckoutSetting detailsRef={deliveryDetails} icon={<MapPin size={16} />} title={delivery === "pickup" ? pickupPoint.name : "Адрес доставки"}
-                hint={delivery === "pickup" ? pickupPoint.address : address.trim() || "Укажите улицу и дом"}>
-                {delivery === "pickup" ? <p className={styles.hint}>Пункт выдачи для тестового заказа.</p> : (
-                  <>
-                    {savedAddresses.length > 0 && <div className={styles.savedAddresses} role="group" aria-label="Сохранённые адреса">
-                      {savedAddresses.map((saved) => (
-                        <Button key={saved.id} type="button" variant="outline" aria-pressed={address === saved.address}
-                          title={saved.address} onClick={() => { setAddress(saved.address); setError(""); }}>{saved.label}</Button>
-                      ))}
-                    </div>}
-                    <label>Адрес курьерской доставки
-                      <Input ref={addressInput} value={address} maxLength={200} autoComplete="street-address"
-                        placeholder="Город, улица, дом, квартира" onChange={(event) => { setAddress(event.target.value); setError(""); }} />
-                    </label>
-                  </>
-                )}
-              </CheckoutSetting>
-            </section>
+            {hasCustomer && buyer && <p className={styles.hint}>Почта подтверждена · {buyer}</p>}
+            {mixedSample && <p className={styles.error}>Образец оформляется отдельно, в одном экземпляре.</p>}
+            <DeliveryFields data={delivery} details={deliveryDetails} saved={savedAddresses} onChange={() => setError("")} />
             <section className={`${styles.section} ${styles.recipient}`} aria-labelledby="cart-recipient-heading">
               <h2 id="cart-recipient-heading">Получатель</h2>
               <CheckoutSetting detailsRef={recipientDetails} icon={<UserRound size={16} />} title={recipient.name.trim() || "Укажите получателя"}
                 hint={recipient.phone.trim() || "Имя и телефон"}>
-                <label>Имя получателя<Input ref={nameInput} value={recipient.name} maxLength={100} autoComplete="name"
+                <label className={styles.remember}>
+                  <Checkbox className={styles.checkbox} checked={anotherRecipient} onCheckedChange={setAnotherRecipient} />
+                  Получатель — другой человек
+                </label>
+                <label>Имя получателя<Input ref={nameInput} value={recipient.name} maxLength={100} autoComplete={anotherRecipient ? "off" : "name"}
                   onChange={(event) => updateRecipient("name", event.target.value)} /></label>
-                <label>Телефон<Input ref={phoneInput} value={recipient.phone} type="tel" maxLength={32} autoComplete="tel"
+                <label>Телефон<Input ref={phoneInput} value={recipient.phone} type="tel" maxLength={32} autoComplete={anotherRecipient ? "off" : "tel"}
                   placeholder="+7 900 000-00-00" onChange={(event) => updateRecipient("phone", event.target.value)} /></label>
-                <p className={styles.hint}>Для демозаказа можно указать тестовые данные.</p>
+                {anotherRecipient && <p className={styles.hint}>Имя, телефон и адрес получателя останутся только в заказе.</p>}
               </CheckoutSetting>
             </section>
             <section className={`${styles.section} ${styles.payment}`} aria-labelledby="cart-payment-heading">
@@ -482,16 +487,24 @@ export function CartCheckout({ overlay }: { overlay?: "history" | "catalog" }) {
                   {paymentMethodIds.map((id) => <Choice key={id} name="payment" value={id} checked={payment === id}
                     onChange={() => { paymentChosen.current = true; setPayment(id); }} title={paymentMethods[id]} />)}
                 </div>
-                <p className={styles.hint}>Тестовая оплата без списания денег.</p>
+                <p className={styles.hint}>{delivery.mode === "live" ? "Безопасная оплата через ЮKassa." : "Тестовая оплата без списания денег."}</p>
               </CheckoutSetting>
             </section>
             <section className={styles.totals} aria-label="Стоимость заказа">
               <dl>
-                <CheckoutCostRow label="Товар" value={formatMoney(productsTotal)} />
-                <CheckoutCostRow label="Доставка" value={deliveryPrice ? formatMoney(deliveryPrice) : "Бесплатно"} />
-                <CheckoutCostRow label="Итого" value={formatMoney(total)} total />
+                <CheckoutCostRow label="Товар" value={formatMoney(quote?.subtotal ?? productsTotal)} />
+                <CheckoutCostRow label="Доставка" value={deliveryPrice == null ? "Уточняется" : deliveryPrice ? formatMoney(deliveryPrice) : "Бесплатно"} />
+                <CheckoutCostRow label="Итого" value={total == null ? "—" : formatMoney(total)} total />
               </dl>
               <div className={styles.consents}>
+                {priceChanged && quote && <label className={styles.remember}>
+                  <Checkbox className={styles.checkbox} onCheckedChange={() => { acceptQuote(quote.id); setError(""); }} />
+                  Цена вещей изменилась с {formatMoney(productsTotal)} до {formatMoney(quote.subtotal)}. Подтверждаю новую сумму
+                </label>}
+                <label className={styles.remember}>
+                  <Checkbox className={styles.checkbox} checked={remember} onCheckedChange={setRemember} />
+                  {anotherRecipient ? "Сохранить способ оплаты" : "Сохранить недостающие данные, адрес или ПВЗ и способ оплаты"}
+                </label>
                 <CheckoutConsent checkbox={consentOffer} name="Согласие с публичной офертой" checked={offerAccepted} visible={policy === "offer"}
                   onChange={(checked) => { setOfferAccepted(checked); setError(""); }} onToggle={() => setPolicy(policy === "offer" ? null : "offer")}
                   prefix="Я соглашаюсь с условиями" link="публичной оферты" />
@@ -511,6 +524,8 @@ export function CartCheckout({ overlay }: { overlay?: "history" | "catalog" }) {
     <CustomerSignIn open={loginOpen} onOpenChange={setLoginOpen} trigger={loginTrigger} fallbackFocus={titleRef} onAuthenticated={async () => {
       setHasCustomer(true);
       setLoginOpen(false);
+      const account = await api.getCustomer().catch(() => undefined);
+      setBuyer(account?.customer?.email ?? "");
       const response = await api.customerSettings().catch(() => undefined);
       if (response) applyCustomerSettings(response.settings);
     }} />
@@ -521,9 +536,9 @@ export function CartCheckout({ overlay }: { overlay?: "history" | "catalog" }) {
   ) : (activeItems.length > 0 || error) && (
     <footer className={styles.footer}>
       {error && <p role="alert" className={styles.error}>{error}</p>}
-      {activeItems.length > 0 && <Button ref={payRef} className={styles.pay} type="submit" form={formId} loading={busy} aria-label={`Оплатить ${formatMoney(total)}`}>
+      {activeItems.length > 0 && <Button ref={payRef} className={styles.pay} type="submit" form={formId} loading={busy} disabled={hasCustomer === undefined || mixedSample || delivery.pending}>
         <Image src="/storefront/product/buy.svg" className={styles.payIcon} alt="" width={20} height={20} />
-        Оплатить {total.toLocaleString("ru-RU")}
+        {!hasCustomer ? "Войти по почте" : total == null ? "Выбрать доставку" : "К оплате · " + formatMoney(total)}
       </Button>}
     </footer>
   );

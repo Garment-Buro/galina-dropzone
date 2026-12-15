@@ -180,6 +180,7 @@ export const buildConstructorCustomization = ({
                 name: hardware?.name || "",
                 price: decorationPrices[item.uid] ?? 0,
                 image: hardware?.src || "",
+                originalId: hardware?.originalId,
                 widthCm: size.widthCm,
                 heightCm: size.heightCm,
                 x: item.x,
@@ -263,6 +264,7 @@ export const getCustomDecorationsFromCustomization = (
             categoryId: decoration.categoryId || "prints",
             name: decoration.name || "свой принт",
             src: decoration.image,
+            originalId: decoration.originalId,
             price,
             defaultWidth,
             defaultHeight,
@@ -274,7 +276,7 @@ export const getCustomDecorationsFromCustomization = (
     });
 };
 
-export const formatCm = (value: number) => `${Math.max(1, Math.round(value))} см`;
+export const formatCm = (value: number) => `${value.toLocaleString("ru-RU", { maximumFractionDigits: 1 })} см`;
 
 export const getProductImageList = (product: ConstructorProduct | null) => {
     if (!product) return [];

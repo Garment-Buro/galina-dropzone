@@ -1,0 +1,60 @@
+.trigger {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .6rem;
+  padding: .5rem;
+  min-height: 44px;
+  font-size: var(--checkout-label);
+  font-weight: 650;
+  border-radius: 12px;
+  background: #191918;
+  color: #fff;
+  cursor: pointer;
+}
+.backdrop { position: fixed; inset: 0; z-index: 3000; background: #1118; }
+.popup {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 3001;
+  width: min(100vw, 42rem);
+  height: min(92dvh, 52rem);
+  margin: auto;
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  padding: .75rem 1rem max(1rem,env(safe-area-inset-bottom));
+  border-radius: 24px 24px 0 0;
+  background: var(--checkout-surface, white);
+  color: #151513;
+  font: normal .84rem/1.35 "Atelier Inter", sans-serif;
+  gap: .75rem;
+  overflow: hidden;
+}
+.popup header, .search { display: flex; justify-content: space-between; gap: .75rem; align-items: center; }
+.popup header { padding-inline-start: .25rem; font-size: 1.15rem; font-weight: 700; }
+.popup button { cursor: pointer; }
+.popup header button, .search button {
+  display: flex; justify-content: center; gap: .5rem; align-items: center; min-width: 40px;
+  height: 40px; background: #eeedea; border-radius: 999px;
+}
+.search button { padding: .5rem .85rem; font-weight: 600; }
+.search input { font-size: 16px; height: 42px; }
+.mapFrame, .center { position: relative; overflow: hidden; border-radius: 16px; isolation: isolate; background: #f1f0ec; }
+.center { display: grid; place-content: center; justify-items: center; gap: 1rem; text-align: center; }
+.mapFrame p { position: absolute; bottom: 1.5rem; inset-inline: .5rem; border-radius: 10px; text-align: center; font-size: .75rem; padding: .6rem; background: white; z-index: 1001; }
+.map { width: 100%; height: 100%; }
+.map :global(.leaflet-tile-pane) { filter: grayscale(82%) contrast(.89) brightness(1.05); }
+.map :global(.leaflet-control-zoom) { border: none; border-radius: 999px; overflow: hidden; box-shadow: 0 1px 5px #0001; }
+.map :global(.leaflet-control-zoom) a { width: 40px; height: 40px; display: grid; place-items: center; font: 500 1.5rem/1 Arial; }
+.map :global(.leaflet-control-attribution) { padding-inline: .7rem; }
+.options { display: flex; flex-direction: column; gap: .25rem; overflow: auto; overscroll-behavior: contain; }
+.options > button { padding: .85rem; border-radius: 12px; text-align: left; font-weight: 600; flex-shrink: 0; }
+.options > button:hover { background: #eeedea; }
+.options > button[aria-pressed=true] { background: #171715; color: white; }
+.popup small { display: block; opacity: .8; font-weight: 500; margin-top: .18rem; }
+.popup footer { display: grid; gap: .75rem; }
+.popup footer div { max-height: 18dvh; overflow-y: auto; }
+.popup footer p { text-align: center; color: #565553; padding-block: .5rem; }
+.popup footer button { height: 48px; border-radius: 14px; }
+@media (min-width: 680px) { .popup { inset: 0; border-radius: 24px; } }
+

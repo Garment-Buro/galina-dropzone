@@ -21,11 +21,14 @@ export type ConstructorGeometrySnapshot = {
 };
 export type TextDecoration = {
     content: string;
+    /** Only the example string can be replaced at checkout, never its placement or style. */
+    editable?: boolean;
+    maxLength?: number;
     fontId: 'manrope' | 'inter' | 'mono' | 'serif';
     fontSize: number;
     color: string;
 };
-export type UploadedImage = { src: string; width: number; height: number };
+export type UploadedImage = { src: string; width: number; height: number; originalId?: string };
 export type CanvasViewport = {
     stagePos: { x: number; y: number };
     stageScale: number;
@@ -45,6 +48,7 @@ export interface PlacedHardware {
 export type PlacedItemsByView = Record<ModelView, PlacedHardware[]>;
 
 export type ConstructorDecoration = {
+    originalId?: string;
     categoryId?: HardwareCategory;
     text?: TextDecoration;
     originalWidth?: number;
@@ -104,6 +108,7 @@ export type ClothingModel = {
 export type HardwareCategory = "prints" | "rivets" | "distress" | "zippers" | "pullers" | "embroidery";
 
 export type HardwareVariant = {
+    originalId?: string;
     text?: TextDecoration;
     id: string;
     categoryId: HardwareCategory;
@@ -123,6 +128,9 @@ export interface KonvaCanvasProps {
     modelBounds?: CanvasBounds;
     canvasPixelSize?: { width: number; height: number };
     bottomInset?: number;
+    zones?: CanvasBounds[];
+    placementWarning?: boolean;
+    rulerSettings?: { pixelsPerCm: { x: number; y: number }; bottom: string };
     placedItems: PlacedHardware[];
     hardwareMap: Record<string, HardwareVariant>;
     selectedHardwareUid: string | null;

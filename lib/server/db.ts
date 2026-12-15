@@ -1,3 +1,4 @@
+import { installPilotTables } from "./pilot-db";
 import { randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -275,6 +276,7 @@ export function database() {
         CREATE INDEX IF NOT EXISTS orders_by_buyer ON orders(buyer_partner_id, created_at DESC)
         WHERE buyer_partner_id IS NOT NULL
       `);
+      installPilotTables(db);
       db.exec("COMMIT");
     } catch (error) {
       db.exec("ROLLBACK");

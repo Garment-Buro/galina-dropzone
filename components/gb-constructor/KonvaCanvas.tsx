@@ -9,6 +9,7 @@ import {
 } from '@/lib/gb-constructor/constants';
 import { useKonvaCanvasController } from '@/hooks/gb-constructor/useKonvaCanvasController';
 import { AppIcon } from '@/components/gb-constructor/AppIcon';
+import { CanvasRulers } from './CanvasRulers';
 import styles from './KonvaCanvas.module.css';
 
 export const KonvaCanvas: React.FC<KonvaCanvasProps> = (props) => {
@@ -38,6 +39,7 @@ export const KonvaCanvas: React.FC<KonvaCanvasProps> = (props) => {
     } = useKonvaCanvasController(props);
 
     if (!isMounted) return <div className={styles.loading} />;
+    const stageTransform = `translate(${stagePos.x}px, ${stagePos.y}px) scale(${stageScale})`;
 
     return (
         <div
@@ -51,34 +53,40 @@ export const KonvaCanvas: React.FC<KonvaCanvasProps> = (props) => {
             onTouchEnd={handleTouchEnd}
             onTouchCancel={handleTouchEnd}
         >
+            {selectedModel && (
+                <RawMediaImage
+                    src={activeImageSrc || selectedModel.src}
+                    alt={selectedModel.name}
+                    draggable={false}
+                    className={styles.garmentImage}
+                    style={{
+                        transform: `${stageTransform} translate(${modelBounds.x}px, ${modelBounds.y}px)`,
+                        width: modelBounds.width,
+                        height: modelBounds.height,
+                    }}
+                />
+            )}
             <div
                 className={styles.garment}
                 style={{
                     width: canvasPixelSize.width,
                     height: canvasPixelSize.height,
-                    transform: `translate(${stagePos.x}px, ${stagePos.y}px) scale(${stageScale})`,
+                    transform: stageTransform,
                 }}
             >
-                {selectedModel && (
-                    <RawMediaImage
-                        src={activeImageSrc || selectedModel.src}
-                        alt={selectedModel.name}
-                        draggable={false}
-                        className={styles.garmentImage}
-                        style={{
-                            left: modelBounds.x,
-                            top: modelBounds.y,
-                            width: modelBounds.width,
-                            height: modelBounds.height,
-                        }}
-                    />
-                )}
-
+                {props.zones?.map((zone, index) => (
+                    <div key={index} aria-hidden="true" data-print-zone className={styles.printZone} style={{
+                        left: zone.x, top: zone.y, width: zone.width, height: zone.height,
+                        borderWidth: 1 / stageScale,
+                        borderColor: props.placementWarning ? '#e3864e' : '#62c8bc',
+                    }} />
+                ))}
                 {placedItems.map((item) => {
                     const hardwareDef = hardwareMap[item.variantId];
                     if (!hardwareDef) return null;
 
                     const isSelected = item.uid === selectedHardwareUid;
+                    const editable = hardwareDef.text?.editable;
                     const width = hardwareDef.defaultWidth || 50;
                     const height = hardwareDef.defaultHeight || width;
                     const itemScale = Math.max(item.scale || 1, 0.01);
@@ -100,6 +108,7 @@ export const KonvaCanvas: React.FC<KonvaCanvasProps> = (props) => {
                     return (
                         <div
                             key={item.uid}
+                            data-editable={editable || undefined}
                             data-hardware="true"
                             onPointerDown={(event) => handleHardwarePointerDown(event, item)}
                             className={`${styles.decoration} ${isSelected
@@ -117,8 +126,8 @@ export const KonvaCanvas: React.FC<KonvaCanvasProps> = (props) => {
                                 transform: `translate(${item.x}px, ${item.y}px) translate(-50%, -50%) rotate(${item.rotation || 0}deg) scale(${item.scale})`,
                                 willChange: "transform",
                                 ...(isSelected ? {
-                                    outline: `${selectionLineWidth}px solid #27C9C7`,
-                                    boxShadow: `0 0 0 ${selectionGlowWidth}px rgba(39, 201, 199, 0.18)`,
+                                    outline: `${selectionLineWidth}px solid ${editable ? "#e4b343" : "#27C9C7"}`,
+                                    boxShadow: `0 0 0 ${selectionGlowWidth}px ${editable ? "#e4b34340" : "#27C9C72e"}`,
                                 } : {}),
                             }}
                         >
@@ -175,6 +184,7 @@ export const KonvaCanvas: React.FC<KonvaCanvasProps> = (props) => {
                     );
                 })}
             </div>
+            {props.rulerSettings && <CanvasRulers {...props.rulerSettings} scale={stageScale} />}
         </div>
     );
 };

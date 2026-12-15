@@ -1,7 +1,7 @@
 "use client";
 
 import type { CSSProperties, ReactNode } from "react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { Navigation } from "swiper/modules";
 import { Swiper, SwiperSlide } from "swiper/react";
@@ -18,7 +18,7 @@ import {
     versionConstructorMedia,
 } from "@/lib/gb-constructor/utils/constructor";
 import type { ConstructorProduct } from "@/lib/gb-constructor/product";
-import { constructorColorOptions, constructorSelectionStock, constructorVariantImages, selectConstructorSize } from '@/lib/gb-constructor/selection';
+import { constructorColorOptions, constructorSelectionStock, constructorVariant, constructorVariantImages, selectConstructorSize } from '@/lib/gb-constructor/selection';
 import "swiper/css";
 import "swiper/css/navigation";
 import { AppIcon } from '@/components/gb-constructor/AppIcon';
@@ -34,7 +34,7 @@ type SizeFitModalProps = {
     onSave: (fit: GarmentFit, color: string | null) => void;
     onClose: () => void;
     embedded?: boolean;
-    sizeOnly?: boolean;
+    hideSleeves?: boolean;
     renderPreview?: (color: string | null, src: string) => ReactNode;
 };
 
@@ -47,9 +47,12 @@ export function SizeFitModal({
     onSave,
     onClose,
     embedded = false,
-    sizeOnly = false,
+    hideSleeves = false,
     renderPreview,
 }: SizeFitModalProps) {
+    const dialogRef = useRef<HTMLDialogElement>(null);
+    useEffect(() => { if (!embedded) dialogRef.current?.showModal(); }, [embedded]);
+
     const sizeOptions = getProductSizeOptions(product);
     const initialSize = selectedFit?.selectedSize ?? selectedSize;
     const [draftColor, setDraftColor] = useState(selectedColor);
@@ -66,6 +69,7 @@ export function SizeFitModal({
     const standardDimensions = getProductDimensions(product, draftFit.selectedSize, draftColor);
 
     const handleSelectSize = (size: string) => {
+        if (size === draftFit.selectedSize) return;
         const selection = selectConstructorSize(product, size, draftColor);
         setDraftColor(selection.color);
         const nextFit = createDefaultFit(size, getProductDimensions(product, size, selection.color));
@@ -96,7 +100,7 @@ export function SizeFitModal({
             <div className={styles.gallery}>
                 <Swiper
                     modules={[Navigation]}
-                    navigation={!sizeOnly}
+                    navigation={!hideSleeves}
                     style={{ "--swiper-navigation-color": "#717171", "--swiper-navigation-size": "16px" } as CSSProperties}
                     className={`${styles.swiper} size-fit-swiper`}
                 >
@@ -116,13 +120,13 @@ export function SizeFitModal({
                                     className={styles.galleryImage}
                                 />}
                             </div>
-                            {!sizeOnly && <div className={styles.dimensions}>
+                            {!hideSleeves && <div className={styles.dimensions}>
                                 <div className={styles.dimensionList}>
-                                    <span>Длина изделия: {standardDimensions.heightCm} см</span>
-                                    <span>Ширина изделия: {standardDimensions.widthCm} см</span>
+                                    <span>Длина изделия {standardDimensions.heightCm} см</span>
+                                    <span>Ширина изделия {draftFit.widthCm} см</span>
                                 </div>
                                 <p className={styles.sleeves}>
-                                    Рукава:<br />
+                                    Рукава<br />
                                     {draftFit.sleeveMode === "standard"
                                         ? `стандартные ${draftFit.selectedSize || 'Единый'}`
                                         : `под рост ${draftFit.lengthCm} см`}
@@ -131,7 +135,7 @@ export function SizeFitModal({
                         </div>
                     </SwiperSlide>
 
-                    {!sizeOnly && <SwiperSlide>
+                    {!hideSleeves && <SwiperSlide>
                         <span className={styles.visuallyHidden}>Схема замеров</span>
                         <div className={styles.scheme}>
                             <Image src="/gb-constructor/match_size.svg" alt="Схема замеров" width={290} height={245} className={styles.galleryImage} />
@@ -162,16 +166,31 @@ export function SizeFitModal({
                 })}
             </div>
 
-            {colors.length > 0 && <label className={styles.colorField}>
-                Цвет
-                <select aria-label="Цвет товара" value={colors.findIndex(option => option.color === draftColor)} onChange={event => setDraftColor(colors[Number(event.target.value)]?.color ?? null)} className={styles.colorSelect}>
-                    {!colors.some(option => option.color === draftColor) && <option value={-1} disabled>Выберите цвет</option>}
-                    {colors.map((option, index) => <option key={option.color} value={index} disabled={option.stock === 0}>{option.color || 'Без цвета'}{option.stock === 0 ? ' — нет в наличии' : ''}</option>)}
-                </select>
-            </label>}
+            {colors.length > 0 && <fieldset className={styles.colorField} aria-label="Цвет товара">
+                <legend>Цвет</legend>
+                <div className={styles.colorOptions}>
+                    {colors.map(({ color, stock }) => {
+                        const hex = constructorVariant(product, { size: draftFit.selectedSize, color })?.color_hex;
+                        return (
+                            <label key={color} className={styles.colorOption}>
+                                <input
+                                    type="radio"
+                                    name="garment-color"
+                                    checked={draftColor === color}
+                                    disabled={!stock}
+                                    onChange={() => setDraftColor(color)}
+                                />
+                                {hex && <span className={styles.swatch} style={{ backgroundColor: hex }} />}
+                                {color || 'Без цвета'}
+                                {!stock && <span className={styles.visuallyHidden}>Нет в наличии</span>}
+                            </label>
+                        );
+                    })}
+                </div>
+            </fieldset>}
             {!selectionAvailable && <p role="status" className={styles.selectionHint}>Выберите доступный размер и цвет товара.</p>}
 
-            {!sizeOnly && <>
+            {!hideSleeves && (
                 <div className={styles.sleeveField}>
                     <span className={styles.fieldLabel}>Рукава</span>
                     <div className={styles.sleeveRow}>
@@ -198,23 +217,24 @@ export function SizeFitModal({
                     </p>
                 </div>
 
-                <div className={styles.fitSliders}>
-                    <FitSlider
-                        label="Рост, см"
-                        value={draftFit.lengthCm}
-                        range={getFitRangeForSize(draftFit.selectedSize).length}
-                        tickStep={4}
-                        onChange={(value) => setDraftFit((current) => ({ ...current, lengthCm: value }))}
-                    />
-                    <FitSlider
-                        label="Ширина"
-                        value={draftFit.widthCm}
-                        range={getFitRangeForSize(draftFit.selectedSize).width}
-                        tickStep={2}
-                        onChange={(value) => setDraftFit((current) => ({ ...current, widthCm: value }))}
-                    />
-                </div>
-            </>}
+            )}
+
+            <div className={styles.fitSliders}>
+                <FitSlider
+                    label="Рост, см"
+                    value={draftFit.lengthCm}
+                    range={getFitRangeForSize(draftFit.selectedSize).length}
+                    tickStep={4}
+                    onChange={(value) => setDraftFit((current) => ({ ...current, lengthCm: value }))}
+                />
+                <FitSlider
+                    label="Ширина"
+                    value={draftFit.widthCm}
+                    range={getFitRangeForSize(draftFit.selectedSize).width}
+                    tickStep={2}
+                    onChange={(value) => setDraftFit((current) => ({ ...current, widthCm: value }))}
+                />
+            </div>
 
             <div className={styles.actions}>
                 <button
@@ -237,8 +257,15 @@ export function SizeFitModal({
     );
 
     return embedded ? content : (
-        <div className={`${styles.overlay} viewportOverlayRoot`} style={CONSTRUCTOR_OVERLAY_VIEWPORT_STYLE} onClick={onClose}>
+        <dialog
+            ref={dialogRef}
+            className={`${styles.overlay} viewportOverlayRoot`}
+            style={CONSTRUCTOR_OVERLAY_VIEWPORT_STYLE}
+            aria-label="Настройка посадки"
+            onCancel={onClose}
+            onClick={onClose}
+        >
             {content}
-        </div>
+        </dialog>
     );
 }

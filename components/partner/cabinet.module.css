@@ -220,6 +220,8 @@
   background: #f0f0ef;
 }
 
+.productImage:has(.productPhoto[src^="/api/gb-preview/"]) { background: var(--background); }
+
 .productPhoto {
   position: absolute;
   inset: 0;

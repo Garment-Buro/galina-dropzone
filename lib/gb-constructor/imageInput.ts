@@ -3,6 +3,17 @@ const PROJECT_IMAGE_MAX_BYTES = 8 * 1024 * 1024;
 
 export const CONSTRUCTOR_IMAGE_ACCEPT = "image/jpeg,image/png,image/webp";
 
+// The HttpOnly upload session survives guest → account sign-in. Concurrent files share its creation.
+let preparing: Promise<Response> | undefined;
+async function preserveOriginal(file:File,signal?:AbortSignal):Promise<string> {
+  const session = await (preparing ??= fetch("/api/design/session",{method:"POST"}).finally(()=>{ preparing=undefined; }));
+  if (!session.ok) throw new Error("Не удалось начать загрузку.");
+  const response = await fetch("/api/design/original",{method:"POST",body:file,signal});
+  const data = await response.json().catch(()=>null);
+  if (!response.ok || !data?.originalId) throw new Error(data?.error ?? "Не удалось сохранить оригинал изображения.");
+  return data.originalId;
+}
+
 /** Local input owns both browser resources until completion or editor cancellation. */
 export function readUploadedImage(
   file: File,
@@ -76,7 +87,8 @@ export function readUploadedImage(
         const context = canvas.getContext("2d");
         if (!context) { finish(new Error("Не удалось подготовить изображение.")); return; }
         context.drawImage(image!, 0, 0, canvas.width, canvas.height);
-        finish(null, { src: canvas.toDataURL("image/webp", .9), width, height });
+        const preview = canvas.toDataURL("image/webp", .9);
+        void preserveOriginal(file,signal).then(originalId=>finish(null,{src:preview,width,height,originalId}),finish);
       };
       image.onerror = () =>
         finish(

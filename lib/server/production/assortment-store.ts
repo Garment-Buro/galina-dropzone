@@ -1,0 +1,151 @@
+import { database, transaction } from "../db";
+import { RequestError } from "../errors";
+import { constructorCatalog } from "@/lib/gb-constructor/catalog";
+import { getProductDimensions, getFitRangeForSize } from "@/lib/gb-constructor/utils/constructor";
+import { emptySize } from "@/lib/production/modelEditor";
+import { emptyPresetEditor } from "@/lib/production/presetEditor";
+import type { ModelDetail } from "@/lib/production/referenceDirectory";
+import type {
+  GarmentModelCategory, ProductCategory, ProductDetail, Fabric, FabricRequirement, Pattern,
+  AccessoryCategory, Accessory, AccessoryRequirement, PackagingBox, PackagingRule, TechCheckpoint,
+} from "@/lib/production/assortmentTypes";
+
+export type Revision = {
+  id: number;
+  revision_number: number;
+  status: "draft" | "published" | "archived";
+  name_snapshot: string;
+  description_snapshot: string | null;
+  checkpoints: TechCheckpoint[];
+};
+export type Records = {
+  "model-categories": GarmentModelCategory;
+  "product-categories": ProductCategory;
+  models: ModelDetail;
+  products: ProductDetail;
+  fabrics: Fabric;
+  "fabric-requirements": FabricRequirement;
+  patterns: Pattern;
+  "tech-cards": { id: number; code: string; garment_model_id: number; version: number; revisions: Revision[] };
+  "accessory-categories": AccessoryCategory;
+  accessories: Accessory;
+  "accessory-requirements": AccessoryRequirement;
+  boxes: PackagingBox;
+  "packaging-rules": PackagingRule;
+};
+export type Kind = keyof Records;
+
+// A row is the atomic edit boundary used by the CRM. Sizes and tech-card revisions
+// belong to a model or card and are checked and committed with the parent version.
+export function list<K extends Kind>(kind: K): Records[K][] {
+  return database().prepare("SELECT document FROM production_assortment WHERE kind=? ORDER BY id")
+    .all(kind).map(row => JSON.parse(String(row.document)));
+}
+
+export function record<K extends Kind>(kind: K, id: number): Records[K] {
+  const row = database().prepare("SELECT document FROM production_assortment WHERE kind=? AND id=?").get(kind, id);
+  if (!row) throw new RequestError("Связанная запись не найдена. Обновите справочник.", 404);
+  return JSON.parse(String(row.document));
+}
+
+export function put<K extends Kind>(kind: K, row: Records[K], staff: number) {
+  database().prepare(`INSERT INTO production_assortment (kind,id,document,staff_id) VALUES (?,?,?,?)
+    ON CONFLICT(kind,id) DO UPDATE SET document=excluded.document,staff_id=excluded.staff_id,changed_at=CURRENT_TIMESTAMP`)
+    .run(kind, row.id, JSON.stringify(row), staff);
+  return row;
+}
+
+// Seed only once. Editing or removing a production preset must never mutate
+// the public catalog, replace a published snapshot, or create it again on restart.
+export function initAssortment() {
+  const db = database();
+  if (db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='production_reference_sequence'").get() &&
+    db.prepare("SELECT 1 FROM production_reference_sequence WHERE kind='seed' AND last_id>=2").get()) return;
+  const install = () => {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS production_assortment (
+        kind TEXT NOT NULL, id INTEGER NOT NULL, document TEXT NOT NULL CHECK(json_valid(document)),
+        staff_id INTEGER NOT NULL, changed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY(kind,id)
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS production_library_files (
+        id INTEGER PRIMARY KEY AUTOINCREMENT CHECK(id < 1000000), kind TEXT NOT NULL,
+        name TEXT NOT NULL, content_type TEXT NOT NULL, sha256 TEXT NOT NULL, bytes BLOB NOT NULL,
+        staff_id INTEGER NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS production_reference_sequence (
+        kind TEXT PRIMARY KEY, last_id INTEGER NOT NULL
+      ) STRICT;
+    `);
+    const seed = db.prepare("SELECT last_id FROM production_reference_sequence WHERE kind='seed'").get();
+    if (seed) {
+      if (Number(seed.last_id) >= 2) return;
+      // Orders without a custom fit use the base width. Older grids started at
+      // the slider minimum, which is higher for S–XL. Preserve all IDs and links.
+      for (const product of constructorCatalog) {
+        const model = record("models", product.id);
+        for (const size of model.sizes) {
+          if (size.base_width_cm && Number(size.base_width_cm) < Number(size.min_width_cm)) {
+            size.min_width_cm = size.base_width_cm;
+            size.version = (size.version ?? 1) + 1;
+          }
+        }
+        put("models", { ...model, version: model.version + 1 }, 0);
+      }
+      db.exec("UPDATE production_reference_sequence SET last_id=2 WHERE kind='seed'");
+      return;
+    }
+    db.exec("INSERT INTO production_reference_sequence VALUES ('seed',2)");
+    const category = { id: 1, version: 1, name: "Худи на молнии", is_active: true };
+    put("model-categories", { ...category, code: "hoodies" }, 0);
+    put("product-categories", { ...category, slug: "hoodies", description: null }, 0);
+    for (const product of constructorCatalog) {
+      const sizes = product.sizes.map((code, index) => {
+        const { widthCm, heightCm } = getProductDimensions(product, code);
+        const range = getFitRangeForSize(code);
+        return { ...emptySize(index), id: product.id * 100 + index, version: 1, code, is_active: true,
+          base_price: String(product.price), currency: "RUB", base_length_cm: String(heightCm), base_width_cm: String(widthCm),
+          min_height_cm: String(range.length.min), max_height_cm: String(range.length.max),
+          min_width_cm: String(Math.min(widthCm, range.width.min)), max_width_cm: String(range.width.max),
+          // No length tolerances have been approved for the pilot.
+          min_length_cm: String(heightCm), max_length_cm: String(heightCm) };
+      });
+      put("models", {
+        id: product.id, code: `GB-${product.id}`, name: product.title, version: 1, is_active: true,
+        description: null, base_size_code: "M", category_id: category.id, fit_model_name: null,
+        fit_model_height_cm: null, base_weight_g: null, size_chart_media_object_id: null, sizes,
+      }, 0);
+      const { tagsText: _, ...base } = emptyPresetEditor();
+      put("products", {
+        ...base, id: product.id, category_id: category.id, title: product.title, price: product.price, garment_model_id: product.id,
+        sizes: product.sizes.join(","), colors: product.variants[0].color || "",
+        image_left: product.media_assets[0].url, image_right: product.media_assets[1].url,
+        stock_quantity: product.stock_quantity, available_stock_quantity: product.stock_quantity,
+        variants: product.variants.map((variant, index) => ({
+          ...variant, sku: null, fabric_id: null, garment_size_id: sizes[index].id,
+          reserved_quantity: 0, available_stock_quantity: variant.stock_quantity,
+          preview_image: null, images: null,
+        })),
+      }, 0);
+    }
+  };
+  if (db.isTransaction) install();
+  else transaction(install);
+}
+
+export function nextId(kind: Kind | "size" | "revision" | "variant" | "checkpoint") {
+  // Reserve IDs through 999 for the imported pilot models and their variants.
+  const row = database().prepare(`INSERT INTO production_reference_sequence (kind,last_id) VALUES (?,1000)
+    ON CONFLICT(kind) DO UPDATE SET last_id=last_id+1 RETURNING last_id`).get(kind);
+  return Number(row!.last_id);
+}
+
+// Checkout subtracts paid and held quantities itself. Never return the already
+// discounted amount from the admin view here or the same order will count twice.
+export function pilotStock(productId: number, size?: string): number | undefined {
+  if (!constructorCatalog.some(model => model.id === productId)) return;
+  initAssortment();
+  const product = record("products", productId);
+  return size === undefined ? product.stock_quantity :
+    product.variants.find(row => row.size === size)?.stock_quantity;
+}

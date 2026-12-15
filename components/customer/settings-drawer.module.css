@@ -6,7 +6,7 @@
   padding-block-start: calc(37 * var(--about-unit));
 }
 
-.heading :is(.back, .close) {
+.heading .back {
   position: absolute;
   inset-block-start: 0;
   width: max(36px, calc(36 * var(--about-unit)));
@@ -15,7 +15,6 @@
 }
 
 .back { inset-inline-start: 0; }
-.close { inset-inline-end: 0; }
 
 .list, .fields {
   display: grid;
@@ -57,17 +56,6 @@
 }
 
 .actions button:last-child { color: var(--destructive-foreground); }
-
-.empty {
-  color: var(--muted-foreground);
-  font-size: .875rem;
-  text-align: center;
-}
-
-.placeholder {
-  height: max(54px, calc(54 * var(--about-unit)));
-  border-radius: calc(14 * var(--about-unit));
-}
 
 .option, .preferred {
   display: flex;

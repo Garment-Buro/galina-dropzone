@@ -91,7 +91,8 @@ function OrderIntro({ order, link }: { order: CustomerOrder; link?: boolean }) {
 function OrderProgress({ order }: { order: CustomerOrder }) {
   const stage = order.fulfillment.stage;
   const active = customerOrderSteps.findIndex((step) => step.stage === stage);
-  const label = customerOrderStatusLabels[stage];
+  const label = stage === "awaiting_payment" && order.fulfillment.paymentReview ? "Платёж на сверке" :
+    stage === "awaiting_payment" && order.fulfillment.reservationExpired ? "Резерв истёк" : customerOrderStatusLabels[stage];
 
   return (
     <section aria-label={`Статус заказа: ${label}`}>
@@ -199,7 +200,7 @@ export function CustomerOrdersView({ orders, history }: { orders: CustomerOrder[
 
 export function CustomerOrderView({ order }: { order: CustomerOrder }) {
   const { checkout, fulfillment } = order;
-  const canPay = fulfillment.stage === "awaiting_payment";
+  const canPay = fulfillment.stage === "awaiting_payment" && !fulfillment.paymentReview && !fulfillment.reservationExpired;
   return (
     <div className={styles.flow}>
       <CabinetPanel className={styles.orderCard}>
@@ -213,7 +214,9 @@ export function CustomerOrderView({ order }: { order: CustomerOrder }) {
             <div><dt>Оформлен</dt><dd><time dateTime={order.createdAt}>{formatCustomerDate(order.createdAt)}</time></dd></div>
             {fulfillment.updatedAt && <div><dt>Статус обновлён</dt><dd><time dateTime={fulfillment.updatedAt}>{formatCustomerDate(fulfillment.updatedAt)}</time></dd></div>}
             <div><dt>Сумма заказа</dt><dd><strong>{formatMoney(order.total)}</strong></dd></div>
-            <div><dt>Оплата</dt><dd>{order.status === "paid" ? "Подтверждена" : "Не оплачено"}</dd></div>
+            <div><dt>Оплата</dt><dd>{order.status === "paid" ? "Подтверждена" : fulfillment.paymentReview ? "На сверке" : "Не оплачено"}</dd></div>
+            {Boolean(fulfillment.refunded) && <div><dt>Возвращено</dt><dd>{formatMoney(fulfillment.refunded!)}</dd></div>}
+            {Boolean(fulfillment.refundPending) && <div><dt>Возврат в обработке</dt><dd>{formatMoney(fulfillment.refundPending!)}</dd></div>}
             {order.paidAt && <div><dt>Дата оплаты</dt><dd><time dateTime={order.paidAt}>{formatCustomerDate(order.paidAt)}</time></dd></div>}
             {checkout && <div><dt>Способ оплаты</dt><dd>{paymentMethods[checkout.payment]}</dd></div>}
           </dl>
@@ -242,6 +245,7 @@ export function CustomerOrderView({ order }: { order: CustomerOrder }) {
               <a href={fulfillment.trackingUrl} target="_blank" rel="noreferrer">{fulfillment.trackingNumber || "Отследить отправление"}</a>
             ) : fulfillment.trackingNumber || "Трек-номер пока не указан"}</dd>
           </div>
+          {fulfillment.carrierStatus && <div><dt>Статус СДЭК</dt><dd>{fulfillment.carrierStatus}</dd></div>}
         </dl>
         {!checkout && <p className={cn(styles.muted, "mt-2")}>Адрес и получатель для этого заказа не сохранены.</p>}
       </CabinetPanel>

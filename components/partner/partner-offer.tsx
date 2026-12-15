@@ -194,6 +194,9 @@ function PartnerOffer({ open, onClose, trigger }: {
   const priceId = useId();
   const salesId = useId();
   const title = edited ?? (sessionInscription || sampleInscription).slice(0, offerInscriptionLimit);
+  const pickerHref = (edited ?? sessionInscription).trim()
+    ? routes.partnerChooseModel + "&focus=inscription"
+    : routes.partnerChooseModel;
   const margin = price - unitCost;
   const progress = (price - unitCost) / (maxPrice - unitCost);
   const endTouchAdjustment = () => setTouchAdjusting(false);
@@ -269,7 +272,7 @@ function PartnerOffer({ open, onClose, trigger }: {
                 </div>
                 <div className={styles.actions}>
                   <Dialog.Close render={<Button variant="ghost" className={styles.later} />}>Позже</Dialog.Close>
-                  <Button className={styles.create} render={<Link href={routes.partnerConstructor} replace onNavigate={() => {
+                  <Button className={styles.create} render={<Link href={pickerHref} aria-haspopup="dialog" replace scroll={false} onNavigate={() => {
                     if (edited !== null) setSessionInscription(edited.trim());
                   }} />}>
                     Создать свою вещь <OfferIcon name="arrow" />

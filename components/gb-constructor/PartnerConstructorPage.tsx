@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ActionLink, CommerceError, CommerceFrame } from "@/components/commerce/frame";
 import { Constructor as LegacyConstructor } from "@/components/commerce/constructor";
@@ -20,12 +21,14 @@ type State = { status: "loading" } | { status: "legacy" }
     | { status: "ready"; options: PartnerConstructorOptions }
     | { status: "error"; message: string; needsLogin: boolean };
 
-export function PartnerConstructorPage({ itemId, focusInscription, resumeDraft, productId }: {
+export function PartnerConstructorPage({ itemId, focusInscription, resumeDraft, productId, toHome }: {
+    toHome: boolean;
     itemId?: string;
     focusInscription: boolean;
     resumeDraft: boolean;
     productId?: number;
 }) {
+    const router = useRouter();
     const [state, setState] = useState<State>({ status: "loading" });
     useEffect(() => {
         const operation = new AbortController();
@@ -34,21 +37,31 @@ export function PartnerConstructorPage({ itemId, focusInscription, resumeDraft, 
             if (itemId) {
                 const restored = await api.partnerConstructor(itemId, signal);
                 if (signal.aborted) return;
-                setState("legacy" in restored ? { status: "legacy" } : { status: "ready", options: { guest: false, restored } });
+                if (!("legacy" in restored) && restored.item.status === "published") {
+                    router.replace(routes.partnerItem(restored.item.id));
+                    return;
+                }
+                setState("legacy" in restored ? { status: "legacy" } : { status: "ready", options: { guest: false, restored, productId: restored.productId } });
                 return;
             }
-            const { partner } = await api.session();
+            const { partner } = await api.session(signal);
             if (signal.aborted) return;
             const guestDraft = resumeDraft && !partner ? readGuestConstructor() : undefined;
             if (resumeDraft && !partner && !guestDraft && readGuestPartnerDraft()) {
                 setState({ status: "legacy" });
                 return;
             }
-            const inscription = !partner || focusInscription ? readSessionInscription() : "";
+            const selectedId = guestDraft?.productId ?? productId;
+            if (!selectedId) {
+                router.replace(routes.partnerChooseModel);
+                return;
+            }
+            const inscription = toHome || !partner || focusInscription ? readSessionInscription() : "";
             setState({ status: "ready", options: {
+                toHome,
                 guest: !partner,
                 guestDraft,
-                initialProductId: productId,
+                productId: selectedId,
                 focusText: !guestDraft && (inscription || focusInscription) ? inscription : undefined,
             } });
         }
@@ -60,15 +73,15 @@ export function PartnerConstructorPage({ itemId, focusInscription, resumeDraft, 
             });
         });
         return () => operation.abort();
-    }, [itemId, focusInscription, resumeDraft, productId]);
+    }, [itemId, focusInscription, resumeDraft, productId, toHome, router]);
 
     if (state.status === "ready") return <Editor {...state.options} />;
     if (state.status === "legacy") return <LegacyConstructor itemId={itemId} focusInscription={focusInscription} resumeDraft={resumeDraft} />;
-    return <CommerceFrame title="Конструктор" backHref={routes.partner} backLabel="В кабинет" surface="cabinet">
+    return <CommerceFrame title="Конструктор" backHref={toHome ? routes.home : routes.partner} backLabel={toHome ? "На главную" : "В кабинет"} surface="cabinet">
         {state.status === "loading" ? <p role="status">Загружаем конструктор…</p> : (
             <div className="grid max-w-md gap-4">
                 <CommerceError message={state.message} />
-                <ActionLink href={state.needsLogin ? routes.partnerGuestRegistration : routes.partner}>В кабинет</ActionLink>
+                <ActionLink href={toHome ? routes.home : state.needsLogin ? routes.partnerGuestRegistration : routes.partner}>{toHome ? "На главную" : "В кабинет"}</ActionLink>
             </div>
         )}
     </CommerceFrame>;

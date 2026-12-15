@@ -1,13 +1,13 @@
 "use client";
 
 import {
-  ArrowLeftRight, ArrowRight, Bell, FileText, Info, LifeBuoy, LogOut, Mail,
+  ArrowLeftRight, ArrowRight, Bell, FileText, Info, LifeBuoy, LogOut,
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
 import { useId, useState, type FormEvent, type ReactNode } from "react";
 import { CabinetPanel } from "@/components/partner/cabinet-shell";
-import { cabinetSupportEmail } from "@/components/partner/payout-account";
+import { CustomerSupport } from "@/components/support/CustomerSupport";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ActionRowContent, EditableProfileIdentity, ProfileSection } from "@/components/ui/profile-ui";
@@ -19,7 +19,7 @@ import type { CustomerProfileSection } from "@/lib/customer-navigation";
 import { documents } from "@/lib/partner-documents";
 import type { ProfileAppearanceUpdate } from "@/lib/profile-appearance";
 import { CustomerOrderUpdates } from "./notifications";
-import { CustomerSettingsDrawer } from "./settings-drawer";
+import { CustomerSettingsDrawer, useProfileSettings } from "./settings-drawer";
 import styles from "./profile.module.css";
 
 export type CustomerProfileChange = { settings: CustomerSettings } | Partial<Pick<CustomerAccount, "displayName" | "avatarId">>;
@@ -49,6 +49,7 @@ function PersonalProfile({ customer, settingsSection, onCustomerChanged, onLogou
   onLogout: () => Promise<void>;
   onSessionLost: () => void;
 }) {
+  const settings = useProfileSettings(onSessionLost);
   const [leaving, setLeaving] = useState(false);
   const [error, setError] = useState("");
 
@@ -75,8 +76,8 @@ function PersonalProfile({ customer, settingsSection, onCustomerChanged, onLogou
       <div className={profile.sections}>
         <ProfileSection title="Покупки">
           <div className={styles.profileRows}>
-            <CustomerSettingsDrawer section="addresses" routeOpen={settingsSection === "addresses"} onSessionLost={onSessionLost} />
-            <CustomerSettingsDrawer section="payments" routeOpen={settingsSection === "payments"} onSessionLost={onSessionLost} />
+            <CustomerSettingsDrawer data={settings} section="addresses" routeOpen={settingsSection === "addresses"} onSessionLost={onSessionLost} />
+            <CustomerSettingsDrawer data={settings} section="payments" routeOpen={settingsSection === "payments"} onSessionLost={onSessionLost} />
             <ProfileLink icon={Bell} label="Уведомления" href={routes.customerProfile("notifications")} />
             <ProfileLink icon={ArrowLeftRight} label="Перейти в бизнес-профиль" href={routes.partner} />
           </div>
@@ -149,7 +150,7 @@ function NotificationSettings({ settings, orders, onSaved }: SettingsProps & { o
           {(pending) => (
             <label htmlFor={id} className={styles.option}>
               <Checkbox id={id} checked={enabled} onCheckedChange={setEnabled} disabled={pending} />
-              <span>Показывать обновления заказов в кабинете</span>
+              <span>Получать обновления заказов в кабинете и по почте</span>
             </label>
           )}
         </PreferenceForm>
@@ -157,32 +158,6 @@ function NotificationSettings({ settings, orders, onSaved }: SettingsProps & { o
       <ProfileSection title="Последние обновления">
         <CustomerOrderUpdates orders={orders} enabled={settings.orderNotifications} />
       </ProfileSection>
-    </div>
-  );
-}
-
-function Support({ order }: { order?: CustomerOrder }) {
-  const subject = order ? `Вопрос по заказу ${order.id}` : "Вопрос для Ателье Коллаба";
-  const body = order ? `&body=${encodeURIComponent(`Заказ ${order.id}\n\n`)}` : "";
-
-  return (
-    <div className={styles.settings}>
-      <ProfileSection title={order ? subject : "Связаться с нами"}>
-        <p className={styles.muted}>{order
-          ? "Расскажи, что нужно уточнить по заказу. Номер уже добавлен в письмо."
-          : "Напиши нам по вопросам о заказах, вещах или личном кабинете."}
-        </p>
-        <Button variant="outline" className={styles.actionButton}
-          render={<a href={`mailto:${cabinetSupportEmail}?subject=${encodeURIComponent(subject)}${body}`} />}
-        >
-          <Mail aria-hidden="true" /> {cabinetSupportEmail}
-        </Button>
-      </ProfileSection>
-      {!order && (
-        <ProfileSection title="Заказы">
-          <ProfileLink icon={LifeBuoy} label="Найти данные заказа" href={routes.customerOrders} />
-        </ProfileSection>
-      )}
     </div>
   );
 }
@@ -234,7 +209,7 @@ export function CustomerProfileView({ section, customer, settings, orders = [], 
 
   switch (section) {
     case "notifications": return settings && <NotificationSettings settings={settings} orders={orders} onSaved={onSaved} />;
-    case "support": return <Support order={orders.find((order) => order.id === orderId)} />;
+    case "support": return <CustomerSupport orders={orders} orderId={orderId} />;
     case "legal": return <Legal />;
     case "about": return <About />;
     default: return <PersonalProfile customer={customer} settingsSection={section} onCustomerChanged={onCustomerChanged}

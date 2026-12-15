@@ -72,11 +72,11 @@ function CustomerSection({ view, customer, orderId, filter, revision, onCustomer
   const [retry, setRetry] = useState(0);
   const detail = view.kind === "order" ? view.id : undefined;
   const profileSection = view.kind === "profile" ? view.section : undefined;
-  const loadOrders = view.kind === "orders" || view.kind === "wardrobe" || profileSection === "notifications";
+  const loadOrders = view.kind === "orders" || view.kind === "wardrobe" || profileSection === "notifications" || profileSection === "support";
   const loadSettings = profileSection === "notifications";
   const loadConfigurations = view.kind === "wardrobe";
   const supportOrder = profileSection === "support" ? orderId : undefined;
-  const needsData = Boolean(detail || supportOrder || loadOrders || loadSettings || loadConfigurations);
+  const needsData = Boolean(detail || loadOrders || loadSettings || loadConfigurations);
 
   useEffect(() => {
     if (!needsData) return;
@@ -84,13 +84,8 @@ function CustomerSection({ view, customer, orderId, filter, revision, onCustomer
     const { signal } = operation;
     setError("");
 
-    const supportDetail = supportOrder ? api.customerOrder(supportOrder, signal).catch((reason: unknown) => {
-      if (reason instanceof ApiRequestError && reason.status === 404) return undefined;
-      throw reason;
-    }) : undefined;
-
     void Promise.all([
-      detail ? api.customerOrder(detail, signal) : supportDetail,
+      detail ? api.customerOrder(detail, signal) : undefined,
       loadOrders ? api.customerOrders(signal) : undefined,
       loadSettings ? api.customerSettings(signal) : undefined,
       loadConfigurations ? api.customerConfigurations(signal) : undefined,
@@ -103,7 +98,7 @@ function CustomerSection({ view, customer, orderId, filter, revision, onCustomer
     });
 
     return () => operation.abort();
-  }, [detail, loadConfigurations, loadOrders, loadSettings, needsData, onSessionLost, retry, revision, supportOrder]);
+  }, [detail, loadConfigurations, loadOrders, loadSettings, needsData, onSessionLost, retry, revision]);
 
   useEffect(() => {
     if (!detail || !data?.order || window.location.hash !== "#delivery") return;
@@ -131,7 +126,7 @@ function CustomerSection({ view, customer, orderId, filter, revision, onCustomer
   }
 
   return <CustomerProfileView section={profileSection} customer={customer} settings={data?.settings}
-    orders={supportOrder && data?.order ? [data.order] : data?.orders} orderId={supportOrder}
+    orders={data?.orders} orderId={supportOrder}
     onCustomerChanged={applyProfileChange} onLogout={onLogout} onSessionLost={onSessionLost} />;
 }
 

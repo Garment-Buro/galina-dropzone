@@ -5,7 +5,7 @@ export type ScaleLimitsInput = {
 };
 
 export const getCustomDecorationScaleLimits = ({ isCustom, minScale, maxScale }: ScaleLimitsInput) => {
-    const min = isCustom ? Math.max(1, minScale) : minScale;
+    const min = isCustom ? Math.max(0.01, minScale) : minScale;
     return { min, max: Math.max(min, maxScale) };
 };
 

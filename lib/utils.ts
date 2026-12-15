@@ -17,7 +17,8 @@ export function formatMoney(amount: number) {
 }
 
 
-export function formatPurchaseFit(fit: PurchaseFit) {
+export function formatPurchaseFit(fit: PurchaseFit, modelId?: string) {
+  if (modelId === "rhinestone-denim") return `Рост ${fit.lengthCm} см · ширина ${fit.widthCm} см`;
   const sleeves = fit.sleeveMode === "height" ? "рукава под рост" : "стандартные рукава";
   return `Рост ${fit.lengthCm} см · ширина ${fit.widthCm} см · ${sleeves}`;
 }
