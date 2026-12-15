@@ -44,7 +44,7 @@
     }
 
     .backdrop {
-        background-color: rgb(0 0 0 / 50%);
+        background-color: rgb(0 0 0 / var(--top-dim, 50%));
     }
 
     .content {

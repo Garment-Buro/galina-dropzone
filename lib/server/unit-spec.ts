@@ -13,7 +13,11 @@ type Line = {
   color:GarmentColor; inscription:string; lettering:string|null; fit:string|null; sample:number;
   constructor_design_id:string|null; design_fields:string|null;
 };
-export type Job = ReturnType<typeof freezeLine>;
+type CurrentJob = ReturnType<typeof freezeLine>;
+type Layer = CurrentJob["layers"][number];
+// Already paid jobs keep their original measurement reference and print files.
+type LegacyLayer = Omit<Layer, "centerOffsetYCm"> & {centerFromZoneTopCm:number};
+export type Job = CurrentJob | (Omit<CurrentJob,"version"|"layers"> & {version:1;layers:LegacyLayer[]});
 const cm = (n:number)=>Math.round(n*100)/100;
 
 function freezeLine(db:DatabaseSync,line:Line) {
@@ -24,19 +28,18 @@ function freezeLine(db:DatabaseSync,line:Line) {
   const garment = draft?.customization.garment ?? DEFAULT_SIZE_DIMENSIONS[line.size];
   const layers = (draft?.customization.decorations ?? []).map(layer=>{
     const bounds = draft!.modelBounds;
-    const edge = Math.min(bounds.width,bounds.height);
     const original = layer.originalId && db.prepare("SELECT sha,width,height,format FROM design_originals WHERE id=?").get(layer.originalId);
     // Persist the graded size and offsets in centimetres, independent of the screen resolution.
     return {
       uid:layer.uid, side:layer.view, name:layer.name, method:layer.categoryId ?? "prints", ref:layer.variantId,
       widthCm:cm(layer.widthCm), heightCm:cm(layer.heightCm), rotation:layer.rotation,
       centerOffsetCm:cm((layer.x-bounds.x-bounds.width/2)/10),
-      centerFromZoneTopCm:cm((layer.y-bounds.y-bounds.height/2+edge*(layer.view==="front"?.15:.18))/10),
+      centerOffsetYCm:cm((layer.y-bounds.y-bounds.height/2)/10),
       originalId:layer.originalId,original,
       text:layer.text && {...layer.text,content:layer.text.editable ? fields[layer.uid] ?? layer.text.content : layer.text.content},
     };
   });
-  return {version:1,lineId:line.id,revision,modelId:line.model_id,name:line.name,size:line.size,color:line.color,
+  return {version:2 as const,lineId:line.id,revision,modelId:line.model_id,name:line.name,size:line.size,color:line.color,
     sample:Boolean(line.sample),image:line.image,fields,layers,inscription:line.inscription,
     lettering:(line.lettering ? JSON.parse(line.lettering) : []) as Lettering[],
     heightCm:fit?.lengthCm ?? (draft?.customization.fit?.selectedSize===line.size ? draft.customization.fit.lengthCm : null),garmentLengthCm:garment?.heightCm ?? null,
@@ -60,7 +63,7 @@ export function prepareUnits(db:DatabaseSync,orderId:string) {
 }
 
 // A vector page with physical millimetre dimensions. Crop to the bounds of the rotated layers.
-async function printSheet(job:Job,side:ModelView) {
+async function printSheet(job:CurrentJob,side:ModelView) {
   const layers = job.layers.filter(layer=>layer.side===side && layer.method==="prints");
   const draft = designDocument(job.revision!);
   const parts:string[] = [];
@@ -68,7 +71,7 @@ async function printSheet(job:Job,side:ModelView) {
   for (const layer of layers) {
     const original = draft.customization.decorations.find(d=>d.uid===layer.uid) as ConstructorDecoration;
     const drawing = await layerDrawing(original,job.fields,false);
-    const x = layer.centerOffsetCm*10,y=layer.centerFromZoneTopCm*10,w=layer.widthCm*10,h=layer.heightCm*10;
+    const x = layer.centerOffsetCm*10,y=layer.centerOffsetYCm*10,w=layer.widthCm*10,h=layer.heightCm*10;
     const a=layer.rotation*Math.PI/180;
     const dx=(Math.abs(w*Math.cos(a))+Math.abs(h*Math.sin(a)))/2;
     const dy=(Math.abs(h*Math.cos(a))+Math.abs(w*Math.sin(a)))/2;

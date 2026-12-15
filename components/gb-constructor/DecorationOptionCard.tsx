@@ -94,7 +94,12 @@ export function UploadDecorationCard({
     );
 }
 
-export function TextOptionCards({ onAdd }: { onAdd: (fontId: TextDecoration["fontId"], editable: boolean) => void }) {
+export function TextOptionCards({ variant, captionsVisible = true, onAdd }: {
+    variant: DecorationCardVariant;
+    captionsVisible?: boolean;
+    onAdd: (fontId: TextDecoration["fontId"], editable: boolean) => void;
+}) {
+    const captionTransition = getCaptionTransition(variant, captionsVisible);
     return <>
         <button
             type="button"
@@ -104,13 +109,13 @@ export function TextOptionCards({ onAdd }: { onAdd: (fontId: TextDecoration["fon
             data-tour="customer"
         >
             <span className={`${styles.uploadPlus} ${styles.customerPlus}`}>+</span>
-            <span className={styles.name}>Клиент</span>
+            <span className={`${styles.name} ${captionTransition}`}>Клиент</span>
         </button>
         {TEXT_FONTS.map(font => (
             <button type="button" className={styles.card} key={font.id} onClick={() => onAdd(font.id, false)}
                 aria-label={`Добавить текст · ${font.label}`}>
                 <span className={styles.fontSample} style={{ fontFamily: font.family, fontWeight: font.weight }}>Аа</span>
-                <span className={styles.fontName}>{font.label}</span>
+                <span className={`${styles.fontName} ${captionTransition}`}>{font.label}</span>
             </button>
         ))}
     </>;

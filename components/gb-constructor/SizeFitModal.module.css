@@ -9,10 +9,11 @@
         align-items: center;
         justify-content: center;
         background: transparent;
-        padding: 5px;
+        padding-block: max(5px, var(--page-top-inset)) max(5px, var(--constructor-bottom-inset));
+        padding-inline: max(5px, var(--page-left-inset)) max(5px, var(--page-right-inset));
     }
 
-    .overlay::backdrop { background: rgb(0 0 0 / 45%); }
+    .overlay::backdrop { background: transparent; }
 
     .modal {
         position: relative;
@@ -31,6 +32,7 @@
 
     .overlay > .modal {
         max-width: 30rem;
+        max-height: 100%;
     }
 
     .header {
@@ -98,6 +100,7 @@
 
     .sizeCaption {
         position: absolute;
+        z-index: 1;
         top: 4px;
         left: 0;
         padding-left: 10px;
@@ -110,6 +113,7 @@
     }
 
     .photo {
+        position: relative;
         display: flex;
         height: 100%;
         width: 100%;
@@ -200,63 +204,55 @@
         color: #000;
     }
 
-    .colorField {
-        min-width: 0;
-        margin-top: 16px;
-        padding: 0;
-        border: 0;
-        font-size: 13px;
-    }
-
-    .colorField legend {
-        padding: 0;
-        margin: auto;
-        font-weight: 600;
+    @media (max-width: 380px) {
+        .sizes { gap: 5px; }
+        .size { padding-inline: 4px; }
     }
 
     .colorOptions {
         display: flex;
-        flex-wrap: wrap;
-        justify-content: center;
-        gap: 6px;
-        margin-top: 8px;
+        align-items: center;
+        font-size: 11px;
+        font-weight: 500;
+        color: #484848;
     }
 
     .colorOption {
         position: relative;
-        display: inline-flex;
-        align-items: center;
-        min-height: 42px;
-        gap: 8px;
-        padding: 6px 12px;
-        border-radius: 12px;
-        border: 1px solid #e2e2e2;
-        color: #333;
+        display: grid;
+        place-items: center;
+        width: 38px;
+        min-width: 30px;
+        height: 36px;
         cursor: pointer;
     }
 
+    .colorOption:only-of-type { height: 24px; }
+    .colorOption:last-of-type { margin-right: 4px; }
+
     .colorOption input {
         position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
         opacity: 0;
-        width: 1px;
-        height: 1px;
+        cursor: inherit;
     }
 
-    .colorOption:has(:checked) {
-        background: #f7f7f7;
-        border-color: #181818;
-        color: #181818;
-        box-shadow: inset 0 0 0 .5px;
-    }
-
-    .colorOption:has(:focus-visible) { outline: 2px solid #0067bc; outline-offset: 2px; }
-    .colorOption:has(:disabled) { opacity: .46; text-decoration: line-through; cursor: default; }
     .swatch {
-        width: 21px;
-        height: 21px;
+        display: grid;
+        place-items: center;
+        width: 22px;
+        height: 22px;
         border: 1px solid rgb(0 0 0 / 16%);
         border-radius: 50%;
+        outline-offset: 2px;
     }
+
+    .colorOption:only-of-type .swatch { width: 18px; height: 18px; }
+    .colorOption:not(:only-of-type) input:checked + .swatch { outline: 1px solid var(--foreground); }
+    .colorOption input:focus-visible + .swatch { outline: 2px solid var(--ring); }
+    .colorOption:has(:disabled) { opacity: .46; cursor: not-allowed; }
 
     .selectionHint {
         margin-top: 0.5rem;
@@ -266,6 +262,7 @@
         color: #686868;
     }
 
+    .colorField,
     .sleeveField {
         margin-top: clamp(12px, 2dvh, 20px);
         display: grid;
@@ -330,7 +327,7 @@
     }
 
     .sleeveOptionInactive {
-        color: #626262;
+        color: #B8B8B8;
     }
 
     .sleeveIcon {
@@ -342,10 +339,10 @@
     .sleeveHint {
         grid-column-start: 2;
         margin-top: 7px;
-        font-size: 11px;
+        font-size: 8px;
         line-height: 150%;
         font-weight: 500;
-        color: #626262;
+        color: #B8B8B8;
         leading-trim: both;
         text-edge: cap;
     }
@@ -423,5 +420,13 @@
 
     .saveButton:active {
         scale: 95% 95%;
+    }
+
+    @media (max-height: 640px) {
+        .modal { padding-block: 10px; }
+        .gallery { margin-top: 0; height: clamp(160px, 30dvh, 190px); }
+        .sizes, .colorField, .sleeveField { margin-top: 8px; }
+        .fitSliders { margin-top: 14px; gap: 16px; }
+        .actions { margin-top: 12px; }
     }
 }

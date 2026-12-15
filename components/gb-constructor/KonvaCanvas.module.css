@@ -44,11 +44,6 @@
         user-select: none;
     }
 
-    /* Blend just the white JPEG backdrop, keeping the prints in their own layer. */
-    .garmentImage[src$=".jpeg"] {
-        mix-blend-mode: darken;
-    }
-
     .decoration {
         position: absolute;
         cursor: grab;
@@ -121,10 +116,4 @@
     .deleteHandle:active {
         opacity: 80%;
     }
-}
-
-.printZone {
-    position: absolute;
-    pointer-events: none;
-    border-style: dashed;
 }

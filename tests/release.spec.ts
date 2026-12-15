@@ -59,7 +59,7 @@ test("Черновик → образец → цех → СДЭК → согла
   const upload=await checked(await api.post("/api/design/original",{data:image,headers:{"Content-Type":"image/png"}}));
   const placeholder="data:image/png;base64,"+image.toString("base64");
   const layer={uid:"name",variantId:"custom_1",categoryId:"prints",view:"back",name:"Анна",price:0,image:placeholder,
-    originalWidth:116,originalHeight:72,widthCm:11.6,heightCm:7.2,x:400,y:440,scale:1,rotation:0,
+    originalWidth:116,originalHeight:72,widthCm:11.6,heightCm:7.2,x:400,y:243,scale:1,rotation:0,
     text:{content:"Анна",fontId:"mono",fontSize:40,editable:true,maxLength:12,color:"#ffffff"}};
   const fixed={...layer,uid:"logo",variantId:"custom_2",text:undefined,view:"front",originalId:upload.originalId,originalWidth:90,originalHeight:90,x:302,y:380,rotation:10};
   const revision=randomUUID();
@@ -122,7 +122,8 @@ test("Черновик → образец → цех → СДЭК → согла
   expect(svg).toContain("<path");
   expect(svg).not.toContain("Анна");
   const spec=await checked(await crm.get(file+"/specification"));
-  expect(spec).toMatchObject({heightCm:176,garmentLengthCm:78,widthCm:73,revision});
+  expect(spec).toMatchObject({version:2,heightCm:176,garmentLengthCm:78,widthCm:73,revision});
+  expect(spec.layers[0]).toMatchObject({uid:"name",centerOffsetCm:0,centerOffsetYCm:-15.7});
   let version=project.version;
   // Exercise the terminal itself, including the job filter for generated DTF artwork.
   station.setDefaultTimeout(7500);
@@ -200,7 +201,7 @@ test("Черновик → образец → цех → СДЭК → согла
   expect((await preview).postDataJSON().fit).toEqual({widthCm:73,lengthCm:176,sleeveMode:"height"});
   await shop.getByRole("button",{name:"Размер: M"}).click();
   await expect(shop.getByRole("slider",{name:/Ширина/})).toHaveValue("73");
-  await expect(shop.getByText("Ширина изделия 73 см")).toBeVisible();
+  await expect(shop.getByText("Ширина изделия 68 см")).toBeVisible();
   await expect(shop.getByText(/под рост 176 см/)).toBeVisible();
   await shop.close();
   const selection={kind:"product",slug,size:"XS",constructorDesignId:revision,customization:{color:"black",lettering:[],fields:{name:"Никита"}}};
@@ -218,9 +219,9 @@ test("Черновик → образец → цех → СДЭК → согла
   expect(JSON.parse(String(units[0].specification)).layers[0].text.content).toBe("Никита");
   const xs=JSON.parse(String(units[0].specification));
   const logo=xs.layers.find((l:{uid:string})=>l.uid==="logo");
-  expect(logo.widthCm).toBeLessThan(9);
-  const a=logo.rotation*Math.PI/180;
-  expect(Math.abs(logo.centerOffsetCm)+.5*logo.widthCm*(Math.sin(a)+Math.cos(a))).toBeLessThan(.21*64);
+  expect(logo).toMatchObject({widthCm:9,heightCm:9,rotation:10});
+  expect(logo.centerOffsetCm).toBeCloseTo(-9.8*64/73,2);
+  expect(logo.centerOffsetYCm).toBeCloseTo(-2*64/73,2);
   expect(db.prepare("SELECT count(*) AS n FROM commissions WHERE partner_id=?").get(author)?.n).toBe(1);
   expect((await order(buyer.request,selection,9)).status()).toBe(409);
   await page.goto("/partner/items/"+id);
@@ -232,6 +233,44 @@ test("Черновик → образец → цех → СДЭК → согла
   await expect(station.getByText("Мария Иванова").first()).toBeVisible();
   await station.screenshot({path:testInfo.outputPath("orders.png"),fullPage:true});
   await buyer.close();await staff.close();db.close();
+});
+
+test("Принт на рукаве сохраняется без рамок и доступен для заказа образца",async({page},info)=>{
+  await page.request.get("/api/customer");
+  const db=testDatabase();
+  try { await account(db,page.context()); } finally { db.close(); }
+  await page.goto("/constructor?mode=partner&productId=6");
+  await page.getByRole("button",{name:"Закрыть инструкцию конструктора"}).click();
+  await page.getByRole("button",{name:/Принт 01/}).click();
+  const layer=page.locator("div[data-hardware]");
+  const garment=page.locator("[data-constructor-canvas] > img");
+  await expect(layer).toBeVisible();
+  await expect(page.locator("[data-print-zone]")).toHaveCount(0);
+  const position=async()=>{
+    const image=(await garment.boundingBox())!, print=(await layer.boundingBox())!;
+    return {
+      x:(print.x+print.width/2-image.x-image.width/2)/image.width,
+      y:(print.y+print.height/2-image.y-image.height/2)/image.width,
+    };
+  };
+  const print=(await layer.boundingBox())!, image=(await garment.boundingBox())!;
+  await page.mouse.move(print.x+print.width/2,print.y+print.height/2);
+  await page.mouse.down();
+  await page.mouse.move(image.x+image.width*.20,image.y+image.height/2+image.width*.06,{steps:10});
+  await page.mouse.up();
+  const saved=await position();
+  expect(saved.x).toBeCloseTo(-.30,2);
+  expect(saved.y).toBeCloseTo(.06,2);
+  await expect(page.getByText(/зону нанесения/)).toHaveCount(0);
+  await page.screenshot({path:info.outputPath("sleeve.png")});
+  await page.getByRole("button",{name:"СОХРАНИТЬ",exact:true}).click();
+  await expect(page).toHaveURL(/\/constructor\?mode=partner&item=/);
+  await expect(layer).toBeVisible();
+  await page.getByRole("button",{name:"К карточке"}).click();
+  await expect(page.getByRole("button",{name:/Заказать образец/})).toBeEnabled();
+  await page.getByText("Изменить дизайн",{exact:true}).first().click();
+  await expect(layer).toBeVisible();
+  await expect.poll(position).toEqual({x:expect.closeTo(saved.x,3),y:expect.closeTo(saved.y,3)});
 });
 
 test("Качество принта, обращение по образцу и запрет публикации после правок",async({page})=>{
@@ -256,11 +295,18 @@ test("Качество принта, обращение по образцу и �
     const endpoint="partner/items/"+item.id;
     const get=async()=>checked(await api.get("/api/"+endpoint));
     const low=await get();
+    expect((await checked(await api.get("/api/partner/dashboard"))).items[0].image).toBe("/api/gb-preview/"+first+"/back");
     expect(low.issue).toContain("100 ppi");
     expect((await order(api,low.sampleSelection)).status()).toBe(400);
     print.scale=1;
+    print.view=input.draft.activeView="front";
     const good=randomUUID();
     await checked(await post(api,"partner/constructor",{...input,itemId:item.id,previousRevision:first,requestId:good}));
+    // The light centre of the print must continue across the dark zip.
+    const preview=await api.get("/api/gb-preview/"+good+"/front");
+    expect(preview.ok()).toBe(true);
+    const middle=await sharp(await preview.body()).extract({left:510,top:508,width:4,height:4}).greyscale().raw().toBuffer();
+    expect(middle.reduce((sum,value)=>sum+value,0)/middle.length).toBeGreaterThan(100);
     const {order:sample}=await checked(await order(api,(await get()).sampleSelection));
     await checked(await post(api,"orders/"+sample.id+"/pay"));
     // Receipt is a fixture here. The other scenario covers every step up to and including handover.

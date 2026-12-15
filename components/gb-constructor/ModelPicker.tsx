@@ -81,7 +81,7 @@ function PickerDialog({ partner, focusText }: { partner: boolean; focusText: boo
   return (
     <Dialog.Root open onOpenChange={open => { if (!open) close(); }}>
       <Dialog.Portal>
-        <Dialog.Backdrop className={styles.backdrop} />
+        <Dialog.Backdrop data-overlay="picker" className={styles.backdrop} />
         <Dialog.Viewport className={styles.viewport}>
           <Dialog.Popup className={styles.popup} aria-modal="true">
             <header className={styles.header}>

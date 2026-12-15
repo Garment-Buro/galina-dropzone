@@ -89,7 +89,7 @@ export function placedDrawing(drawing:{width:number;height:number;svg:string},x:
   return `<g transform="translate(${x} ${y}) rotate(${angle}) scale(${scale}) translate(${-drawing.width/2} ${-drawing.height/2})">${drawing.svg}</g>`;
 }
 
-// Measured centre line, top of the usable print area and scale, in the 768 × 1024 studio crops.
+// Measured centre line, vertical reference and scale, in the 768 × 1024 studio crops.
 const studios:Record<number,{name:string;front:number[];back:number[]}> = {
   6:{name:"oversize",front:[386,362,765],back:[377,353,795]},
   7:{name:"straight",front:[384,365,675],back:[382,354,715]},
@@ -125,10 +125,10 @@ export async function renderSide(draft:ConstructorDraftState,productId:number,si
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">${artwork.join("")}</svg>`;
     const ink = await sharp(Buffer.from(svg)).ensureAlpha().raw().toBuffer();
     const folds = await sharp(pixels,{raw}).greyscale().blur(5).raw().toBuffer();
-    // Warp along local fabric gradients. Keep the zipper clear and transfer light and fine fibre texture.
+    // Warp along local fabric gradients. Mask the background and transfer light and fine fibre texture.
     for (let y=6;y<height-6;y++) for (let x=6;x<width-6;x++) {
       const i = y*width+x;
-      if (studios[productId] && (folds[i]>100 || (side==="front" && Math.abs(x-center)<scale*.009))) continue;
+      if (studios[productId] && folds[i]>100) continue;
       const dx = Math.round(Math.max(-4,Math.min(4,(folds[i+5]-folds[i-5])*.22)));
       const dy = Math.round(Math.max(-4,Math.min(4,(folds[i+width*5]-folds[i-width*5])*.23)));
       const pos = 4*(i+dx+width*dy);

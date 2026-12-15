@@ -34,8 +34,12 @@ export function ProductionViews({unit,station,compact}:{unit:Unit;station?:Stati
       {job.layers.map(layer=><div key={layer.uid} className={styles.jobLayer}>
         <strong>{layer.side==="front"?"Перед":"Спинка"} · {methods[layer.method]} · {layer.text?.content ?? layer.name}</strong>
         <span>{layer.widthCm} × {layer.heightCm} см · поворот {layer.rotation.toFixed(1)}°</span>
-        <span>Центр слоя {Math.abs(layer.centerOffsetCm)} см {layer.centerOffsetCm < 0?"влево":"вправо"} от оси,
-          {" "}{layer.centerFromZoneTopCm} см от верха зоны</span>
+        <span>Центр слоя {layer.centerOffsetCm === 0 ? "на оси" :
+          `${Math.abs(layer.centerOffsetCm)} см ${layer.centerOffsetCm < 0 ? "влево" : "вправо"} от оси`},{" "}
+          {"centerOffsetYCm" in layer
+            ? layer.centerOffsetYCm === 0 ? "на уровне центра макета" :
+              `${Math.abs(layer.centerOffsetYCm)} см ${layer.centerOffsetYCm < 0 ? "выше" : "ниже"} центра макета`
+            : `${layer.centerFromZoneTopCm} см от верха зоны`}</span>
         {layer.text && <span>{layer.text.fontId} · {layer.text.color}</span>}
         {canDownload && layer.originalId && <a href={root+"/original/"+layer.uid} download>Скачать оригинал</a>}
       </div>)}

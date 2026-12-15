@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import type { TextDecoration, UploadedImage } from '@/lib/gb-constructor/types';
 import { DEFAULT_TEXT_DECORATION, renderTextDecoration, TEXT_FONTS } from '@/lib/gb-constructor/utils/textDecoration';
 import styles from './TextDecorationEditor.module.css';
@@ -19,7 +19,11 @@ export function TextDecorationEditor({ initialValue, editing, onClose, onSave }:
     const [error, setError] = useState('');
     const font = TEXT_FONTS.find((entry) => entry.id === value.fontId) || TEXT_FONTS[0];
 
-    useEffect(() => { dialogRef.current?.showModal(); }, []);
+    useLayoutEffect(() => {
+        const dialog = dialogRef.current!;
+        dialog.showModal();
+        return () => dialog.close();
+    }, []);
 
     const save = async () => {
         if (busy) return;

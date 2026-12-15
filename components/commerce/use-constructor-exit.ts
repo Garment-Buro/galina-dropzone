@@ -2,10 +2,11 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { routes } from "@/lib/contracts";
 
 const exitGuard = "dropzoneGuestConstructor";
 
-export function useConstructorExit(guarded: boolean, dismissOnBack?: () => void) {
+export function useConstructorExit(guarded: boolean, dismissOnBack?: () => void, savedItemId?: string) {
   const router = useRouter();
   const [confirmExit, setConfirmExit] = useState(false);
   const destination = useRef<string | null>(null);
@@ -15,6 +16,19 @@ export function useConstructorExit(guarded: boolean, dismissOnBack?: () => void)
   });
 
   useEffect(() => {
+    if (savedItemId) {
+      // Reload should reopen this draft without remounting the canvas on save.
+      // A guest has an extra history entry for the sign-in/exit prompt.
+      const href = routes.editItem(savedItemId);
+      const bindDraft = () => window.history.replaceState(null, "", href);
+      if (window.history.state?.[exitGuard]) {
+        window.addEventListener("popstate", bindDraft, { once: true });
+        window.history.back();
+        return () => window.removeEventListener("popstate", bindDraft);
+      }
+      if (window.location.pathname + window.location.search !== href) bindDraft();
+      return;
+    }
     if (!guarded) return;
     const url = window.location.href;
 
@@ -39,7 +53,7 @@ export function useConstructorExit(guarded: boolean, dismissOnBack?: () => void)
     if (!window.history.state?.[exitGuard]) pushGuard();
     window.addEventListener("popstate", onBack);
     return () => window.removeEventListener("popstate", onBack);
-  }, [guarded, router]);
+  }, [guarded, router, savedItemId]);
 
   function leave(href: string) {
     if (destination.current) return;

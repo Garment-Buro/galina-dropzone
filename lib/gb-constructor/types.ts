@@ -128,8 +128,6 @@ export interface KonvaCanvasProps {
     modelBounds?: CanvasBounds;
     canvasPixelSize?: { width: number; height: number };
     bottomInset?: number;
-    zones?: CanvasBounds[];
-    placementWarning?: boolean;
     rulerSettings?: { pixelsPerCm: { x: number; y: number }; bottom: string };
     placedItems: PlacedHardware[];
     hardwareMap: Record<string, HardwareVariant>;

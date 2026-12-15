@@ -142,7 +142,7 @@ export function Constructor({ itemId, focusInscription, resumeDraft }: {
   const visibleLayers = layers.filter(({ text }) => text.trim());
   const selected = section === "lettering" ? layers.find((layer) => layer.id === active) : undefined;
   const guest = partnerAccess === "guest";
-  const { confirmExit, setConfirmExit, leave } = useConstructorExit(guest, signInOpen ? () => setSignInOpen(false) : undefined);
+  const { confirmExit, setConfirmExit, leave } = useConstructorExit(guest, signInOpen ? () => setSignInOpen(false) : undefined, item?.id);
 
   useEffect(() => {
     let active = true;
@@ -320,7 +320,9 @@ export function Constructor({ itemId, focusInscription, resumeDraft }: {
         draftRequestId: requestId,
       });
       if (requestId) discardGuestPartnerDraft(requestId);
-      window.location.replace(routes.partnerItem(saved.id));
+      setItem(saved);
+      setName(saved.name);
+      setNotice("Черновик сохранён.");
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "Сохранить вещь не удалось.");
     } finally {
@@ -443,6 +445,7 @@ export function Constructor({ itemId, focusInscription, resumeDraft }: {
                 {item && (
                   <div className="flex flex-wrap gap-x-4 gap-y-2 text-sm font-semibold underline underline-offset-4">
                     <Link href={routes.partner}>В кабинет</Link>
+                    {item.status === "draft" && notice && <Link href={routes.partnerItem(item.id)}>К карточке</Link>}
                     {item.status === "published" && (
                       <Link href={routes.product(item.slug)} className="inline-flex items-center gap-1.5">
                         Открыть страницу вещи <ExternalLink size={14} aria-hidden="true" />

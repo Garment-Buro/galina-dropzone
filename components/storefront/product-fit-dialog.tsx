@@ -63,7 +63,7 @@ export function ProductFitDialog({ open, onClose, onSave, trigger, product, colo
   return (
     <Dialog.Root open={open} onOpenChange={next => { if (!next) onClose(); }}>
       <Dialog.Portal>
-        <Dialog.Backdrop className={styles.fitBackdrop} />
+        <Dialog.Backdrop data-overlay="fit" className={styles.fitBackdrop} />
         <Dialog.Viewport className={styles.fitViewport}>
           <Dialog.Popup className={styles.fitPopup} aria-label="Настройка посадки" finalFocus={trigger}>
             <SizeFitModal

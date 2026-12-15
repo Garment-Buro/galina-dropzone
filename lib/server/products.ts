@@ -13,6 +13,11 @@ export function designDocument(revision:string):import("@/lib/gb-constructor/typ
   return JSON.parse(String(row.document));
 }
 
+export function designCoverSide({ customization }: ReturnType<typeof designDocument>) {
+  const { decorations } = customization;
+  return decorations.length && decorations.every(layer => layer.view === "back") ? "back" : "front";
+}
+
 export interface ItemRow {
   id: string;
   partner_id: string;
@@ -48,7 +53,7 @@ export function partnerProduct(item: ItemRow): Product | null {
   if (design) {
     const product = constructorProduct(design.product_id);
     const draft = designDocument(design.id);
-    const coverSide = draft.customization.decorations.length && draft.customization.decorations.every(layer=>layer.view==="back") ? "back" : "front";
+    const coverSide = designCoverSide(draft);
     const variants = product?.variants.filter(variant =>
       variant.stock_quantity > 0 && buyerColor(variant.color_hex) === design.color,
     );

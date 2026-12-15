@@ -40,6 +40,8 @@ export const KonvaCanvas: React.FC<KonvaCanvasProps> = (props) => {
 
     if (!isMounted) return <div className={styles.loading} />;
     const stageTransform = `translate(${stagePos.x}px, ${stagePos.y}px) scale(${stageScale})`;
+    const garmentSrc = activeImageSrc || selectedModel?.src;
+    const studioPhoto = garmentSrc?.startsWith("/gb-constructor/models/") && garmentSrc.endsWith(".jpeg");
 
     return (
         <div
@@ -53,13 +55,28 @@ export const KonvaCanvas: React.FC<KonvaCanvasProps> = (props) => {
             onTouchEnd={handleTouchEnd}
             onTouchCancel={handleTouchEnd}
         >
+            {studioPhoto && (
+                <svg width="0" height="0" aria-hidden="true" className="absolute">
+                    <defs>
+                        {/* Only the black pilot bases have a white studio background.
+                            Fade the lightest pixels to transparent before compositing. */}
+                        <filter id="hoodie-background" colorInterpolationFilters="sRGB">
+                            <feColorMatrix values="1 0 0 0 0
+                                                   0 1 0 0 0
+                                                   0 0 1 0 0
+                                                  -2 -2 -2 5.85 0" />
+                        </filter>
+                    </defs>
+                </svg>
+            )}
             {selectedModel && (
                 <RawMediaImage
-                    src={activeImageSrc || selectedModel.src}
+                    src={garmentSrc}
                     alt={selectedModel.name}
                     draggable={false}
                     className={styles.garmentImage}
                     style={{
+                        filter: studioPhoto ? "url(#hoodie-background)" : undefined,
                         transform: `${stageTransform} translate(${modelBounds.x}px, ${modelBounds.y}px)`,
                         width: modelBounds.width,
                         height: modelBounds.height,
@@ -74,13 +91,6 @@ export const KonvaCanvas: React.FC<KonvaCanvasProps> = (props) => {
                     transform: stageTransform,
                 }}
             >
-                {props.zones?.map((zone, index) => (
-                    <div key={index} aria-hidden="true" data-print-zone className={styles.printZone} style={{
-                        left: zone.x, top: zone.y, width: zone.width, height: zone.height,
-                        borderWidth: 1 / stageScale,
-                        borderColor: props.placementWarning ? '#e3864e' : '#62c8bc',
-                    }} />
-                ))}
                 {placedItems.map((item) => {
                     const hardwareDef = hardwareMap[item.variantId];
                     if (!hardwareDef) return null;

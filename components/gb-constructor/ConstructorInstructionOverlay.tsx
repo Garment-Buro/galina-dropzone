@@ -9,7 +9,7 @@ export const constructorSteps = [
     { target: "prints", title: "Принты и украшения", body: "Листайте ленту вбок и нажмите на принт, чтобы добавить его на вещь. Белый плюс загружает ваши изображения." },
     { target: "fonts", title: "Текст на вещи", body: "Во вкладке «Текст» выберите шрифт и напишите надпись. Чтобы изменить её позже, выберите надпись на вещи и нажмите на карандаш." },
     { target: "customer", title: "Золотой плюс", body: "Оставьте место для текста покупателя. Задайте пример и лимит знаков. Покупатель сможет заменить только сам текст." },
-    { target: "canvas", title: "Размещение", body: "Перетащите элемент в пунктирную рамку. Двумя пальцами измените размер или поверните его. Чтобы приблизить вещь, снимите выделение касанием фона." },
+    { target: "canvas", title: "Размещение", body: "Перетащите принт или текст в любое место на вещи. Двумя пальцами измените размер или поверните его. Чтобы приблизить вещь, снимите выделение касанием фона." },
     { target: "measure", title: "Рулетка", body: "Включите линейки и подвиньте нулевые отметки к краям надписи или принта. Шкала в сантиметрах меняется вместе с масштабом." },
     { target: "side", title: "Две стороны", body: "Стрелки переключают перед и спинку. Нанесения на каждой стороне сохраняются отдельно." },
     { target: "save", title: "Сохраните черновик", body: "Нажмите «Далее», чтобы проверить состав и стоимость. В сохранённом черновике можно изменить дизайн и заказать образец до публикации." },
@@ -30,22 +30,28 @@ export function ConstructorInstructionOverlay({ index, onChange, onDismiss, onSi
     const last = index === constructorSteps.length - 1;
 
     useLayoutEffect(() => {
+        const dialog = modal.current!;
+        dialog.showModal();
+        return () => dialog.close();
+    }, []);
+
+    useLayoutEffect(() => {
         const dialog = modal.current;
         const cutout = focus.current;
         const panel = card.current;
         const target = document.querySelector<HTMLElement>(`[data-tour="${step.target}"]`);
         if (!dialog || !cutout || !panel || !target) return;
-        if (!dialog.open) dialog.showModal();
         // Track the real control through orientation changes and panel transitions.
         // On short landscape displays the explanation fits better beside the control.
         const place = () => {
             const rect = target.getBoundingClientRect();
+            const dialogTop = dialog.getBoundingClientRect().top;
             const width = dialog.clientWidth;
             const height = dialog.clientHeight;
             const left = Math.max(2, rect.left - 4);
-            const top = Math.max(2, rect.top - 4);
+            const top = Math.max(2, rect.top - dialogTop - 4);
             const right = Math.min(width - 2, rect.right + 4);
-            const bottom = Math.min(height - 2, rect.bottom + 4);
+            const bottom = Math.min(height, rect.bottom - dialogTop + 4);
             Object.assign(cutout.style, {
                 left: `${left}px`, top: `${top}px`, width: `${right - left}px`, height: `${bottom - top}px`,
             });

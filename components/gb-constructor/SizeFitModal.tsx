@@ -1,7 +1,7 @@
 "use client";
 
 import type { CSSProperties, ReactNode } from "react";
-import { useEffect, useRef, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { Navigation } from "swiper/modules";
 import { Swiper, SwiperSlide } from "swiper/react";
@@ -51,10 +51,16 @@ export function SizeFitModal({
     renderPreview,
 }: SizeFitModalProps) {
     const dialogRef = useRef<HTMLDialogElement>(null);
-    useEffect(() => { if (!embedded) dialogRef.current?.showModal(); }, [embedded]);
+    useLayoutEffect(() => {
+        const dialog = dialogRef.current;
+        if (embedded || !dialog) return;
+        dialog.showModal();
+        return () => dialog.close();
+    }, [embedded]);
 
     const sizeOptions = getProductSizeOptions(product);
     const initialSize = selectedFit?.selectedSize ?? selectedSize;
+    const colorGroup = useId();
     const [draftColor, setDraftColor] = useState(selectedColor);
     const [draftFit, setDraftFit] = useState<GarmentFit>(() => (
         selectedFit?.selectedSize === initialSize
@@ -123,7 +129,7 @@ export function SizeFitModal({
                             {!hideSleeves && <div className={styles.dimensions}>
                                 <div className={styles.dimensionList}>
                                     <span>Длина изделия {standardDimensions.heightCm} см</span>
-                                    <span>Ширина изделия {draftFit.widthCm} см</span>
+                                    <span>Ширина изделия {standardDimensions.widthCm} см</span>
                                 </div>
                                 <p className={styles.sleeves}>
                                     Рукава<br />
@@ -166,28 +172,31 @@ export function SizeFitModal({
                 })}
             </div>
 
-            {colors.length > 0 && <fieldset className={styles.colorField} aria-label="Цвет товара">
-                <legend>Цвет</legend>
+            {colors.length > 0 && <div role="radiogroup" className={styles.colorField} aria-label="Цвет товара">
+                <span className={styles.fieldLabel}>Цвет</span>
                 <div className={styles.colorOptions}>
                     {colors.map(({ color, stock }) => {
                         const hex = constructorVariant(product, { size: draftFit.selectedSize, color })?.color_hex;
+                        const name = color || "Без цвета";
                         return (
-                            <label key={color} className={styles.colorOption}>
+                            <label key={color} className={styles.colorOption} title={name}>
                                 <input
                                     type="radio"
-                                    name="garment-color"
+                                    name={colorGroup}
+                                    aria-label={stock ? name : `${name}, нет в наличии`}
                                     checked={draftColor === color}
                                     disabled={!stock}
                                     onChange={() => setDraftColor(color)}
                                 />
-                                {hex && <span className={styles.swatch} style={{ backgroundColor: hex }} />}
-                                {color || 'Без цвета'}
-                                {!stock && <span className={styles.visuallyHidden}>Нет в наличии</span>}
+                                <span className={styles.swatch} style={{ backgroundColor: hex ?? undefined }}>
+                                    {!hex && name.charAt(0)}
+                                </span>
                             </label>
                         );
                     })}
+                    <span aria-hidden="true">{draftColor || "Без цвета"}</span>
                 </div>
-            </fieldset>}
+            </div>}
             {!selectionAvailable && <p role="status" className={styles.selectionHint}>Выберите доступный размер и цвет товара.</p>}
 
             {!hideSleeves && (
@@ -201,6 +210,7 @@ export function SizeFitModal({
                                 <button
                                     key={mode}
                                     type="button"
+                                    aria-pressed={draftFit.sleeveMode === mode}
                                     onClick={() => setDraftFit((current) => ({ ...current, sleeveMode: mode }))}
                                     className={`${styles.sleeveOption} ${draftFit.sleeveMode === mode ? styles.sleeveOptionActive : styles.sleeveOptionInactive}`}
                                 >
@@ -210,7 +220,7 @@ export function SizeFitModal({
                         </div>
                         <Image src="/gb-constructor/alert.svg" alt="" aria-hidden="true" width={11} height={8} className={styles.sleeveIcon} />
                     </div>
-                    <p className={styles.sleeveHint}>
+                    <p className={styles.sleeveHint} aria-live="polite">
                         {draftFit.sleeveMode === "standard"
                             ? `Соответствуют размеру ${draftFit.selectedSize || 'Единый'}`
                             : "Пожелание по рукавам для выбранного роста"}

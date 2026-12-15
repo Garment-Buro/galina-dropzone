@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useConstructorPageEnvironment } from "./useConstructorPageEnvironment";
 import { useConstructorProduct } from "./useConstructorProduct";
 import { useConstructorDerivedState } from "./useConstructorDerivedState";
@@ -11,7 +11,6 @@ import { constructorProduct } from "@/lib/gb-constructor/catalog";
 import { discardGuestConstructor, stageGuestConstructor } from "@/lib/gb-constructor/guest";
 import { constructorSaveSchema, type ConstructorSave, type SavedConstructor } from "@/lib/gb-constructor/snapshot";
 import { errorMessage, saveConstructor } from "@/lib/gb-constructor/transport";
-import { getPrintZones, printIssue } from "@/lib/gb-constructor/print-area";
 import { getPanelSwipeAction } from "@/lib/gb-constructor/utils/interaction";
 import { COLLAPSED_PANEL_BASE_HEIGHT, ROTATE_CONTROLS_HEIGHT, ROTATE_PANEL_GAP } from "@/lib/gb-constructor/constants";
 import type {
@@ -72,7 +71,7 @@ export const useConstructorPageController = ({ restored, guestDraft, guest: init
     }, []);
     const [isCustomizationDetailsOpen, setIsCustomizationDetailsOpen] = useState(false);
     const { confirmExit: isExitPopupOpen, setConfirmExit: setIsExitPopupOpen, leave } = useConstructorExit(
-        initialGuest, loginDraft ? () => setLoginDraft(null) : undefined,
+        initialGuest, loginDraft ? () => setLoginDraft(null) : undefined, item?.id,
     );
     const [isInstructionMounted, setIsInstructionMounted] = useState(!initialDraft && focusText === undefined);
     const [restoredDraftModelImages, setRestoredDraftModelImages] = useState(initialDraft?.customization.modelImages ?? null);
@@ -89,7 +88,17 @@ export const useConstructorPageController = ({ restored, guestDraft, guest: init
         product, selectedSize, selectedColor, selectionAvailable, selectedFit,
         isSizeModalOpen, setIsSizeModalOpen, handleSaveFit: saveProductFit,
     } = useConstructorProduct(productId, initialDraft);
-    const instructionPortalTarget = useConstructorPageEnvironment(isInstructionMounted || isSizeModalOpen || isExitPopupOpen || loginDraft !== null);
+    const instructionPortalTarget = useConstructorPageEnvironment();
+
+    // Samples belong to a revision. Viewing the other side or undoing an edit
+    // must not create another revision. Placement contains IDs, never image bytes.
+    const designKey = useMemo(() => JSON.stringify([
+        selectedSize, selectedColor, selectedFit?.sleeveMode, selectedFit?.lengthCm, selectedFit?.widthCm, placedItemsByView,
+    ]), [selectedSize, selectedColor, selectedFit, placedItemsByView]);
+    const [savedDesign, setSavedDesign] = useState(restored ? designKey : undefined);
+    const saved = savedDesign === designKey;
+
+    useEffect(() => { setSaveNotice(null); }, [designKey]);
 
     const handleSaveFit = (fit: NonNullable<typeof selectedFit>, color: string | null) => {
         if (constructorSelectionStock(product, { size: fit.selectedSize, color }) <= 0) return;
@@ -157,7 +166,11 @@ export const useConstructorPageController = ({ restored, guestDraft, guest: init
     };
 
     const handleCanvasInteraction = () => {
-        if (!textRail) setAreDecorationCaptionsVisible(false);
+        if (captionsRevealTimerRef.current !== null) {
+            window.clearTimeout(captionsRevealTimerRef.current);
+            captionsRevealTimerRef.current = null;
+        }
+        setAreDecorationCaptionsVisible(false);
     };
 
     const revealDecorationCaptionsFromScroll = () => {
@@ -169,44 +182,36 @@ export const useConstructorPageController = ({ restored, guestDraft, guest: init
         }, 120);
     };
 
-    const collapsedPanelHeight = areDecorationCaptionsVisible || textRail ? 202 : 178;
+    const collapsedPanelHeight = areDecorationCaptionsVisible ? 202 : 178;
     const expandedPanelHeight = 500;
     const panelHeight = isPanelExpanded ? expandedPanelHeight : collapsedPanelHeight;
     const panelBottom = "var(--constructor-panel-bottom, 5px)";
     const canvasBottomInset = sidePanel ? ROTATE_CONTROLS_HEIGHT + 10
         : COLLAPSED_PANEL_BASE_HEIGHT + ROTATE_PANEL_GAP + ROTATE_CONTROLS_HEIGHT;
 
-    const zones = getPrintZones(modelBounds, modelView);
-    const fitScale = (hardware: HardwareVariant) => {
-        const { width, height } = getHardwareSizePx(hardware);
-        // Keep a 1% margin on each side inside the server's printable rectangle.
-        const margin = Math.min(modelBounds.width, modelBounds.height) * 0.02;
-        return Math.min((zones[0].width - margin) / width, (zones[0].height - margin) / height);
-    };
     const handleAddHardware = (variantId: string, newHardware?: HardwareVariant) => {
         const hardware = newHardware || hardwareMap[variantId];
         if (!hardware) return;
         setAreDecorationCaptionsVisible(true);
         setIsPanelExpanded(false);
         setIsCustomizationDetailsOpen(false);
-        // Work in garment coordinates even when the canvas has been zoomed or panned.
-        // On the front use the less crowded side of the zip first.
-        const occupancy = zones.map(zone => placedItems.filter(({ x, y }) =>
-            x >= zone.x && x <= zone.x + zone.width && y >= zone.y && y <= zone.y + zone.height
-        ).length);
-        const index = occupancy.indexOf(Math.min(...occupancy));
-        const zone = zones[index];
-        const scale = Math.min(1, fitScale(hardware));
-        const available = zone.height - getHardwareSizePx(hardware).height * scale;
-        const offset = Math.min(available * .38, 40) * [0, 1, -1, .5, -.5][occupancy[index] % 5];
+        // Stagger new layers so they remain easy to select before the first drag.
+        const edge = Math.min(modelBounds.width, modelBounds.height);
+        const count = placedItems.length;
+        const front = modelView === "front";
+        const row = front ? Math.floor(count / 2) : count;
+        const dx = front ? (count % 2 ? .115 : -.115) : 0;
+        const dy = (front ? -.035 : .05) + [0, .12, -.12, .06, -.06][row % 5];
+        const { width, height } = getHardwareSizePx(hardware);
+        const scale = Math.min(1, edge * .4 / Math.max(width, height));
         const newItemUid = `item_${++nextItemIdRef.current}`;
         setPlacedItemsByView((prev) => ({
             ...prev,
             [modelView]: [...prev[modelView], {
                 uid: newItemUid,
                 variantId,
-                x: zone.x + zone.width / 2,
-                y: zone.y + zone.height / 2 + offset,
+                x: modelBounds.x + modelBounds.width / 2 + dx * edge,
+                y: modelBounds.y + modelBounds.height / 2 + dy * edge,
                 scale,
                 rotation: 0,
             }],
@@ -257,7 +262,7 @@ export const useConstructorPageController = ({ restored, guestDraft, guest: init
                         ? {
                               ...item,
                               variantId: variant.id,
-                              scale: Math.min(item.scale, fitScale(variant)),
+                              scale: Math.min(item.scale, getHardwareScaleLimits(item, variant, geometry.pixelsPerCm).max),
                           }
                         : item,
                 ),
@@ -326,6 +331,7 @@ export const useConstructorPageController = ({ restored, guestDraft, guest: init
                 };
             });
 
+            setSaveNotice(null);
             setCustomDecorations((prev) => [...prev, ...nextDecorations]);
             setAreDecorationCaptionsVisible(true);
         } catch (error) {
@@ -440,11 +446,10 @@ export const useConstructorPageController = ({ restored, guestDraft, guest: init
             const result = await saveConstructor(input);
             setItem(result.item);
             setRevision(result.revision);
-            setSaveNotice("Черновик сохранён.");
+            setSavedDesign(designKey);
             discardGuestConstructor(input.requestId);
             setIsInstructionMounted(false);
             pendingRequest.current = null;
-            leave(routes.partnerItem(result.item.id));
         } catch (error) {
             setSaveNotice(errorMessage(error));
         } finally {
@@ -476,6 +481,10 @@ export const useConstructorPageController = ({ restored, guestDraft, guest: init
         }
 
         setIsExitPopupOpen(false);
+        if (saved) {
+            setSaveNotice(null);
+            return;
+        }
         if (!guest) {
             await persistDraft(parsed.data);
             return;
@@ -513,24 +522,12 @@ export const useConstructorPageController = ({ restored, guestDraft, guest: init
     };
 
     const rotateBottom = sidePanel ? panelBottom : `calc(var(--constructor-panel-bottom, 5px) + ${panelHeight + ROTATE_PANEL_GAP}px)`;
-    const decorationViewportHeight = isPanelExpanded ? 205 : areDecorationCaptionsVisible || textRail ? 84 : 66;
-    const resetConstructorViewportAfterKeyboard = () => {
-        document.documentElement.scrollTop = 0;
-        document.body.scrollTop = 0;
-        window.scrollTo(0, 0);
-    };
+    const decorationViewportHeight = isPanelExpanded ? 205 : areDecorationCaptionsVisible ? 84 : 66;
 
-    const customization = selectedItemUid ? getConstructorCustomization() : null;
-    const placementWarning = customization && printIssue({
-        activeView: modelView, canvasPixelSize: geometry.canvasPixelSize, modelBounds,
-        customization: { ...customization, decorations: customization.decorations.filter(entry => entry.uid === selectedItemUid) },
-    });
     return {
         item,
         textRail,
         setTextRail,
-        zones,
-        placementWarning,
         pixelsPerCm: geometry.pixelsPerCm,
         toHome,
         guest,
@@ -538,6 +535,9 @@ export const useConstructorPageController = ({ restored, guestDraft, guest: init
         dismissSignIn: () => setLoginDraft(null),
         finishSignIn,
         saving,
+        saved,
+        openSavedItem: () => { if (item && saved) leave(routes.partnerItem(item.id)); },
+        requestExit: () => saved ? leaveEditor() : setIsExitPopupOpen(true),
         leaveEditor,
         saveNotice,
         isTextEditorOpen,
@@ -603,7 +603,6 @@ export const useConstructorPageController = ({ restored, guestDraft, guest: init
         isCustomizationDetailsOpen,
         customizationPrice,
         placedItemDetails,
-        resetConstructorViewportAfterKeyboard,
         totalPrice,
         pricing,
         handlePanelPrimaryAction,

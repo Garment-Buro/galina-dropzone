@@ -1,8 +1,8 @@
 .overlay {
     position: fixed;
-    inset: 0;
+    inset: var(--page-top-inset) 0 auto;
     width: 100%;
-    height: 100dvh;
+    height: calc(100dvh - var(--page-top-inset) - var(--constructor-bottom-inset));
     max-width: none;
     max-height: none;
     overflow: hidden;
@@ -19,7 +19,7 @@
     position: absolute;
     border: 1.5px solid white;
     border-radius: 12px;
-    box-shadow: 0 0 0 150vmax rgb(0 0 0 / 54%);
+    box-shadow: 0 0 0 150vmax rgb(0 0 0 / var(--top-dim));
 }
 .size { position: absolute; inset: 0; border-radius: inherit; }
 .size:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }

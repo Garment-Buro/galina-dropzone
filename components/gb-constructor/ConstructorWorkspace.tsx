@@ -75,20 +75,61 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
         isCustomizationDetailsOpen,
         customizationPrice,
         placedItemDetails,
-        resetConstructorViewportAfterKeyboard,
         totalPrice,
         handlePanelPrimaryAction,
         product,
         handleSaveDraft,
-        item, saving, guest, saveNotice,
+        item, saving, guest, saveNotice, saved,
     } = controller;
     const [measure, setMeasure] = useState(false);
     const [tourIndex, setTourIndex] = useState(0);
     const categories = useRef<HTMLDivElement>(null);
     const tourTarget = isInstructionMounted ? constructorSteps[tourIndex].target : null;
+    const overlay = isExitPopupOpen ? "exit" : isSizeModalOpen ? "size" : controller.isTextEditorOpen ? "text"
+        : controller.signInOpen ? "login" : isInstructionMounted ? "guide" : undefined;
+    const themeColor = useRef<HTMLMetaElement>(null);
+    useLayoutEffect(() => {
+        // Keep one theme throughout the editor. Removing it between dialogs
+        // lets the browser fall back to the texture behind the white header.
+        const theme = document.createElement("meta");
+        theme.name = "theme-color";
+        themeColor.current = theme;
+        document.head.append(theme);
+        return () => {
+            theme.remove();
+            themeColor.current = null;
+        };
+    }, []);
+    useLayoutEffect(() => {
+        const dim = overlay ? parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--top-dim")) || 0 : 0;
+        const channel = Math.round(255 * (1 - dim / 100));
+        themeColor.current!.content = `rgb(${channel}, ${channel}, ${channel})`;
+    }, [overlay]);
+    useLayoutEffect(() => {
+        if (overlay) return;
+        // Focusing a dialog field can scroll the document into the extra
+        // texture. Safari may finish retracting the keyboard after dismissal.
+        const viewport = window.visualViewport;
+        const restore = () => {
+            if (viewport && viewport.scale !== 1) return;
+            if (window.scrollY) window.scrollTo(0, 0);
+            if (document.body.scrollTop) document.body.scrollTop = 0;
+        };
+        restore();
+        viewport?.addEventListener("resize", restore);
+        return () => viewport?.removeEventListener("resize", restore);
+    }, [overlay]);
     const showFonts = tourTarget ? ["fonts", "customer"].includes(tourTarget) : controller.textRail;
     const details = measure ? placedItemDetails.find(({ item }) => item.uid === selectedItemUid) : undefined;
-    const fontCards = <TextOptionCards onAdd={(fontId, editable) => controller.openTextEditor(null, fontId, editable)} />;
+    const dimensions = details && `${formatCm(details.widthCm)} × ${formatCm(details.heightCm)}`;
+    const notice = saving ? "Сохраняем черновик…" : saveNotice ?? (saved
+        ? dimensions ? `Сохранено · ${dimensions}` : "Черновик сохранён."
+        : dimensions ?? (item ? "Есть несохранённые изменения." : null));
+    const fontCards = <TextOptionCards
+        variant={isPanelExpanded ? "grid" : "rail"}
+        captionsVisible={areDecorationCaptionsVisible}
+        onAdd={(fontId, editable) => controller.openTextEditor(null, fontId, editable)}
+    />;
     useLayoutEffect(() => {
         if (tourTarget && categories.current) categories.current.scrollLeft = 0;
         if (decorationsScrollerRef.current) decorationsScrollerRef.current.scrollLeft = 0;
@@ -102,9 +143,11 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
         <div
             inert={saving}
             data-gb-constructor
+            data-overlay={overlay}
             data-side-panel={controller.sidePanel || undefined}
             className={styles.workspace}
         >
+            <div className={styles.topSurface} data-slot="constructor-top-surface" aria-hidden="true" />
             <div className={`${styles.screen} constructorVisibleViewport`}>
 
                 <ConstructorHeader
@@ -116,15 +159,15 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
                     }}
                     onLogoClick={() => {
                         setIsInstructionMounted(false);
-                        setIsExitPopupOpen(true);
+                        controller.requestExit();
                     }}
                 />
 
-                <div className={styles.partnerNotice} aria-live="polite">
-                    {saving ? "Сохраняем черновик…" : saveNotice ?? (controller.placementWarning
-                        ? <span className={styles.warning}>Переместите элемент в зону нанесения</span>
-                        : details ? `${formatCm(details.widthCm)} × ${formatCm(details.heightCm)}`
-                        : item ? "Открыт черновик." : "Вещь ещё не сохранена в аккаунте.")}
+                <div className={styles.partnerNotice} role="status">
+                    {notice}
+                    {saved && !saving && !saveNotice && (
+                        <button type="button" onClick={controller.openSavedItem}>К карточке</button>
+                    )}
                 </div>
 
                 <main
@@ -145,8 +188,6 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
                         onUpdateItem={handleUpdateItem}
                         onRemoveHardware={handleRemoveHardware}
                         onCanvasInteraction={handleCanvasInteraction}
-                        zones={selectedItemUid || measure || tourTarget === "canvas" ? controller.zones : undefined}
-                        placementWarning={Boolean(controller.placementWarning)}
                         rulerSettings={measure && !isPanelExpanded ? { pixelsPerCm: controller.pixelsPerCm, bottom: rotateBottom } : undefined}
                         getHardwareScaleLimits={getHardwareScaleLimits}
                     />
@@ -158,7 +199,7 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
                 <button
                     type="button"
                     aria-label="Назад"
-                    onClick={() => setIsExitPopupOpen(true)}
+                    onClick={controller.requestExit}
                     className={`${styles.exitButton} ${styles.canvasButton}`}
                 >
                     <AppIcon name="arrow-left" width={16.8} height={16.8} strokeWidth={1} className={styles.exitIcon} />
@@ -280,13 +321,19 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
                             <div
                                 data-tour={showFonts ? "fonts" : "prints"}
                                 className={styles.decorations}
-                                style={{ maxHeight: showFonts ? 84 : decorationViewportHeight }}
+                                style={{ maxHeight: decorationViewportHeight }}
                             >
                                 <div
+                                    key={showFonts ? "text" : selectedCategory}
                                     ref={decorationsScrollerRef}
                                     data-decoration-scroller
                                     className={`${styles.decorationRow} scrollbar-hide`}
                                     onScroll={revealDecorationCaptionsFromScroll}
+                                    onPointerMove={event => {
+                                        // Short rows can fit without scrolling. A swipe still reveals their captions.
+                                        const row = event.currentTarget;
+                                        if (event.buttons && row.scrollWidth <= row.clientWidth) revealDecorationCaptionsFromScroll();
+                                    }}
                                 >
                                     {showFonts && fontCards}
                                     {!showFonts && canUploadCustomDecoration && (
@@ -399,13 +446,13 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
 
                         <div className={styles.panelActions} data-tour="save">
                             <button ref={saveTrigger} type="button" onClick={() => void handleSaveDraft()}
-                                disabled={!product || saving || !controller.selectionAvailable} aria-haspopup={guest ? "dialog" : undefined} className={styles.secondaryAction}>
-                                СОХРАНИТЬ ЧЕРНОВИК
+                                disabled={!product || saving || !controller.selectionAvailable} aria-haspopup={guest ? "dialog" : undefined}>
+                                СОХРАНИТЬ
                             </button>
                             {!isPanelExpanded && <>
-                                <span className={styles.actionsDivider} />
+                                <span aria-hidden="true" className={styles.actionsDivider} />
                                 <button type="button" onClick={handlePanelPrimaryAction}
-                                    disabled={saving} className={styles.primaryAction}>
+                                    disabled={saving}>
                                     ДАЛЕЕ
                                 </button>
                             </>}
@@ -451,7 +498,7 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
                     <TextDecorationEditor
                         initialValue={controller.editingText}
                         editing={controller.isEditingText}
-                        onClose={() => { controller.setIsTextEditorOpen(false); resetConstructorViewportAfterKeyboard(); }}
+                        onClose={() => controller.setIsTextEditorOpen(false)}
                         onSave={controller.saveTextDecoration}
                     />,
                     document.body,

@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
+import sharp from "sharp";
 import type { ConstructorSave } from "../lib/gb-constructor/snapshot";
-import { printIssue } from "../lib/gb-constructor/print-area";
 
 test.use({
   baseURL: process.env.DROPZONE_TEST_URL ?? "http://127.0.0.1:3000",
@@ -12,6 +12,7 @@ test("Главная и кабинет сначала предлагают вы�
   const picker = page.getByRole("dialog", { name: "Выбор основы" });
   for (const path of ["/", "/partner"]) {
     await page.goto(path);
+    if (path === "/partner") await page.getByRole("button", { name: "Позже" }).click();
     const entries = page.getByRole("link", { name: "Создать вещь", exact: true });
     const count = path === "/" ? 2 : 1;
     await expect(entries).toHaveCount(count);
@@ -36,6 +37,7 @@ test("Перед выходом из конструктора виден кад�
   for (const partner of [true, false]) {
     const destination = partner ? "/partner" : "/";
     await page.goto(destination);
+    if (partner) await page.getByRole("button", { name: "Позже" }).click();
     const surface = await page.locator("body").evaluate(body => getComputedStyle(body).backgroundColor);
     await page.getByRole("link", { name: "Создать вещь", exact: true }).first().click();
     await page.getByRole("radio").first().check();
@@ -82,7 +84,7 @@ test("Полный редактор считает обе стороны и об
   await expect(canvas.getByAltText("Прямое худи на молнии")).toHaveAttribute("src", /straight-back\.jpeg$/);
   await page.getByRole("button", { name: /Принт 02/ }).click();
   await next.click();
-  await expect(page.getByRole("button", { name: "СОХРАНИТЬ ЧЕРНОВИК" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "СОХРАНИТЬ", exact: true })).toBeVisible();
   await expect(summary).toContainText(/2 шт\..*440\s*₽/);
   await summary.click();
   const details = page.locator("[data-details-scroller]");
@@ -180,6 +182,161 @@ test("Через полсекунды после прокрутки играет
   await expect.poll(playing).toEqual([false, false, true]);
 });
 
+test.describe("Безопасные зоны конструктора", () => {
+  test.use({ hasTouch: true });
+
+  test("Верх совпадает с шапкой при переходе из инструкции к размеру и после каждого закрытия", async ({ page }) => {
+    await page.goto("/constructor?mode=partner&productId=6");
+    const theme = page.locator('head meta[name="theme-color"]');
+    const fit = page.getByRole("dialog", { name: "Настройка посадки" });
+    await page.getByRole("button", { name: "Выбрать размер и цвет" }).waitFor();
+    const originalTheme = await theme.elementHandle();
+    await page.evaluate(() => document.documentElement.style.setProperty("--page-top-inset", "47px"));
+    const check = async (value: number) => {
+      await expect(theme).toHaveAttribute("content", `rgb(${value}, ${value}, ${value})`);
+      expect(await theme.evaluate((current, original) => current === original, originalTheme)).toBe(true);
+      const pixels = await sharp(await page.screenshot({ scale: "css", clip: { x: 30, y: 42, width: 1, height: 11 } }))
+        .removeAlpha().raw().toBuffer();
+      for (const channel of [pixels[0], pixels.at(-1)!]) expect(Math.abs(channel - value)).toBeLessThanOrEqual(1);
+    };
+    await check(117);
+    await page.getByRole("button", { name: "Выбрать размер и цвет" }).click();
+    for (const close of ["Закрыть настройку посадки", "СОХРАНИТЬ"]) {
+      if (close === "СОХРАНИТЬ") await page.getByRole("button", { name: /Размер:/ }).click();
+      await check(140);
+      await fit.getByRole("button", { name: close, exact: true }).click();
+      await expect(fit).toHaveCount(0);
+      await check(255);
+    }
+    await page.getByRole("button", { name: "СОХРАНИТЬ", exact: true }).click();
+    await expect(page.getByRole("dialog", { name: "Вход по почте" })).toBeVisible();
+    await check(102);
+    // Model iOS scrolling the focused field above the software keyboard.
+    await page.getByRole("dialog", { name: "Вход по почте" }).locator("input").first().focus();
+    expect(await page.evaluate(() => {
+      window.scrollTo(0, 90);
+      return scrollY;
+    })).toBe(90);
+    await page.keyboard.press("Escape");
+    await expect(page.locator('[data-slot="drawer-backdrop"]')).toHaveCount(0);
+    expect(await page.evaluate(() => scrollY)).toBe(0);
+    await check(255);
+  });
+
+  test("Текстура за нижней панелью и белый верх восстанавливаются с первого закрытия", async ({ page }) => {
+    await page.goto("/constructor?mode=partner&productId=6");
+    await page.getByRole("button", { name: "Закрыть инструкцию конструктора" }).tap();
+    const edge = page.locator('[data-slot="constructor-top-surface"]');
+    const size = page.getByRole("button", { name: /Размер:/ });
+    const close = page.getByRole("button", { name: "Закрыть настройку посадки" });
+    const { width, height } = page.viewportSize()!;
+    // Expanded Safari toolbars can leave both CSS safe-area insets at zero.
+    // Capture the document below the visual viewport as well as the visible edge.
+    const capture = async () => {
+      const frame = sharp(await page.screenshot({ scale: "css", fullPage: true })).removeAlpha();
+      expect((await frame.metadata()).height).toBeGreaterThanOrEqual(height + 120);
+      const top = await frame.clone().extract({ left: 0, top: 0, width, height: 2 }).raw().toBuffer();
+      const bottom = await frame.extract({ left: 0, top: height + 24, width, height: 80 }).raw().toBuffer();
+      return { top, bottom };
+    };
+    await expect(edge).toHaveCSS("position", "fixed");
+    await expect(page.locator('[data-tour="save"]')).toBeInViewport({ ratio: 1 });
+    await page.evaluate(async () => {
+      const texture = new Image();
+      texture.src = "/gb-constructor/constructor_bg.webp";
+      await texture.decode();
+    });
+    const initial = await capture();
+    expect(initial.top.every(value => value === 255)).toBe(true);
+    expect(initial.bottom.some(value => value < 210)).toBe(true);
+    expect(initial.bottom.some(value => value > 210)).toBe(true);
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await size.tap();
+      await expect(close).toBeVisible();
+      const open = await capture();
+      expect(open.bottom.every(value => value < 150)).toBe(true);
+      await close.tap();
+      await expect(edge).toHaveCSS("background-color", "rgb(255, 255, 255)");
+      await expect(page.locator("html")).toHaveCSS("background-color", "rgb(255, 255, 255)");
+      const closed = await capture();
+      expect(closed.top.equals(initial.top)).toBe(true);
+      expect(closed.bottom.equals(initial.bottom)).toBe(true);
+      expect(await page.evaluate(() => scrollY)).toBe(0);
+    }
+
+    await page.setViewportSize({ width: 844, height: 390 });
+    await page.evaluate(() => {
+      document.documentElement.style.setProperty("--page-left-inset", "47px");
+      document.documentElement.style.setProperty("--page-right-inset", "47px");
+    });
+    await expect.poll(() => size.evaluate(button => button.getBoundingClientRect().right)).toBeLessThanOrEqual(844 - 47);
+    const landscape = sharp(await page.screenshot({ scale: "css" })).removeAlpha();
+    for (const left of [2, 841]) {
+      const strip = await landscape.clone().extract({ left, top: 0, width: 1, height: 16 }).raw().toBuffer();
+      expect(strip.every(value => value === 255)).toBe(true);
+    }
+  });
+
+  test("Инструкция затемняет верх вместе с шапкой и оставляет текстуру снизу", async ({ page }) => {
+    await page.goto("/constructor?mode=partner&productId=6");
+    const guide = page.getByRole("dialog");
+    await expect(guide.locator('[data-highlight="size"]')).toBeVisible();
+    const { width, height } = page.viewportSize()!;
+    const top = 47;
+    const bottom = 34;
+    await page.evaluate(({ top, bottom }) => {
+      const style = document.documentElement.style;
+      style.setProperty("--page-top-inset", `${top}px`);
+      style.setProperty("--constructor-bottom-inset", `${bottom}px`);
+      style.setProperty("--page-left-inset", "12px");
+      style.setProperty("--page-right-inset", "12px");
+    }, { top, bottom });
+    await expect(page.locator('[data-slot="page-bottom-surface"]')).toBeHidden();
+    await expect(guide).toHaveCSS("height", `${height - top - bottom}px`);
+    await expect.poll(async () => {
+      const button = await page.locator('[data-tour="size"]').boundingBox();
+      const highlight = await guide.locator('[data-highlight="size"]').boundingBox();
+      return button && highlight && Math.abs(highlight.y - button.y + 4);
+    }).toBeLessThan(1);
+
+    const capture = async () => {
+      const frame = sharp(await page.screenshot({ scale: "css" })).removeAlpha();
+      const pixel = (y: number) => frame.clone().extract({ left: 30, top: y, width: 1, height: 1 }).raw().toBuffer();
+      return {
+        status: await pixel(top - 5),
+        header: await pixel(top + 5),
+        footer: await frame.extract({ left: 0, top: height - bottom, width, height: bottom }).raw().toBuffer(),
+      };
+    };
+    const open = await capture();
+    expect(open.status).toEqual(open.header);
+    expect(open.status[0]).toBeLessThan(200);
+    await guide.getByRole("button", { name: "Закрыть инструкцию конструктора" }).click();
+    await expect(guide).toHaveCount(0);
+    const closed = await capture();
+    expect(closed.status).toEqual(Buffer.from([255, 255, 255]));
+    expect(open.footer.equals(closed.footer)).toBe(true);
+  });
+});
+
+test("Фон обеих сторон худи прозрачен и не зависит от режима наложения на холсте", async ({ page }) => {
+  await page.goto("/constructor?mode=partner&productId=6");
+  await page.getByRole("button", { name: "Закрыть инструкцию конструктора" }).click();
+  // An isolated canvas reproduces the separate compositing layer on mobile.
+  await page.addStyleTag({ content: '[data-constructor-canvas] { isolation: isolate; background: rgb(96, 182, 170) !important; }' });
+  const image = page.locator("[data-constructor-canvas] > img");
+  for (const side of ["front", "back"]) {
+    if (side === "back") await page.getByRole("button", { name: "Повернуть изделие вправо" }).click();
+    await expect(image).toHaveAttribute("src", new RegExp(side + "\\.jpeg$"));
+    await image.evaluate((img: HTMLImageElement) => img.decode());
+    const frame = sharp(await image.screenshot({ scale: "css" })).removeAlpha();
+    const { width, height } = await frame.metadata();
+    const pixel = (left: number, top: number) => frame.clone().extract({ left, top, width: 1, height: 1 }).raw().toBuffer();
+    expect(await pixel(Math.round(width * .12), Math.round(height * .2))).toEqual(Buffer.from([96, 182, 170]));
+    expect((await pixel(Math.round(width * .4), Math.round(height * .5)))[0]).toBeLessThan(80);
+  }
+});
+
 test("Обучение подсвечивает реальные элементы и открывается повторно", async ({ page }) => {
   await page.goto("/constructor?mode=partner&productId=6");
   const guide = page.getByRole("dialog");
@@ -187,6 +344,10 @@ test("Обучение подсвечивает реальные элемент�
     if (target === "customer") await page.setViewportSize({ width: 568, height: 320 });
     const highlight = guide.locator(`[data-highlight="${target}"]`);
     await expect(highlight).toBeInViewport();
+    if (target === "canvas") {
+      await expect(guide).toContainText("в любое место на вещи");
+      await expect(page.locator("[data-print-zone]")).toHaveCount(0);
+    }
     await expect.poll(async () => {
       const expected = await page.locator(`[data-tour="${target}"]`).boundingBox();
       const actual = await highlight.boundingBox();
@@ -205,6 +366,93 @@ test("Обучение подсвечивает реальные элемент�
   await expect(page.getByRole("button", { name: "Размер: M" })).toBeVisible();
 });
 
+test("Сообщения находятся под шапкой, подписи по центру своих половин панели", async ({ page }) => {
+  await page.goto("/constructor?mode=partner&productId=6");
+  await page.getByRole("button", { name: "Закрыть инструкцию конструктора" }).click();
+  const status = page.locator("[data-gb-constructor] [role=status]");
+  await expect(status).toBeHidden();
+  const actions = page.locator('[data-tour="save"]');
+  await expect(actions.getByRole("button", { name: "СОХРАНИТЬ", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: /Принт 01/ }).click();
+  await page.getByRole("button", { name: "Рулетка" }).click();
+  await expect(status).toContainText(/см × .*см/);
+  const checkNotice = () => expect.poll(() => status.evaluate(node => {
+    const rect = node.getBoundingClientRect();
+    const header = document.querySelector("[data-gb-constructor] header")!.getBoundingClientRect();
+    const x = rect.left + rect.width / 2;
+    return rect.top > header.bottom && [rect.top + 2, rect.bottom - 2].every(y => document.elementFromPoint(x, y) === node);
+  })).toBe(true);
+  for (const [width, height] of [[390, 844], [568, 320], [320, 568]]) {
+    await page.setViewportSize({ width, height });
+    await checkNotice();
+    await expect.poll(() => actions.evaluate(bar => {
+      const [save, line, next] = bar.children;
+      const text = (button: Element) => {
+        const range = document.createRange();
+        range.selectNodeContents(button);
+        return range.getBoundingClientRect();
+      };
+      const divider = line.getBoundingClientRect();
+      const center = (rect: DOMRect) => rect.left + rect.width / 2;
+      const bounds = bar.getBoundingClientRect();
+      return Math.abs(center(divider) - center(bounds)) < 1 &&
+        Math.abs(center(text(save)) - (bounds.left + divider.left) / 2) < 1 &&
+        Math.abs(center(text(next)) - (divider.right + bounds.right) / 2) < 1;
+    })).toBe(true);
+  }
+  await page.locator('[data-gb-constructor] input[type=file]').setInputFiles({
+    name: "empty.png", mimeType: "image/png", buffer: Buffer.alloc(0),
+  });
+  await expect(status).toContainText("Выберите JPEG");
+  await checkNotice();
+  await actions.getByRole("button", { name: "ДАЛЕЕ" }).click();
+  await expect(actions.getByRole("button")).toHaveCount(1);
+  expect(await actions.evaluate(bar => {
+    const text = document.createRange();
+    text.selectNodeContents(bar.querySelector("button")!);
+    const { left, right } = text.getBoundingClientRect();
+    const bounds = bar.getBoundingClientRect();
+    return Math.abs(left + right - bounds.left - bounds.right);
+  })).toBeLessThan(2);
+});
+
+test("Названия шрифтов и «Клиент» появляются и скрываются вместе с подписями принтов", async ({ page }) => {
+  await page.goto("/constructor?mode=partner&productId=6");
+  await page.getByRole("button", { name: "Закрыть инструкцию конструктора" }).click();
+  const rail = page.locator("[data-decoration-scroller]");
+  const panel = page.locator("[data-tour-rail]");
+  const print = rail.getByText("Принт 01", { exact: true });
+  const canvas = page.locator("[data-constructor-canvas]");
+  await expect(print).toHaveCSS("opacity", "0");
+  const compact = (await panel.boundingBox())!.height;
+  await rail.evaluate(row => { row.scrollLeft = 100; });
+  await expect(print).toHaveCSS("opacity", "1");
+  const full = (await panel.boundingBox())!.height;
+  expect(full).toBeGreaterThan(compact);
+  await canvas.click({ position: { x: 100, y: 120 } });
+  await expect(print).toHaveCSS("opacity", "0");
+  await page.getByRole("button", { name: "Текст", exact: true }).click();
+  const captions = async (opacity: string) => {
+    for (const name of ["Клиент", "Manrope", "Inter", "IBM Plex Mono", "Ponomar"]) {
+      await expect(rail.getByText(name, { exact: true })).toHaveCSS("opacity", opacity);
+    }
+  };
+  await captions("0");
+  await expect(panel).toHaveCSS("height", compact + "px");
+  const box = (await rail.boundingBox())!;
+  await page.mouse.move(box.x + 260, box.y + 22);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 130, box.y + 22, { steps: 8 });
+  await page.mouse.up();
+  await captions("1");
+  await expect(panel).toHaveCSS("height", full + "px");
+  await canvas.click({ position: { x: 100, y: 120 } });
+  await captions("0");
+  await expect(panel).toHaveCSS("height", compact + "px");
+  await page.getByRole("button", { name: "ДАЛЕЕ", exact: true }).click();
+  await captions("1");
+});
+
 test("Линейки перемещаются независимо и сохраняют сантиметры при увеличении", async ({ page }) => {
   await page.goto("/constructor?mode=partner&productId=6");
   await page.getByRole("button", { name: "Закрыть инструкцию конструктора" }).click();
@@ -214,6 +462,7 @@ test("Линейки перемещаются независимо и сохра
   const y = page.getByRole("button", { name: "Вертикальная линейка" });
   await expect(x).toBeVisible();
   await expect(y).toBeVisible();
+  await expect(page.locator('[data-print-zone]')).toHaveCount(0);
   const previousX = (await x.boundingBox())!;
   const previousY = (await y.boundingBox())!;
   await page.mouse.move(previousX.x + 12, previousX.y + 12);
@@ -234,6 +483,46 @@ test("Линейки перемещаются независимо и сохра
   await toggle.click();
   await expect(x).toHaveCount(0);
   await expect(y).toHaveCount(0);
+});
+
+test("Гость после входа остаётся на макете и повторно сохраняет ту же вещь", async ({ page }) => {
+  const id = "13f72193-c8ec-434a-812f-6326b1485976";
+  const requests: ConstructorSave[] = [];
+  await page.route("**/api/partner/session", route => route.fulfill({ json: { partner: null } }));
+  await page.route("**/api/partner/email-code/request", route => route.fulfill({
+    json: { challengeId: id, resendAt: new Date(Date.now() + 60_000).toISOString() },
+  }));
+  await page.route("**/api/partner/email-code/verify", route => route.fulfill({ json: { account: { email: "pilot@example.test" } } }));
+  await page.route("**/api/partner/constructor", route => {
+    const request = route.request().postDataJSON();
+    requests.push(request);
+    return route.fulfill({ json: { item: { id, name: "Худи", status: "draft" }, revision: request.requestId } });
+  });
+  await page.goto("/");
+  await page.goto("/constructor?productId=6");
+  await page.getByRole("button", { name: "Закрыть инструкцию конструктора" }).click();
+  await page.getByRole("button", { name: /Принт 01/ }).click();
+  await page.getByRole("button", { name: "Рулетка" }).click();
+  const save = page.getByRole("button", { name: "СОХРАНИТЬ", exact: true });
+  await save.click();
+  await page.getByLabel("Электронная почта").fill("pilot@example.test");
+  await page.getByRole("button", { name: "Получить код" }).click();
+  await page.getByLabel("Код из письма", { exact: true }).fill("123456");
+  await expect(page).toHaveURL(`/constructor?mode=partner&item=${id}`);
+  const card = page.getByRole("button", { name: "К карточке" });
+  await expect(card).toBeVisible();
+  await expect(page.locator("[data-gb-constructor] [role=status]")).toContainText(/Сохранено.*см × .*см/);
+  await expect(page.locator("[data-constructor-canvas]").getByAltText("Принт 01")).toBeVisible();
+  await page.getByRole("button", { name: /Принт 02/ }).click();
+  await expect(card).toBeHidden();
+  await save.click();
+  await expect(card).toBeVisible();
+  expect(requests).toHaveLength(2);
+  expect(requests[1]).toMatchObject({ itemId: id, previousRevision: requests[0].requestId });
+  expect(requests[1].draft.customization.decorations).toHaveLength(2);
+  await page.goBack();
+  await expect(page).toHaveURL("/");
+  await expect(page.locator('head meta[name="theme-color"]')).toHaveCount(0);
 });
 
 test("Шрифты и поле покупателя сохраняются на обеих сторонах только в черновик", async ({ page }) => {
@@ -279,12 +568,13 @@ test("Шрифты и поле покупателя сохраняются на 
   await page.getByRole("button", { name: /Добавить текст · Inter/ }).click();
   await dialog.getByRole("textbox", { name: "Текст" }).fill("На спине");
   await add.click();
-  await page.getByRole("button", { name: "СОХРАНИТЬ ЧЕРНОВИК" }).click();
-  await expect(page).toHaveURL(`/partner/items/${id}`);
+  await page.getByRole("button", { name: "СОХРАНИТЬ", exact: true }).click();
+  await expect(page.getByText("Черновик сохранён.", { exact: false })).toBeVisible();
+  await expect(page).toHaveURL(`/constructor?mode=partner&item=${id}`);
+  await expect(page.locator("[data-hardware]").getByAltText("На спине")).toBeVisible();
   expect(requests).toHaveLength(1);
   expect(requests[0].status).toBe("draft");
   const draft = requests[0].draft;
-  expect(printIssue(draft)).toBeNull();
   const [fixed, field, back] = draft.customization.decorations;
   expect(fixed.text).toMatchObject({ content: "Мастерская", fontId: "serif" });
   expect(fixed.text?.editable).toBeFalsy();
@@ -292,9 +582,24 @@ test("Шрифты и поле покупателя сохраняются на 
   expect(fixed.x).toBeLessThan(field.x);
   expect(back).toMatchObject({ view: "back", text: { content: "На спине", fontId: "inter" } });
   await page.route(`**/api/partner/constructor/${id}`, route => route.fulfill({ json: { item, draft, productId: 6, revision } }));
-  await page.goto(`/constructor?mode=partner&item=${id}`);
+  await page.getByRole("button", { name: "СОХРАНИТЬ", exact: true }).click();
+  expect(requests).toHaveLength(1);
+  await page.getByRole("button", { name: "Повернуть изделие влево" }).click();
+  await page.getByRole("button", { name: "СОХРАНИТЬ", exact: true }).click();
+  expect(requests).toHaveLength(1);
+  await page.getByRole("button", { name: "Принты", exact: true }).click();
+  await page.getByRole("button", { name: /Принт 01/ }).click();
+  await expect(page.getByText("Черновик сохранён.", { exact: false })).toHaveCount(0);
+  await page.getByRole("button", { name: "СОХРАНИТЬ", exact: true }).click();
+  await expect(page.getByText("Черновик сохранён.", { exact: false })).toBeVisible();
+  expect(requests).toHaveLength(2);
+  expect(requests[1]).toMatchObject({ itemId: id, previousRevision: revision, draft: { activeView: "front" } });
+  expect(requests[1].requestId).not.toBe(requests[0].requestId);
+  await page.reload();
   await page.getByRole("button", { name: "Повернуть изделие влево" }).click();
   await expect(page.locator("[data-editable=true]").getByAltText("Арина")).toBeVisible();
+  await page.getByRole("button", { name: "СОХРАНИТЬ", exact: true }).click();
+  expect(requests).toHaveLength(2);
   item.status = "published";
   await page.reload();
   await expect(page).toHaveURL(`/partner/items/${id}`);

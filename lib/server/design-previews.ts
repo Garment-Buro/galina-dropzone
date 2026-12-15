@@ -13,7 +13,8 @@ export function prepareRender(product:Product,size:Size,values:Fields={},allowEx
   const shape=fit ? {widthCm:fit.widthCm,lengthCm:fit.lengthCm,sleeveMode:fit.sleeveMode} : undefined;
   const draft = layoutForFit(designDocument(revision),size,shape);
   const fields = validateFields(draft,values,allowExample);
-  const signature = createHash("sha256").update(JSON.stringify([revision,size,shape,fields])).digest("hex");
+  // Keep the images frozen for previous orders separate from new full-garment renders.
+  const signature = createHash("sha256").update(JSON.stringify([2,revision,size,shape,fields])).digest("hex");
   const db = database();
   if (Number(product.modelId.split("-").at(-1))>=6) {
     checkLayout(draft);

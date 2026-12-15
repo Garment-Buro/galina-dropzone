@@ -7,7 +7,6 @@
 }
 
 .canvasButton[aria-pressed="true"] { background: #181818; color: white; border-color: #181818; }
-.warning { color: #963c13; font-size: 12px; }
 .tourCanvas {
     position: absolute;
     inset: 52px 0 auto;
@@ -34,28 +33,62 @@
 @layer components {
     .workspace {
         isolation: isolate;
-        --constructor-panel-bottom: max(5px, env(safe-area-inset-bottom));
-        height: calc(100dvh - var(--page-top-inset));
+        --constructor-panel-bottom: max(5px, var(--constructor-bottom-inset));
+        --screen-height: calc(100dvh - var(--page-top-inset));
+        /* Safari can show document content beyond 100dvh, but clips fixed
+           backgrounds there. Keep the extra texture out of the editor layout. */
+        height: calc(var(--screen-height) + max(160px, 100lvh - 100dvh));
+        background: #e6e7e7 url("/gb-constructor/constructor_bg.webp") center / cover no-repeat;
         position: relative;
         width: 100%;
         touch-action: none;
         overflow: hidden;
-        background-color: #fff;
     }
 
-    /* Keep the same background crop as the extended mobile viewport on dev. */
-    .workspace::before {
+    /* A persistent solid edge also works when Safari reports a zero top inset. */
+    .topSurface {
+        position: fixed;
+        inset: 0 0 auto;
+        --edge-height: max(5px, var(--page-top-inset));
+        height: var(--edge-height);
+        z-index: 103;
+        background-color: white;
+        pointer-events: none;
+    }
+
+    /* Re-sample after the modal's top layer is gone. The extra pixel stays
+       inside the white header, including when motion is reduced. */
+    .workspace:not([data-overlay]) .topSurface {
+        animation: refreshTopSurface 120ms step-end;
+    }
+
+    @keyframes refreshTopSurface {
+        from { height: calc(var(--edge-height) + 1px); }
+        to { height: var(--edge-height); }
+    }
+
+    .workspace:is([data-overlay="guide"], [data-overlay="size"]) .topSurface {
+        background-color: color-mix(in srgb, black var(--top-dim), white);
+    }
+
+    /* The guide shades the header itself and stops at the device inset. */
+    .workspace[data-overlay="guide"] .topSurface { height: var(--page-top-inset); }
+
+    /* Paint the size shade in the document, including the texture behind the
+       bottom toolbar. The native dialog still owns focus and outside clicks. */
+    .workspace[data-overlay="size"]::after {
         content: "";
         position: absolute;
-        inset: 0 0 -160px;
-        background: url("/gb-constructor/constructor_bg.webp") center / cover no-repeat;
+        inset: 0;
+        z-index: 102;
+        pointer-events: none;
+        background-color: rgb(0 0 0 / var(--top-dim));
     }
 
     .screen {
-        height: 100%;
+        height: var(--screen-height);
         position: relative;
         display: flex;
-        width: 100%;
         flex-direction: column;
         overflow: hidden;
     }
@@ -63,7 +96,7 @@
     .stage {
         position: relative;
         display: flex;
-        width: 100%;
+        margin-inline: var(--page-left-inset) var(--page-right-inset);
         flex: 1;
         flex-direction: column;
         overflow: hidden;
@@ -447,12 +480,11 @@
         bottom: 0;
         left: 0;
         z-index: 10;
-        display: flex;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 2px minmax(0, 1fr);
         height: 44px;
         align-items: center;
-        justify-content: space-between;
         background-color: #fff;
-        padding-inline: 24px;
         font-family: var(--font-manrope);
         font-size: 14px;
         line-height: 1;
@@ -460,63 +492,26 @@
         color: #676767;
     }
 
-    .secondaryAction {
-        white-space: nowrap;
+    .panelActions button {
         display: flex;
         height: 100%;
-        width: auto;
-        appearance: none;
         align-items: center;
         justify-content: center;
-        background-color: transparent;
-        text-align: center;
-        transition-property: color, background-color, border-color, outline-color, text-decoration-color, fill, stroke, opacity, box-shadow, transform, translate, scale, rotate, filter, -webkit-backdrop-filter, backdrop-filter, display, content-visibility, overlay, pointer-events;
-        transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-        transition-duration: 150ms;
+        white-space: nowrap;
+        transition: scale 150ms ease;
     }
 
-    .secondaryAction:active {
-        scale: 95% 95%;
-    }
-
-    .secondaryAction:disabled {
-        opacity: 50%;
-    }
+    .panelActions button:only-child { grid-column: 1 / -1; }
+    .panelActions button:active { scale: 95%; }
+    .panelActions button:disabled { opacity: 50%; }
 
     .actionsDivider {
         height: 15px;
-        width: 2px;
-        flex-shrink: 0;
         border-radius: 15px;
         background-color: #9D9D9D;
         box-shadow: 0 0.5px 0.5px 0 rgba(0,0,0,0.25) inset;
     }
 
-    .primaryAction {
-        min-width: max-content;
-        display: flex;
-        height: 100%;
-        width: auto;
-        appearance: none;
-        align-items: center;
-        justify-content: center;
-        border-style: solid;
-        border-width: 0;
-        background-color: transparent;
-        padding: 0;
-        text-align: center;
-        transition-property: color, background-color, border-color, outline-color, text-decoration-color, fill, stroke, opacity, box-shadow, transform, translate, scale, rotate, filter, -webkit-backdrop-filter, backdrop-filter, display, content-visibility, overlay, pointer-events;
-        transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-        transition-duration: 150ms;
-    }
-
-    .primaryAction:active {
-        scale: 95% 95%;
-    }
-
-    .primaryAction:disabled {
-        opacity: 50%;
-    }
 }
 
 .workspace :global(.scrollbar-hide) { scrollbar-width: none; }
@@ -524,11 +519,12 @@
 
 .partnerNotice {
     position: relative;
-    z-index: 40;
-    margin-inline: 0.75rem;
+    z-index: 101;
+    margin: 10px calc(.75rem + var(--page-right-inset)) 0 calc(.75rem + var(--page-left-inset));
     flex-shrink: 0;
     border-radius: 0.5rem;
-    background-color: rgb(255 255 255 / 95%);
+    background-color: #fff;
+    overflow-wrap: anywhere;
     padding-inline: 0.75rem;
     padding-block: 0.5rem;
     text-align: center;
@@ -537,13 +533,18 @@
     line-height: 1.4286;
 }
 
-
-.panelActions > :only-child { width: 100%; }
+.partnerNotice:empty { display: none; }
+.partnerNotice button {
+    margin-inline-start: .75rem;
+    font-weight: 650;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    cursor: pointer;
+}
 
 /* Short landscape screens need separate space for the canvas and the panel. */
 .workspace[data-side-panel] {
     --rail-width: min(52%, 420px);
-    padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
 }
 .workspace[data-side-panel] header { min-height: 46px; }
 .workspace[data-side-panel] .partnerNotice { padding-block: 3px; font-size: 12px; }
@@ -565,7 +566,7 @@
 
 @container (width < 340px) {
     .details { left: 20px; right: 20px; }
-    .panelActions { padding-inline: 12px; font-size: 12px; }
+    .panelActions { font-size: 12px; }
 }
 
 @container (height < 500px) {
