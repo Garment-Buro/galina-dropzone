@@ -3,11 +3,6 @@
 }
 
 @layer components {
-    .loading {
-        height: 100%;
-        width: 100%;
-    }
-
     .stage {
         position: relative;
         height: 100%;
@@ -24,11 +19,7 @@
         cursor: grabbing;
     }
 
-    .stageStatic {
-        cursor: default;
-    }
-
-    .garment,
+    .scene,
     .garmentImage {
         position: absolute;
         top: 0;
@@ -52,6 +43,10 @@
         transition-duration: 150ms;
         -webkit-user-select: none;
         user-select: none;
+    }
+
+    .decorationHoverable {
+        cursor: pointer;
     }
 
     .decoration:active {

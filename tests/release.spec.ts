@@ -243,7 +243,7 @@ test("Принт на рукаве сохраняется без рамок и �
   await page.getByRole("button",{name:"Закрыть инструкцию конструктора"}).click();
   await page.getByRole("button",{name:/Принт 01/}).click();
   const layer=page.locator("div[data-hardware]");
-  const garment=page.locator("[data-constructor-canvas] > img");
+  const garment=page.locator("[data-constructor-canvas] [data-camera] > img");
   await expect(layer).toBeVisible();
   await expect(page.locator("[data-print-zone]")).toHaveCount(0);
   const position=async()=>{

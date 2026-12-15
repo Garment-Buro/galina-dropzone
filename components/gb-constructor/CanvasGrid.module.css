@@ -1,0 +1,33 @@
+.grid {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    user-select: none;
+    font: 500 11px/1 var(--font-ibm-plex-mono);
+}
+
+.grid svg {
+    position: absolute;
+    inset: 0;
+}
+
+/* Subtle light lines on dark garments and dark lines on the pale workspace. */
+.lines {
+    mix-blend-mode: difference;
+    stroke: white;
+}
+
+.axis {
+    stroke: #f27b37;
+    stroke-opacity: .9;
+}
+
+.grid text {
+    text-anchor: middle;
+    dominant-baseline: middle;
+    fill: #242424;
+    stroke: #f5f5f5;
+    stroke-width: 3px;
+    stroke-linejoin: round;
+    paint-order: stroke;
+}

@@ -9,37 +9,6 @@ export const getCustomDecorationScaleLimits = ({ isCustom, minScale, maxScale }:
     return { min, max: Math.max(min, maxScale) };
 };
 
-export const canPanStage = (stageScale: number, fittedScale: number, epsilon = 0.01) => (
-    stageScale > fittedScale + epsilon
-);
-
-export const getVisibleCanvasHeight = (containerHeight: number, bottomInset: number) => (
-    Math.max(1, containerHeight - Math.max(0, bottomInset))
-);
-
-export type StagePanBoundsInput = {
-    containerWidth: number;
-    containerHeight: number;
-    bottomInset: number;
-    scale: number;
-    bounds: { x: number; y: number; width: number; height: number };
-};
-
-export const getStagePanBounds = ({ containerWidth, containerHeight, bottomInset, scale, bounds }: StagePanBoundsInput) => {
-    const centerX = containerWidth / 2;
-    const centerY = getVisibleCanvasHeight(containerHeight, bottomInset) / 2;
-    return {
-        minX: centerX - (bounds.x + bounds.width) * scale,
-        maxX: centerX - bounds.x * scale,
-        minY: centerY - (bounds.y + bounds.height) * scale,
-        maxY: centerY - bounds.y * scale,
-    };
-};
-
-export const shouldDeferHardwareSelection = (selectedHardwareUid: string | null, targetHardwareUid: string) => (
-    Boolean(selectedHardwareUid && selectedHardwareUid !== targetHardwareUid)
-);
-
 type DecorationDropPoint = { x: number; y: number };
 type DecorationDropInput = {
     centerPoint: DecorationDropPoint;

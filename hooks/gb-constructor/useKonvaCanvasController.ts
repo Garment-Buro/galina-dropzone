@@ -1,23 +1,31 @@
 "use client";
 
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { useConstructorPointerSession } from './useConstructorPointerSession';
-import type { KonvaCanvasProps, PlacedHardware } from '@/lib/gb-constructor/types';
-import {
-    CONSTRUCTOR_MAX_STAGE_SCALE as MAX_STAGE_SCALE,
-    CONSTRUCTOR_MIN_STAGE_SCALE as MIN_STAGE_SCALE,
-    DEFAULT_CONSTRUCTOR_MODEL_BOUNDS,
-} from '@/lib/gb-constructor/constants';
-import {
-    canPanStage,
-    getStagePanBounds,
-    getVisibleCanvasHeight,
-    shouldDeferHardwareSelection,
-} from '@/lib/gb-constructor/utils/interaction';
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
+import type { KonvaCanvasProps, PlacedHardware } from "@/lib/gb-constructor/types";
+import { CANVAS_SIZE, DEFAULT_CONSTRUCTOR_MODEL_BOUNDS } from "@/lib/gb-constructor/constants";
+import { fitCamera, moveCamera, project, type Camera, type Point } from "@/lib/gb-constructor/utils/camera";
 
-export const useKonvaCanvasController = ({
+type Drag = {
+    start: Point;
+    camera: Camera;
+    target?: PlacedHardware;
+    selected?: PlacedHardware;
+    action: "pan" | "move" | "rotate" | "delete";
+    moved: boolean;
+    pinch?: ReturnType<typeof pinch>;
+};
+
+const angle = (from: Point, to: Point) => Math.atan2(to.y - from.y, to.x - from.x) * 180 / Math.PI;
+const pinch = ([a, b]: Point[]) => ({
+    center: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 },
+    distance: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)),
+    angle: angle(a, b),
+});
+
+export function useKonvaCanvasController({
     selectedModel,
     modelBounds = DEFAULT_CONSTRUCTOR_MODEL_BOUNDS,
+    canvasPixelSize = { width: CANVAS_SIZE, height: CANVAS_SIZE },
     bottomInset = 0,
     placedItems,
     hardwareMap,
@@ -27,449 +35,197 @@ export const useKonvaCanvasController = ({
     getHardwareScaleLimits,
     onCanvasInteraction,
     onViewportChange,
-}: KonvaCanvasProps) => {
-    const gesture = useConstructorPointerSession();
+}: KonvaCanvasProps) {
     const containerRef = useRef<HTMLDivElement>(null);
-    const isPinchingRef = useRef(false);
-    const pendingStageTouchRef = useRef<{
-        pointerId: number;
-        startX: number;
-        startY: number;
-        initialPos: { x: number; y: number };
-        selectedItemUid: string | null;
-        selectedItemX: number;
-        selectedItemY: number;
-        shouldClearSelection: boolean;
-    } | null>(null);
-    const pinchStateRef = useRef<{
-        distance: number;
-        angle: number;
-        stageScale: number;
-        stagePos: { x: number; y: number };
-        center: { x: number; y: number };
-        hardwareUid: string | null;
-        hardwareScale: number;
-        hardwareRotation: number;
-    } | null>(null);
-    const deferredHardwareSelectionRef = useRef<{
-        pointerId: number;
-        cancelled: boolean;
-    } | null>(null);
-    const [stagePos, setStagePos] = useState({ x: 0, y: 0 });
-    const [stageScale, setStageScale] = useState(1);
-    const [isMounted, setIsMounted] = useState(false);
-    const stageScaleRef = useRef(stageScale);
-    const fittedScaleRef = useRef(1);
-    const [fittedScale, setFittedScale] = useState(1);
-    const initialModelIdRef = useRef<string | null>(null);
+    const pointers = useRef(new Map<number, Point>());
+    const drag = useRef<Drag | null>(null);
+    const cancelDelete = useRef(false);
+    const [viewport, setViewport] = useState({ width: 0, height: 0 });
+    const [view, setView] = useState<Camera | null>(null);
+    const screenCenter = {
+        x: Math.max(1, viewport.width) / 2,
+        y: Math.max(1, viewport.height - bottomInset) / 2,
+    };
+    const fit = fitCamera(modelBounds, screenCenter);
+    const camera = view ? { center: view.center, scale: Math.max(view.scale, fit.scale) } : fit;
+    const stagePos = project(camera, screenCenter, { x: 0, y: 0 });
+    const selected = placedItems.find(item => item.uid === selectedHardwareUid);
 
-    useEffect(() => {
-        stageScaleRef.current = stageScale;
-    }, [stageScale]);
+    function cancelGesture() {
+        pointers.current.clear();
+        drag.current = null;
+        cancelDelete.current = true;
+    }
 
-    const clampStagePos = (
-        pos: { x: number; y: number },
-        scale = stageScaleRef.current,
-        bounds = modelBounds,
-    ) => {
-        const element = containerRef.current;
-        if (!element) return pos;
-
-        const { minX, maxX, minY, maxY } = getStagePanBounds({
-            containerWidth: element.offsetWidth,
-            containerHeight: element.offsetHeight,
-            bottomInset,
-            scale,
-            bounds,
-        });
-
-        return {
-            x: Math.min(Math.max(pos.x, minX), maxX),
-            y: Math.min(Math.max(pos.y, minY), maxY),
+    useLayoutEffect(() => {
+        const node = containerRef.current!;
+        const measure = () => setViewport({ width: node.clientWidth, height: node.clientHeight });
+        const observer = new ResizeObserver(measure);
+        observer.observe(node);
+        measure();
+        window.addEventListener("blur", cancelGesture);
+        document.addEventListener("visibilitychange", cancelGesture);
+        return () => {
+            observer.disconnect();
+            window.removeEventListener("blur", cancelGesture);
+            document.removeEventListener("visibilitychange", cancelGesture);
         };
-    };
-
-    const getFittedScale = (width: number, height: number, bounds = modelBounds) => {
-        const fitScale = Math.min(width / bounds.width, height / bounds.height, MAX_STAGE_SCALE);
-        return fitScale > 0 ? fitScale : MIN_STAGE_SCALE;
-    };
-
-    const clampStageScale = (scale: number) => {
-        const element = containerRef.current;
-        if (!element) return Math.min(Math.max(scale, MIN_STAGE_SCALE), MAX_STAGE_SCALE);
-
-        const minScale = Math.min(fittedScaleRef.current, MAX_STAGE_SCALE);
-        return Math.min(Math.max(scale, minScale), MAX_STAGE_SCALE);
-    };
-
-    useEffect(() => {
-        setIsMounted(true);
     }, []);
 
     useLayoutEffect(() => {
-        if (!isMounted) return;
-
-        const updateSize = (shouldResetScale = false) => {
-            const element = containerRef.current;
-            if (!element) return;
-
-            const { offsetWidth, offsetHeight } = element;
-            const bounds = modelBounds;
-            const visibleHeight = getVisibleCanvasHeight(offsetHeight, bottomInset);
-            const nextFittedScale = getFittedScale(offsetWidth, visibleHeight, bounds);
-            const wasZoomed = canPanStage(stageScaleRef.current, fittedScaleRef.current);
-            const nextScale = shouldResetScale || !wasZoomed ? nextFittedScale : Math.max(nextFittedScale, stageScaleRef.current);
-
-            fittedScaleRef.current = nextFittedScale;
-            setFittedScale(nextFittedScale);
-            setStageScale(nextScale);
-            setStagePos(clampStagePos({
-                x: (offsetWidth - (bounds.x * 2 + bounds.width) * nextScale) / 2,
-                y: (visibleHeight - (bounds.y * 2 + bounds.height) * nextScale) / 2,
-            }, nextScale, bounds));
-        };
-
-        const modelId = selectedModel?.id || null;
-        const shouldResetScale = initialModelIdRef.current !== modelId;
-        initialModelIdRef.current = modelId;
-        updateSize(shouldResetScale);
-        const observer = new ResizeObserver(() => updateSize(false));
-        if (containerRef.current) observer.observe(containerRef.current);
-        return () => observer.disconnect();
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [bottomInset, selectedModel?.id, isMounted, modelBounds]);
+        setView(null);
+        cancelGesture();
+    }, [selectedModel?.id]);
 
     const previousItems = useRef(placedItems);
     useLayoutEffect(() => {
         const previous = previousItems.current;
         previousItems.current = placedItems;
-        const element = containerRef.current;
-        if (!element || !selectedHardwareUid || previous.some(item => item.uid === selectedHardwareUid)) return;
-        const added = placedItems.find(item => item.uid === selectedHardwareUid);
-        if (!added || !canPanStage(stageScale, fittedScale)) return;
-        // A newly placed print can be outside the visible crop. Bring it into view
-        // without resetting zoom or fighting the next manual pan.
-        const width = element.offsetWidth;
-        const height = getVisibleCanvasHeight(element.offsetHeight, bottomInset);
-        const x = added.x * stageScale;
-        const y = added.y * stageScale;
-        if (x + stagePos.x < 52 || x + stagePos.x > width - 52 || y + stagePos.y < 72 || y + stagePos.y > height - 72) {
-            setStagePos(clampStagePos({ x: width / 2 - x, y: height / 2 - y }, stageScale));
+        if (!view || !selected || previous.some(item => item.uid === selected.uid)) return;
+        // A newly placed decoration can be outside the visible crop.
+        const { x, y } = project(camera, screenCenter, selected);
+        if (x < 52 || x > 2 * screenCenter.x - 52 || y < 72 || y > 2 * screenCenter.y - 72) {
+            setView({ center: { x: selected.x, y: selected.y }, scale: camera.scale });
         }
-    }, [placedItems, selectedHardwareUid, bottomInset, stageScale, stagePos, fittedScale]);
+    }, [placedItems, selected, camera, screenCenter, view]);
 
     useEffect(() => {
-        const element = containerRef.current;
-        if (!element) return;
+        if (viewport.width) onViewportChange?.({ stagePos, stageScale: camera.scale, ...viewport });
+    }, [onViewportChange, stagePos.x, stagePos.y, camera.scale, viewport]);
 
-        onViewportChange?.({
-            stagePos,
-            stageScale,
-            width: element.offsetWidth,
-            height: element.offsetHeight,
+    function transformItem(item: PlacedHardware, ratio: number, degrees = 0) {
+        const hardware = hardwareMap[item.variantId];
+        if (!hardware) return;
+        const limits = getHardwareScaleLimits?.(item, hardware) ?? { min: 0.25, max: 4 };
+        onUpdateItem(item.uid, {
+            scale: Math.min(limits.max, Math.max(limits.min, item.scale * ratio)),
+            rotation: (item.rotation ?? 0) + degrees,
         });
-    }, [onViewportChange, stagePos, stageScale]);
+    }
 
-    const handleWheel = (event: React.WheelEvent<HTMLDivElement>) => {
+    const wheel = useEffectEvent((event: WheelEvent) => {
+        if (!selectedModel || !event.deltaY) return;
         event.preventDefault();
-        const scaleBy = event.deltaY < 0 ? 1.1 : 1 / 1.1;
-
-        if (selectedHardwareUid) {
-            const item = placedItems.find((placedItem) => placedItem.uid === selectedHardwareUid);
-            const hardware = item ? hardwareMap[item.variantId] : null;
-            if (item && hardware) {
-                const limits = getHardwareScaleLimits?.(item, hardware) || { min: 0.25, max: 4 };
-                const nextScale = Math.min(Math.max((item.scale || 1) * scaleBy, limits.min), limits.max);
-                onUpdateItem(item.uid, { scale: nextScale });
-            }
+        if (pointers.current.size) return;
+        const ratio = event.deltaY < 0 ? 1.1 : 1 / 1.1;
+        if (selected) {
+            transformItem(selected, ratio);
             return;
         }
-
+        const rect = containerRef.current!.getBoundingClientRect();
+        const point = { x: event.clientX - rect.left, y: event.clientY - rect.top };
         onCanvasInteraction?.();
-        const container = containerRef.current;
-        if (!container) return;
+        setView(current => moveCamera(current ?? fit, screenCenter, modelBounds, point, point, ratio));
+    });
 
-        const rect = container.getBoundingClientRect();
-        const center = {
-            x: event.clientX - rect.left,
-            y: event.clientY - rect.top,
-        };
+    useEffect(() => {
+        // React's passive wheel handler cannot prevent browser zoom on trackpads.
+        const node = containerRef.current!;
+        const handle = (event: WheelEvent) => wheel(event);
+        node.addEventListener("wheel", handle, { passive: false });
+        return () => node.removeEventListener("wheel", handle);
+    }, []);
 
-        setStageScale((current) => {
-            const nextScale = clampStageScale(current * scaleBy);
-            const contentPoint = {
-                x: (center.x - stagePos.x) / current,
-                y: (center.y - stagePos.y) / current,
+    function pointInCanvas(event: PointerEvent<HTMLDivElement>) {
+        const rect = event.currentTarget.getBoundingClientRect();
+        return { x: event.clientX - rect.left, y: event.clientY - rect.top };
+    }
+
+    function handlePointerDown(event: PointerEvent<HTMLDivElement>) {
+        if (!selectedModel || event.button !== 0) return;
+        const node = event.target as Element;
+        const remove = node.closest("[data-remove]");
+        const decoration = node.closest<HTMLElement>("[data-hardware-uid]");
+        const target = placedItems.find(item => item.uid === decoration?.dataset.hardwareUid);
+        const point = pointInCanvas(event);
+        const contacts = pointers.current;
+        // Captured clicks are retargeted to this element. Preserve the button's
+        // native click and keep double taps on a layer out of the camera reset.
+        (remove ?? decoration ?? event.currentTarget).setPointerCapture(event.pointerId);
+        contacts.set(event.pointerId, point);
+        if (contacts.size === 1) {
+            cancelDelete.current = false;
+            drag.current = {
+                start: point, camera, target, selected, moved: false,
+                action: remove ? "delete" : node.closest("[data-rotate]") ? "rotate"
+                    : target && target === selected ? "move" : "pan",
             };
-            setStagePos(clampStagePos({
-                x: center.x - contentPoint.x * nextScale,
-                y: center.y - contentPoint.y * nextScale,
-            }, nextScale));
-            return nextScale;
-        });
-    };
-
-    const handleStagePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
-        const target = event.target as HTMLElement;
-        if (target.dataset.hardware === "true") return;
-        if (isPinchingRef.current) return;
-        gesture.cancel();
-
-        event.preventDefault();
-
-        const startX = event.clientX;
-        const startY = event.clientY;
-        const initialPos = stagePos;
-        const selectedItem = selectedHardwareUid
-            ? placedItems.find((item) => item.uid === selectedHardwareUid)
-            : null;
-
-        if (selectedItem) {
-            pendingStageTouchRef.current = {
-                pointerId: event.pointerId,
-                startX,
-                startY,
-                initialPos,
-                selectedItemUid: selectedItem.uid,
-                selectedItemX: selectedItem.x,
-                selectedItemY: selectedItem.y,
-                shouldClearSelection: true,
-            };
-        } else {
-            onSelectHardware(null);
-            onCanvasInteraction?.();
-        }
-
-        const handleMove = (moveEvent: PointerEvent) => {
-            if (isPinchingRef.current) return;
-            const pendingTouch = pendingStageTouchRef.current;
-            const distance = Math.hypot(moveEvent.clientX - startX, moveEvent.clientY - startY);
-
-            if (pendingTouch?.selectedItemUid) {
-                if (distance > 6) {
-                    pendingTouch.shouldClearSelection = false;
-                    onUpdateItem(pendingTouch.selectedItemUid, {
-                        x: pendingTouch.selectedItemX + (moveEvent.clientX - startX) / stageScale,
-                        y: pendingTouch.selectedItemY + (moveEvent.clientY - startY) / stageScale,
-                    });
-                }
-
-                return;
-            }
-
-            if (pendingTouch && distance > 6) {
-                pendingTouch.shouldClearSelection = false;
-            }
-
-            if (canPanStage(stageScaleRef.current, fittedScaleRef.current)) {
-                setStagePos(clampStagePos({
-                    x: initialPos.x + moveEvent.clientX - startX,
-                    y: initialPos.y + moveEvent.clientY - startY,
-                }));
-            }
-        };
-
-        const reset = () => {
-            if (pendingStageTouchRef.current?.pointerId === event.pointerId) pendingStageTouchRef.current = null;
-        };
-        const handleUp = () => {
-            const pendingTouch = pendingStageTouchRef.current;
-            if (pendingTouch?.pointerId === event.pointerId && pendingTouch.shouldClearSelection && !isPinchingRef.current) {
-                onSelectHardware(null);
-                onCanvasInteraction?.();
-            }
-
-            reset();
-        };
-
-        gesture.start(event.pointerId, { onMove: handleMove, onEnd: handleUp, onCancel: reset });
-    };
-
-    const getTouchDistance = (touches: React.TouchList | TouchList) => {
-        const first = touches[0];
-        const second = touches[1];
-        return Math.hypot(second.clientX - first.clientX, second.clientY - first.clientY);
-    };
-
-    const getTouchAngle = (touches: React.TouchList | TouchList) => {
-        const first = touches[0];
-        const second = touches[1];
-        return Math.atan2(second.clientY - first.clientY, second.clientX - first.clientX) * 180 / Math.PI;
-    };
-
-    const getTouchCenter = (touches: React.TouchList | TouchList) => {
-        const first = touches[0];
-        const second = touches[1];
-        const rect = containerRef.current?.getBoundingClientRect();
-
-        return {
-            x: (first.clientX + second.clientX) / 2 - (rect?.left || 0),
-            y: (first.clientY + second.clientY) / 2 - (rect?.top || 0),
-        };
-    };
-
-    const handleTouchStart = (event: React.TouchEvent<HTMLDivElement>) => {
-        if (event.touches.length !== 2) return;
-
-        event.preventDefault();
-        gesture.cancel();
-        isPinchingRef.current = true;
-        pendingStageTouchRef.current = null;
-        if (deferredHardwareSelectionRef.current) {
-            deferredHardwareSelectionRef.current.cancelled = true;
-        }
-        const selectedItem = selectedHardwareUid
-            ? placedItems.find((item) => item.uid === selectedHardwareUid)
-            : null;
-
-        if (!selectedItem) onCanvasInteraction?.();
-
-        pinchStateRef.current = {
-            distance: getTouchDistance(event.touches),
-            angle: getTouchAngle(event.touches),
-            stageScale,
-            stagePos,
-            center: getTouchCenter(event.touches),
-            hardwareUid: selectedItem?.uid || null,
-            hardwareScale: selectedItem?.scale || 1,
-            hardwareRotation: selectedItem?.rotation || 0,
-        };
-    };
-
-    const handleTouchMove = (event: React.TouchEvent<HTMLDivElement>) => {
-        const pinchState = pinchStateRef.current;
-        if (event.touches.length !== 2 || !pinchState) return;
-
-        event.preventDefault();
-        const ratio = getTouchDistance(event.touches) / pinchState.distance;
-
-        if (pinchState.hardwareUid) {
-            const item = placedItems.find((placedItem) => placedItem.uid === pinchState.hardwareUid);
-            const hardware = item ? hardwareMap[item.variantId] : null;
-            if (!item || !hardware) return;
-
-            const limits = getHardwareScaleLimits?.(item, hardware) || { min: 0.25, max: 4 };
-            const rotationDelta = getTouchAngle(event.touches) - pinchState.angle;
-            onUpdateItem(item.uid, {
-                scale: Math.min(Math.max(pinchState.hardwareScale * ratio, limits.min), limits.max),
-                rotation: pinchState.hardwareRotation + rotationDelta,
-            });
             return;
         }
 
-        const nextScale = clampStageScale(pinchState.stageScale * ratio);
-        const currentCenter = getTouchCenter(event.touches);
-        const contentPoint = {
-            x: (pinchState.center.x - pinchState.stagePos.x) / pinchState.stageScale,
-            y: (pinchState.center.y - pinchState.stagePos.y) / pinchState.stageScale,
-        };
+        // Snapshot the selection from BEFORE the first finger went down. Touching
+        // a decoration with either finger of a pinch must never select it.
+        cancelDelete.current = true;
+        const gesture = drag.current;
+        if (!gesture || contacts.size !== 2) {
+            drag.current = null;
+            return;
+        }
+        gesture.camera = camera;
+        gesture.pinch = pinch([...contacts.values()]);
+        if (gesture.selected) gesture.selected = placedItems.find(item => item.uid === gesture.selected?.uid);
+        if (!gesture.selected) onCanvasInteraction?.();
+    }
 
-        setStageScale(nextScale);
-        setStagePos(clampStagePos({
-            x: currentCenter.x - contentPoint.x * nextScale,
-            y: currentCenter.y - contentPoint.y * nextScale,
-        }, nextScale));
-    };
-
-    const handleTouchEnd = () => {
-        isPinchingRef.current = false;
-        pinchStateRef.current = null;
-        pendingStageTouchRef.current = null;
-    };
-
-    const handleHardwarePointerDown = (event: React.PointerEvent<HTMLElement>, item: PlacedHardware) => {
-        event.preventDefault();
-        event.stopPropagation();
-        if (isPinchingRef.current) return;
-        gesture.cancel();
-
-        if (shouldDeferHardwareSelection(selectedHardwareUid, item.uid)) {
-            const pendingSelection = {
-                pointerId: event.pointerId,
-                cancelled: false,
-            };
-            const startX = event.clientX;
-            const startY = event.clientY;
-            deferredHardwareSelectionRef.current = pendingSelection;
-
-            const handleMove = (moveEvent: PointerEvent) => {
-                if (Math.hypot(moveEvent.clientX - startX, moveEvent.clientY - startY) > 6) {
-                    pendingSelection.cancelled = true;
-                }
-            };
-
-            const reset = () => {
-                if (deferredHardwareSelectionRef.current === pendingSelection) deferredHardwareSelectionRef.current = null;
-            };
-            const handleUp = (upEvent: PointerEvent) => {
-                if (
-                    upEvent.pointerId === pendingSelection.pointerId
-                    && !pendingSelection.cancelled
-                    && !isPinchingRef.current
-                ) {
-                    onSelectHardware(item.uid);
-                }
-
-                reset();
-            };
-
-            gesture.start(event.pointerId, { onMove: handleMove, onEnd: handleUp, onCancel: reset });
+    function handlePointerMove(event: PointerEvent<HTMLDivElement>) {
+        const gesture = drag.current;
+        const contacts = pointers.current;
+        if (!gesture || !contacts.has(event.pointerId)) return;
+        const point = pointInCanvas(event);
+        contacts.set(event.pointerId, point);
+        const { start, selected: item, action, pinch: initial } = gesture;
+        if (initial) {
+            const current = pinch([...contacts.values()]);
+            const ratio = current.distance / initial.distance;
+            if (item) transformItem(item, ratio, current.angle - initial.angle);
+            else setView(moveCamera(gesture.camera, screenCenter, modelBounds, initial.center, current.center, ratio));
             return;
         }
 
-        onSelectHardware(item.uid);
-
-        const startX = event.clientX;
-        const startY = event.clientY;
-        const initialX = item.x;
-        const initialY = item.y;
-
-        const handleMove = (moveEvent: PointerEvent) => {
-            if (isPinchingRef.current) return;
+        const dx = point.x - start.x, dy = point.y - start.y;
+        if (!gesture.moved) {
+            if (Math.hypot(dx, dy) < (event.pointerType === "touch" ? 6 : 2)) return;
+            gesture.moved = true;
+            cancelDelete.current = true;
+            if (action === "pan") onCanvasInteraction?.();
+        }
+        if (action === "pan") {
+            setView(moveCamera(gesture.camera, screenCenter, modelBounds, start, point));
+        } else if (item && action === "move") {
             onUpdateItem(item.uid, {
-                x: initialX + (moveEvent.clientX - startX) / stageScale,
-                y: initialY + (moveEvent.clientY - startY) / stageScale,
+                x: Math.max(0, Math.min(canvasPixelSize.width, item.x + dx / gesture.camera.scale)),
+                y: Math.max(0, Math.min(canvasPixelSize.height, item.y + dy / gesture.camera.scale)),
             });
-        };
+        } else if (item && action === "rotate") {
+            const center = project(gesture.camera, screenCenter, item);
+            onUpdateItem(item.uid, { rotation: (item.rotation ?? 0) + angle(center, point) - angle(center, start) });
+        }
+    }
 
-        gesture.start(event.pointerId, { onMove: handleMove });
-    };
-
-    const handleRotatePointerDown = (event: React.PointerEvent<HTMLButtonElement>, item: PlacedHardware) => {
-        event.preventDefault();
-        event.stopPropagation();
-        if (isPinchingRef.current) return;
-        gesture.cancel();
-        onSelectHardware(item.uid);
-
-        const containerRect = containerRef.current?.getBoundingClientRect();
-        if (!containerRect) return;
-
-        const centerX = containerRect.left + stagePos.x + item.x * stageScale;
-        const centerY = containerRect.top + stagePos.y + item.y * stageScale;
-        const initialAngle = Math.atan2(event.clientY - centerY, event.clientX - centerX) * 180 / Math.PI;
-        const initialRotation = item.rotation || 0;
-
-        const handleMove = (moveEvent: PointerEvent) => {
-            const nextAngle = Math.atan2(moveEvent.clientY - centerY, moveEvent.clientX - centerX) * 180 / Math.PI;
-            onUpdateItem(item.uid, { rotation: initialRotation + nextAngle - initialAngle });
-        };
-
-        gesture.start(event.pointerId, { onMove: handleMove });
-    };
+    function finishPointer(event: PointerEvent<HTMLDivElement>) {
+        if (!pointers.current.delete(event.pointerId)) return;
+        const gesture = drag.current;
+        drag.current = null;
+        if (event.type !== "pointerup") {
+            cancelDelete.current = true;
+            return;
+        }
+        // Only a completed single tap changes selection. Never resume a drag
+        // with the remaining finger when a pinch ends.
+        if (!gesture || gesture.pinch || gesture.moved || gesture.action === "delete") return;
+        onSelectHardware(gesture.target?.uid ?? null);
+        if (!gesture.target) onCanvasInteraction?.();
+    }
 
     return {
         containerRef,
-        isMounted,
         stagePos,
-        stageScale,
-        isStagePannable: canPanStage(stageScale, fittedScale),
-        handleWheel,
-        handleStagePointerDown,
-        handleTouchStart,
-        handleTouchMove,
-        handleTouchEnd,
-        handleHardwarePointerDown,
-        handleRotatePointerDown,
+        stageScale: camera.scale,
+        gridOrigin: project(camera, screenCenter, fit.center),
+        cancelDelete,
+        handlePointerDown,
+        handlePointerMove,
+        finishPointer,
+        resetCamera: () => setView(null),
     };
-};
+}

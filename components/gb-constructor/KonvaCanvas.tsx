@@ -9,7 +9,7 @@ import {
 } from '@/lib/gb-constructor/constants';
 import { useKonvaCanvasController } from '@/hooks/gb-constructor/useKonvaCanvasController';
 import { AppIcon } from '@/components/gb-constructor/AppIcon';
-import { CanvasRulers } from './CanvasRulers';
+import { CanvasGrid } from './CanvasGrid';
 import styles from './KonvaCanvas.module.css';
 
 export const KonvaCanvas: React.FC<KonvaCanvasProps> = (props) => {
@@ -25,20 +25,16 @@ export const KonvaCanvas: React.FC<KonvaCanvasProps> = (props) => {
     } = props;
     const {
         containerRef,
-        isMounted,
         stagePos,
         stageScale,
-        isStagePannable,
-        handleWheel,
-        handleStagePointerDown,
-        handleTouchStart,
-        handleTouchMove,
-        handleTouchEnd,
-        handleHardwarePointerDown,
-        handleRotatePointerDown,
+        gridOrigin,
+        cancelDelete,
+        handlePointerDown,
+        handlePointerMove,
+        finishPointer,
+        resetCamera,
     } = useKonvaCanvasController(props);
 
-    if (!isMounted) return <div className={styles.loading} />;
     const stageTransform = `translate(${stagePos.x}px, ${stagePos.y}px) scale(${stageScale})`;
     const garmentSrc = activeImageSrc || selectedModel?.src;
     const studioPhoto = garmentSrc?.startsWith("/gb-constructor/models/") && garmentSrc.endsWith(".jpeg");
@@ -47,13 +43,15 @@ export const KonvaCanvas: React.FC<KonvaCanvasProps> = (props) => {
         <div
             ref={containerRef}
             data-constructor-canvas="true"
-            className={`${styles.stage} ${isStagePannable ? styles.stageInteractive : styles.stageStatic} ${styles.noTouchScroll}`}
-            onWheel={handleWheel}
-            onPointerDown={handleStagePointerDown}
-            onTouchStart={handleTouchStart}
-            onTouchMove={handleTouchMove}
-            onTouchEnd={handleTouchEnd}
-            onTouchCancel={handleTouchEnd}
+            className={`${styles.stage} ${selectedModel ? styles.stageInteractive : ""} ${styles.noTouchScroll}`}
+            onPointerDown={handlePointerDown}
+            onPointerMove={handlePointerMove}
+            onPointerUp={finishPointer}
+            onPointerCancel={finishPointer}
+            onLostPointerCapture={finishPointer}
+            onDoubleClick={event => {
+                if (!(event.target as Element).closest("[data-hardware]")) resetCamera();
+            }}
         >
             {studioPhoto && (
                 <svg width="0" height="0" aria-hidden="true" className="absolute">
@@ -69,7 +67,15 @@ export const KonvaCanvas: React.FC<KonvaCanvasProps> = (props) => {
                     </defs>
                 </svg>
             )}
-            {selectedModel && (
+            {selectedModel && <div
+                data-camera
+                className={styles.scene}
+                style={{
+                    width: canvasPixelSize.width,
+                    height: canvasPixelSize.height,
+                    transform: stageTransform,
+                }}
+            >
                 <RawMediaImage
                     src={garmentSrc}
                     alt={selectedModel.name}
@@ -77,20 +83,12 @@ export const KonvaCanvas: React.FC<KonvaCanvasProps> = (props) => {
                     className={styles.garmentImage}
                     style={{
                         filter: studioPhoto ? "url(#hoodie-background)" : undefined,
-                        transform: `${stageTransform} translate(${modelBounds.x}px, ${modelBounds.y}px)`,
+                        left: modelBounds.x,
+                        top: modelBounds.y,
                         width: modelBounds.width,
                         height: modelBounds.height,
                     }}
                 />
-            )}
-            <div
-                className={styles.garment}
-                style={{
-                    width: canvasPixelSize.width,
-                    height: canvasPixelSize.height,
-                    transform: stageTransform,
-                }}
-            >
                 {placedItems.map((item) => {
                     const hardwareDef = hardwareMap[item.variantId];
                     if (!hardwareDef) return null;
@@ -114,13 +112,17 @@ export const KonvaCanvas: React.FC<KonvaCanvasProps> = (props) => {
                     const rotateControlSize = 24 / visualScale;
                     const rotateOffset = -13 / visualScale;
                     const rotateIconSize = 14 / visualScale;
+                    // A tiny rivet still needs a draggable centre, clear of the
+                    // delete and rotate handles, even on a short phone screen.
+                    const padX = Math.max(0, 16 / visualScale - width / 2);
+                    const padY = Math.max(0, 16 / visualScale - height / 2);
 
                     return (
                         <div
                             key={item.uid}
                             data-editable={editable || undefined}
                             data-hardware="true"
-                            onPointerDown={(event) => handleHardwarePointerDown(event, item)}
+                            data-hardware-uid={item.uid}
                             className={`${styles.decoration} ${isSelected
                                 ? ""
                                 : styles.decorationHoverable
@@ -134,7 +136,6 @@ export const KonvaCanvas: React.FC<KonvaCanvasProps> = (props) => {
                                 // animating left/top, which triggers a layout reflow on every
                                 // pointermove and makes slow drags jitter.
                                 transform: `translate(${item.x}px, ${item.y}px) translate(-50%, -50%) rotate(${item.rotation || 0}deg) scale(${item.scale})`,
-                                willChange: "transform",
                                 ...(isSelected ? {
                                     outline: `${selectionLineWidth}px solid ${editable ? "#e4b343" : "#27C9C7"}`,
                                     boxShadow: `0 0 0 ${selectionGlowWidth}px ${editable ? "#e4b34340" : "#27C9C72e"}`,
@@ -150,14 +151,17 @@ export const KonvaCanvas: React.FC<KonvaCanvasProps> = (props) => {
                             />
                             {isSelected && onRemoveHardware && (
                                 <>
+                                {(padX > 0 || padY > 0) && (
+                                    <span aria-hidden="true" style={{ position: "absolute", inset: `${-padY}px ${-padX}px` }} />
+                                )}
                                 <button
                                     type="button"
                                     data-hardware="true"
-                                    onPointerDown={(event) => handleRotatePointerDown(event, item)}
+                                    data-rotate
                                     className={styles.rotateHandle}
                                     style={{
-                                        left: rotateOffset,
-                                        top: rotateOffset,
+                                        left: rotateOffset - padX,
+                                        top: rotateOffset - padY,
                                         width: rotateControlSize,
                                         height: rotateControlSize,
                                     }}
@@ -168,19 +172,16 @@ export const KonvaCanvas: React.FC<KonvaCanvasProps> = (props) => {
                                 <button
                                     type="button"
                                     data-hardware="true"
-                                    onPointerDown={(event) => {
-                                        event.preventDefault();
-                                        event.stopPropagation();
-                                    }}
+                                    data-remove
                                     onClick={(event) => {
                                         event.preventDefault();
                                         event.stopPropagation();
-                                        onRemoveHardware(item.uid);
+                                        if (!event.detail || !cancelDelete.current) onRemoveHardware(item.uid);
                                     }}
                                     className={styles.deleteHandle}
                                     style={{
-                                        right: deleteOffset,
-                                        top: deleteOffset,
+                                        right: deleteOffset - padX,
+                                        top: deleteOffset - padY,
                                         width: controlSize,
                                         height: controlSize,
                                     }}
@@ -193,8 +194,10 @@ export const KonvaCanvas: React.FC<KonvaCanvasProps> = (props) => {
                         </div>
                     );
                 })}
-            </div>
-            {props.rulerSettings && <CanvasRulers {...props.rulerSettings} scale={stageScale} />}
+            </div>}
+            {selectedModel && props.gridSettings && (
+                <CanvasGrid {...props.gridSettings} origin={gridOrigin} scale={stageScale} />
+            )}
         </div>
     );
 };

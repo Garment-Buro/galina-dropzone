@@ -590,3 +590,5 @@
 @media (prefers-reduced-motion: reduce) {
     .panel, .decorations, .detailsSheet { transition-duration: 0s; }
 }
+
+.partnerNotice[data-grid] { font-size: clamp(11px, 3.35vw, 14px); }

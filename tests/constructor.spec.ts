@@ -324,7 +324,7 @@ test("Фон обеих сторон худи прозрачен и не зав�
   await page.getByRole("button", { name: "Закрыть инструкцию конструктора" }).click();
   // An isolated canvas reproduces the separate compositing layer on mobile.
   await page.addStyleTag({ content: '[data-constructor-canvas] { isolation: isolate; background: rgb(96, 182, 170) !important; }' });
-  const image = page.locator("[data-constructor-canvas] > img");
+  const image = page.locator("[data-constructor-canvas] [data-camera] > img");
   for (const side of ["front", "back"]) {
     if (side === "back") await page.getByRole("button", { name: "Повернуть изделие вправо" }).click();
     await expect(image).toHaveAttribute("src", new RegExp(side + "\\.jpeg$"));
@@ -374,7 +374,7 @@ test("Сообщения находятся под шапкой, подписи 
   const actions = page.locator('[data-tour="save"]');
   await expect(actions.getByRole("button", { name: "СОХРАНИТЬ", exact: true })).toBeVisible();
   await page.getByRole("button", { name: /Принт 01/ }).click();
-  await page.getByRole("button", { name: "Рулетка" }).click();
+  await page.getByRole("button", { name: "Сетка" }).click();
   await expect(status).toContainText(/см × .*см/);
   const checkNotice = () => expect.poll(() => status.evaluate(node => {
     const rect = node.getBoundingClientRect();
@@ -453,38 +453,6 @@ test("Названия шрифтов и «Клиент» появляются �
   await captions("1");
 });
 
-test("Линейки перемещаются независимо и сохраняют сантиметры при увеличении", async ({ page }) => {
-  await page.goto("/constructor?mode=partner&productId=6");
-  await page.getByRole("button", { name: "Закрыть инструкцию конструктора" }).click();
-  const toggle = page.getByRole("button", { name: "Рулетка" });
-  await toggle.click();
-  const x = page.getByRole("button", { name: "Горизонтальная линейка" });
-  const y = page.getByRole("button", { name: "Вертикальная линейка" });
-  await expect(x).toBeVisible();
-  await expect(y).toBeVisible();
-  await expect(page.locator('[data-print-zone]')).toHaveCount(0);
-  const previousX = (await x.boundingBox())!;
-  const previousY = (await y.boundingBox())!;
-  await page.mouse.move(previousX.x + 12, previousX.y + 12);
-  await page.mouse.down();
-  await page.mouse.move(previousX.x + 54, previousX.y + 82, { steps: 4 });
-  await page.mouse.up();
-  expect((await x.boundingBox())!.x).toBeCloseTo(previousX.x + 42, 0);
-  expect((await x.boundingBox())!.y).toBeCloseTo(previousX.y + 70, 0);
-  expect((await y.boundingBox())!.y).toEqual(previousY.y);
-  await y.press("ArrowRight");
-  expect((await y.boundingBox())!.x).toEqual(previousY.x + 1);
-  const initialScale = Number(await x.getAttribute("data-pixels-per-cm"));
-  await page.mouse.move(175, 390);
-  await page.mouse.wheel(0, -180);
-  for (const ruler of [x, y]) {
-    await expect.poll(async () => Number(await ruler.getAttribute("data-pixels-per-cm"))).toBeCloseTo(initialScale * 1.1);
-  }
-  await toggle.click();
-  await expect(x).toHaveCount(0);
-  await expect(y).toHaveCount(0);
-});
-
 test("Гость после входа остаётся на макете и повторно сохраняет ту же вещь", async ({ page }) => {
   const id = "13f72193-c8ec-434a-812f-6326b1485976";
   const requests: ConstructorSave[] = [];
@@ -502,7 +470,7 @@ test("Гость после входа остаётся на макете и п�
   await page.goto("/constructor?productId=6");
   await page.getByRole("button", { name: "Закрыть инструкцию конструктора" }).click();
   await page.getByRole("button", { name: /Принт 01/ }).click();
-  await page.getByRole("button", { name: "Рулетка" }).click();
+  await page.getByRole("button", { name: "Сетка" }).click();
   const save = page.getByRole("button", { name: "СОХРАНИТЬ", exact: true });
   await save.click();
   await page.getByLabel("Электронная почта").fill("pilot@example.test");

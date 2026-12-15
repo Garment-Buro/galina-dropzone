@@ -9,7 +9,6 @@ export const CONSTRUCTOR_OVERLAY_VIEWPORT_STYLE = {
 } satisfies CSSProperties;
 
 export const CANVAS_SIZE = 800;
-export const CONSTRUCTOR_MIN_STAGE_SCALE = 0.35;
 export const CONSTRUCTOR_MAX_STAGE_SCALE = 3;
 export const DEFAULT_CONSTRUCTOR_MODEL_BOUNDS = {
     x: 0,
@@ -62,5 +61,6 @@ export const CUSTOM_UPLOAD_CATEGORIES: HardwareCategory[] = ["prints"];
 export const DECORATION_PAGE_SIZE = 10;
 export const ROTATE_PANEL_GAP = 18;
 export const ROTATE_CONTROLS_HEIGHT = 45;
-export const COLLAPSED_PANEL_BASE_HEIGHT = 150;
+// Keep a constant camera crop when captions appear or disappear (202px panel + margins).
+export const COLLAPSED_PANEL_BASE_HEIGHT = 212;
 export const CONSTRUCTOR_MEDIA_VERSION = "constructor-20260603";

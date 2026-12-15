@@ -128,7 +128,7 @@ export interface KonvaCanvasProps {
     modelBounds?: CanvasBounds;
     canvasPixelSize?: { width: number; height: number };
     bottomInset?: number;
-    rulerSettings?: { pixelsPerCm: { x: number; y: number }; bottom: string };
+    gridSettings?: { pixelsPerCm: { x: number; y: number }; bottom: string };
     placedItems: PlacedHardware[];
     hardwareMap: Record<string, HardwareVariant>;
     selectedHardwareUid: string | null;

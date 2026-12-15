@@ -4,7 +4,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { CustomerSignIn } from "@/components/customer/sign-in";
 import { ConstructorExitPopup } from "@/components/gb-constructor/ConstructorFlowPopup";
-import { CircleHelp, Pencil, Ruler } from "lucide-react";
+import { CircleHelp, Pencil, Grid3x3 } from "lucide-react";
 import { ConstructorHeader } from "./ConstructorHeader";
 import { formatMoney } from "@/lib/utils";
 import { ConstructorInstructionOverlay, constructorSteps } from "./ConstructorInstructionOverlay";
@@ -124,7 +124,7 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
     const dimensions = details && `${formatCm(details.widthCm)} × ${formatCm(details.heightCm)}`;
     const notice = saving ? "Сохраняем черновик…" : saveNotice ?? (saved
         ? dimensions ? `Сохранено · ${dimensions}` : "Черновик сохранён."
-        : dimensions ?? (item ? "Есть несохранённые изменения." : null));
+        : dimensions ?? (measure ? "Сетка в сантиметрах от центра" : item ? "Есть несохранённые изменения." : null));
     const fontCards = <TextOptionCards
         variant={isPanelExpanded ? "grid" : "rail"}
         captionsVisible={areDecorationCaptionsVisible}
@@ -163,7 +163,7 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
                     }}
                 />
 
-                <div className={styles.partnerNotice} role="status">
+                <div className={styles.partnerNotice} data-grid={measure || undefined} role="status">
                     {notice}
                     {saved && !saving && !saveNotice && (
                         <button type="button" onClick={controller.openSavedItem}>К карточке</button>
@@ -188,7 +188,7 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
                         onUpdateItem={handleUpdateItem}
                         onRemoveHardware={handleRemoveHardware}
                         onCanvasInteraction={handleCanvasInteraction}
-                        rulerSettings={measure && !isPanelExpanded ? { pixelsPerCm: controller.pixelsPerCm, bottom: rotateBottom } : undefined}
+                        gridSettings={measure && !isPanelExpanded ? { pixelsPerCm: controller.pixelsPerCm, bottom: rotateBottom } : undefined}
                         getHardwareScaleLimits={getHardwareScaleLimits}
                     />
                     <div className={styles.tourCanvas} style={{ bottom: `calc(${rotateBottom} + 52px)` }}>
@@ -212,9 +212,9 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
                             <Pencil size={17} />
                         </button>
                     )}
-                    <button type="button" className={styles.canvasButton} data-tour="measure" aria-label="Рулетка"
-                        title={measure ? "Скрыть линейки" : "Рулетка"} aria-pressed={measure} onClick={() => setMeasure(value => !value)}>
-                        <Ruler size={19} />
+                    <button type="button" className={styles.canvasButton} data-tour="measure" aria-label="Сетка"
+                        title={measure ? "Скрыть сетку" : "Сетка"} aria-pressed={measure} onClick={() => setMeasure(value => !value)}>
+                        <Grid3x3 size={19} />
                     </button>
                     <button type="button" className={styles.canvasButton} aria-label="Инструкция конструктора"
                         title="Инструкция конструктора" onClick={() => {
