@@ -591,4 +591,10 @@
     .panel, .decorations, .detailsSheet { transition-duration: 0s; }
 }
 
+.category:disabled { opacity: .48; }
+@container (height < 380px) { .panel:has(.detailsShown) { overflow-y: auto; } }
+
+.panel[data-publication] { display: block; transition: none; }
+.exitButton[hidden] { display: none; }
+
 .partnerNotice[data-grid] { font-size: clamp(11px, 3.35vw, 14px); }

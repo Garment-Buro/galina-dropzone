@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import hoodieClosed from "@/assets/hoodie-opening/closed.webp";
-import { openModelPicker } from "@/components/gb-constructor/ModelPicker";
 import { routes } from "@/lib/contracts";
 import { partnerEmailDestination } from "@/lib/partner-email-route";
 import { AboutDrawer } from "./about-drawer";
@@ -183,7 +182,7 @@ export function StorefrontHero() {
     event.preventDefault();
     if (opening || aboutOpen) return;
     if (reduceMotion) {
-      openModelPicker();
+      router.push(routes.chooseModel);
       return;
     }
 
@@ -191,7 +190,7 @@ export function StorefrontHero() {
     createNavigation.current = window.setTimeout(() => {
       createNavigation.current = null;
       setOpening(null);
-      openModelPicker();
+      router.push(routes.chooseModel);
     }, openingDuration);
   }
 

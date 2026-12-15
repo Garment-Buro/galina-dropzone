@@ -32,3 +32,5 @@ html:has([data-gb-constructor]) .viewportOverlayRoot {
     width: 100%;
     box-sizing: border-box;
 }
+
+html:has([data-gb-constructor][data-overlay="picker"]) { --top-dim: 36%; }

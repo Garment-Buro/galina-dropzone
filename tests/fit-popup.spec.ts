@@ -47,7 +47,7 @@ for (const [screen, path] of [
   });
 }
 
-test("Цвета помещаются в одну строку и применяются только после сохранения", async ({ page }) => {
+test("Выбор цвета остаётся на карточке товара, посадка его не меняет", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 });
   await page.goto("/product/atelier-collaba");
   await page.getByRole("button", { name: "Цвет", exact: true }).click();
@@ -56,15 +56,12 @@ test("Цвета помещаются в одну строку и применя
   const modal = page.getByRole("dialog", { name: "Настройка посадки" });
   const colors = modal.getByRole("radiogroup", { name: "Цвет товара" });
   await open.click();
-  await expect(colors.getByRole("radio")).toHaveCount(4);
-  await colors.getByRole("radio", { name: "Молочный" }).check();
-  await expect(colors.getByText("Молочный")).toBeVisible();
-  expect(await colors.evaluate(el => el.scrollWidth <= el.clientWidth && el.clientHeight <= 40)).toBe(true);
+  await expect(colors).toHaveCount(0);
   await expect(modal.getByRole("button", { name: "СОХРАНИТЬ" })).toBeInViewport({ ratio: 1 });
   await modal.getByRole("button", { name: "Закрыть настройку посадки" }).click();
   await expect(palette.getByRole("radio", { name: "Графит" })).toBeChecked();
+  await palette.locator("label").filter({ has: page.getByRole("radio", { name: "Молочный" }) }).click();
   await open.click();
-  await colors.getByRole("radio", { name: "Молочный" }).check();
   await modal.getByRole("button", { name: "СОХРАНИТЬ" }).click();
   await expect(palette.getByRole("radio", { name: "Молочный" })).toBeChecked();
 });

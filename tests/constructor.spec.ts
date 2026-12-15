@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import sharp from "sharp";
 import type { ConstructorSave } from "../lib/gb-constructor/snapshot";
 
@@ -8,26 +8,42 @@ test.use({
   reducedMotion: "reduce",
 });
 
-test("Главная и кабинет сначала предлагают выбрать одну из трёх основ", async ({ page }) => {
+async function dismissOffer(page: Page) {
+  // A new partner may see an invitation on entry, an existing one sees their items.
+  const later = page.getByRole("button", { name: "Позже" });
+  await page.locator("#partner-create-item").waitFor({ state: "visible" });
+  if (await later.isVisible()) await later.click();
+}
+
+test("Главная и кабинет открывают пустой конструктор, основы выбираются внутри", async ({ page }) => {
   const picker = page.getByRole("dialog", { name: "Выбор основы" });
   for (const path of ["/", "/partner"]) {
     await page.goto(path);
-    if (path === "/partner") await page.getByRole("button", { name: "Позже" }).click();
+    if (path === "/partner") await dismissOffer(page);
     const entries = page.getByRole("link", { name: "Создать вещь", exact: true });
     const count = path === "/" ? 2 : 1;
     await expect(entries).toHaveCount(count);
     for (let index = 0; index < count; index++) {
       await entries.nth(index).click();
+      await expect(picker).toHaveCount(0);
+      await expect(page.getByRole("button", { name: "Заготовка" })).toHaveAttribute("aria-pressed", "true");
+      await expect(page.locator("[data-constructor-canvas]")).toHaveCount(0);
+      await expect(page.getByRole("button", { name: "ДАЛЕЕ", exact: true })).toBeDisabled();
+      await page.getByRole("button", { name: /^Основа/ }).click();
       await expect(picker.getByRole("radio")).toHaveCount(3);
       await expect(picker.getByRole("button", { name: "Далее" })).toBeDisabled();
       await picker.getByRole("radio", { name: /Приталенное/ }).check();
       await picker.getByRole("button", { name: "Сетка" }).click();
       await expect(picker.getByRole("radio", { checked: true })).toBeInViewport();
-      await picker.getByLabel("Крой худи").selectOption("Прямое");
-      await expect(picker.getByRole("radio")).toHaveCount(1);
+      const category = picker.getByLabel("Категория основы");
+      await expect(category.locator("option")).toHaveText(["Худи", "Зипки", "Футболки", "Лонгсливы"]);
+      await category.selectOption({ label: "Зипки" });
+      await expect(picker.getByRole("radio")).toHaveCount(0);
+      await expect(picker.getByRole("status")).toContainText("пока нет основ");
       await expect(picker.getByRole("button", { name: "Далее" })).toBeDisabled();
       await page.keyboard.press("Escape");
       await expect(picker).toHaveCount(0);
+      await page.getByRole("button", { name: "Назад", exact: true }).click();
       await expect(page).toHaveURL(path);
     }
   }
@@ -37,12 +53,12 @@ test("Перед выходом из конструктора виден кад�
   for (const partner of [true, false]) {
     const destination = partner ? "/partner" : "/";
     await page.goto(destination);
-    if (partner) await page.getByRole("button", { name: "Позже" }).click();
+    if (partner) await dismissOffer(page);
     const surface = await page.locator("body").evaluate(body => getComputedStyle(body).backgroundColor);
     await page.getByRole("link", { name: "Создать вещь", exact: true }).first().click();
+    await page.getByRole("button", { name: /^Основа/ }).click();
     await page.getByRole("radio").first().check();
     await page.getByRole("button", { name: "Далее", exact: true }).click();
-    await page.getByRole("button", { name: "Закрыть инструкцию конструктора" }).click();
     await page.getByRole("button", { name: "Назад", exact: true }).click();
     await expect(page.locator("[data-popup-backdrop]")).toBeVisible();
     const leave = page.getByRole("button", { name: partner ? "В КАБИНЕТ" : "НА ГЛАВНУЮ", exact: true });
@@ -63,9 +79,10 @@ test("Перед выходом из конструктора виден кад�
 test("Полный редактор считает обе стороны и обновляет сумму при удалении", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("link", { name: "Создать вещь", exact: true }).first().click();
+  await page.getByRole("button", { name: /^Основа/ }).click();
   await page.getByRole("radio", { name: /Прямое худи/ }).check();
   await page.getByRole("button", { name: "Далее" }).click();
-  await page.getByRole("button", { name: "Закрыть инструкцию конструктора" }).click();
+  await page.getByRole("button", { name: "Принты", exact: true }).click();
   const canvas = page.locator("[data-constructor-canvas]");
   await expect(canvas.getByAltText("Прямое худи на молнии")).toHaveAttribute("src", /straight-front\.jpeg$/);
   const summary = page.getByRole("button", { name: /Кастомизация/ });
@@ -120,6 +137,7 @@ test("На странице товара остаётся покупательс
 
 test("Пример посадки и просмотр спинки работают независимо от выбора основы", async ({ page }) => {
   await page.goto("/?create=1");
+  await page.getByRole("button", { name: /^Основа/ }).click();
   const picker = page.getByRole("dialog", { name: "Выбор основы" });
   const gallery = picker.getByRole("group", { name: "Фото · Оверсайз" });
   const video = picker.locator("video").first();
@@ -127,26 +145,27 @@ test("Пример посадки и просмотр спинки работа�
   await expect(video).toHaveCSS("opacity", "0");
   await expect.poll(() => picker.locator('img[src$="/oversize.jpg"]').evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
   await expect(video).toHaveJSProperty("paused", true);
-  await gallery.getByRole("button", { name: "Следующее фото" }).click();
+  await gallery.getByRole("button", { name: "Фото 2 из 2" }).click();
   await expect(gallery.getByAltText("Вид сзади")).toBeInViewport({ ratio: 0.9 });
   await expect(picker.getByRole("radio", { checked: true })).toHaveCount(0);
   await gallery.getByAltText("Вид сзади").click();
   await expect(picker.getByRole("radio", { name: /оверсайз/ })).toBeChecked();
-  await gallery.getByRole("button", { name: "Предыдущее фото" }).click();
+  await gallery.getByRole("button", { name: "Фото 1 из 2" }).click();
   await expect(gallery.getByAltText("Вид спереди")).toBeInViewport({ ratio: 0.9 });
 });
 
 test("Перелистывание фотографий не прерывает пример посадки", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.goto("/?create=1");
+  await page.getByRole("button", { name: /^Основа/ }).click();
   const list = page.getByRole("radiogroup", { name: "Модели" });
   const video = list.locator("video").first();
   const gallery = list.getByRole("group", { name: "Фото · Оверсайз" });
   await expect(video).toHaveCSS("opacity", "1");
   await video.evaluate(clip => clip.addEventListener("pause", () => { clip.dataset.interrupted = "true"; }));
-  await gallery.getByRole("button", { name: "Следующее фото" }).click();
+  await gallery.getByRole("button", { name: "Фото 2 из 2" }).click();
   await expect(gallery.getByAltText("Вид сзади")).toBeInViewport({ ratio: 0.9 });
-  await gallery.getByRole("button", { name: "Предыдущее фото" }).click();
+  await gallery.getByRole("button", { name: "Фото 1 из 2" }).click();
   await expect(gallery.getByAltText("Вид спереди")).toBeInViewport({ ratio: 0.9 });
   await expect(video).toHaveJSProperty("paused", false);
   await expect(video).not.toHaveAttribute("data-interrupted", "true");
@@ -156,6 +175,7 @@ test("Через полсекунды после прокрутки играет
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.clock.install();
   await page.goto("/?create=1");
+  await page.getByRole("button", { name: /^Основа/ }).click();
   const list = page.getByRole("radiogroup", { name: "Модели" });
   const clips = list.locator("video");
   await expect(clips).toHaveCount(3);
@@ -189,7 +209,7 @@ test.describe("Безопасные зоны конструктора", () => {
     await page.goto("/constructor?mode=partner&productId=6");
     const theme = page.locator('head meta[name="theme-color"]');
     const fit = page.getByRole("dialog", { name: "Настройка посадки" });
-    await page.getByRole("button", { name: "Выбрать размер и цвет" }).waitFor();
+    await page.getByRole("button", { name: "Выбрать размер" }).waitFor();
     const originalTheme = await theme.elementHandle();
     await page.evaluate(() => document.documentElement.style.setProperty("--page-top-inset", "47px"));
     const check = async (value: number) => {
@@ -200,7 +220,7 @@ test.describe("Безопасные зоны конструктора", () => {
       for (const channel of [pixels[0], pixels.at(-1)!]) expect(Math.abs(channel - value)).toBeLessThanOrEqual(1);
     };
     await check(117);
-    await page.getByRole("button", { name: "Выбрать размер и цвет" }).click();
+    await page.getByRole("button", { name: "Выбрать размер" }).click();
     for (const close of ["Закрыть настройку посадки", "СОХРАНИТЬ"]) {
       if (close === "СОХРАНИТЬ") await page.getByRole("button", { name: /Размер:/ }).click();
       await check(140);
@@ -345,7 +365,7 @@ test("Обучение подсвечивает реальные элемент�
     const highlight = guide.locator(`[data-highlight="${target}"]`);
     await expect(highlight).toBeInViewport();
     if (target === "canvas") {
-      await expect(guide).toContainText("в любое место на вещи");
+      await expect(guide).toContainText("Сначала коснитесь украшения");
       await expect(page.locator("[data-print-zone]")).toHaveCount(0);
     }
     await expect.poll(async () => {
@@ -359,8 +379,8 @@ test("Обучение подсвечивает реальные элемент�
   await expect(guide).toHaveCount(0);
   await page.getByRole("button", { name: "Инструкция конструктора" }).click();
   await expect(guide).toContainText("Шаг 1");
-  await guide.getByRole("button", { name: "Выбрать размер и цвет" }).click();
-  await expect(guide.getByRole("radio", { name: /Черный/ })).toBeChecked();
+  await guide.getByRole("button", { name: "Выбрать размер" }).click();
+  await expect(guide.getByRole("radio")).toHaveCount(0);
   await guide.getByRole("button", { name: "M", exact: true }).click();
   await guide.getByRole("button", { name: "СОХРАНИТЬ", exact: true }).click();
   await expect(page.getByRole("button", { name: "Размер: M" })).toBeVisible();
@@ -405,15 +425,11 @@ test("Сообщения находятся под шапкой, подписи 
   });
   await expect(status).toContainText("Выберите JPEG");
   await checkNotice();
+  await page.getByRole("button", { name: "Развернуть панель украшений" }).click();
+  await expect(actions.getByRole("button")).toHaveCount(2);
   await actions.getByRole("button", { name: "ДАЛЕЕ" }).click();
-  await expect(actions.getByRole("button")).toHaveCount(1);
-  expect(await actions.evaluate(bar => {
-    const text = document.createRange();
-    text.selectNodeContents(bar.querySelector("button")!);
-    const { left, right } = text.getBoundingClientRect();
-    const bounds = bar.getBoundingClientRect();
-    return Math.abs(left + right - bounds.left - bounds.right);
-  })).toBeLessThan(2);
+  await expect(page.getByRole("heading", { name: "Настройки публикации" })).toBeVisible();
+  await expect(page.locator("[data-tour-rail]")).toHaveCount(0);
 });
 
 test("Названия шрифтов и «Клиент» появляются и скрываются вместе с подписями принтов", async ({ page }) => {
@@ -449,7 +465,7 @@ test("Названия шрифтов и «Клиент» появляются �
   await canvas.click({ position: { x: 100, y: 120 } });
   await captions("0");
   await expect(panel).toHaveCSS("height", compact + "px");
-  await page.getByRole("button", { name: "ДАЛЕЕ", exact: true }).click();
+  await page.getByRole("button", { name: "Развернуть панель украшений" }).click();
   await captions("1");
 });
 
@@ -506,25 +522,33 @@ test("Шрифты и поле покупателя сохраняются на 
   await page.goto("/constructor?mode=partner&productId=6");
   await page.getByRole("button", { name: "Закрыть инструкцию конструктора" }).click();
   await page.getByRole("button", { name: "Текст", exact: true }).click();
-  const add = page.getByRole("button", { name: "Добавить на изделие" });
   const dialog = page.getByRole("dialog");
+  const add = dialog.getByRole("button", { name: "Сохранить", exact: true });
+  const pencil = page.getByRole("button", { name: "Изменить текст" });
   await expect(page.getByRole("button", { name: /Добавить текст ·/ })).toHaveCount(4);
   await expect.poll(() => page.evaluate(async () => {
     await document.fonts.ready;
     return Array.from(document.fonts).filter(font => font.family.includes("GB ") && font.status === "loaded").length;
   })).toBeGreaterThanOrEqual(4);
   await page.getByRole("button", { name: /Добавить текст · Ponomar/ }).click();
-  await expect(dialog.getByRole("combobox")).toHaveValue("serif");
+  await expect(page.locator("[data-hardware]").getByAltText("Ваш текст")).toBeVisible();
+  await expect(dialog).toHaveCount(0);
+  await pencil.click();
+  await expect(dialog.getByRole("combobox")).toHaveCount(0);
+  await expect(dialog.getByLabel("Предпросмотр надписи")).toHaveCount(0);
+  await expect(dialog.locator('input[type=color]')).toHaveValue("#ff792e");
+  await dialog.getByRole("button", { name: "Красный" }).click();
   await dialog.getByRole("textbox", { name: "Текст" }).fill("Мастерская");
   await add.click();
   await expect(page.locator("[data-hardware]").getByAltText("Мастерская")).toBeVisible();
   await page.getByRole("button", { name: "Добавить поле для текста покупателя" }).click();
+  await expect(page.locator("[data-editable=true]").getByAltText("Ваш текст")).toBeVisible();
+  await pencil.click();
   await dialog.getByLabel("Пример надписи").fill("Анна");
   await dialog.getByLabel("Лимит знаков").fill("49");
   await add.click();
   await expect(dialog).toBeVisible();
   await dialog.getByLabel("Лимит знаков").fill("14");
-  await dialog.getByRole("combobox").selectOption("mono");
   await add.click();
   await expect(page.locator("[data-editable=true]")).toHaveCount(1);
   await page.getByRole("button", { name: "Изменить текст" }).click();
@@ -534,6 +558,7 @@ test("Шрифты и поле покупателя сохраняются на 
   await page.getByRole("button", { name: "Повернуть изделие вправо" }).click();
   await expect(page.getByText("Сзади", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: /Добавить текст · Inter/ }).click();
+  await pencil.click();
   await dialog.getByRole("textbox", { name: "Текст" }).fill("На спине");
   await add.click();
   await page.getByRole("button", { name: "СОХРАНИТЬ", exact: true }).click();
@@ -544,9 +569,9 @@ test("Шрифты и поле покупателя сохраняются на 
   expect(requests[0].status).toBe("draft");
   const draft = requests[0].draft;
   const [fixed, field, back] = draft.customization.decorations;
-  expect(fixed.text).toMatchObject({ content: "Мастерская", fontId: "serif" });
+  expect(fixed.text).toMatchObject({ content: "Мастерская", fontId: "serif", color: "#b62929" });
   expect(fixed.text?.editable).toBeFalsy();
-  expect(field.text).toMatchObject({ content: "Арина", fontId: "mono", editable: true, maxLength: 14 });
+  expect(field.text).toMatchObject({ content: "Арина", fontId: "manrope", editable: true, maxLength: 14, color: "#ff792e" });
   expect(fixed.x).toBeLessThan(field.x);
   expect(back).toMatchObject({ view: "back", text: { content: "На спине", fontId: "inter" } });
   await page.route(`**/api/partner/constructor/${id}`, route => route.fulfill({ json: { item, draft, productId: 6, revision } }));
@@ -572,4 +597,32 @@ test("Шрифты и поле покупателя сохраняются на 
   await page.reload();
   await expect(page).toHaveURL(`/partner/items/${id}`);
   await expect(page.locator("[data-gb-constructor]")).toHaveCount(0);
+});
+
+
+test("Гость возвращается к макету с настройками и видит чистый предпросмотр после увеличения", async ({ page }) => {
+  await page.goto("/constructor?mode=partner&productId=6");
+  await page.getByRole("button", { name: "Закрыть инструкцию конструктора" }).click();
+  await page.getByRole("button", { name: /Принт 01/ }).click();
+  await page.mouse.move(110, 230);
+  await page.mouse.wheel(0, -720);
+  const next = page.getByRole("button", { name: "ДАЛЕЕ", exact: true });
+  await next.click();
+  const panel = page.locator("[data-publication]");
+  await expect(page.locator("[data-camera] > img")).toBeInViewport({ ratio: .99 });
+  await expect(page.getByRole("button", { name: "Удалить украшение", includeHidden: true })).toHaveCount(0);
+  await expect(panel.getByRole("button", { name: "Опубликовать" })).toBeDisabled();
+  await panel.getByRole("button", { name: /^Название/ }).click();
+  await panel.getByRole("textbox").fill("Лето");
+  await panel.getByRole("dialog").getByRole("button", { name: "Сохранить" }).click();
+  await panel.getByRole("button", { name: "К макету" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await next.click();
+  await expect(panel.getByRole("button", { name: /Название · Лето/ })).toBeVisible();
+  await panel.getByRole("button", { name: "Детали" }).click();
+  await expect(panel).toContainText("Принт 01");
+  await panel.getByRole("button", { name: "К настройкам" }).first().click();
+  await panel.getByRole("button", { name: "Сохранить" }).click();
+  await expect(page.getByLabel("Электронная почта")).toBeVisible();
+  expect(await page.evaluate(() => JSON.parse(sessionStorage.getItem("dropzone:garment-buro-draft")!).publication.name)).toBe("Лето");
 });

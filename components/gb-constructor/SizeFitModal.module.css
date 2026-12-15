@@ -209,51 +209,6 @@
         .size { padding-inline: 4px; }
     }
 
-    .colorOptions {
-        display: flex;
-        align-items: center;
-        font-size: 11px;
-        font-weight: 500;
-        color: #484848;
-    }
-
-    .colorOption {
-        position: relative;
-        display: grid;
-        place-items: center;
-        width: 38px;
-        min-width: 30px;
-        height: 36px;
-        cursor: pointer;
-    }
-
-    .colorOption:only-of-type { height: 24px; }
-    .colorOption:last-of-type { margin-right: 4px; }
-
-    .colorOption input {
-        position: absolute;
-        inset: 0;
-        width: 100%;
-        height: 100%;
-        opacity: 0;
-        cursor: inherit;
-    }
-
-    .swatch {
-        display: grid;
-        place-items: center;
-        width: 22px;
-        height: 22px;
-        border: 1px solid rgb(0 0 0 / 16%);
-        border-radius: 50%;
-        outline-offset: 2px;
-    }
-
-    .colorOption:only-of-type .swatch { width: 18px; height: 18px; }
-    .colorOption:not(:only-of-type) input:checked + .swatch { outline: 1px solid var(--foreground); }
-    .colorOption input:focus-visible + .swatch { outline: 2px solid var(--ring); }
-    .colorOption:has(:disabled) { opacity: .46; cursor: not-allowed; }
-
     .selectionHint {
         margin-top: 0.5rem;
         text-align: center;
@@ -262,7 +217,6 @@
         color: #686868;
     }
 
-    .colorField,
     .sleeveField {
         margin-top: clamp(12px, 2dvh, 20px);
         display: grid;
@@ -425,7 +379,7 @@
     @media (max-height: 640px) {
         .modal { padding-block: 10px; }
         .gallery { margin-top: 0; height: clamp(160px, 30dvh, 190px); }
-        .sizes, .colorField, .sleeveField { margin-top: 8px; }
+        .sizes, .sleeveField { margin-top: 8px; }
         .fitSliders { margin-top: 14px; gap: 16px; }
         .actions { margin-top: 12px; }
     }

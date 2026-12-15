@@ -1,20 +1,20 @@
 "use client";
 
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useConstructorPageEnvironment } from "./useConstructorPageEnvironment";
 import { useConstructorProduct } from "./useConstructorProduct";
 import { useConstructorDerivedState } from "./useConstructorDerivedState";
 import { useConstructorPointerSession } from "./useConstructorPointerSession";
 import { useConstructorExit } from "@/components/commerce/use-constructor-exit";
 import { routes } from "@/lib/contracts";
-import { constructorProduct } from "@/lib/gb-constructor/catalog";
+import { constructorProduct, type ConstructorCatalog } from "@/lib/gb-constructor/catalog";
 import { discardGuestConstructor, stageGuestConstructor } from "@/lib/gb-constructor/guest";
 import { constructorSaveSchema, type ConstructorSave, type SavedConstructor } from "@/lib/gb-constructor/snapshot";
 import { errorMessage, saveConstructor } from "@/lib/gb-constructor/transport";
 import { getPanelSwipeAction } from "@/lib/gb-constructor/utils/interaction";
 import { COLLAPSED_PANEL_BASE_HEIGHT, ROTATE_CONTROLS_HEIGHT, ROTATE_PANEL_GAP } from "@/lib/gb-constructor/constants";
 import type {
-    ConstructorDraftState, HardwareCategory,
+    HardwareCategory,
     HardwareVariant, ModelView, PlacedHardware, PlacedItemsByView, TextDecoration, UploadedImage,
 } from "@/lib/gb-constructor/types";
 import {
@@ -24,18 +24,19 @@ import {
 import { asPrint, numbered, openPhotoSession, restoredGallery, uploadPhoto } from "@/lib/gb-constructor/imageInput";
 import { photoLimit, type Photo } from "@/lib/gb-constructor/photos";
 import { constructorSelectionStock } from "@/lib/gb-constructor/selection";
-import { DEFAULT_TEXT_DECORATION } from "@/lib/gb-constructor/utils/textDecoration";
+import { DEFAULT_TEXT_DECORATION, renderTextDecoration } from "@/lib/gb-constructor/utils/textDecoration";
 
 export type PartnerConstructorOptions = {
+    catalog: ConstructorCatalog;
     restored?: SavedConstructor;
-    guestDraft?: { draft: ConstructorDraftState; productId: number; name: string; requestId: string };
+    guestDraft?: ConstructorSave;
     guest: boolean;
     focusText?: string;
     productId: number;
     toHome?: boolean;
 };
 
-export const useConstructorPageController = ({ restored, guestDraft, guest: initialGuest, focusText, productId, toHome = false }: PartnerConstructorOptions) => {
+export const useConstructorPageController = ({ catalog, restored, guestDraft, guest: initialGuest, focusText, productId, toHome = false }: PartnerConstructorOptions) => {
     const panelGesture = useConstructorPointerSession();
     const source = restored ?? guestDraft;
     const initialDraft = source?.draft;
@@ -57,11 +58,12 @@ export const useConstructorPageController = ({ restored, guestDraft, guest: init
         getCustomDecorationsFromCustomization(initialDraft?.customization,
             resolveConstructorGeometry(constructorProduct(productId) ?? null, initialDraft?.customization.selectedSize ?? "", initialDraft).pixelsPerCm),
     );
-    const [isTextEditorOpen, setIsTextEditorOpen] = useState(focusText !== undefined);
-    const [textRail, setTextRail] = useState(focusText !== undefined);
-    const [textPreset, setTextPreset] = useState<TextDecoration>({ ...DEFAULT_TEXT_DECORATION, content: focusText ?? "" });
+    const [renderingText, setRenderingText] = useState(false);
+    const [rail, setRail] = useState<"base" | "text" | "decorations">(!productId ? "base" : focusText !== undefined ? "text" : "decorations");
     const [editingTextUid, setEditingTextUid] = useState<string | null>(null);
     const [areDecorationCaptionsVisible, setAreDecorationCaptionsVisible] = useState(Boolean(initialDraft?.customization.decorations.length));
+    const [publication, setPublication] = useState(false);
+    const [guestSettings, setGuestSettings] = useState(guestDraft?.publication);
     const [isPanelExpanded, setIsPanelExpanded] = useState(false);
     const [sidePanel, setSidePanel] = useState(false);
     useLayoutEffect(() => {
@@ -72,10 +74,7 @@ export const useConstructorPageController = ({ restored, guestDraft, guest: init
         return () => landscape.removeEventListener("change", sync);
     }, []);
     const [isCustomizationDetailsOpen, setIsCustomizationDetailsOpen] = useState(false);
-    const { confirmExit: isExitPopupOpen, setConfirmExit: setIsExitPopupOpen, leave } = useConstructorExit(
-        initialGuest, loginDraft ? () => setLoginDraft(null) : undefined, item?.id,
-    );
-    const [isInstructionMounted, setIsInstructionMounted] = useState(!initialDraft && focusText === undefined);
+    const [isInstructionMounted, setIsInstructionMounted] = useState(Boolean(productId) && !initialDraft && focusText === undefined);
     const [restoredDraftModelImages, setRestoredDraftModelImages] = useState(initialDraft?.customization.modelImages ?? null);
     const uploadInputRef = useRef<HTMLInputElement | null>(null);
     const decorationsScrollerRef = useRef<HTMLDivElement | null>(null);
@@ -90,14 +89,27 @@ export const useConstructorPageController = ({ restored, guestDraft, guest: init
     const {
         product, selectedSize, selectedColor, selectionAvailable, selectedFit,
         isSizeModalOpen, setIsSizeModalOpen, handleSaveFit: saveProductFit,
-    } = useConstructorProduct(productId, initialDraft);
+        selectModel, materials, selectedMaterial, selectMaterial,
+    } = useConstructorProduct(catalog, productId, initialDraft);
+    const { confirmExit: isExitPopupOpen, setConfirmExit: setIsExitPopupOpen, leave } = useConstructorExit(
+        initialGuest && Boolean(product), loginDraft ? () => setLoginDraft(null) : publication ? () => setPublication(false) : undefined, item?.id,
+    );
+    const selectBase = (id: number) => {
+        if (id !== product?.id) {
+            selectModel(id);
+            setRestoredDraftModelImages(null);
+            setSelectedItemUid(null);
+            setModelView("front");
+        }
+        setIsPanelExpanded(false);
+    };
     const instructionPortalTarget = useConstructorPageEnvironment();
 
     // Samples belong to a revision. Viewing the other side or undoing an edit
     // must not create another revision. Placement contains IDs, never image bytes.
     const designKey = useMemo(() => JSON.stringify([
-        selectedSize, selectedColor, selectedFit?.sleeveMode, selectedFit?.lengthCm, selectedFit?.widthCm, placedItemsByView,
-    ]), [selectedSize, selectedColor, selectedFit, placedItemsByView]);
+        product?.id, selectedMaterial?.id, selectedSize, selectedColor, selectedFit?.sleeveMode, selectedFit?.lengthCm, selectedFit?.widthCm, placedItemsByView,
+    ]), [product, selectedMaterial, selectedSize, selectedColor, selectedFit, placedItemsByView]);
     const [savedDesign, setSavedDesign] = useState(restored ? designKey : undefined);
     const saved = savedDesign === designKey;
 
@@ -113,7 +125,7 @@ export const useConstructorPageController = ({ restored, guestDraft, guest: init
 
     useEffect(() => {
         decorationsScrollerRef.current?.scrollTo({ left: 0 });
-    }, [isPanelExpanded, selectedCategory, textRail]);
+    }, [isPanelExpanded, selectedCategory, rail]);
 
     useEffect(
         () => () => {
@@ -167,7 +179,7 @@ export const useConstructorPageController = ({ restored, guestDraft, guest: init
         placedItemsByView,
         selectedItemUid,
         restoredModelImages: restoredDraftModelImages,
-        restoredDraft: initialDraft,
+        restoredDraft: product?.id === productId ? initialDraft : undefined,
         selectedFit,
     });
 
@@ -193,7 +205,7 @@ export const useConstructorPageController = ({ restored, guestDraft, guest: init
         }, 120);
     };
 
-    const collapsedPanelHeight = areDecorationCaptionsVisible ? 202 : 178;
+    const collapsedPanelHeight = rail === "base" || areDecorationCaptionsVisible ? 202 : 178;
     const expandedPanelHeight = 500;
     const panelHeight = isPanelExpanded ? expandedPanelHeight : collapsedPanelHeight;
     const panelBottom = "var(--constructor-panel-bottom, 5px)";
@@ -232,15 +244,6 @@ export const useConstructorPageController = ({ restored, guestDraft, guest: init
 
     const selectedTextItem = placedItems.find((item) => item.uid === selectedItemUid && hardwareMap[item.variantId]?.text);
     const editingTextItem = placedItems.find((item) => item.uid === editingTextUid);
-    const openTextEditor = (uid: string | null = null, fontId: TextDecoration["fontId"] = "manrope", editable = false) => {
-        setIsInstructionMounted(false);
-        setTextPreset({
-            ...DEFAULT_TEXT_DECORATION, fontId,
-            ...(editable ? { editable: true, maxLength: 12, content: "Имя" } : {}),
-        });
-        setEditingTextUid(uid);
-        setIsTextEditorOpen(true);
-    };
     const saveTextDecoration = (result: UploadedImage & { text: TextDecoration }) => {
         nextCustomDecorationIdRef.current += 1;
         const variant: HardwareVariant = {
@@ -282,6 +285,32 @@ export const useConstructorPageController = ({ restored, guestDraft, guest: init
             handleAddHardware(variant.id, variant);
         }
     };
+
+    const insertText = async (fontId: TextDecoration["fontId"], editable: boolean, content = "Ваш текст") => {
+        if (!product || renderingText) return;
+        setRenderingText(true);
+        try {
+            const result = await renderTextDecoration({
+                ...DEFAULT_TEXT_DECORATION, fontId, content, color: "#ff792e",
+                ...(editable ? { editable: true, maxLength: 12 } : {}),
+            });
+            saveTextDecoration(result);
+        } catch (error) {
+            setSaveNotice(errorMessage(error));
+        } finally {
+            setRenderingText(false);
+        }
+    };
+
+    const pendingInscription = useRef(focusText);
+    const applyInscription = useEffectEvent(() => {
+        const inscription = pendingInscription.current;
+        pendingInscription.current = undefined;
+        if (inscription === undefined) return;
+        setRail("text");
+        if (inscription.trim()) void insertText("manrope", false, inscription);
+    });
+    useEffect(() => { if (product) applyInscription(); }, [product]);
 
     const handleUpdateItem = (uid: string, newAttrs: Partial<PlacedHardware>) => {
         setPlacedItemsByView((prev) => ({
@@ -428,6 +457,7 @@ export const useConstructorPageController = ({ restored, guestDraft, guest: init
             selectedModel,
             selectedSize,
             selectedColor: selectedColor ?? undefined,
+            selectedMaterialId: selectedMaterial?.id,
             selectedFit,
             garmentDimensions,
             placedItemsByView,
@@ -449,10 +479,12 @@ export const useConstructorPageController = ({ restored, guestDraft, guest: init
             const result = await saveConstructor(input);
             setItem(result.item);
             setRevision(result.revision);
+            setGuestSettings(undefined);
             setSavedDesign(designKey);
             discardGuestConstructor(input.requestId);
             setIsInstructionMounted(false);
             pendingRequest.current = null;
+            return result;
         } catch (error) {
             setSaveNotice(errorMessage(error));
         } finally {
@@ -469,7 +501,8 @@ export const useConstructorPageController = ({ restored, guestDraft, guest: init
             itemId: item?.id,
             previousRevision: revision,
             productId: product.id,
-            name: item?.name ?? guestDraft?.name ?? product.title,
+            name: item?.name ?? guestSettings?.name ?? guestDraft?.name ?? product.title,
+            publication: !item && guestSettings ? { ...guestSettings, price: Math.max(totalPrice, guestSettings.price) } : undefined,
             status: "draft",
             draft: { activeView: modelView, canvasPixelSize: geometry.canvasPixelSize, modelBounds, customization },
         };
@@ -486,12 +519,9 @@ export const useConstructorPageController = ({ restored, guestDraft, guest: init
         setIsExitPopupOpen(false);
         if (saved) {
             setSaveNotice(null);
-            return;
+            return { item, revision };
         }
-        if (!guest) {
-            await persistDraft(parsed.data);
-            return;
-        }
+        if (!guest) return persistDraft(parsed.data);
 
         try {
             stageGuestConstructor(parsed.data);
@@ -513,7 +543,15 @@ export const useConstructorPageController = ({ restored, guestDraft, guest: init
         if (loginDraft) await persistDraft(loginDraft);
     };
 
-    const handlePanelPrimaryAction = () => {
+    const handlePanelPrimaryAction = async () => {
+        if (!toHome) {
+            if (guest || await handleSaveDraft()) {
+                setIsPanelExpanded(false);
+                setPublication(true);
+                setSaveNotice(null);
+            }
+            return;
+        }
         setIsPanelExpanded(true);
         setAreDecorationCaptionsVisible(true);
     };
@@ -528,9 +566,11 @@ export const useConstructorPageController = ({ restored, guestDraft, guest: init
     const decorationViewportHeight = isPanelExpanded ? 205 : areDecorationCaptionsVisible ? 84 : 66;
 
     return {
-        item,
-        textRail,
-        setTextRail,
+        item, revision, publication, guestSettings, setGuestSettings,
+        closePublication: () => setPublication(false),
+        updateName: (name: string) => setItem(current => current && { ...current, name }),
+        goTo: leave,
+        rail, setRail, catalog, selectBase, materials, selectedMaterial, selectMaterial,
         pixelsPerCm: geometry.pixelsPerCm,
         toHome,
         guest,
@@ -540,16 +580,15 @@ export const useConstructorPageController = ({ restored, guestDraft, guest: init
         saving,
         saved,
         openSavedItem: () => { if (item && saved) leave(routes.partnerItem(item.id)); },
-        requestExit: () => saved ? leaveEditor() : setIsExitPopupOpen(true),
+        requestExit: () => saved || !product ? leaveEditor() : setIsExitPopupOpen(true),
         leaveEditor,
         saveNotice,
-        isTextEditorOpen,
-        setIsTextEditorOpen,
-        openTextEditor,
+        insertText, renderingText,
+        openTextEditor: setEditingTextUid,
+        closeTextEditor: () => setEditingTextUid(null),
         saveTextDecoration,
         selectedTextItem,
-        editingText: editingTextItem ? hardwareMap[editingTextItem.variantId]?.text : textPreset,
-        isEditingText: Boolean(editingTextItem),
+        editingText: editingTextItem ? hardwareMap[editingTextItem.variantId]?.text : undefined,
         selectedSize,
         selectedColor,
         selectionAvailable,
@@ -593,8 +632,8 @@ export const useConstructorPageController = ({ restored, guestDraft, guest: init
         selectedCategory,
         setSelectedCategory,
         uploadInputRef,
-        handleUploadDecoration,
         uploadingPhotos,
+        handleUploadDecoration,
         decorationViewportHeight,
         decorationsScrollerRef,
         revealDecorationCaptionsFromScroll,

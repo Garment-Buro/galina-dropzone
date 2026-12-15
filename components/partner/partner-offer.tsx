@@ -272,7 +272,7 @@ function PartnerOffer({ open, onClose, trigger }: {
                 </div>
                 <div className={styles.actions}>
                   <Dialog.Close render={<Button variant="ghost" className={styles.later} />}>Позже</Dialog.Close>
-                  <Button className={styles.create} render={<Link href={pickerHref} aria-haspopup="dialog" replace scroll={false} onNavigate={() => {
+                  <Button className={styles.create} render={<Link href={pickerHref} replace scroll={false} onNavigate={() => {
                     if (edited !== null) setSessionInscription(edited.trim());
                   }} />}>
                     Создать свою вещь <OfferIcon name="arrow" />

@@ -1,74 +1,52 @@
 "use client";
 
-import {
-  useCallback,
-  useMemo,
-  useState,
-} from "react";
-
-import { constructorProduct } from "@/lib/gb-constructor/catalog";
+import { isPilotModel } from "@/lib/production/pilotModels";
+import { useState } from "react";
+import { constructorProduct, type ConstructorCatalog } from "@/lib/gb-constructor/catalog";
 import type { ConstructorDraftState, GarmentFit } from "@/lib/gb-constructor/types";
-import {
-  createDefaultFit,
-  getProductDimensions,
-} from "@/lib/gb-constructor/utils/constructor";
-import { constructorSelectionStock, initialConstructorSelection } from '@/lib/gb-constructor/selection';
+import { createDefaultFit, getProductDimensions } from "@/lib/gb-constructor/utils/constructor";
+import { constructorSelectionStock, initialConstructorSelection } from "@/lib/gb-constructor/selection";
 
-type Selection = { key: string | null; size: string; color: string | null; fit: GarmentFit | null };
+export function useConstructorProduct(catalog: ConstructorCatalog, initialId: number, draft?: ConstructorDraftState) {
+    const findProduct = (id: number) => catalog.products.find(model => model.id === id);
+    const [productId, setProductId] = useState(initialId);
+    const current = findProduct(productId);
+    // Keep retired bases readable for existing revisions.
+    const product = current ?? (draft && productId === initialId ? constructorProduct(productId) : null) ?? null;
+    const [isSizeModalOpen, setIsSizeModalOpen] = useState(false);
+    const [selection, setSelection] = useState(() => {
+        const { size, color } = initialConstructorSelection(product);
+        const saved = draft?.customization;
+        return {
+            size: saved?.selectedSize ?? size,
+            color: saved?.selectedColor ?? color,
+            materialId: saved?.selectedMaterialId,
+            fit: saved?.fit ?? (product && !draft ? createDefaultFit(size, getProductDimensions(product, size, color)) : null),
+        };
+    });
+    const materials = current?.materials.filter(material => material.color === selection.color) ?? [];
+    const selectedMaterial = selection.materialId === undefined ? materials[0] : materials.find(material => material.id === selection.materialId);
+    const selectionAvailable = constructorSelectionStock(product, selection) > 0 && (!isPilotModel(productId) || Boolean(selectedMaterial));
 
-export const useConstructorProduct = (productId: number, draft?: ConstructorDraftState) => {
-  const product = constructorProduct(productId) ?? null;
-  const [selection, setSelection] = useState<Selection>(() => ({
-    key: draft ? String(productId) : null,
-    size: draft?.customization.selectedSize ?? "",
-    color: draft?.customization.selectedColor ?? null,
-    fit: draft?.customization.fit ?? null,
-  }));
-  const key = String(productId);
-  const defaultSelection = useMemo<Selection>(() => {
-    const initial = initialConstructorSelection(product);
-    const size = initial.size;
+    function selectModel(id: number) {
+        const model = findProduct(id);
+        if (!model || !model.stock_quantity || id === productId) return;
+        const { size, color } = constructorSelectionStock(model, selection) > 0 ? selection : initialConstructorSelection(model);
+        const fit = size === selection.size && selection.fit ? selection.fit : createDefaultFit(size, getProductDimensions(model, size, color));
+        setProductId(id);
+        setSelection({ size, color, fit, materialId: undefined });
+    }
+
+    function handleSaveFit(fit: GarmentFit, color: string | null) {
+        if (!constructorSelectionStock(product, { size: fit.selectedSize, color })) return;
+        setSelection({ size: fit.selectedSize, color, fit, materialId: color === selection.color ? selection.materialId : undefined });
+        setIsSizeModalOpen(false);
+    }
+
     return {
-      key,
-      size,
-      color: initial.color,
-      fit: product
-        ? createDefaultFit(size, getProductDimensions(product, size, initial.color))
-        : null,
+        product, selectModel, materials, selectedMaterial,
+        selectMaterial: (materialId: number) => setSelection(previous => ({ ...previous, materialId })),
+        selectedSize: selection.size, selectedColor: selection.color, selectedFit: selection.fit,
+        selectionAvailable, isSizeModalOpen, setIsSizeModalOpen, handleSaveFit,
     };
-  }, [product, key]);
-  const selectedSize = product
-    ? selection.key === key
-      ? selection.size
-      : defaultSelection.size
-    : "";
-  const selectedFit = product
-    ? selection.key === key
-      ? selection.fit
-      : defaultSelection.fit
-    : null;
-  const selectedColor = product
-    ? selection.key === key ? selection.color : defaultSelection.color
-    : null;
-  const selectionAvailable = constructorSelectionStock(product, { size: selectedSize, color: selectedColor }) > 0;
-  const [isSizeModalOpen, setIsSizeModalOpen] = useState(false);
-  const handleSaveFit = useCallback(
-    (fit: GarmentFit, color: string | null) => {
-      if (!constructorSelectionStock(product, { size: fit.selectedSize, color })) return;
-      setSelection({ key, size: fit.selectedSize, color, fit });
-      setIsSizeModalOpen(false);
-    },
-    [product, key],
-  );
-
-  return {
-    product,
-    selectedSize,
-    selectedColor,
-    selectionAvailable,
-    selectedFit,
-    isSizeModalOpen,
-    setIsSizeModalOpen,
-    handleSaveFit,
-  };
-};
+}

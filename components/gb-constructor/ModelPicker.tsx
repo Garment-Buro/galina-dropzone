@@ -1,41 +1,22 @@
 "use client";
 
 import { Dialog } from "@base-ui/react/dialog";
-import { ArrowLeft, ArrowRight, Check, ChevronDown, ChevronLeft, ChevronRight, LayoutGrid, Rows2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, ChevronDown, LayoutGrid, Rows2 } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useId, useLayoutEffect, useRef, useState, useTransition, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { routes } from "@/lib/contracts";
-import { constructorCatalog } from "@/lib/gb-constructor/catalog";
+import type { ConstructorCatalog } from "@/lib/gb-constructor/catalog";
 import { constructorImageUrls } from "@/lib/gb-constructor/product";
-import { constructorSizeOptions } from "@/lib/gb-constructor/selection";
+import { Swiper, SwiperSlide } from "swiper/react";
+import type { Swiper as Slider } from "swiper";
+import "swiper/css";
 import { formatMoney } from "@/lib/utils";
 import styles from "./ModelPicker.module.css";
 
-const models = constructorCatalog.map(product => {
-  const [front, back] = constructorImageUrls(product, product.images, "desktop_slider_images");
-  return {
-    id: product.id,
-    title: product.title,
-    cut: product.cut,
-    look: product.look,
-    price: formatMoney(product.price),
-    front,
-    back,
-    sizes: constructorSizeOptions(product).filter(option => option.stock > 0).map(option => option.size),
-  };
-});
-
-const pickerEntry = "dropzoneModelPicker";
-
-export function openModelPicker(partner = false) {
-  const href = partner ? routes.partnerChooseModel : routes.chooseModel;
-  if (window.location.pathname !== (partner ? routes.partner : routes.home) ||
-      new URLSearchParams(window.location.search).get("create") === "1") return;
-  window.history.pushState({ [pickerEntry]: true }, "", href);
-}
+type Model = ConstructorCatalog["products"][number];
 
 export function ModelPickerLink({ partner = false, ...props }: {
   partner?: boolean;
@@ -43,40 +24,34 @@ export function ModelPickerLink({ partner = false, ...props }: {
   children: ReactNode;
   id?: string;
 }) {
-  return (
-    <Link {...props} href={partner ? routes.partnerChooseModel : routes.chooseModel}
-      aria-haspopup="dialog" prefetch={false} onNavigate={event => {
-        event.preventDefault();
-        openModelPicker(partner);
-      }} />
-  );
+  return <Link {...props} href={partner ? routes.partnerChooseModel : routes.chooseModel} />;
 }
 
+// Previously shared links used ?create=1 on the storefront or in the cabinet.
 export function ModelPicker({ partner = false }: { partner?: boolean }) {
   const params = useSearchParams();
-  if (params.get("create") !== "1") return null;
-  return <PickerDialog partner={partner} focusText={params.get("focus") === "inscription"} />;
+  const router = useRouter();
+  useEffect(() => {
+    if (params.get("create") !== "1") return;
+    const url = new URL(partner ? routes.partnerChooseModel : routes.chooseModel, location.href);
+    if (params.get("focus") === "inscription") url.searchParams.set("focus", "inscription");
+    router.replace(url.pathname + url.search);
+  }, [params, partner, router]);
+  return null;
 }
 
-function PickerDialog({ partner, focusText }: { partner: boolean; focusText: boolean }) {
-  const router = useRouter();
+export function ModelPickerDialog({ catalog, currentId, close, onSelect }: {
+  catalog: ConstructorCatalog;
+  currentId?: number;
+  close: () => void;
+  onSelect: (id: number) => void;
+}) {
   const group = useId();
-  const [pending, startTransition] = useTransition();
   const [grid, setGrid] = useState(false);
-  const [filter, setFilter] = useState("all");
-  const [selectedId, setSelectedId] = useState<number>();
-  const visible = models.filter(model => filter === "all" || model.cut === filter);
-  const selected = visible.find(model => model.id === selectedId);
-
-  function close() {
-    if (window.history.state?.[pickerEntry]) window.history.back();
-    else window.history.replaceState(null, "", partner ? routes.partner : routes.home);
-  }
-
-  function proceed() {
-    if (!selected) return;
-    startTransition(() => router.replace(routes.newItem(selected.id, partner) + (focusText ? "&focus=inscription" : "")));
-  }
+  const [filter, setFilter] = useState(catalog.products.find(model => model.id === currentId)?.categoryId ?? catalog.categories[0]?.id);
+  const [selectedId, setSelectedId] = useState(currentId);
+  const visible = catalog.products.filter(model => model.categoryId === filter);
+  const selected = visible.find(model => model.id === selectedId && model.stock_quantity > 0);
 
   return (
     <Dialog.Root open onOpenChange={open => { if (!open) close(); }}>
@@ -90,14 +65,14 @@ function PickerDialog({ partner, focusText }: { partner: boolean; focusText: boo
               </Dialog.Close>
               <Dialog.Title className={styles.title}>Выбор основы</Dialog.Title>
               <label className={styles.filter}>
-                <select aria-label="Крой худи" value={filter} onChange={event => setFilter(event.target.value)}>
-                  <option value="all">Все худи</option>
-                  {models.map(({ cut }) => <option key={cut} value={cut}>{cut}</option>)}
+                <select aria-label="Категория основы" value={filter} onChange={event => setFilter(Number(event.target.value))}>
+                  {catalog.categories.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
                 </select>
                 <ChevronDown size={16} aria-hidden />
               </label>
             </header>
             <ModelList grid={grid} filter={filter}>
+              {!visible.length && <p className={styles.empty} role="status">В этой категории пока нет основ.</p>}
               {visible.map(model => (
                 <ModelOption key={model.id} model={model} group={group} grid={grid}
                   checked={selected?.id === model.id} onSelect={() => setSelectedId(model.id)} />
@@ -112,7 +87,7 @@ function PickerDialog({ partner, focusText }: { partner: boolean; focusText: boo
                   <LayoutGrid size={18} aria-hidden />
                 </button>
               </div>
-              <Button size="xl" className={styles.next} disabled={!selected} loading={pending} onClick={proceed}>
+              <Button size="xl" className={styles.next} disabled={!selected} onClick={() => selected && onSelect(selected.id)}>
                 Далее <ArrowRight aria-hidden />
               </Button>
             </footer>
@@ -145,7 +120,7 @@ function mostVisiblePreview(list: HTMLElement, clips: NodeListOf<HTMLVideoElemen
   return best;
 }
 
-function ModelList({ grid, filter, children }: { grid: boolean; filter: string; children: ReactNode }) {
+function ModelList({ grid, filter, children }: { grid: boolean; filter: number; children: ReactNode }) {
   const list = useRef<HTMLDivElement>(null);
 
   useLayoutEffect(() => {
@@ -198,7 +173,6 @@ function ModelList({ grid, filter, children }: { grid: boolean; filter: string; 
   return <div className={styles.list} data-grid={grid} ref={list} role="radiogroup" aria-label="Модели">{children}</div>;
 }
 
-type Model = (typeof models)[number];
 
 function ModelOption({ model, group, grid, checked, onSelect }: {
   model: Model;
@@ -210,15 +184,15 @@ function ModelOption({ model, group, grid, checked, onSelect }: {
   const id = useId();
   return (
     <div className={styles.model}>
-      <input id={id} type="radio" name={group} value={model.id} checked={checked} disabled={!model.sizes.length}
+      <input id={id} type="radio" name={group} value={model.id} checked={checked} disabled={!model.stock_quantity}
         aria-labelledby={id + "-caption"} onChange={onSelect} />
       <span className={styles.mark} aria-hidden><Check size={17} /></span>
       {!grid && <FitPreview model={model} inputId={id} />}
       <GarmentSlider model={model} inputId={id} />
       <label id={id + "-caption"} htmlFor={id} className={styles.caption}>
         <span className={styles.name}>{model.title}</span>
-        <strong>{model.price}</strong>
-        <span className={styles.sizes}>{model.sizes.length ? model.sizes.join(" · ") : "Нет в наличии"}</span>
+        <strong>{formatMoney(model.price)}</strong>
+        {!model.stock_quantity && <span>Нет в наличии</span>}
       </label>
     </div>
   );
@@ -235,37 +209,34 @@ function FitPreview({ model, inputId }: { model: Model; inputId: string }) {
           }}
           onError={({ currentTarget }) => { delete currentTarget.dataset.ready; }} />
       </span>
-      <span className={styles.fitCaption}>Пример посадки</span>
     </label>
   );
 }
 
 function GarmentSlider({ model, inputId }: { model: Model; inputId: string }) {
-  const track = useRef<HTMLDivElement>(null);
-  const [back, setBack] = useState(false);
-
-  function turn() {
-    const rail = track.current;
-    if (rail) rail.scrollTo({ left: back ? 0 : rail.clientWidth });
-  }
+  const slider = useRef<Slider | null>(null);
+  const [active, setActive] = useState(0);
+  const images = constructorImageUrls(model, model.images, "desktop_slider_images");
 
   return (
     <div className={styles.gallery} role="group" aria-label={"Фото · " + model.cut}>
-      <div ref={track} className={styles.track} onScroll={event => {
-        const rail = event.currentTarget;
-        setBack(rail.scrollLeft > rail.clientWidth / 2);
-      }}>
-        {[model.front, model.back].map((src, index) => (
-          <label key={src} htmlFor={inputId}>
-            <Image src={src} alt={index ? "Вид сзади" : "Вид спереди"} width={1280} height={1280}
-              draggable={false} unoptimized />
-          </label>
+      <Swiper className={styles.track} loop={images.length > 1}
+        onSwiper={instance => { slider.current = instance; }}
+        onRealIndexChange={instance => setActive(instance.realIndex)}>
+        {images.map((src, index) => (
+          <SwiperSlide key={src}>
+            <label htmlFor={inputId}>
+              <Image src={src} alt={index ? "Вид сзади" : "Вид спереди"} width={1280} height={1280}
+                draggable={false} unoptimized />
+            </label>
+          </SwiperSlide>
         ))}
-      </div>
+      </Swiper>
       <div className={styles.controls}>
-        <button type="button" aria-label="Предыдущее фото" onClick={turn}><ChevronLeft size={17} aria-hidden /></button>
-        <span aria-live="polite">{back ? "Сзади" : "Спереди"}</span>
-        <button type="button" aria-label="Следующее фото" onClick={turn}><ChevronRight size={17} aria-hidden /></button>
+        {images.map((src, index) => (
+          <button type="button" key={src} aria-label={`Фото ${index + 1} из ${images.length}`}
+            aria-pressed={index === active} onClick={() => slider.current?.slideToLoop(index)} />
+        ))}
       </div>
     </div>
   );

@@ -192,6 +192,23 @@ test("Черновик → образец → цех → СДЭК → согла
   expect((await release()).sample.stage).toBe("delivered");
   await checked(await post(api,endpoint,{action:"approve",revision}));
   await checked(await post(api,endpoint,{action:"rename",revision,name:"Команда"}));
+  await page.goto("/constructor?mode=partner&item="+id);
+  await page.getByRole("button",{name:"ДАЛЕЕ",exact:true}).click();
+  const panel=page.locator("[data-publication]");
+  await expect(panel.getByRole("button",{name:"Опубликовать"})).toBeEnabled();
+  for (const [field,value] of [["Цена","7900"],["Тираж","2"],["Описание","Лимитированная серия"]]) {
+    await panel.getByRole("button",{name:new RegExp("^"+field)}).click();
+    const modal=panel.getByRole("dialog");
+    await modal.getByLabel(field,{exact:true}).last().fill(value);
+    await modal.getByRole("button",{name:"Сохранить"}).click();
+    await expect(panel.getByRole("button",{name:"Опубликовать"})).toBeEnabled();
+  }
+  await expect(panel).toContainText(/3\s*840\s*₽/);
+  await panel.getByRole("button",{name:"Опубликовать"}).click();
+  await page.getByRole("button",{name:"Подтвердить публикацию"}).click();
+  await expect(page).toHaveURL("/partner/items/"+id);
+  expect((await release()).published).toBe(true);
+  expect((await release()).product).toMatchObject({name:"Команда",price:7900,description:"Лимитированная серия"});
   expect((await checked(await post(api,endpoint,{action:"publish",revision}))).published).toBe(true);
   expect((await post(api,endpoint,{action:"rename",revision,name:"Изменено"})).status()).toBe(409);
   expect((await post(api,"partner/constructor",{...input,itemId:id,requestId:randomUUID(),previousRevision:revision})).status()).toBe(409);
@@ -223,6 +240,9 @@ test("Черновик → образец → цех → СДЭК → согла
   expect(logo.centerOffsetCm).toBeCloseTo(-9.8*64/73,2);
   expect(logo.centerOffsetYCm).toBeCloseTo(-2*64/73,2);
   expect(db.prepare("SELECT count(*) AS n FROM commissions WHERE partner_id=?").get(author)?.n).toBe(1);
+  expect(purchase.items[0].price).toBe(7900);
+  expect(db.prepare("SELECT amount FROM commissions WHERE order_id=?").get(purchase.id)?.amount).toBe(7680);
+  expect((await order(buyer.request,{...selection,size:"L"},1)).status()).toBe(409);
   expect((await order(buyer.request,selection,9)).status()).toBe(409);
   await page.goto("/partner/items/"+id);
   await expect(page.getByText("Продажи открыты").first()).toBeVisible();
@@ -325,4 +345,43 @@ test("Качество принта, обращение по образцу и �
     expect(revised.sample).toBeUndefined();
     expect((await post(api,endpoint,{action:"approve",revision})).status()).toBe(409);
   } finally {db.close();}
+});
+
+test("Далее открывает настройки с реальной ценой образца, повторное сохранение не меняет версию", async ({ page }) => {
+  await page.request.get("/api/customer");
+  const db = testDatabase();
+  try { await account(db, page.context()); } finally { db.close(); }
+  await page.goto("/constructor?mode=partner");
+  await page.getByRole("button", { name: /^Основа/ }).click();
+  await page.getByRole("radio", { name: /Приталенное/ }).check();
+  await page.getByRole("button", { name: "Далее", exact: true }).click();
+  await page.getByRole("button", { name: /^Материал/ }).click();
+  await page.getByRole("button", { name: "Применить" }).click();
+  await page.getByRole("button", { name: /^Цвет/ }).click();
+  await expect(page.getByRole("dialog", { name: "Выбор цвета" })).toContainText("Черный");
+  await page.getByRole("button", { name: "Применить" }).click();
+  await page.getByRole("button", {name: "ДАЛЕЕ", exact: true}).click();
+  const panel = page.locator("[data-publication]");
+  await panel.getByRole("button", {name:/^Название/}).click();
+  await panel.getByRole("textbox").fill("Север");
+  await panel.getByRole("dialog").getByRole("button", {name:"Сохранить"}).click();
+  await expect(panel.getByRole("button", {name:/Название · Север/})).toBeEnabled();
+  const id = new URL(page.url()).searchParams.get("item");
+  const endpoint = "partner/items/" + id;
+  const release = await checked(await page.request.get("/api/" + endpoint));
+  expect(release).toMatchObject({cost:3900, samplePrice:3510, settings:{name:"Север",price:3900}});
+  const update = {action:"settings",revision:release.revision,...release.settings};
+  expect((await post(page.request, endpoint, {...update, price:3899})).status()).toBe(400);
+  expect((await post(page.request, endpoint, {...update, edition:0})).status()).toBe(400);
+  expect((await post(page.request, endpoint, {...update, revision:randomUUID()})).status()).toBe(409);
+  expect((await post(page.request, endpoint, {action:"publish", revision:release.revision})).status()).toBe(409);
+  await panel.getByRole("button", {name:"К макету"}).click();
+  await page.getByRole("button", {name:"ДАЛЕЕ", exact:true}).click();
+  await expect(panel.getByRole("button", {name:/Название · Север/})).toBeEnabled();
+  await panel.getByRole("button", {name:/Заказать образец/}).click();
+  await expect(page).toHaveURL(/checkout\?sample=/);
+  await expect(page.getByRole("heading", {name:/Образец · Север/})).toBeVisible();
+  const sample = await checked(await order(page.request, release.sampleSelection));
+  expect(sample.order.items[0].price).toBe(3510);
+  expect((await checked(await page.request.get("/api/" + endpoint))).revision).toBe(release.revision);
 });

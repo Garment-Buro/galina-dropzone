@@ -1,7 +1,7 @@
 "use client";
 
 import type { CSSProperties, ReactNode } from "react";
-import { useId, useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { Navigation } from "swiper/modules";
 import { Swiper, SwiperSlide } from "swiper/react";
@@ -18,7 +18,7 @@ import {
     versionConstructorMedia,
 } from "@/lib/gb-constructor/utils/constructor";
 import type { ConstructorProduct } from "@/lib/gb-constructor/product";
-import { constructorColorOptions, constructorSelectionStock, constructorVariant, constructorVariantImages, selectConstructorSize } from '@/lib/gb-constructor/selection';
+import { constructorSelectionStock, constructorVariantImages } from '@/lib/gb-constructor/selection';
 import "swiper/css";
 import "swiper/css/navigation";
 import { AppIcon } from '@/components/gb-constructor/AppIcon';
@@ -60,14 +60,12 @@ export function SizeFitModal({
 
     const sizeOptions = getProductSizeOptions(product);
     const initialSize = selectedFit?.selectedSize ?? selectedSize;
-    const colorGroup = useId();
-    const [draftColor, setDraftColor] = useState(selectedColor);
+    const draftColor = selectedColor;
     const [draftFit, setDraftFit] = useState<GarmentFit>(() => (
         selectedFit?.selectedSize === initialSize
             ? selectedFit
             : createDefaultFit(initialSize, getProductDimensions(product, initialSize, selectedColor))
     ));
-    const colors = constructorColorOptions(product, draftFit.selectedSize);
     const selectionAvailable = constructorSelectionStock(product, { size: draftFit.selectedSize, color: draftColor }) > 0;
     const imageSrc = versionConstructorMedia(constructorVariantImages(product, { size: draftFit.selectedSize, color: draftColor })[0]) || productImageSrc
         || versionConstructorMedia(getProductImageList(product)[0])
@@ -76,9 +74,7 @@ export function SizeFitModal({
 
     const handleSelectSize = (size: string) => {
         if (size === draftFit.selectedSize) return;
-        const selection = selectConstructorSize(product, size, draftColor);
-        setDraftColor(selection.color);
-        const nextFit = createDefaultFit(size, getProductDimensions(product, size, selection.color));
+        const nextFit = createDefaultFit(size, getProductDimensions(product, size, draftColor));
         setDraftFit({ ...nextFit, sleeveMode: draftFit.sleeveMode });
     };
 
@@ -151,7 +147,8 @@ export function SizeFitModal({
             </div>
 
             <div className={styles.sizes} role="group" aria-label="Размер товара">
-                {sizeOptions.map(({ size, stock }) => {
+                {sizeOptions.map(({ size }) => {
+                    const stock = constructorSelectionStock(product, { size, color: draftColor });
                     const isActive = draftFit.selectedSize === size;
                     return (
                         <button
@@ -172,32 +169,7 @@ export function SizeFitModal({
                 })}
             </div>
 
-            {colors.length > 0 && <div role="radiogroup" className={styles.colorField} aria-label="Цвет товара">
-                <span className={styles.fieldLabel}>Цвет</span>
-                <div className={styles.colorOptions}>
-                    {colors.map(({ color, stock }) => {
-                        const hex = constructorVariant(product, { size: draftFit.selectedSize, color })?.color_hex;
-                        const name = color || "Без цвета";
-                        return (
-                            <label key={color} className={styles.colorOption} title={name}>
-                                <input
-                                    type="radio"
-                                    name={colorGroup}
-                                    aria-label={stock ? name : `${name}, нет в наличии`}
-                                    checked={draftColor === color}
-                                    disabled={!stock}
-                                    onChange={() => setDraftColor(color)}
-                                />
-                                <span className={styles.swatch} style={{ backgroundColor: hex ?? undefined }}>
-                                    {!hex && name.charAt(0)}
-                                </span>
-                            </label>
-                        );
-                    })}
-                    <span aria-hidden="true">{draftColor || "Без цвета"}</span>
-                </div>
-            </div>}
-            {!selectionAvailable && <p role="status" className={styles.selectionHint}>Выберите доступный размер и цвет товара.</p>}
+            {!selectionAvailable && <p role="status" className={styles.selectionHint}>Выберите доступный размер для этого цвета.</p>}
 
             {!hideSleeves && (
                 <div className={styles.sleeveField}>

@@ -8,6 +8,7 @@ import { useConstructorPageController, type PartnerConstructorOptions } from "@/
 import { api, ApiRequestError } from "@/lib/api";
 import { routes } from "@/lib/contracts";
 import { readGuestPartnerDraft } from "@/lib/guest-partner-draft";
+import { loadConstructorCatalog } from "@/lib/gb-constructor/catalog";
 import { readGuestConstructor } from "@/lib/gb-constructor/guest";
 import { readSessionInscription } from "@/lib/session-inscription";
 import { ConstructorWorkspace } from "./ConstructorWorkspace";
@@ -35,16 +36,16 @@ export function PartnerConstructorPage({ itemId, focusInscription, resumeDraft, 
         const { signal } = operation;
         async function open() {
             if (itemId) {
-                const restored = await api.partnerConstructor(itemId, signal);
+                const [restored, catalog] = await Promise.all([api.partnerConstructor(itemId, signal), loadConstructorCatalog(signal)]);
                 if (signal.aborted) return;
                 if (!("legacy" in restored) && restored.item.status === "published") {
                     router.replace(routes.partnerItem(restored.item.id));
                     return;
                 }
-                setState("legacy" in restored ? { status: "legacy" } : { status: "ready", options: { guest: false, restored, productId: restored.productId } });
+                setState("legacy" in restored ? { status: "legacy" } : { status: "ready", options: { guest: false, restored, catalog, productId: restored.productId } });
                 return;
             }
-            const { partner } = await api.session(signal);
+            const [{ partner }, catalog] = await Promise.all([api.session(signal), loadConstructorCatalog(signal)]);
             if (signal.aborted) return;
             const guestDraft = resumeDraft && !partner ? readGuestConstructor() : undefined;
             if (resumeDraft && !partner && !guestDraft && readGuestPartnerDraft()) {
@@ -52,16 +53,12 @@ export function PartnerConstructorPage({ itemId, focusInscription, resumeDraft, 
                 return;
             }
             const selectedId = guestDraft?.productId ?? productId;
-            if (!selectedId) {
-                router.replace(routes.partnerChooseModel);
-                return;
-            }
             const inscription = toHome || !partner || focusInscription ? readSessionInscription() : "";
             setState({ status: "ready", options: {
                 toHome,
                 guest: !partner,
                 guestDraft,
-                productId: selectedId,
+                catalog, productId: selectedId ?? 0,
                 focusText: !guestDraft && (inscription || focusInscription) ? inscription : undefined,
             } });
         }

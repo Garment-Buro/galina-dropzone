@@ -1,8 +1,6 @@
 import type { Metadata } from "next";
-import { redirect } from "next/navigation";
 import { PartnerConstructorPage } from "@/components/gb-constructor/PartnerConstructorPage";
 import { constructorCatalog } from "@/lib/gb-constructor/catalog";
-import { routes } from "@/lib/contracts";
 
 export const metadata: Metadata = { title: "Конструктор" };
 
@@ -16,10 +14,6 @@ export default async function ConstructorPage({
   const itemId = partner && typeof item === "string" ? item : undefined;
   const resumeDraft = partner && resume === "1";
   const selected = typeof productId === "string" ? constructorCatalog.find(model => model.id === Number(productId)) : undefined;
-  if (!itemId && !resumeDraft && !selected) {
-    const picker = partner ? routes.partnerChooseModel : routes.chooseModel;
-    redirect(focus === "inscription" ? picker + "&focus=inscription" : picker);
-  }
 
   return (
     <PartnerConstructorPage

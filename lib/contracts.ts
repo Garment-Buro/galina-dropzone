@@ -357,8 +357,8 @@ export const routes = {
   partnerProfile: "/partner/profile",
   partnerDocuments: "/partner/documents",
   partnerItemAnalytics: (id: string) => `/partner/analytics/${encodeURIComponent(id)}`,
-  chooseModel: "/?create=1",
-  partnerChooseModel: "/partner?create=1",
+  chooseModel: "/constructor",
+  partnerChooseModel: "/constructor?mode=partner",
   newItem: (productId: number, partner: boolean) =>
     `/constructor?${partner ? "mode=partner&" : ""}productId=${productId}`,
   resumePartnerDraft: "/constructor?mode=partner&resume=1",

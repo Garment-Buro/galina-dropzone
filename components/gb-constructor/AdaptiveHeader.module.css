@@ -6,7 +6,7 @@
     width: 100%;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
+    gap: 3px;
     box-sizing: border-box;
     font-family: var(--font-manrope), Manrope, sans-serif;
 }
@@ -68,4 +68,11 @@
     height: clamp(11px, 2.35vw, 15px);
     flex: 0 0 auto;
     object-fit: contain;
+}
+
+.helpButton { display: grid; place-items: center; width: 40px; height: 44px; margin-right: auto; flex: none; cursor: pointer; }
+.sizeButton:disabled { opacity: .48; }
+@media (width < 365px) {
+    .brandButton { font-size: 16px; }
+    .sizeButton { min-width: 102px; gap: 4px; font-size: 12px; }
 }

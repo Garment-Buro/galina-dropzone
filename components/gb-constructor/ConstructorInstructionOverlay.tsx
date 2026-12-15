@@ -5,28 +5,32 @@ import { X } from "lucide-react";
 import styles from "./ConstructorInstructionOverlay.module.css";
 
 export const constructorSteps = [
-    { target: "size", title: "Размер и посадка", body: "Выберите цвет и размер основы. Ползунками укажите рост и ширину изделия." },
+    { target: "size", title: "Размер и посадка", body: "Выберите размер основы. Материал и цвет меняются во вкладке «Заготовка». Ползунками укажите рост и ширину изделия." },
     { target: "prints", title: "Принты и украшения", body: "Листайте ленту вбок и нажмите на принт, чтобы добавить его на вещь. Белый плюс загружает ваши изображения." },
-    { target: "fonts", title: "Текст на вещи", body: "Во вкладке «Текст» выберите шрифт и напишите надпись. Чтобы изменить её позже, выберите надпись на вещи и нажмите на карандаш." },
+    { target: "fonts", title: "Текст на вещи", body: "Выберите шрифт во вкладке «Текст». На вещи появится надпись «Ваш текст». Нажмите на карандаш, чтобы изменить слова и цвет." },
     { target: "customer", title: "Золотой плюс", body: "Оставьте место для текста покупателя. Задайте пример и лимит знаков. Покупатель сможет заменить только сам текст." },
-    { target: "canvas", title: "Размещение", body: "Перетащите принт или текст в любое место на вещи. Двумя пальцами измените размер или поверните его. Чтобы приблизить вещь, снимите выделение касанием фона." },
-    { target: "measure", title: "Рулетка", body: "Включите линейки и подвиньте нулевые отметки к краям надписи или принта. Шкала в сантиметрах меняется вместе с масштабом." },
+    { target: "canvas", title: "Размещение", body: "Сначала коснитесь украшения. Теперь можно переместить его, повернуть или изменить размер двумя пальцами. Коснитесь фона, чтобы снять выделение и перемещаться по рабочей области." },
+    { target: "measure", title: "Сетка", body: "Совместите украшения по сетке. Шкала в сантиметрах отсчитывается от центра. Размеры выбранного слоя видны под шапкой." },
     { target: "side", title: "Две стороны", body: "Стрелки переключают перед и спинку. Нанесения на каждой стороне сохраняются отдельно." },
-    { target: "save", title: "Сохраните черновик", body: "Нажмите «Далее», чтобы проверить состав и стоимость. В сохранённом черновике можно изменить дизайн и заказать образец до публикации." },
+    { target: "save", title: "Сохраните черновик", body: "Потяните панель вверх, чтобы проверить состав и стоимость. В кабинете «Далее» открывает настройки публикации. В сохранённом черновике можно изменить дизайн и заказать образец до публикации." },
 ] as const;
 
 type Props = {
+    empty: boolean;
+    onChooseBase: () => void;
     index: number;
     onChange: (index: number) => void;
     onDismiss: () => void;
     onSizeClick: () => void;
 };
 
-export function ConstructorInstructionOverlay({ index, onChange, onDismiss, onSizeClick }: Props) {
+export function ConstructorInstructionOverlay({ empty, onChooseBase, index, onChange, onDismiss, onSizeClick }: Props) {
     const modal = useRef<HTMLDialogElement>(null);
     const focus = useRef<HTMLDivElement>(null);
     const card = useRef<HTMLDivElement>(null);
-    const step = constructorSteps[index];
+    const step = empty ? {
+        target: "base", title: "Заготовка", body: "Выберите основу, затем материал и цвет. После выбора основы нажмите знак вопроса в шапке для полного обучения.",
+    } : constructorSteps[index];
     const last = index === constructorSteps.length - 1;
 
     useLayoutEffect(() => {
@@ -81,14 +85,14 @@ export function ConstructorInstructionOverlay({ index, onChange, onDismiss, onSi
     return (
         <dialog ref={modal} className={styles.overlay} onCancel={onDismiss} aria-labelledby="constructor-tour-title">
             <div className={styles.focus} ref={focus} data-highlight={step.target}>
-                {index === 0 && <button type="button" className={styles.size} onClick={onSizeClick} aria-label="Выбрать размер и цвет" />}
+                {!empty && index === 0 && <button type="button" className={styles.size} onClick={onSizeClick} aria-label="Выбрать размер" />}
             </div>
             <div className={styles.card} ref={card}>
                 <button type="button" className={styles.close} onClick={onDismiss} aria-label="Закрыть инструкцию конструктора">
                     <X size={18} />
                 </button>
                 <div aria-live="polite">
-                    <span className={styles.counter}>Шаг {index + 1} из {constructorSteps.length}</span>
+                    {!empty && <span className={styles.counter}>Шаг {index + 1} из {constructorSteps.length}</span>}
                     <h2 id="constructor-tour-title">{step.title}</h2>
                     <p>{step.body}</p>
                 </div>
@@ -96,8 +100,8 @@ export function ConstructorInstructionOverlay({ index, onChange, onDismiss, onSi
                     <button type="button" onClick={() => index ? onChange(index - 1) : onDismiss()}>
                         {index ? "Назад" : "Пропустить"}
                     </button>
-                    <button type="button" onClick={() => last ? onDismiss() : onChange(index + 1)}>
-                        {last ? "Готово" : "Далее"}
+                    <button type="button" onClick={() => empty ? onChooseBase() : last ? onDismiss() : onChange(index + 1)}>
+                        {empty ? "Выбрать основу" : last ? "Готово" : "Далее"}
                     </button>
                 </div>
             </div>

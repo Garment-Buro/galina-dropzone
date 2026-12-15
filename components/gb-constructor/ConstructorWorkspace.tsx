@@ -4,7 +4,9 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { CustomerSignIn } from "@/components/customer/sign-in";
 import { ConstructorExitPopup } from "@/components/gb-constructor/ConstructorFlowPopup";
-import { CircleHelp, Pencil, Grid3x3 } from "lucide-react";
+import { Grid3x3, Pencil } from "lucide-react";
+import { BaseCards, BasePicker, EmptyStage, type BaseDialog } from "./BaseOptions";
+import { PublicationPanel } from "./PublicationPanel";
 import { ConstructorHeader } from "./ConstructorHeader";
 import { formatMoney } from "@/lib/utils";
 import { ConstructorInstructionOverlay, constructorSteps } from "./ConstructorInstructionOverlay";
@@ -79,13 +81,14 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
         handlePanelPrimaryAction,
         product,
         handleSaveDraft,
-        item, saving, guest, saveNotice, saved,
+        item, saving, guest, saveNotice, saved, publication,
     } = controller;
+    const [picker, setPicker] = useState<BaseDialog>();
     const [measure, setMeasure] = useState(false);
     const [tourIndex, setTourIndex] = useState(0);
     const categories = useRef<HTMLDivElement>(null);
-    const tourTarget = isInstructionMounted ? constructorSteps[tourIndex].target : null;
-    const overlay = isExitPopupOpen ? "exit" : isSizeModalOpen ? "size" : controller.isTextEditorOpen ? "text"
+    const tourTarget = isInstructionMounted ? (product ? constructorSteps[tourIndex].target : "base") : null;
+    const overlay = picker ? "picker" : isExitPopupOpen ? "exit" : isSizeModalOpen ? "size" : controller.editingText ? "text"
         : controller.signInOpen ? "login" : isInstructionMounted ? "guide" : undefined;
     const themeColor = useRef<HTMLMetaElement>(null);
     useLayoutEffect(() => {
@@ -119,16 +122,18 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
         viewport?.addEventListener("resize", restore);
         return () => viewport?.removeEventListener("resize", restore);
     }, [overlay]);
-    const showFonts = tourTarget ? ["fonts", "customer"].includes(tourTarget) : controller.textRail;
+    const showFonts = tourTarget ? ["fonts", "customer"].includes(tourTarget) : controller.rail === "text";
+    const showBase = tourTarget ? tourTarget === "base" : controller.rail === "base";
     const details = measure ? placedItemDetails.find(({ item }) => item.uid === selectedItemUid) : undefined;
     const dimensions = details && `${formatCm(details.widthCm)} × ${formatCm(details.heightCm)}`;
     const notice = controller.uploadingPhotos ? "Загружаем фото…" : saving ? "Сохраняем черновик…" : saveNotice ?? (saved
         ? dimensions ? `Сохранено · ${dimensions}` : "Черновик сохранён."
-        : dimensions ?? (measure ? "Сетка в сантиметрах от центра" : item ? "Есть несохранённые изменения." : null));
+        : dimensions ?? (product && !controller.selectionAvailable ? "Выберите доступную основу, ткань и размер."
+            : measure ? "Сетка в сантиметрах от центра" : item ? "Есть несохранённые изменения." : null));
     const fontCards = <TextOptionCards
         variant={isPanelExpanded ? "grid" : "rail"}
         captionsVisible={areDecorationCaptionsVisible}
-        onAdd={(fontId, editable) => controller.openTextEditor(null, fontId, editable)}
+        onAdd={controller.insertText}
     />;
     useLayoutEffect(() => {
         if (tourTarget && categories.current) categories.current.scrollLeft = 0;
@@ -141,7 +146,7 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
     return (
         <>
         <div
-            inert={saving}
+            inert={saving || controller.renderingText}
             data-gb-constructor
             data-overlay={overlay}
             data-side-panel={controller.sidePanel || undefined}
@@ -150,9 +155,16 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
             <div className={styles.topSurface} data-slot="constructor-top-surface" aria-hidden="true" />
             <div className={`${styles.screen} constructorVisibleViewport`}>
 
+                <div inert={publication}>
                 <ConstructorHeader
                     toHome={controller.toHome}
-                    sizeLabel={selectedSize ? `Размер: ${selectedSize}` : "Цвет/Размер"}
+                    sizeLabel={selectedSize ? `Размер: ${selectedSize}` : undefined}
+                    onHelpClick={() => {
+                        setIsPanelExpanded(false);
+                        setSelectedCategory("prints");
+                        setTourIndex(0);
+                        setIsInstructionMounted(true);
+                    }}
                     onSizeClick={() => {
                         setIsInstructionMounted(false);
                         setIsSizeModalOpen(true);
@@ -163,9 +175,10 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
                     }}
                 />
 
-                <div className={styles.partnerNotice} data-grid={measure || undefined} role="status">
+                </div>
+                <div className={styles.partnerNotice} data-grid={measure || undefined} role="status" hidden={publication && !saveNotice && !saving}>
                     {notice}
-                    {saved && !saving && !saveNotice && (
+                    {saved && !saving && !saveNotice && !publication && (
                         <button type="button" onClick={controller.openSavedItem}>К карточке</button>
                     )}
                 </div>
@@ -174,23 +187,24 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
                     className={styles.stage}
                     onPointerDownCapture={handleMainPointerDownCapture}
                 >
-                <div className={styles.canvasLayer}>
-                    <KonvaCanvas
+                <div className={styles.canvasLayer} inert={publication}>
+                    {!product ? <EmptyStage open={setPicker} /> : <KonvaCanvas
+                        key={publication ? "preview" : "edit"}
                         selectedModel={selectedModel}
                         activeImageSrc={displayActiveImageSrc || undefined}
                         modelBounds={modelBounds}
                         canvasPixelSize={canvasPixelSize}
-                        bottomInset={canvasBottomInset}
+                        bottomInset={publication && !controller.sidePanel ? 360 : canvasBottomInset}
                         placedItems={placedItems}
                         hardwareMap={hardwareMap}
-                        selectedHardwareUid={selectedItemUid}
+                        selectedHardwareUid={publication ? null : selectedItemUid}
                         onSelectHardware={setSelectedItemUid}
                         onUpdateItem={handleUpdateItem}
                         onRemoveHardware={handleRemoveHardware}
                         onCanvasInteraction={handleCanvasInteraction}
-                        gridSettings={measure && !isPanelExpanded ? { pixelsPerCm: controller.pixelsPerCm, bottom: rotateBottom } : undefined}
+                        gridSettings={measure && !publication && !isPanelExpanded ? { pixelsPerCm: controller.pixelsPerCm, bottom: rotateBottom } : undefined}
                         getHardwareScaleLimits={getHardwareScaleLimits}
-                    />
+                    />}
                     <div className={styles.tourCanvas} style={{ bottom: `calc(${rotateBottom} + 52px)` }}>
                         <div data-tour="canvas" />
                     </div>
@@ -199,13 +213,14 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
                 <button
                     type="button"
                     aria-label="Назад"
-                    onClick={controller.requestExit}
+                    onClick={publication ? controller.closePublication : controller.requestExit}
+                    hidden={publication}
                     className={`${styles.exitButton} ${styles.canvasButton}`}
                 >
                     <AppIcon name="arrow-left" width={16.8} height={16.8} strokeWidth={1} className={styles.exitIcon} />
                 </button>
 
-                {!isPanelExpanded && <div className={styles.tools}>
+                {product && !publication && !isPanelExpanded && <div className={styles.tools}>
                     {controller.selectedTextItem && (
                         <button type="button" onClick={() => controller.openTextEditor(controller.selectedTextItem!.uid)}
                             aria-label="Изменить текст" title="Изменить текст" className={styles.canvasButton}>
@@ -213,20 +228,12 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
                         </button>
                     )}
                     <button type="button" className={styles.canvasButton} data-tour="measure" aria-label="Сетка"
-                        title={measure ? "Скрыть сетку" : "Сетка"} aria-pressed={measure} onClick={() => setMeasure(value => !value)}>
+                        title={measure ? "Скрыть сетку" : "Показать сетку"} aria-pressed={measure} onClick={() => setMeasure(value => !value)}>
                         <Grid3x3 size={19} />
-                    </button>
-                    <button type="button" className={styles.canvasButton} aria-label="Инструкция конструктора"
-                        title="Инструкция конструктора" onClick={() => {
-                            setSelectedCategory("prints");
-                            setTourIndex(0);
-                            setIsInstructionMounted(true);
-                        }}>
-                        <CircleHelp size={19} />
                     </button>
                 </div>}
 
-                {!isPanelExpanded && (
+                {product && !publication && !isPanelExpanded && (
                     <div
                         className={styles.rotateControls}
                         data-tour="side"
@@ -260,16 +267,21 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
                     className={styles.panelSection}
                     style={{ bottom: panelBottom }}
                 >
-                    <div
+                    {publication ? (
+                        <div className={styles.panel} style={{ height: 350 }} data-publication>
+                            <PublicationPanel controller={controller} saveTrigger={saveTrigger} />
+                        </div>
+                    ) : <div
                         data-tour-rail
                         ref={panelRef}
-                        onPointerDownCapture={handlePanelSwipePointerDown}
+                        onPointerDownCapture={product ? handlePanelSwipePointerDown : undefined}
                         className={styles.panel}
                         style={{ height: panelHeight }}
                     >
                         <button
                             type="button"
                             data-panel-handle
+                            disabled={!product}
                             aria-expanded={isPanelExpanded}
                             aria-label={isPanelExpanded ? "Свернуть панель украшений" : "Развернуть панель украшений"}
                             onPointerDown={handlePanelHandlePointerDown}
@@ -285,18 +297,23 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
 
                         <div ref={categories} className={`${styles.categories} scrollbar-hide`}>
                             <div className={styles.categoryList}>
-                                <button type="button" onClick={() => controller.setTextRail(true)} aria-pressed={showFonts}
+                                <button type="button" aria-pressed={showBase} onClick={() => controller.setRail("base")}
+                                    className={`${styles.category} ${showBase ? styles.categoryActive : styles.categoryInactive}`}>
+                                    Заготовка
+                                </button>
+                                <button type="button" disabled={!product} onClick={() => controller.setRail("text")} aria-pressed={showFonts}
                                     className={`${styles.category} ${showFonts ? styles.categoryActive : styles.categoryInactive}`}>
                                     Текст
                                 </button>
                                 {CONSTRUCTOR_CATEGORIES.map((cat) => (
                                     <button
                                         key={cat.id}
+                                        disabled={!product}
                                         type="button"
-                                        aria-pressed={!showFonts && selectedCategory === cat.id}
-                                        onClick={() => { controller.setTextRail(false); setSelectedCategory(cat.id); }}
+                                        aria-pressed={!showBase && !showFonts && selectedCategory === cat.id}
+                                        onClick={() => { controller.setRail("decorations"); setSelectedCategory(cat.id); }}
                                         className={`${styles.category} ${
-                                            !showFonts && selectedCategory === cat.id ? styles.categoryActive : styles.categoryInactive
+                                            !showBase && !showFonts && selectedCategory === cat.id ? styles.categoryActive : styles.categoryInactive
                                         }`}
                                     >
                                         {cat.name}
@@ -306,7 +323,7 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
                         </div>
 
                         <div className={styles.categoryDivider} />
-                        {!showFonts && !canUploadCustomDecoration && currentVariants.length === 0 && <p className={styles.emptyCategory}>В этой категории пока нет доступных украшений.</p>}
+                        {!showBase && !showFonts && !canUploadCustomDecoration && currentVariants.length === 0 && <p className={styles.emptyCategory}>В этой категории пока нет доступных украшений.</p>}
 
                         <input
                             ref={uploadInputRef}
@@ -317,7 +334,7 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
                             className={styles.fileInput}
                         />
 
-                        {!isPanelExpanded ? (
+                        {showBase ? <BaseCards controller={controller} open={setPicker} /> : !isPanelExpanded ? (
                             <div
                                 data-tour={showFonts ? "fonts" : "prints"}
                                 className={styles.decorations}
@@ -449,21 +466,24 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
                                 disabled={!product || saving || controller.uploadingPhotos || !controller.selectionAvailable} aria-haspopup={guest ? "dialog" : undefined}>
                                 СОХРАНИТЬ
                             </button>
-                            {!isPanelExpanded && <>
+                            {(!isPanelExpanded || !controller.toHome) && <>
                                 <span aria-hidden="true" className={styles.actionsDivider} />
                                 <button type="button" onClick={handlePanelPrimaryAction}
-                                    disabled={saving || controller.uploadingPhotos}>
+                                    disabled={!product || saving || controller.uploadingPhotos || !controller.selectionAvailable}>
                                     ДАЛЕЕ
                                 </button>
                             </>}
                         </div>
-                    </div>
+                    </div>}
                 </section>
 
                 </main>
 
+                {picker && <BasePicker dialog={picker} controller={controller} close={() => setPicker(undefined)} />}
                 {isInstructionMounted && !isSizeModalOpen && !isExitPopupOpen && instructionPortalTarget && createPortal(
                     <ConstructorInstructionOverlay
+                        empty={!product}
+                        onChooseBase={() => { setIsInstructionMounted(false); setPicker("model"); }}
                         index={tourIndex}
                         onChange={setTourIndex}
                         onDismiss={() => setIsInstructionMounted(false)}
@@ -494,11 +514,10 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
                     onLeave={controller.leaveEditor}
                     onSave={() => void handleSaveDraft()}
                 />
-                {controller.isTextEditorOpen && createPortal(
+                {controller.editingText && createPortal(
                     <TextDecorationEditor
                         initialValue={controller.editingText}
-                        editing={controller.isEditingText}
-                        onClose={() => controller.setIsTextEditorOpen(false)}
+                        onClose={controller.closeTextEditor}
                         onSave={controller.saveTextDecoration}
                     />,
                     document.body,
