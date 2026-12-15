@@ -4,7 +4,7 @@ import { getCatalogProduct, getModel } from "@/lib/catalog";
 import { sizes, type GarmentColor, type Lettering, type Product, type Size } from "@/lib/contracts";
 import { constructorProduct } from "@/lib/gb-constructor/catalog";
 import { constructorPreview } from "@/lib/gb-constructor/snapshot";
-import { buyerColor, currentConstructorDesign } from "@/lib/server/partner-constructor";
+import { currentConstructorDesign } from "@/lib/server/partner-constructor";
 import { database } from "@/lib/server/db";
 
 export function designDocument(revision:string):import("@/lib/gb-constructor/types").ConstructorDraftState {
@@ -48,28 +48,36 @@ export function getPublicProduct(slug: string): Product | null {
   return item ? partnerProduct(item) : null;
 }
 
+// The manufacturing cost belongs to the revision. Editing commercial terms
+// must not invalidate an approved sample or retroactively change order prices.
+export function publicationSettings(id: string, cost: number) {
+  const row = database().prepare("SELECT description, edition, price FROM publication_settings WHERE item_id=?")
+    .get(id) as { description: string; edition: number; price: number } | undefined;
+  return row && { ...row, price: Math.max(cost, row.price) };
+}
+
 export function partnerProduct(item: ItemRow): Product | null {
   const design = currentConstructorDesign(item.id);
   if (design) {
     const product = constructorProduct(design.product_id);
     const draft = designDocument(design.id);
     const coverSide = designCoverSide(draft);
-    const variants = product?.variants.filter(variant =>
-      variant.stock_quantity > 0 && buyerColor(variant.color_hex) === design.color,
-    );
-    const availableSizes = sizes.filter(size => size === design.size || variants?.some(variant => variant.size === size));
+    const settings = publicationSettings(item.id, design.price);
     const stockBySize:Partial<Record<Size,number>> = {};
-    for (const size of availableSizes) {
-      stockBySize[size] = availableStock(item.model_id,size,design.color,sizeStock(design.product_id,size,design.color));
-    }
+    const availableSizes = sizes.filter(size => {
+      const opening = sizeStock(design.product_id, size, design.color);
+      if (size !== design.size && !opening) return false;
+      stockBySize[size] = availableStock(item.model_id, size, design.color, opening);
+      return true;
+    });
     const defaultSize=design.size;
     const fit=draft.customization.fit;
     const defaultFit=fit?.selectedSize===defaultSize ? {
       sleeveMode:fit.sleeveMode,lengthCm:fit.lengthCm,widthCm:fit.widthCm,
     } : undefined;
     return {
-      slug: item.slug, source: "partner", name: item.name, description: product?.title ?? item.name,
-      modelId: item.model_id, image: constructorPreview(design.id,coverSide), coverSide, price: design.price,
+      slug: item.slug, source: "partner", name: item.name, description: settings?.description || product?.title || item.name,
+      modelId: item.model_id, image: constructorPreview(design.id,coverSide), coverSide, price: settings?.price ?? design.price,
       sizes: availableSizes, stockBySize, defaultSize, defaultFit, color: design.color, inscription: "",
       constructorDesignId: design.id,
       textFields: textFields(draft),

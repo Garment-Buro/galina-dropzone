@@ -46,3 +46,27 @@ export const constructorCatalog = [
 const legacyProducts = legacyData.map(product => readConstructorProduct(product, product.id));
 export const constructorProduct = (id: number) =>
   constructorCatalog.find(product => product.id === id) ?? legacyProducts.find(product => product.id === id);
+
+
+export type ConstructorMaterial = {
+  id: number;
+  name: string;
+  description: string;
+  color: string;
+};
+export type ConstructorCatalogProduct = (typeof constructorCatalog)[number] & {
+  categoryId: number;
+  materials: ConstructorMaterial[];
+};
+export type ConstructorCatalog = {
+  categories: { id: number; name: string }[];
+  products: ConstructorCatalogProduct[];
+};
+
+export async function loadConstructorCatalog(signal?: AbortSignal): Promise<ConstructorCatalog> {
+  const response = await fetch("/api/constructor/catalog", { cache: "no-store", signal });
+  if (!response.ok) throw new Error("Не удалось загрузить каталог основ. Попробуйте ещё раз.");
+  const catalog: ConstructorCatalog = await response.json();
+  for (const product of catalog.products) readConstructorProduct(product, product.id);
+  return catalog;
+}

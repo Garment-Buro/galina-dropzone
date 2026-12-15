@@ -233,6 +233,8 @@ export interface ProductDetail {
     mobile_slider_images: string | null;
     mobile_product_slider_images: string | null;
     mobile_size_chart_first: string | null;
+    /** Explicitly offered fabric alternatives for each colour of a pilot base. */
+    constructor_fabrics?: { color: string; ids: number[] }[];
     variants: Array<{
         id: number;
         sku: string | null;

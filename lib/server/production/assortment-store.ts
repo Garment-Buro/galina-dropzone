@@ -1,3 +1,4 @@
+import { buyerColor } from "@/lib/gb-constructor/colors";
 import { database, transaction } from "../db";
 import { RequestError } from "../errors";
 import { constructorCatalog } from "@/lib/gb-constructor/catalog";
@@ -55,12 +56,31 @@ export function put<K extends Kind>(kind: K, row: Records[K], staff: number) {
   return row;
 }
 
-// Seed only once. Editing or removing a production preset must never mutate
-// the public catalog, replace a published snapshot, or create it again on restart.
+// Keep existing IDs and administrator changes. New categories must be added to
+// previously seeded databases too, without resetting reservations or models.
+function installConstructorCategories() {
+  const defaults = [
+    ["hoodies", "Худи"], ["zip-hoodies", "Зипки"], ["t-shirts", "Футболки"], ["long-sleeves", "Лонгсливы"],
+  ];
+  for (const kind of ["model-categories", "product-categories"] as const) {
+    const categories = list(kind);
+    for (const [code, name] of defaults) {
+      const current = categories.find(row => ("code" in row ? row.code : row.slug) === code);
+      if (current?.id === 1 && current.name === "Худи на молнии" && current.version === 1) {
+        put(kind, { ...current, name, version: current.version + 1 }, 0);
+      } else if (!current && !categories.some(row => row.name.toLowerCase() === name.toLowerCase())) {
+        const base = { id: nextId(kind), name, version: 1, is_active: true };
+        if (kind === "model-categories") put(kind, { ...base, code }, 0);
+        else put(kind, { ...base, slug: code, description: null }, 0);
+      }
+    }
+  }
+}
+
 export function initAssortment() {
   const db = database();
   if (db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='production_reference_sequence'").get() &&
-    db.prepare("SELECT 1 FROM production_reference_sequence WHERE kind='seed' AND last_id>=2").get()) return;
+    db.prepare("SELECT 1 FROM production_reference_sequence WHERE kind='seed' AND last_id>=3").get()) return;
   const install = () => {
     db.exec(`
       CREATE TABLE IF NOT EXISTS production_assortment (
@@ -78,8 +98,8 @@ export function initAssortment() {
       ) STRICT;
     `);
     const seed = db.prepare("SELECT last_id FROM production_reference_sequence WHERE kind='seed'").get();
-    if (seed) {
-      if (Number(seed.last_id) >= 2) return;
+    if (seed && Number(seed.last_id) >= 3) return;
+    if (seed && Number(seed.last_id) < 2) {
       // Orders without a custom fit use the base width. Older grids started at
       // the slider minimum, which is higher for S–XL. Preserve all IDs and links.
       for (const product of constructorCatalog) {
@@ -92,13 +112,17 @@ export function initAssortment() {
         }
         put("models", { ...model, version: model.version + 1 }, 0);
       }
-      db.exec("UPDATE production_reference_sequence SET last_id=2 WHERE kind='seed'");
+    }
+    if (seed) {
+      installConstructorCategories();
+      db.exec("UPDATE production_reference_sequence SET last_id=3 WHERE kind='seed'");
       return;
     }
-    db.exec("INSERT INTO production_reference_sequence VALUES ('seed',2)");
-    const category = { id: 1, version: 1, name: "Худи на молнии", is_active: true };
+    db.exec("INSERT INTO production_reference_sequence VALUES ('seed',3)");
+    const category = { id: 1, version: 1, name: "Худи", is_active: true };
     put("model-categories", { ...category, code: "hoodies" }, 0);
     put("product-categories", { ...category, slug: "hoodies", description: null }, 0);
+    installConstructorCategories();
     for (const product of constructorCatalog) {
       const sizes = product.sizes.map((code, index) => {
         const { widthCm, heightCm } = getProductDimensions(product, code);
@@ -142,10 +166,11 @@ export function nextId(kind: Kind | "size" | "revision" | "variant" | "checkpoin
 
 // Checkout subtracts paid and held quantities itself. Never return the already
 // discounted amount from the admin view here or the same order will count twice.
-export function pilotStock(productId: number, size?: string): number | undefined {
+export function pilotStock(productId: number, size?: string, color?: string): number | undefined {
   if (!constructorCatalog.some(model => model.id === productId)) return;
   initAssortment();
   const product = record("products", productId);
   return size === undefined ? product.stock_quantity :
-    product.variants.find(row => row.size === size)?.stock_quantity;
+    product.variants.filter(row => row.size === size && (!color || buyerColor(row.color_hex) === color))
+      .reduce((sum, row) => sum + row.stock_quantity, 0);
 }

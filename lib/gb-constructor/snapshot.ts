@@ -12,7 +12,8 @@ const vanillaImage = z.string().regex(/^\/gb-constructor\/(models|decorations)\/
 const photo = z.string().regex(/^\/api\/design\/photos\/[a-f0-9-]{36}$/);
 const raster = z.string().max(2_000_000).regex(/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/);
 const view = z.enum(["front", "back"]);
-const views = z.object({ front: vanillaImage, back: vanillaImage });
+const modelImage = z.union([vanillaImage, z.string().regex(/^\/api\/constructor\/model\/[1-9]\d{0,5}$/)]);
+const views = z.object({ front: modelImage, back: modelImage });
 const range = z.object({ min: centimeters, max: centimeters });
 const decoration = z.object({
     uid: identifier,
@@ -52,6 +53,7 @@ export const constructorDraftSchema = z.object({
         kind: z.literal("constructor"),
         selectedSize: z.enum(["XS", "S", "M", "L", "XL", "XXL"]),
         selectedColor: z.string().min(1).max(80),
+        selectedMaterialId: z.int().nonnegative().optional(),
         modelImages: views,
         canvas: z.object({ widthCm: centimeters, heightCm: centimeters }),
         garment: z.object({ widthCm: centimeters, heightCm: centimeters }),
@@ -70,7 +72,15 @@ export const constructorDraftSchema = z.object({
     }),
 }) satisfies z.ZodType<ConstructorDraftState>;
 
+export const publicationSchema = z.object({
+    name: z.string().trim().min(1).max(80),
+    description: z.string().trim().max(1000),
+    edition: z.int().min(1).max(10000),
+    price: z.int().min(1).max(1000000),
+});
+
 export const constructorSaveSchema = z.object({
+    publication: publicationSchema.optional(),
     requestId: z.uuid(),
     itemId: z.uuid().optional(),
     previousRevision: z.uuid().optional(),

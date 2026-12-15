@@ -40,6 +40,7 @@ function freezeLine(db:DatabaseSync,line:Line) {
     };
   });
   return {version:2 as const,lineId:line.id,revision,modelId:line.model_id,name:line.name,size:line.size,color:line.color,
+    material:draft?.customization.material,
     sample:Boolean(line.sample),image:line.image,fields,layers,inscription:line.inscription,
     lettering:(line.lettering ? JSON.parse(line.lettering) : []) as Lettering[],
     heightCm:fit?.lengthCm ?? (draft?.customization.fit?.selectedSize===line.size ? draft.customization.fit.lengthCm : null),garmentLengthCm:garment?.heightCm ?? null,

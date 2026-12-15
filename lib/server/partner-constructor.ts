@@ -1,9 +1,13 @@
+import { buyerColor } from "@/lib/gb-constructor/colors";
 import { getProductDimensions, getModelBounds, getFitRangeForSize } from "@/lib/gb-constructor/utils/constructor";
 import { claimOriginal, originalForSave } from "./design-originals";
 import { renderSide } from "./design-render";
 import { photoLimit, photoPath } from "@/lib/gb-constructor/photos";
 import { type GarmentColor, type PartnerProfile, type Size } from "@/lib/contracts";
 import { constructorProduct } from "@/lib/gb-constructor/catalog";
+import { isPilotModel } from "@/lib/production/pilotModels";
+import { publicConstructorCatalog } from "./constructor-catalog";
+import { record } from "./production/assortment-store";
 import { DEFAULT_DECORATION_CATALOG } from "@/lib/gb-constructor/config/defaultDecorations";
 import { constructorQuote } from "@/lib/gb-constructor/pricing";
 import { constructorVariantImages, constructorVariant } from "@/lib/gb-constructor/selection";
@@ -11,10 +15,6 @@ import type { ConstructorItem, ConstructorSave, SavedConstructor } from "@/lib/g
 import { getProductImageList } from "@/lib/gb-constructor/utils/constructor";
 import { database, transaction } from "./db";
 import { RequestError } from "./errors";
-
-export function buyerColor(hex: string | null): GarmentColor {
-    return /^#(?:f|e)/i.test(hex ?? "") ? "milk" : "black";
-}
 
 const presets = new Map(DEFAULT_DECORATION_CATALOG.map((preset) => [preset.id, preset]));
 
@@ -72,14 +72,30 @@ export async function savePartnerConstructor(partner: PartnerProfile, input: Con
     if (existing && existing.status === "published") throw new RequestError("Опубликованную вещь нельзя изменять.",409);
     if (input.status !== "draft") throw new RequestError("Сначала согласуй образец на странице вещи.",409);
     const status = "draft" as const;
-    const name = existing ? existing.name : input.name;
-    const product = constructorProduct(productId);
+    const name = existing ? existing.name : input.publication?.name ?? input.name;
+    const pilot = isPilotModel(productId);
+    const base = pilot ? publicConstructorCatalog().products.find(row => row.id === productId) : undefined;
+    const product = pilot ? base : constructorProduct(productId);
     if (!product) throw new RequestError("Модель недоступна.");
     const customization = draft.customization;
     const size = customization.selectedSize;
     const selection = { size, color: customization.selectedColor };
     const variant = constructorVariant(product, selection);
     if (!variant?.stock_quantity) throw new RequestError("Размер или цвет недоступны.");
+    if (base) {
+        const material = base.materials.find(row => row.color === selection.color &&
+            (customization.selectedMaterialId === undefined || row.id === customization.selectedMaterialId));
+        if (!material) throw new RequestError("Материал недоступен для этой основы и цвета.");
+        customization.selectedMaterialId = material.id;
+        // The API schema strips client material labels. Resolve them from the
+        // live assortment and freeze them together with this immutable design.
+        if (material.id) {
+            const { name, code } = record("fabrics", material.id);
+            Object.assign(customization, { material: { name, code } });
+        }
+    } else if (customization.selectedMaterialId) {
+        throw new RequestError("Материал недоступен для этой основы.");
+    }
     const variantImages = constructorVariantImages(product, selection);
     const images = variantImages.length >= 2 ? variantImages : getProductImageList(product);
     customization.modelImages = { front: images[0], back: images[1] };
@@ -156,6 +172,14 @@ export async function savePartnerConstructor(partner: PartnerProfile, input: Con
         } else {
             db.prepare("INSERT INTO partner_items (id, partner_id, slug, name, model_id, color, size, inscription, status) VALUES (?, ?, ?, ?, ?, ?, ?, '', ?)")
                 .run(id, owner, slug, name, modelId, color, size, status);
+            // Guests can edit publication terms before signing in. Save them
+            // atomically with the first revision, including after a redirect.
+            if (input.publication) {
+                const { description, edition, price } = input.publication;
+                if (price < quote.totalPrice) throw new RequestError("Проверьте цену в настройках публикации.");
+                db.prepare("INSERT INTO publication_settings(item_id, description, edition, price) VALUES(?,?,?,?)")
+                    .run(id, description, edition, price);
+            }
         }
         db.prepare(`INSERT INTO partner_constructor_designs
             (id, item_id, product_id, document, price, size, color, status, current, front, back)

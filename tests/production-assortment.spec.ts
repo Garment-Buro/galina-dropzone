@@ -1,3 +1,14 @@
+import { randomUUID } from "node:crypto";
+import sharp from "sharp";
+import { constructorSaveSchema } from "../lib/gb-constructor/snapshot";
+import { constructorVariantImages } from "../lib/gb-constructor/selection";
+import { readConstructorProduct } from "../lib/gb-constructor/product";
+import { constructorModelImage, publicConstructorCatalog } from "../lib/server/constructor-catalog";
+import { savePartnerConstructor } from "../lib/server/partner-constructor";
+import { signInVerifiedPartner } from "../lib/server/partners";
+import { designDocument, partnerProduct, type ItemRow } from "../lib/server/products";
+import { freezePrintFiles } from "../lib/server/unit-spec";
+import { renderSide } from "../lib/server/design-render";
 import { test, expect } from "@playwright/test";
 import { NextRequest } from "next/server";
 import { readModelDetail, readModelPage, readFabricPage, readRequirementPage } from "../lib/production/referenceDirectory";
@@ -13,7 +24,7 @@ import { readCatalogAdminPage } from "../lib/products/adminCatalog";
 import { readEditorModel, readPresetDetail, readSizeOptions } from "../lib/products/editorReads";
 import { assortment, productionReferences, referenceFile } from "../lib/server/production/assortment";
 import { database } from "../lib/server/db";
-import { productBatch, requireBatchStock } from "../lib/server/batches";
+import { productBatch, requireBatchStock, storefrontBatch } from "../lib/server/batches";
 
 const initialDbPath = process.env.DROPZONE_DB_PATH;
 let testDatabaseOpened = false;
@@ -47,7 +58,7 @@ test("Модель сохраняет размеры, защищена от па
   expect(models.items).toHaveLength(2);
   expect(readModelPage(await request(`directory/models?limit=2&cursor=${models.next_cursor}`)).items).toHaveLength(1);
   const model = readModelDetail(await request("models/6"));
-  const category = await request("model-categories", "POST", { name: "Худи", is_active: true });
+  const category = await request("model-categories", "POST", { name: "Детские худи", is_active: true });
   const payload = buildModelPayload({ ...toModelEditor(model), category_id: category.id });
   const saved = readModelDetail(await request("models/6", "PUT", payload));
   expect(saved.sizes[0].id).toBe(model.sizes[0].id);
@@ -247,4 +258,128 @@ test("По каждому размеру партия учитывает опл�
   db.prepare("UPDATE orders SET created_at=datetime('now','-90 minutes') WHERE id='order-2'").run();
   expect(() => requireBatchStock([line])).not.toThrow();
   expect(readPresetDetail(await request("products/6"), 6).variants[0].available_stock_quantity).toBe(3);
+});
+
+test("Категории в редакторе меняются через ассортимент и обновляются без повторного импорта остатков", async () => {
+  const names = ["Худи", "Зипки", "Футболки", "Лонгсливы"];
+  expect(publicConstructorCatalog().categories.map(row => row.name)).toEqual(names);
+  for (const kind of ["model-categories", "product-categories"]) {
+    const rows = readCategoryPage(await request("directory/categories/" + kind)).items;
+    expect(rows.map(row => row.name)).toEqual(names);
+    expect(rows.map(row => row.item_count)).toEqual([3, 0, 0, 0]);
+  }
+  const model = readModelDetail(await request("models/7"));
+  const zip = publicConstructorCatalog().categories[1];
+  await request("models/7", "PUT", buildModelPayload({ ...toModelEditor(model), category_id: zip.id }));
+  expect(publicConstructorCatalog().products.find(row => row.id === 7)?.categoryId).toBe(zip.id);
+  const updated = await request("model-categories/" + zip.id, "PUT", {
+    name: "Олимпийки", is_active: true, expected_version: 1,
+  });
+  expect(publicConstructorCatalog().categories[1].name).toBe("Олимпийки");
+  await request("model-categories/" + zip.id, "PUT", { ...updated, expected_version: updated.version, is_active: false });
+  expect(publicConstructorCatalog().categories.map(row => row.name)).toEqual(["Худи", "Футболки", "Лонгсливы"]);
+  expect(publicConstructorCatalog().products.map(row => row.id)).toEqual([6, 8]);
+  const db = database();
+  const original = readPresetDetail(await request("products/6"), 6);
+  await request("products/6/stock", "PUT", {
+    expected_version: original.version,
+    variants: original.variants.map(row => ({ id: row.id, stock_quantity: 2 })),
+  });
+  const old = await request("model-categories/1");
+  db.prepare("UPDATE production_assortment SET document=? WHERE kind=? AND id=1")
+    .run(JSON.stringify({ ...old, name: "Худи на молнии" }), "model-categories");
+  db.prepare("DELETE FROM production_assortment WHERE kind=? AND id>?").run("model-categories", zip.id);
+  db.prepare("UPDATE production_reference_sequence SET last_id=2 WHERE kind=?").run("seed");
+  const migrated = publicConstructorCatalog();
+  expect(migrated.categories.map(row => row.name)).toEqual(names);
+  expect(await request("model-categories/" + zip.id)).toMatchObject({ name: "Олимпийки", is_active: false });
+  expect(migrated.products[0].stock_quantity).toEqual(10);
+  expect(migrated.products.map(row => row.id)).toEqual([6, 8]);
+  expect(publicConstructorCatalog()).toEqual(migrated);
+});
+
+test("Цвет основы, привязанная ткань, фото и остатки переходят из админки в макет, заказ и цех", async () => {
+  const db = database();
+  const product = readPresetDetail(await request("products/6"), 6);
+  const createFabric = (name: string, code: string) => request("fabrics", "POST", {
+    name, code, color_hex: "#26364e", color_name: "Индиго", width_cm: 170, material_type: "Хлопок",
+    density_gsm: 330, minimum_stock_meters: 15, on_hand_meters: 23, currency: "RUB",
+    cost_per_kg: null, cost_per_meter: 1100, is_active: true,
+  });
+  const knit = await createFabric("Трикотаж", "FAB1");
+  const terry = await createFabric("Футер", "FAB2");
+  const upload = async (background: string) => {
+    const bytes = await sharp({ create: { width: 220, height: 220, channels: 3, background } }).png().toBuffer();
+    const form = new FormData();
+    form.append("file", new File([new Uint8Array(bytes)], "photo.png", { type: "image/png" }));
+    return request("media/public", "POST", form);
+  };
+  const front = await upload("#26364e"), back = await upload("#234051");
+  expect(() => constructorModelImage(String(front.id))).toThrow("не найдено");
+  const payload = {
+    expected_version: product.version,
+    variants: product.variants.map(row => ({ id: row.id, stock_quantity: row.stock_quantity })),
+    constructor_fabrics: [{ color: "Индиго", ids: [knit.id, terry.id] }],
+    new_color: { color: "indigo", front: front.url, back: back.url,
+      sizes: product.variants.map(row => ({ size: row.size, stock_quantity: row.size === "XS" ? 2 : 0 })),
+    },
+  };
+  await expect(request("products/6/stock", "PUT", {
+    ...payload, constructor_fabrics: [{ color: "Черный", ids: [knit.id] }],
+  })).rejects.toThrow("нужного цвета");
+  await expect(request("products/6/stock", "PUT", {
+    ...payload, new_color: { ...payload.new_color, front: "https://example.test/untrusted.jpg" },
+  })).rejects.toMatchObject({ status: 422 });
+  const saved = readPresetDetail(await request("products/6/stock", "PUT", payload), 6);
+  expect(saved.variants.length).toBe(10);
+  expect(() => constructorModelImage(String(front.id))).not.toThrow();
+  const base = publicConstructorCatalog().products[0];
+  expect(base.materials.filter(row => row.color === "Индиго").map(row => row.name)).toEqual(["Трикотаж", "Футер"]);
+  expect(JSON.stringify(base)).not.toContain("cost_per_meter");
+  expect(JSON.stringify(base)).not.toContain("FAB2");
+  const parsed = readConstructorProduct(base, base.id);
+  const images = constructorVariantImages(parsed, { size: "XS", color: "Индиго" });
+  expect(images).toEqual(["/api/constructor/model/" + front.id, "/api/constructor/model/" + back.id]);
+  const partner = signInVerifiedPartner(db, "catalog@example.test").partner;
+  const input = (selectedMaterialId: number) => constructorSaveSchema.parse({
+    requestId: randomUUID(), productId: 6, status: "draft", name: "Основа",
+    draft: { activeView: "front", canvasPixelSize: { width: 800, height: 800 }, modelBounds: { x: 80, y: 30, width: 640, height: 740 },
+      customization: {
+        kind: "constructor", selectedSize: "XS", selectedColor: "Индиго", selectedMaterialId,
+        material: { name: "Подмена", code: "FAKE" },
+        modelImages: { front: images[1], back: images[0] },
+        canvas: { widthCm: 80, heightCm: 80 }, garment: { widthCm: 64, heightCm: 74 }, decorations: [], totalPrice: 1,
+      } },
+  });
+  await expect(savePartnerConstructor(partner, input(0))).rejects.toThrow("Материал недоступен");
+  const result = await savePartnerConstructor(partner, input(terry.id));
+  const document = designDocument(result.revision);
+  expect(document.customization).toMatchObject({
+    material: { name: "Футер", code: "FAB2" }, selectedMaterialId: terry.id,
+    modelImages: { front: images[0], back: images[1] },
+  });
+  const studio = await renderSide(document, 6, "front", {}, true);
+  expect((await sharp(studio).metadata()).width).toBe(1024);
+  const item = db.prepare("SELECT * FROM partner_items WHERE id=?").get(result.item.id) as unknown as ItemRow;
+  expect(partnerProduct(item)).toMatchObject({ color: "indigo", stockBySize: { XS: 2 }, sizes: ["XS"] });
+  const orderId = randomUUID();
+  db.prepare("INSERT INTO orders (id,request_id,request_body,shopper_id,status,total) VALUES (?,?,?,?,?,?)")
+    .run(orderId, randomUUID(), "{}", "guest", "paid", 3900);
+  const line = db.prepare(`INSERT INTO order_items (order_id,model_id,name,image,color,size,inscription,quantity,price,
+    utm_source,utm_medium,utm_campaign,commission,constructor_design_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+    .run(orderId, item.model_id, item.name, "", item.color, item.size, "", 1, 3900, "", "", "", 0, result.revision);
+  const requestLine = { modelId: item.model_id, size: "XS", color: "indigo", quantity: 2, name: "Худи" };
+  expect(() => requireBatchStock([requestLine])).toThrow("Осталось 1");
+  expect(() => requireBatchStock([{ ...requestLine, color: "black", quantity: 10 }])).not.toThrow();
+  expect(publicConstructorCatalog().products[0].stock_quantity).toBe(51);
+  expect(partnerProduct(item)?.stockBySize?.XS).toBe(1);
+  db.prepare("UPDATE partner_items SET status=? WHERE id=?").run("published", item.id);
+  db.prepare("INSERT INTO publication_settings (item_id, description, edition, price) VALUES (?,?,?,?)")
+    .run(item.id, "Индиго", 8, 8200);
+  expect(storefrontBatch(partnerProduct(item)!)).toMatchObject({ remaining: 1, total: 8 });
+  const published = readCatalogAdminPage(await request("products?source=user"));
+  expect(published.items[0]).toMatchObject({ price: "8200", stock_quantity: 1, variant_count: 1 });
+  await freezePrintFiles(Number(line.lastInsertRowid));
+  const job = db.prepare("SELECT specification FROM order_artwork WHERE line_id=?").get(line.lastInsertRowid)!;
+  expect(JSON.parse(String(job.specification))).toMatchObject({ color: "indigo", material: { code: "FAB2", name: "Футер" } });
 });

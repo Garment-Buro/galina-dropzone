@@ -159,7 +159,7 @@ export function AdminProducts({ initialProduct }: { initialProduct?: number | 'n
                             <h3>{workspace === 'users' ? 'Публикации партнёров' : 'Garment Buro'}</h3>
                             <p className={styles.muted}>
                                 {workspace === 'users' ? 'Опубликованные вещи доступны только для просмотра.' :
-                                    'У трёх основ витрины можно менять остатки. Новые пресеты сохраняются только в производственном каталоге.'}
+                                    'У трёх основ витрины можно менять цвета, ткани и остатки. Новые пресеты сохраняются только в производственном каталоге.'}
                             </p>
                         </div>
                         {workspace === 'blanks' && (
@@ -303,8 +303,8 @@ export function AdminProducts({ initialProduct }: { initialProduct?: number | 'n
                                             className={styles.iconButton}
 
                                             onClick={() => void editProduct(product)}
-                                            aria-label={`${pilot ? "Изменить остатки" : "Изменить пресет"} ${product.title}`}
-                                            title={pilot ? "Изменить остатки" : "Изменить"}
+                                            aria-label={`${pilot ? "Изменить остатки, цвета и ткани" : "Изменить пресет"} ${product.title}`}
+                                            title={pilot ? "Изменить остатки, цвета и ткани" : "Изменить"}
                                         >
                                             <PiPencilSimple aria-hidden />
                                         </button>}

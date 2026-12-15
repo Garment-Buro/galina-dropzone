@@ -1,11 +1,15 @@
 import type { Product, FulfillmentStage, PurchaseSelection } from "./contracts";
 
+export type PublicationSettings = { name: string; description: string; edition: number; price: number };
+export const authorSamplePrice = (cost: number) => Math.round(cost * 0.9);
+
 export type PartnerRelease = {
   id:string; product:Product; revision:string; published:boolean; profileComplete:boolean;
+  settings?: PublicationSettings; cost?: number; samplePrice?: number;
   issue?:string; notes:string[]; sampleSelection:PurchaseSelection;
   sample?:{orderId:string;stage:FulfillmentStage;trackingNumber?:string;decision?:"approved"|"changes";comment?:string;plannedShipAt?:string};
   earlier?:string;
 };
 export type ReleaseAction = {revision:string} & (
-  {action:"rename";name:string} | {action:"approve"|"publish"} | {action:"changes";comment:string}
+  ({action:"settings"} & PublicationSettings) | {action:"rename";name:string} | {action:"approve"|"publish"} | {action:"changes";comment:string}
 );

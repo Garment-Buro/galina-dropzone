@@ -136,6 +136,7 @@ type BuildConstructorCustomizationOptions = {
     selectedModel: ClothingModel | null;
     selectedSize: string;
     selectedColor?: string;
+    selectedMaterialId?: number;
     selectedFit: GarmentFit | null;
     garmentDimensions: GarmentDimensions;
     placedItemsByView: PlacedItemsByView;
@@ -152,6 +153,7 @@ export const buildConstructorCustomization = ({
     selectedModel,
     selectedSize,
     selectedColor,
+    selectedMaterialId,
     selectedFit,
     garmentDimensions,
     placedItemsByView,
@@ -198,6 +200,7 @@ export const buildConstructorCustomization = ({
         kind: "constructor",
         selectedSize,
         ...(selectedColor !== undefined ? { selectedColor } : {}),
+        selectedMaterialId,
         modelImages: {
             front: frontImage || selectedModel.src,
             back: backImage || frontImage || selectedModel.src,

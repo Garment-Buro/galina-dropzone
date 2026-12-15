@@ -69,7 +69,7 @@ export function PartnerItemRelease({id}:{id:string}) {
   const orderSample = ()=>{
     try {
       router.push(startSample(release.sampleSelection,{
-        name:"Образец · "+product.name,price:product.price,image:product.image,color:product.color,
+        name:"Образец · "+product.name,price:release.samplePrice ?? product.price,image:product.image,color:product.color,
         inscription:product.textFields?.map(field=>field.example).join(" · ") || product.inscription,
       }));
     } catch { setError("Не удалось открыть корзину образца. Разреши хранение данных сайта."); }
@@ -124,7 +124,7 @@ export function PartnerItemRelease({id}:{id:string}) {
               <p>Проверь посадку и качество нанесения до публикации. Доставка рассчитывается отдельно.</p>
               {issue && <p role="alert">{issue}</p>}
               {release.notes.map((note,index)=><p key={index}>{note}</p>)}
-              <Button className={styles.orange} disabled={Boolean(issue || preview.busy || preview.error)} onClick={orderSample}>Заказать образец · {formatMoney(product.price)}</Button>
+              <Button className={styles.orange} disabled={Boolean(issue || preview.busy || preview.error)} onClick={orderSample}>Заказать образец · {formatMoney(release.samplePrice ?? product.price)}</Button>
             </> : changes ? <>
               <h3>Нужны правки</h3><p>{sample.comment}</p>
               <p>Запрос передан в поддержку. Для публикации исправленного дизайна понадобится новый образец.</p>

@@ -16,6 +16,11 @@ export function installPilotTables(db: DatabaseSync) {
       touched TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, front BLOB, back BLOB
     ) STRICT;
     CREATE INDEX IF NOT EXISTS renders_by_age ON design_renders(retained, touched);
+    CREATE TABLE IF NOT EXISTS publication_settings (
+      item_id TEXT PRIMARY KEY REFERENCES partner_items(id) ON DELETE CASCADE,
+      description TEXT NOT NULL, edition INTEGER NOT NULL CHECK(edition > 0),
+      price INTEGER NOT NULL CHECK(price > 0)
+    ) STRICT;
     CREATE TABLE IF NOT EXISTS sample_orders (
       order_id TEXT PRIMARY KEY REFERENCES orders(id), item_id TEXT NOT NULL REFERENCES partner_items(id),
       revision TEXT NOT NULL, decision TEXT CHECK (decision IN ('approved','changes')), comment TEXT, decided_at TEXT

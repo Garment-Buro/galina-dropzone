@@ -1,17 +1,20 @@
+import { publicationSchema } from "@/lib/gb-constructor/snapshot";
 import { sampleChangeTicket } from "./support";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import type { PartnerProfile, PurchaseSelection } from "@/lib/contracts";
-import type { PartnerRelease } from "@/lib/partner-release";
+import { authorSamplePrice, type PartnerRelease } from "@/lib/partner-release";
 import { printQuality } from "./design-layout";
 import { activeOrder } from "./batches";
 import { database,transaction } from "./db";
-import { designDocument,partnerProduct,type ItemRow } from "./products";
+import { currentConstructorDesign } from "./partner-constructor";
+import { designDocument,partnerProduct,publicationSettings,type ItemRow } from "./products";
 import { RequestError } from "./errors";
 import { validateFields } from "./design-render";
 
 const revision = z.string().min(1).max(64);
 export const releaseAction = z.discriminatedUnion("action",[
+  publicationSchema.extend({action:z.literal("settings"), revision}),
   z.object({action:z.literal("rename"),name:z.string().trim().min(1).max(80),revision}),
   z.object({action:z.literal("publish"),revision}),
   z.object({action:z.literal("approve"),revision}),
@@ -44,7 +47,12 @@ export function getRelease(owner:string,id:string,profileComplete:boolean):Partn
     WHERE s.item_id=? AND s.revision=? AND ${activeOrder} ORDER BY o.rowid DESC LIMIT 1`).get(id,revision) as PartnerRelease["sample"];
   const earlier = db.prepare(`SELECT s.order_id FROM sample_orders s JOIN orders o ON o.id=s.order_id
     WHERE s.item_id=? AND s.revision<>? ORDER BY o.rowid DESC LIMIT 1`).get(id,revision);
-  return {id,product,revision,published:item.status==="published",profileComplete,sample,
+  const cost = currentConstructorDesign(id)?.price;
+  const settings = cost !== undefined ? publicationSettings(id, cost) : undefined;
+  return {id,product,revision,cost,
+    settings: settings && { name: item.name, ...settings },
+    samplePrice: settings && cost !== undefined ? authorSamplePrice(cost) : product.price,
+    published:item.status==="published",profileComplete,sample,
     earlier:earlier?.order_id as string|undefined,
     sampleSelection:{kind:"product",slug:item.slug,size:item.size,sample:true,constructorDesignId:design},
     ...(design ? quality(design,Number(product.modelId.split("-").at(-1))) : {notes:[]}),
@@ -73,7 +81,13 @@ export function changeRelease(partner:PartnerProfile,id:string,input:z.infer<typ
       throw new RequestError("Опубликованную вещь нельзя изменять.",409);
     }
     const sample = current.sample;
-    if (input.action==="rename") {
+    if (input.action==="settings") {
+      if (current.cost === undefined || input.price < current.cost) throw new RequestError("Цена не может быть ниже стоимости производства.");
+      db.prepare("UPDATE partner_items SET name=?, updated_at=CURRENT_TIMESTAMP WHERE id=?").run(input.name, id);
+      db.prepare(`INSERT INTO publication_settings(item_id,description,edition,price) VALUES(?,?,?,?)
+        ON CONFLICT(item_id) DO UPDATE SET description=excluded.description,edition=excluded.edition,price=excluded.price`)
+        .run(id,input.description,input.edition,input.price);
+    } else if (input.action==="rename") {
       db.prepare("UPDATE partner_items SET name=?,updated_at=CURRENT_TIMESTAMP WHERE id=?").run(input.name,id);
     } else if (input.action==="publish") {
       if (!partner.profileComplete || !partner.verifiedEmail) throw new RequestError("Заполни данные партнёра.",403);

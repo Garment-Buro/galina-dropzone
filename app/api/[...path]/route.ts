@@ -1,3 +1,4 @@
+import { constructorModelImage, publicConstructorCatalog } from "@/lib/server/constructor-catalog";
 import { getRelease, changeRelease, releaseAction } from "@/lib/server/partner-release";
 import { freezeOrderImages } from "@/lib/server/design-previews";
 import { uploadCookie } from "@/lib/server/design-originals";
@@ -86,6 +87,8 @@ async function handle(request: NextRequest, context: RouteContext) {
     const key = `${method} ${endpoint}`;
 
     switch (key) {
+      case "GET constructor/catalog":
+        return json(publicConstructorCatalog());
       case "GET customer":
         return json({ customer: getCustomerAccount(getPartner(token)) });
       case "GET customer/orders":
@@ -220,6 +223,13 @@ async function handle(request: NextRequest, context: RouteContext) {
       const partner = requirePartner(token);
       return json(method==="GET" ? getRelease(partner.identityId,path[2],partner.profileComplete)
         : changeRelease(partner,path[2],await read(request,releaseAction)));
+    }
+    if (method === "GET" && path[0] === "constructor" && path[1] === "model" && path.length === 3) {
+      const file = constructorModelImage(path[2]);
+      return new Response(file.bytes, { headers: {
+        "Content-Type": file.contentType, "X-Content-Type-Options": "nosniff",
+        "Cache-Control": "public, max-age=31536000, immutable",
+      } });
     }
     if (method === "GET" && path[0] === "gb-preview" && path.length === 3 && (path[2] === "front" || path[2] === "back")) {
       return partnerConstructorPreview(path[1], path[2], getPartner(token)?.identityId ?? null);

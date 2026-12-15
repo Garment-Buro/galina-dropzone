@@ -1,9 +1,11 @@
+import { garmentColors } from "@/lib/contracts";
+import { buyerColor, fabricMatchesColor } from "@/lib/gb-constructor/colors";
 import { z } from "zod";
 import { employeeStations } from "@/lib/production/adminTypes";
 import { categorySlug } from "@/lib/production/categoryEditor";
 import { isDeepStrictEqual } from "node:util";
 import { isPilotModel } from "@/lib/production/pilotModels";
-import { withAvailability } from "./assortment-read";
+import { withAvailability } from "../batches";
 import { buildModelPayload, toModelEditor, MODEL_SIZE_LIMIT } from "@/lib/production/modelEditor";
 import { PRESET_VARIANT_LIMIT } from "@/lib/production/presetEditor";
 import { patternSlot } from "@/lib/production/patternDirectory";
@@ -139,7 +141,7 @@ function saveModel(input: unknown, key: { id: number; version: number }, staff: 
 }
 
 function saveProduct(input: unknown, key: { id: number; version: number }, staff: number) {
-  if (isPilotModel(key.id)) throw new RequestError("У пресета витрины можно менять только остатки.", 409);
+  if (isPilotModel(key.id)) throw new RequestError("Управляйте цветами, тканями и остатками основы через форму остатков.", 409);
   const data = parse(product, input);
   record("models", data.garment_model_id);
   if (data.category_id && !record("product-categories", data.category_id).is_active)
@@ -162,13 +164,20 @@ function saveProduct(input: unknown, key: { id: number; version: number }, staff
   return put("products", { ...data, ...key, variants, stock_quantity: total, reserved_quantity: 0, available_stock_quantity: total }, staff);
 }
 
-// A stock-only endpoint keeps price, public identity and variant mapping immutable.
-// The write transaction rechecks paid orders and live reservations after the dialog opens.
+const pilotImage = z.string().regex(/^\/api\/production\/admin\/assortment\/media\/public\/[1-9]\d{0,5}$/);
+// Existing pilot SKU IDs, colours, imagery, prices and size mappings stay immutable.
+// A new colour requires two real photos, a shop colour and explicit stock per size.
+// Recheck paid orders and live reservations after the administrator opens the dialog.
 export function savePilotStock(productId: number, input: unknown, staff: number) {
   if (!isPilotModel(productId)) throw new RequestError("Неизвестный пресет витрины.", 404);
   const current = record("products", productId);
   const data = parse(z.object({
     expected_version: id, variants: z.array(z.object({ id, stock_quantity: stock }).strict()).length(current.variants.length),
+    constructor_fabrics: z.array(z.object({ color: title, ids: z.array(id).max(100) })).max(garmentColors.length).optional(),
+    new_color: z.object({
+      color: title, front: pilotImage, back: pilotImage,
+      sizes: z.array(z.object({ size: title, stock_quantity: stock })).max(MODEL_SIZE_LIMIT),
+    }).strict().optional(),
   }).strict(), input);
   if (data.expected_version !== current.version) conflict();
   const live = withAvailability(current);
@@ -179,8 +188,46 @@ export function savePilotStock(productId: number, input: unknown, staff: number)
       conflict(`Для размера ${row.size} уже оплачено или зарезервировано ${live.variants[i].reserved_quantity} шт.`);
     return { ...row, stock_quantity: replacement.stock_quantity, available_stock_quantity: replacement.stock_quantity };
   });
+  const addition = data.new_color;
+  if (addition) {
+    const color = garmentColors.find(c => c.id === addition.color);
+    if (!color || variants.some(row => buyerColor(row.color_hex) === color.id))
+      throw new RequestError("Этот цвет уже добавлен или недоступен.");
+    if (addition.front === addition.back) throw new RequestError("Нужны два разных ракурса основы.");
+    const urls = [addition.front, addition.back].map(path => {
+      const mediaId = Number(path.split("/").at(-1));
+      checkMedia(mediaId);
+      return "/api/constructor/model/" + mediaId;
+    });
+    const grid = record("models", productId).sizes.filter(row => row.is_active);
+    if (grid.length !== addition.sizes.length) throw new RequestError("Укажите запас для каждого размера.");
+    for (const size of grid) {
+      const entry = addition.sizes.find(row => row.size === size.code);
+      if (!entry || !size.id) throw new RequestError("Проверьте размерную сетку нового цвета.");
+      variants.push({
+        id: nextId("variant"), sku: null, garment_size_id: size.id, fabric_id: null,
+        color: color.name, color_hex: color.hex, size: size.code,
+        stock_quantity: entry.stock_quantity, reserved_quantity: 0, available_stock_quantity: entry.stock_quantity,
+        width_cm: null, height_cm: null, preview_image: urls[0], images: urls.join(","),
+      });
+    }
+  }
+  const fabrics = data.constructor_fabrics ?? current.constructor_fabrics ?? [];
+  const colors = new Set(variants.map(row => row.color));
+  const configured = new Set<string>();
+  for (const { color, ids } of fabrics) {
+    if (!colors.has(color) || configured.has(color) || new Set(ids).size !== ids.length)
+      throw new RequestError("Проверьте цвета и список тканей.");
+    configured.add(color);
+    for (const id of ids) {
+      const fabric = record("fabrics", id);
+      if (!fabric.is_active || !fabricMatchesColor(fabric, color))
+        throw new RequestError("Выберите активную ткань нужного цвета.");
+    }
+  }
   const total = variants.reduce((sum, row) => sum + row.stock_quantity, 0);
   const saved = put("products", { ...current, version: current.version + 1, variants,
+    colors: [...colors].join(","), constructor_fabrics: fabrics.filter(row => row.ids.length),
     stock_quantity: total, available_stock_quantity: total }, staff);
   return withAvailability(saved);
 }

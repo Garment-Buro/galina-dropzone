@@ -71,6 +71,9 @@ export type ConstructorCustomization = {
     kind: "constructor";
     selectedSize: string;
     selectedColor?: string | null;
+    selectedMaterialId?: number;
+    /** Material name and code are frozen by the server, including for historical jobs. */
+    material?: { name: string; code: string };
     modelImages: Record<ModelView, string>;
     canvas: {
         widthCm: number;

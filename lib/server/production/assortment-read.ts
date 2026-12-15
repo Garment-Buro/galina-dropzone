@@ -1,12 +1,10 @@
 import { getModel } from "@/lib/catalog";
 import { constructorProduct } from "@/lib/gb-constructor/catalog";
-import { constructorPreview } from "@/lib/gb-constructor/snapshot";
+import { partnerProduct, type ItemRow } from "../products";
 import { coversHeightRange } from "@/lib/production/patternDirectory";
 import type { GarmentSize } from "@/lib/production/assortmentTypes";
 import { database } from "../db";
-import { productBatch, availableStock } from "../batches";
-import { buyerColor } from "../partner-constructor";
-import { isPilotModel } from "@/lib/production/pilotModels";
+import { storefrontBatch, withAvailability } from "../batches";
 import { RequestError } from "../errors";
 import { list, record, type Records } from "./assortment-store";
 
@@ -148,33 +146,22 @@ function directory(kind: string, params: Params): Row[] {
 // Partner designs remain controlled by the partner flow. The CRM gets a read-only
 // projection of published items and never sees drafts in its preset editor.
 function partnerProducts() {
-  const rows = database().prepare(`SELECT p.rowid AS id, p.name, p.slug, p.model_id, d.id AS design_id, d.product_id, d.price
-    FROM partner_items p LEFT JOIN partner_constructor_designs d ON d.item_id=p.id AND d.current=1
-    WHERE p.status='published'`).all();
-  return rows.map(row => {
-    const model = getModel(String(row.model_id));
-    const product = constructorProduct(Number(row.product_id));
-    return {
-      id: Number(row.id), version: 1, title: String(row.name), slug: row.slug, category_id: null, category_name: null,
-      garment_model_id: product?.id ?? null, garment_model_name: product?.title ?? model?.name ?? null,
-      preset_source: "user", price: String(row.price ?? model?.price ?? 0), old_price: null, is_active: true,
-      stock_quantity: productBatch(String(row.model_id))?.remaining ?? 0, variant_count: product?.variants.length ?? 1,
-      image_url: row.design_id ? constructorPreview(String(row.design_id)) : model?.image ?? null,
+  const rows = database().prepare(`SELECT rowid AS row_id, * FROM partner_items
+    WHERE status='published'`).all() as unknown as (ItemRow & { row_id: number })[];
+  return rows.flatMap(row => {
+    const product = partnerProduct(row);
+    if (!product) return [];
+    const model = getModel(row.model_id);
+    const base = constructorProduct(Number(/^garment-buro-(\d+)$/.exec(row.model_id)?.[1]));
+    return [{
+      id: row.row_id, version: 1, title: row.name, slug: row.slug, category_id: null, category_name: null,
+      garment_model_id: base?.id ?? null, garment_model_name: base?.title ?? model?.name ?? null,
+      preset_source: "user", price: String(product.price), old_price: null, is_active: true,
+      stock_quantity: storefrontBatch(product)?.remaining ?? 0, variant_count: product.sizes.length,
+      image_url: product.image,
       sku: null, tags: [], communities: [], community_count: 0,
-    };
+    }];
   });
-}
-
-// Do not persist dashboard totals. An expired hold can restore stock between
-// reads, without an administrative edit or a background job.
-export function withAvailability(product: Records["products"]): Records["products"] {
-  if (!isPilotModel(product.id)) return product;
-  const variants = product.variants.map(row => {
-    const available = availableStock(`garment-buro-${product.id}`, row.size!, buyerColor(row.color_hex), row.stock_quantity);
-    return { ...row, available_stock_quantity: available, reserved_quantity: row.stock_quantity - available };
-  });
-  const available = variants.reduce((sum, row) => sum + row.available_stock_quantity, 0);
-  return { ...product, variants, available_stock_quantity: available, reserved_quantity: product.stock_quantity - available };
 }
 
 function productRows(source: string | null) {

@@ -3,7 +3,8 @@ import { prepareRender } from "./design-previews";
 import { updateFulfillment } from "./fulfillment";
 import { buyerOrderEvents } from "./order-events";
 import { prepareUnits } from "./unit-spec";
-import { designDocument } from "./products";
+import { currentConstructorDesign } from "./partner-constructor";
+import { designDocument, publicationSettings } from "./products";
 import { createHash, randomUUID } from "node:crypto";
 import { getModel } from "@/lib/catalog";
 import { confirmDelivery } from "@/lib/server/cdek";
@@ -58,6 +59,7 @@ interface LineRow {
   id: number;
   order_id: string;
   product_slug: string | null;
+  partner_item_id: string | null;
   constructor_design_id: string | null;
   model_id: string;
   name: string;
@@ -273,6 +275,8 @@ function orderLine({ selection, quantity }: OrderInput["items"][number], shopper
   const fit = sample && product.constructorDesignId
     ? designDocument(product.constructorDesignId).customization.fit : selection.fit;
   const item = product.source === "partner" && !sample ? findPublishedItem(product.slug)! : null;
+  const cost = item && currentConstructorDesign(item.id)?.price;
+  const margin = item && cost != null && publicationSettings(item.id, cost) ? product.price - cost : undefined;
   let visit: VisitRow | undefined;
   if (selection.visitId) {
     visit = item && shopper ? database().prepare("SELECT * FROM visits WHERE id = ? AND item_id = ? AND shopper_id = ?")
@@ -285,12 +289,12 @@ function orderLine({ selection, quantity }: OrderInput["items"][number], shopper
     sample, fields:render ? JSON.stringify(render.fields) : null,
     productSlug: product.slug, constructorDesignId: product.constructorDesignId ?? null,
     name:(sample ? "Образец · " : "")+product.name,
-    image:render ? render[product.coverSide ?? "front"] : product.image, price: product.price,
+    image:render ? render[product.coverSide ?? "front"] : product.image, price: sample?.samplePrice ?? product.price,
     modelId: product.modelId, size: selection.size, color: customization?.color ?? product.color,
     inscription: render ? Object.values(render.fields).join(" · ") : lettering ? lettering.map(({ text }) => text).join(" · ") : product.inscription,
     lettering: lettering?.length && !render ? JSON.stringify(lettering) : null, fit: fit ? JSON.stringify(fit) : null, quantity,
     partnerId: item?.partner_id ?? null, itemId: item?.id ?? null, visitId: visit?.id ?? null,
-    linkId: visit?.link_id ?? null, commission: item ? Math.round(product.price * quantity * demoCommissionRate) : 0,
+    linkId: visit?.link_id ?? null, commission: item ? Math.round((margin ?? product.price * demoCommissionRate) * quantity) : 0,
   };
 }
 
@@ -378,7 +382,7 @@ export function payOrder(id: string, shopper?: string, buyerPartnerId?: string, 
         JOIN orders o ON b.order_id=o.id LEFT JOIN order_fulfillment f ON f.order_id=o.id
         WHERE a.order_id=? AND b.order_id<>a.order_id AND ${activeOrder}`).get(id))
       throw new RequestError("Другой образец этой версии уже в работе.",409);
-    requireBatchStock(lines.map(({ model_id, quantity, name,size,color }) => ({ modelId: model_id, quantity, name,size,color })),id);
+    requireBatchStock(lines.map(({ model_id, partner_item_id, quantity, name,size,color }) => ({ modelId: model_id, itemId: partner_item_id, quantity, name,size,color })),id);
     db.prepare("UPDATE orders SET status = 'paid', paid_at = CURRENT_TIMESTAMP WHERE id = ?").run(id);
     db.prepare(`
       INSERT INTO commissions (order_id, partner_id, amount)

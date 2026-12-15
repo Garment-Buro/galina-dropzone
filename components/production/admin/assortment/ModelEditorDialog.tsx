@@ -131,7 +131,7 @@ export function ModelEditorDialog({
                     {pilot ? (
                         <section className={styles.formSection}>
                             <h3>Размеры основы витрины</h3>
-                            <p className={styles.muted}>Мерки и цены закреплены за моделью. Остатки доступны в разделе «Пресеты».</p>
+                            <p className={styles.muted}>Категория определяет раздел в конструкторе. Без активной категории основа скрыта. Цвета, ткани и остатки доступны в разделе «Пресеты».</p>
                             {editor.sizes.map(size => <p key={size.code}>
                                 <strong>{size.code}</strong> · {size.base_width_cm} × {size.base_length_cm} см · {size.base_price} ₽
                             </p>)}

@@ -69,6 +69,7 @@ function details(row:Piece,index:number,isDemo:boolean):Unit {
   const cardFiles=refs.files.filter(f=>f.id<extraFileBase && f.card_id===card?.id);
   const instructions = [
     job.sample ? "Образец для автора" : "",job.comment,job.heightCm ? "Рост "+job.heightCm+" см" : "",
+    job.material ? "Ткань · "+job.material.name+" ("+job.material.code+")" : "",
     job.inscription ? "Надпись · "+job.inscription : "",
   ].filter(Boolean).join(" · ");
   const spec:Specification=frozen?.specification ?? {
@@ -102,7 +103,7 @@ function details(row:Piece,index:number,isDemo:boolean):Unit {
     specification_id:row.id,revision:1,stage_index,documents_confirmed:Boolean(row.confirmed),
     crm_status:row.lane,lane:row.lane,issue:row.issue,public_token:row.token,requires_dtf:Boolean(row.requires_dtf),
     dtf_due_at:row.deadline,checks:JSON.parse(row.checks),dtf_ready:Boolean(row.dtf),dtf_inserted:Boolean(row.inserted),blockers,
-    cutting:{pattern_code:spec.pattern_file_ids.length ? job.modelId+"-"+job.size : null,fabric:null,fabric_location:"",
+    cutting:{pattern_code:spec.pattern_file_ids.length ? job.modelId+"-"+job.size : null,fabric:job.material ? {...job.material,color} : null,fabric_location:"",
       back_width_cm:job.widthCm,garment_length_cm:job.garmentLengthCm,sleeve_variant:job.sleeveMode ?? "standard",has_dtf:Boolean(row.requires_dtf)}};
 }
 

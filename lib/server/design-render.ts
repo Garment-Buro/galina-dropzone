@@ -1,3 +1,4 @@
+import { constructorModelImage } from "./constructor-catalog";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { openSync, type Font } from "fontkit";
@@ -98,11 +99,15 @@ const studios:Record<number,{name:string;front:number[];back:number[]}> = {
 };
 
 export async function renderSide(draft:ConstructorDraftState,productId:number,side:ModelView,fields:Fields={},look=false, originals?:ReadonlyMap<string,Uint8Array>) {
-  const studio = look && studios[productId];
+  const modelImage = draft.customization.modelImages[side];
+  const libraryId = /^\/api\/constructor\/model\/(\d+)$/.exec(modelImage)?.[1];
+  // The three studio photos show black hoodies. Keep the actual SKU photograph
+  // for all other colours, including fitting previews.
+  const studio = look && !libraryId && studios[productId];
   const width = studio ? 768 : 1024, height = 1024;
   const [center,top,scale] = studio ? studio[side] : [512,side==="front"?358.4:327.68,1024];
-  const path = studio ? `gb-constructor/fitting/${studio.name}.png` : draft.customization.modelImages[side];
-  const base = sharp(asset(path));
+  const path = studio ? `gb-constructor/fitting/${studio.name}.png` : modelImage;
+  const base = sharp(libraryId ? constructorModelImage(libraryId).bytes : asset(path)).autoOrient();
   if (studio) base.extract({left:side==="front"?0:768,top:0,width,height});
   else base.resize(width,height,{fit:"contain",background:"white"});
   const pixels = await base.flatten({background:"white"}).toColourspace("srgb").removeAlpha().raw().toBuffer();
@@ -129,7 +134,7 @@ export async function renderSide(draft:ConstructorDraftState,productId:number,si
     // Warp along local fabric gradients. Mask the background and transfer light and fine fibre texture.
     for (let y=6;y<height-6;y++) for (let x=6;x<width-6;x++) {
       const i = y*width+x;
-      if (studios[productId] && folds[i]>100) continue;
+      if (studios[productId] && folds[i]>(libraryId ? 245 : 100)) continue;
       const dx = Math.round(Math.max(-4,Math.min(4,(folds[i+5]-folds[i-5])*.22)));
       const dy = Math.round(Math.max(-4,Math.min(4,(folds[i+width*5]-folds[i-width*5])*.23)));
       const pos = 4*(i+dx+width*dy);

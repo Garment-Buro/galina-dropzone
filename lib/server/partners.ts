@@ -15,7 +15,7 @@ import { constructorPreview } from "@/lib/gb-constructor/snapshot";
 import { currentConstructorDesign } from "@/lib/server/partner-constructor";
 import { getPartnerMetrics } from "@/lib/server/partner-metrics";
 import { verifyPartnerPassword } from "@/lib/server/passwords";
-import { itemLettering, type ItemRow } from "@/lib/server/products";
+import { designCoverSide, designDocument, publicationSettings, itemLettering, type ItemRow } from "@/lib/server/products";
 import { requireModel } from "@/lib/server/validation";
 
 export const sessionMaxAge = 60 * 60 * 24 * 30;
@@ -348,7 +348,9 @@ function serializeItem(row: ItemRow, links: PartnerLink[]): PartnerItem {
     id: row.id, slug: row.slug, name: row.name, status: row.status,
     modelId: row.model_id, color: row.color, size: row.size, inscription: row.inscription,
     lettering: itemLettering(row),
-    price: design?.price ?? model?.price ?? 0, image: design ? constructorPreview(design.id) : model?.image ?? "", links,
+    price: design ? publicationSettings(row.id, design.price)?.price ?? design.price : model?.price ?? 0,
+    image: design ? constructorPreview(design.id, designCoverSide(designDocument(design.id))) : model?.image ?? "",
+    links,
   };
 }
 
