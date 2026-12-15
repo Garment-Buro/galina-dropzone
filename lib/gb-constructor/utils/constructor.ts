@@ -1,3 +1,4 @@
+import { photoPath } from "../photos";
 import { constructorImageUrls, type ConstructorProduct } from "../product";
 
 import {
@@ -33,8 +34,6 @@ export const versionConstructorMedia = (src: string | null | undefined) => {
 };
 
 export const unique = (items: string[]) => Array.from(new Set(items.filter(Boolean)));
-
-export { readUploadedImage } from '../imageInput';
 
 export const chunkArray = <T,>(items: T[], size: number) => {
     const chunks: T[][] = [];
@@ -249,7 +248,7 @@ export const getCustomDecorationsFromCustomization = (
     customization: ConstructorCustomization | undefined,
     pixelsPerCm: PixelsPerCm = defaultPixelsPerCm,
 ): HardwareVariant[] => {
-    const customDecorations = customization?.decorations.filter(decoration => decoration.image.startsWith("data:image/")) || [];
+    const customDecorations = customization?.decorations.filter(decoration => decoration.originalId || decoration.image.startsWith("data:image/")) || [];
     const seenIds = new Set<string>();
 
     return customDecorations.flatMap((decoration): HardwareVariant[] => {
@@ -263,7 +262,7 @@ export const getCustomDecorationsFromCustomization = (
             id: decoration.variantId,
             categoryId: decoration.categoryId || "prints",
             name: decoration.name || "свой принт",
-            src: decoration.image,
+            src: decoration.originalId ? photoPath(decoration.originalId) : decoration.image,
             originalId: decoration.originalId,
             price,
             defaultWidth,

@@ -1,7 +1,7 @@
 import { getProductDimensions, getModelBounds, getFitRangeForSize } from "@/lib/gb-constructor/utils/constructor";
 import { claimOriginal, originalForSave } from "./design-originals";
 import { renderSide } from "./design-render";
-import sharp from "sharp";
+import { photoLimit, photoPath } from "@/lib/gb-constructor/photos";
 import { type GarmentColor, type PartnerProfile, type Size } from "@/lib/contracts";
 import { constructorProduct } from "@/lib/gb-constructor/catalog";
 import { DEFAULT_DECORATION_CATALOG } from "@/lib/gb-constructor/config/defaultDecorations";
@@ -101,10 +101,15 @@ export async function savePartnerConstructor(partner: PartnerProfile, input: Con
         customization.canvas = {widthCm:80,heightCm:80};
         customization.geometry = {canvasPixelSize:draft.canvasPixelSize,modelBounds:box};
     }
-    const normalized = new Map<string,string>();
+    const originals = new Map<string, Uint8Array>();
+    const photos = new Set<string>();
     for (const decoration of customization.decorations) {
         const preset = presets.get(decoration.variantId);
         if (!preset) decoration.categoryId = 'prints';
+        if (!preset && !decoration.text) {
+            photos.add(decoration.originalId ?? decoration.image);
+            if (photos.size > photoLimit) throw new RequestError("В макете доступно до пяти своих изображений.");
+        }
         if (preset) {
             if (decoration.originalId || decoration.text) throw new RequestError("Проверьте источник украшения.");
             decoration.originalWidth = preset.defaultWidth;
@@ -113,14 +118,11 @@ export async function savePartnerConstructor(partner: PartnerProfile, input: Con
             decoration.categoryId = preset.categoryId;
         } else if (decoration.originalId) {
             if (decoration.text) throw new RequestError("Некорректный тип слоя.");
-            const original = originalForSave(decoration.originalId,owner,uploader);
-            if (!normalized.has(original.id)) {
-                if (normalized.size >= 5) throw new RequestError("В макете доступно до пяти своих изображений.");
-                const small = await sharp(original.bytes).autoOrient().resize(960,960,{fit:"inside",withoutEnlargement:true})
-                    .webp({quality:90}).toBuffer();
-                normalized.set(original.id,`data:image/webp;base64,${small.toString("base64")}`);
+            if (!originals.has(decoration.originalId)) {
+                const original = await originalForSave(decoration.originalId, owner, uploader);
+                originals.set(original.id, original.bytes);
             }
-            decoration.image = normalized.get(original.id)!;
+            decoration.image = photoPath(decoration.originalId);
         } else if (!decoration.image.startsWith("data:image/")) {
             throw new RequestError("Загрузите файл для пользовательского украшения.");
         }
@@ -136,12 +138,12 @@ export async function savePartnerConstructor(partner: PartnerProfile, input: Con
     const color = buyerColor(variant.color_hex);
     const modelId = `garment-buro-${productId}`;
     const slug = existing ? existing.slug : `item-${id}`;
-    const previews = {front: await renderSide(draft,productId,"front"), back: await renderSide(draft,productId,"back")};
+    const previews = {front: await renderSide(draft, productId, "front", {}, false, originals), back: await renderSide(draft, productId, "back", {}, false, originals)};
 
     return transaction((db) => {
         const replay = existingResult();
         if (replay) return replay;
-        for (const originalId of normalized.keys()) claimOriginal(db,originalId,owner,uploader);
+        for (const originalId of originals.keys()) claimOriginal(db,originalId,owner,uploader);
         if (existing) {
             const current = currentConstructorDesign(id);
             if (!current || current.status === "published" || current.id !== input.previousRevision) {

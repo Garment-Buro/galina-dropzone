@@ -25,6 +25,7 @@
     "jsqr": "^1.4.0",
     "leaflet": "^1.9.4",
     "lucide-react": "^0.577.0",
+    "minio": "^8.0.7",
     "next": "16.4.6",
     "nodemailer": "^10.6.5",
     "pdfkit": "^0.21.0",

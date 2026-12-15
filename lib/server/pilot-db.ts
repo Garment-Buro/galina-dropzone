@@ -55,6 +55,14 @@ export function installPilotTables(db: DatabaseSync) {
     CREATE TRIGGER IF NOT EXISTS freeze_specification BEFORE UPDATE OF specification ON production_units
     BEGIN SELECT RAISE(ABORT,'Specification is immutable'); END;
   `);
+  const originals = db.prepare("PRAGMA table_info(design_originals)").all();
+  if (!originals.some(column => column.name === "object_key")) {
+    db.exec(`
+      ALTER TABLE design_originals ADD COLUMN object_key TEXT;
+      ALTER TABLE design_originals ADD COLUMN byte_size INTEGER;
+      ALTER TABLE design_originals ADD COLUMN visible INTEGER NOT NULL DEFAULT 1;
+    `);
+  }
   installOrderEvents(db);
   const columns = db.prepare("PRAGMA table_info(order_items)").all();
   if (!columns.some(column => column.name === "design_fields")) db.exec("ALTER TABLE order_items ADD COLUMN design_fields TEXT");

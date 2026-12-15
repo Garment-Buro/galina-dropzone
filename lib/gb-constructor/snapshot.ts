@@ -9,6 +9,7 @@ const dimensions = z.object({ width: dimension, height: dimension });
 const bounds = dimensions.extend({ x: point, y: point });
 const centimeters = z.number().positive().max(1000);
 const vanillaImage = z.string().regex(/^\/gb-constructor\/(models|decorations)\/[a-zA-Z0-9_/.-]+\.(?:png|webp|jpe?g)$/).max(160);
+const photo = z.string().regex(/^\/api\/design\/photos\/[a-f0-9-]{36}$/);
 const raster = z.string().max(2_000_000).regex(/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/);
 const view = z.enum(["front", "back"]);
 const views = z.object({ front: vanillaImage, back: vanillaImage });
@@ -20,7 +21,7 @@ const decoration = z.object({
     view,
     name: z.string().max(200),
     price: z.number().min(0).max(100000),
-    image: z.union([vanillaImage, raster]),
+    image: z.union([vanillaImage, raster, photo]),
     originalId: z.uuid().optional(),
     originalWidth: dimension.optional(),
     originalHeight: dimension.optional(),

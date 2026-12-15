@@ -122,7 +122,7 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
     const showFonts = tourTarget ? ["fonts", "customer"].includes(tourTarget) : controller.textRail;
     const details = measure ? placedItemDetails.find(({ item }) => item.uid === selectedItemUid) : undefined;
     const dimensions = details && `${formatCm(details.widthCm)} × ${formatCm(details.heightCm)}`;
-    const notice = saving ? "Сохраняем черновик…" : saveNotice ?? (saved
+    const notice = controller.uploadingPhotos ? "Загружаем фото…" : saving ? "Сохраняем черновик…" : saveNotice ?? (saved
         ? dimensions ? `Сохранено · ${dimensions}` : "Черновик сохранён."
         : dimensions ?? (measure ? "Сетка в сантиметрах от центра" : item ? "Есть несохранённые изменения." : null));
     const fontCards = <TextOptionCards
@@ -446,13 +446,13 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
 
                         <div className={styles.panelActions} data-tour="save">
                             <button ref={saveTrigger} type="button" onClick={() => void handleSaveDraft()}
-                                disabled={!product || saving || !controller.selectionAvailable} aria-haspopup={guest ? "dialog" : undefined}>
+                                disabled={!product || saving || controller.uploadingPhotos || !controller.selectionAvailable} aria-haspopup={guest ? "dialog" : undefined}>
                                 СОХРАНИТЬ
                             </button>
                             {!isPanelExpanded && <>
                                 <span aria-hidden="true" className={styles.actionsDivider} />
                                 <button type="button" onClick={handlePanelPrimaryAction}
-                                    disabled={saving}>
+                                    disabled={saving || controller.uploadingPhotos}>
                                     ДАЛЕЕ
                                 </button>
                             </>}

@@ -1,9 +1,10 @@
 import { SIZE_FIT_RANGES } from "@/lib/gb-constructor/constants";
 import { randomUUID } from "node:crypto";
+import sharp from "sharp";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { sizes } from "@/lib/contracts";
-import { uploadCookie, uploadArtwork } from "@/lib/server/design-originals";
+import { uploadCookie, uploadArtwork, photoGallery, originalForSave } from "@/lib/server/design-originals";
 import { prepareRender, resolveRender } from "@/lib/server/design-previews";
 import { getPartner, partnerSessionCookie } from "@/lib/server/partners";
 import { getPublicProduct, partnerProduct, type ItemRow } from "@/lib/server/products";
@@ -24,15 +25,28 @@ async function handle(request:NextRequest, context:{params:Promise<{path:string[
   try {
     const {path} = await context.params;
     const owner = getPartner(request.cookies.get(partnerSessionCookie)?.value)?.identityId;
+    const uploader = z.uuid().safeParse(request.cookies.get(uploadCookie)?.value).data;
+    if (request.method === "GET" && path[0] === "photos" && path.length === 2) {
+      const photo = await originalForSave(path[1], owner, uploader);
+      const thumbnail = request.nextUrl.searchParams.has("thumbnail");
+      const bytes = thumbnail ? await sharp(photo.bytes).autoOrient().resize(180, 180, { fit: "inside", withoutEnlargement: true })
+        .webp({ quality: 90 }).toBuffer() : photo.bytes;
+      return new Response(new Uint8Array(bytes), { headers: {
+        "Content-Type": thumbnail ? "image/webp" : "image/" + photo.format,
+        "Cache-Control": "private, no-store",
+        "Cross-Origin-Resource-Policy": "same-origin",
+        "X-Content-Type-Options": "nosniff",
+      } });
+    }
     if (request.method==="POST") {
       if (request.headers.has("origin") && request.headers.get("origin")!==new URL(origin).origin) throw new RequestError("Неверный источник.",403);
-      const uploader = z.uuid().safeParse(request.cookies.get(uploadCookie)?.value).data;
       if (path[0]==="session") {
-        const response=json({ok:true});
-        if (!uploader) response.cookies.set(uploadCookie,randomUUID(),{httpOnly:true,secure:origin.startsWith("https:"),sameSite:"lax",path:"/",maxAge:7*86400});
+        const session = uploader ?? randomUUID();
+        const response=json({ok:true, photos: photoGallery(session, owner)});
+        if (!uploader) response.cookies.set(uploadCookie,session,{httpOnly:true,secure:origin.startsWith("https:"),sameSite:"lax",path:"/",maxAge:7*86400});
         return response;
       }
-      if (path[0]==="original" && uploader) return json(await uploadArtwork(request,uploader),201);
+      if (path[0]==="original" && uploader) return json(await uploadArtwork(request,uploader,owner),201);
       if (path[0]==="preview") {
         if (Number(request.headers.get("content-length"))>64000) throw new RequestError("Слишком длинное значение.",413);
         const parsed = schema.safeParse(await request.json().catch(()=>null));

@@ -6,6 +6,7 @@ import type { ConstructorDecoration, ConstructorDraftState, ModelView, TextDecor
 import { DEFAULT_DECORATION_CATALOG } from "@/lib/gb-constructor/config/defaultDecorations";
 import { RequestError } from "./errors";
 import { readOriginal } from "./design-originals";
+import { photoMaxPixels } from "@/lib/gb-constructor/photos";
 
 export type Fields = Record<string,string>;
 const fonts = new Map<string,Font>();
@@ -63,22 +64,22 @@ export function validateFields(draft:ConstructorDraftState,values:Fields={},allo
   return fields;
 }
 
-export async function layerBytes(layer:ConstructorDecoration, preview=false) {
+export async function layerBytes(layer:ConstructorDecoration) {
   const preset = presets.get(layer.variantId);
   if (preset) return readFile(asset(preset.src));
-  if (!preview && layer.originalId) return Buffer.from(readOriginal(layer.originalId).bytes);
+  if (layer.originalId) return Buffer.from((await readOriginal(layer.originalId)).bytes);
   if (!layer.image.startsWith("data:image/")) throw new RequestError("Отсутствует исходник слоя.");
   return Buffer.from(layer.image.slice(layer.image.indexOf(",")+1),"base64");
 }
 
 // Use an embedded, orientation-corrected raster or vector curves, never a remote URL.
-export async function layerDrawing(layer:ConstructorDecoration, fields:Fields, preview:boolean) {
+export async function layerDrawing(layer:ConstructorDecoration, fields:Fields, preview:boolean, authorizedBytes?:Uint8Array) {
   if (layer.text) {
     const drawing = outline(layer.text,layer.text.editable ? fields[layer.uid] ?? layer.text.content : layer.text.content);
     return {width:drawing.width,height:drawing.height,svg:drawing.paths};
   }
-  const bytes = await layerBytes(layer,preview);
-  const img = sharp(bytes,{limitInputPixels:16_777_216}).autoOrient();
+  const bytes = authorizedBytes ?? await layerBytes(layer);
+  const img = sharp(bytes,{limitInputPixels:photoMaxPixels}).autoOrient();
   if (preview) img.resize(900,900,{fit:"inside",withoutEnlargement:true});
   const {data,info:{width,height}} = await img.png().toBuffer({resolveWithObject:true});
   return {width,height,svg:`<image width="${width}" height="${height}" href="data:image/png;base64,${data.toString("base64")}"/>`};
@@ -96,7 +97,7 @@ const studios:Record<number,{name:string;front:number[];back:number[]}> = {
   8:{name:"slim",front:[391,373,555],back:[389,361,575]},
 };
 
-export async function renderSide(draft:ConstructorDraftState,productId:number,side:ModelView,fields:Fields={},look=false) {
+export async function renderSide(draft:ConstructorDraftState,productId:number,side:ModelView,fields:Fields={},look=false, originals?:ReadonlyMap<string,Uint8Array>) {
   const studio = look && studios[productId];
   const width = studio ? 768 : 1024, height = 1024;
   const [center,top,scale] = studio ? studio[side] : [512,side==="front"?358.4:327.68,1024];
@@ -114,7 +115,7 @@ export async function renderSide(draft:ConstructorDraftState,productId:number,si
   for (const layer of draft.customization.decorations) {
     if (layer.view!==side) continue;
     const key = layer.text ? "type:"+layer.uid : layer.originalId ?? (presets.has(layer.variantId) ? layer.variantId : "upload:"+layer.uid);
-    const drawing = sources.get(key) ?? await layerDrawing(layer,fields,true);
+    const drawing = sources.get(key) ?? await layerDrawing(layer,fields,true, layer.originalId ? originals?.get(layer.originalId) : undefined);
     sources.set(key,drawing);
     const w = (layer.originalWidth ?? 50)*layer.scale*scale/edge;
     const h = (layer.originalHeight ?? layer.originalWidth ?? 50)*layer.scale*scale/edge;

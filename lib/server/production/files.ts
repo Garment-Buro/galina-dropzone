@@ -41,7 +41,7 @@ export async function jobFile(staff:Staff,unitId:number,path:string[]) {
   if (operation==="original") {
     const originalId=job.layers.find(l=>l.uid===path[1])?.originalId;
     if (!originalId) throw missing();
-    const source=readOriginal(originalId);
+    const source=await readOriginal(originalId);
     return result(source.bytes,"image/"+source.format,`unit-${unitId}-${source.sha.slice(0,12)}.${source.format}`);
   }
   throw missing();

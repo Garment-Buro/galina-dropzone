@@ -19,8 +19,10 @@ import type {
 } from "@/lib/gb-constructor/types";
 import {
     buildConstructorCustomization, getHardwareSizePx, getCustomDecorationsFromCustomization,
-    getHardwareScaleLimits, getPlacedItemsFromCustomization, readUploadedImage, resolveConstructorGeometry,
+    getHardwareScaleLimits, getPlacedItemsFromCustomization, resolveConstructorGeometry,
 } from "@/lib/gb-constructor/utils/constructor";
+import { asPrint, numbered, openPhotoSession, restoredGallery, uploadPhoto } from "@/lib/gb-constructor/imageInput";
+import { photoLimit, type Photo } from "@/lib/gb-constructor/photos";
 import { constructorSelectionStock } from "@/lib/gb-constructor/selection";
 import { DEFAULT_TEXT_DECORATION } from "@/lib/gb-constructor/utils/textDecoration";
 
@@ -84,6 +86,7 @@ export const useConstructorPageController = ({ restored, guestDraft, guest: init
     const nextCustomDecorationIdRef = useRef(Math.max(0, ...customDecorations.map(({ id }) => Number(id.replace(/^custom_/, "")) || 0)));
     const imageInputLifetime = useRef<AbortController | null>(null);
     const readingImages = useRef(false);
+    const [uploadingPhotos, setUploadingPhotos] = useState(false);
     const {
         product, selectedSize, selectedColor, selectionAvailable, selectedFit,
         isSizeModalOpen, setIsSizeModalOpen, handleSaveFit: saveProductFit,
@@ -124,8 +127,16 @@ export const useConstructorPageController = ({ restored, guestDraft, guest: init
     useEffect(() => {
         const lifetime = new AbortController();
         imageInputLifetime.current = lifetime;
+        void openPhotoSession().then(photos => {
+            if (lifetime.signal.aborted || readingImages.current) return;
+            setCustomDecorations(current => [
+                ...current.filter(variant => variant.text), ...restoredGallery(current, photos),
+            ]);
+        }).catch(() => {
+            if (!lifetime.signal.aborted) setSaveNotice("Не удалось открыть галерею фото.");
+        });
         return () => lifetime.abort();
-    }, []);
+    }, [guest]);
 
     const {
         frontImage,
@@ -289,56 +300,48 @@ export const useConstructorPageController = ({ restored, guestDraft, guest: init
 
     const handleUploadDecoration = async (event: React.ChangeEvent<HTMLInputElement>) => {
         const signal = imageInputLifetime.current?.signal;
-        if (!signal || signal.aborted || readingImages.current) return;
-        const files = Array.from(event.target.files || []);
-        if (files.length === 0) return;
-
-        const freeSlots = Math.max(0, 5 - customDecorations.filter((decoration) => !decoration.text).length);
-        if (freeSlots === 0) {
-            event.target.value = "";
-            return;
-        }
-
-        if (!canUploadCustomDecoration) {
-            event.target.value = "";
-            return;
-        }
-
-        const input = event.target;
+        const files = Array.from(event.target.files ?? []);
+        event.target.value = "";
+        if (!signal || signal.aborted || readingImages.current || !files.length || !canUploadCustomDecoration) return;
         readingImages.current = true;
+        setUploadingPhotos(true);
+        setSaveNotice(null);
         try {
-            const uploadedImages = await Promise.all(files.slice(0, freeSlots).map((file) => readUploadedImage(file, signal)));
-            if (signal.aborted) return;
-            const nextDecorations = uploadedImages.map(({ src, width, height, originalId }, index): HardwareVariant => {
-                const longSide = Math.max(width, height) || 1;
-                const previewLongSide = 72;
-                const defaultWidth = Math.max(24, Math.round((width / longSide) * previewLongSide));
-                const defaultHeight = Math.max(24, Math.round((height / longSide) * previewLongSide));
-                nextCustomDecorationIdRef.current += 1;
-
-                return {
-                    id: `custom_${nextCustomDecorationIdRef.current}`,
-                    categoryId: selectedCategory,
-                    name: String(customDecorations.length + index + 1).padStart(3, "0"),
-                    originalId,
-                    src,
-                    price: 0,
-                    defaultWidth,
-                    defaultHeight,
-                    minSizeMm: 10,
-                    maxSizeMm: 300,
-                    isCustom: true,
-                };
-            });
-
-            setSaveNotice(null);
-            setCustomDecorations((prev) => [...prev, ...nextDecorations]);
-            setAreDecorationCaptionsVisible(true);
+            const gallery = await openPhotoSession();
+            // Another tab can have evicted gallery entries since this page opened.
+            const placed = new Set([...placedItemsByView.front, ...placedItemsByView.back].map(item => item.variantId));
+            let photos = restoredGallery(customDecorations.filter(print => placed.has(print.id)), gallery);
+            const errors: string[] = [];
+            // Serialize additions so the oldest photo is predictable even for a
+            // multi-file selection. A failed transfer never evicts another photo.
+            for (const file of files) {
+                if (signal.aborted) return;
+                let photo: Photo;
+                try {
+                    photo = await uploadPhoto(file, signal);
+                } catch (error) {
+                    if (signal.aborted) return;
+                    errors.push(errorMessage(error));
+                    continue;
+                }
+                if (signal.aborted) return;
+                const removed = photos.length >= photoLimit ? photos[0] : undefined;
+                if (removed) {
+                    const keep = (item: PlacedHardware) => item.variantId !== removed.id;
+                    setPlacedItemsByView(current => ({ front: current.front.filter(keep), back: current.back.filter(keep) }));
+                    setSelectedItemUid(current => placedItems.some(item => item.uid === current && !keep(item)) ? null : current);
+                }
+                photos = numbered([...photos, asPrint(photo)].slice(-photoLimit));
+                const nextPhotos = photos;
+                setCustomDecorations(current => [...current.filter(variant => variant.text), ...nextPhotos]);
+                setAreDecorationCaptionsVisible(true);
+            }
+            if (errors.length) setSaveNotice(errors.length === 1 ? errors[0] : `Не загружено фото: ${errors.length}. ${errors[0]}`);
         } catch (error) {
-            if (!signal.aborted) setSaveNotice(error instanceof Error ? error.message : "Не удалось прочитать изображение.");
+            if (!signal.aborted) setSaveNotice(errorMessage(error));
         } finally {
             readingImages.current = false;
-            input.value = "";
+            setUploadingPhotos(false);
         }
     };
 
@@ -459,7 +462,7 @@ export const useConstructorPageController = ({ restored, guestDraft, guest: init
     };
 
     const handleSaveDraft = async () => {
-        if (!selectedModel || !product || !selectionAvailable || savePending.current || loginDraft) return;
+        if (!selectedModel || !product || !selectionAvailable || savePending.current || loginDraft || uploadingPhotos) return;
         const customization = getConstructorCustomization();
         if (!customization) return;
         const payload = {
@@ -591,6 +594,7 @@ export const useConstructorPageController = ({ restored, guestDraft, guest: init
         setSelectedCategory,
         uploadInputRef,
         handleUploadDecoration,
+        uploadingPhotos,
         decorationViewportHeight,
         decorationsScrollerRef,
         revealDecorationCaptionsFromScroll,

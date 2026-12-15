@@ -1,7 +1,25 @@
 name: galina-dropzone
 
 services:
+  minio:
+    build: ./deploy/minio
+    restart: unless-stopped
+    environment:
+      MINIO_ROOT_USER: "${DROPZONE_MINIO_ACCESS_KEY:-dropzone}"
+      MINIO_ROOT_PASSWORD: "${DROPZONE_MINIO_SECRET_KEY:?Generate DROPZONE_MINIO_SECRET_KEY in .env as described in DEPLOY.md}"
+      MINIO_BROWSER: "off"
+    volumes:
+      - originals:/data
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9000/minio/health/ready"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+
   app:
+    depends_on:
+      minio:
+        condition: service_healthy
     build:
       context: .
       args:
@@ -12,6 +30,10 @@ services:
       - path: .env.checkout
         required: false
     environment:
+      DROPZONE_MINIO_ENDPOINT: "http://minio:9000"
+      DROPZONE_MINIO_ACCESS_KEY: "${DROPZONE_MINIO_ACCESS_KEY:-dropzone}"
+      DROPZONE_MINIO_SECRET_KEY: "${DROPZONE_MINIO_SECRET_KEY}"
+      DROPZONE_MINIO_BUCKET: "dropzone-artwork"
       DROPZONE_PUBLIC_ORIGIN: "${DROPZONE_PUBLIC_ORIGIN:-}"
       DROPZONE_SMTP_URL: "${DROPZONE_SMTP_URL:-}"
       DROPZONE_EMAIL_CODE_SECRET: "${DROPZONE_EMAIL_CODE_SECRET:-}"
@@ -31,4 +53,5 @@ services:
       start_period: 10s
 
 volumes:
+  originals:
   data:

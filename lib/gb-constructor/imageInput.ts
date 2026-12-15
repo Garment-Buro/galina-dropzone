@@ -1,104 +1,51 @@
-import type { UploadedImage } from "./types";
-const PROJECT_IMAGE_MAX_BYTES = 8 * 1024 * 1024;
+import { photoLimit, photoMaxBytes, photoPath, type Photo } from "./photos";
+import type { HardwareVariant } from "./types";
 
 export const CONSTRUCTOR_IMAGE_ACCEPT = "image/jpeg,image/png,image/webp";
+const sizeError = "Выберите JPEG, PNG или WebP размером до 15 МБ.";
 
-// The HttpOnly upload session survives guest → account sign-in. Concurrent files share its creation.
-let preparing: Promise<Response> | undefined;
-async function preserveOriginal(file:File,signal?:AbortSignal):Promise<string> {
-  const session = await (preparing ??= fetch("/api/design/session",{method:"POST"}).finally(()=>{ preparing=undefined; }));
-  if (!session.ok) throw new Error("Не удалось начать загрузку.");
-  const response = await fetch("/api/design/original",{method:"POST",body:file,signal});
-  const data = await response.json().catch(()=>null);
-  if (!response.ok || !data?.originalId) throw new Error(data?.error ?? "Не удалось сохранить оригинал изображения.");
-  return data.originalId;
+// The HttpOnly session also binds guest uploads across sign-in. Share the
+// in-flight request so React remounts cannot issue competing guest cookies.
+let preparing: Promise<Photo[]> | undefined;
+export function openPhotoSession() {
+  return preparing ??= fetch("/api/design/session", { method: "POST" }).then(async response => {
+    if (!response.ok) throw new Error("Не удалось открыть галерею. Попробуйте ещё раз.");
+    return (await response.json()).photos as Photo[];
+  }).finally(() => { preparing = undefined; });
 }
 
-/** Local input owns both browser resources until completion or editor cancellation. */
-export function readUploadedImage(
-  file: File,
-  signal?: AbortSignal,
-): Promise<UploadedImage> {
-  return new Promise((resolve, reject) => {
-    if (
-      !CONSTRUCTOR_IMAGE_ACCEPT.split(",").includes(file.type) ||
-      file.size > PROJECT_IMAGE_MAX_BYTES ||
-      file.size === 0
-    ) {
-      reject(new RangeError("Выберите JPEG, PNG или WebP размером до 8 МБ."));
-      return;
-    }
-    if (signal?.aborted) {
-      reject(signal.reason);
-      return;
-    }
-    const reader = new FileReader();
-    let image: HTMLImageElement | null = null,
-      settled = false,
-      readComplete = false;
-    const finish = (error: unknown, result?: UploadedImage) => {
-      if (settled) return;
-      settled = true;
-      signal?.removeEventListener("abort", abort);
-      reader.onload = null;
-      reader.onerror = null;
-      reader.onabort = null;
-      if (image) {
-        image.onload = null;
-        image.onerror = null;
-        if (error) image.src = "";
-      }
-      if (error) {
-        if (!readComplete) reader.abort();
-        reject(error);
-      } else resolve(result!);
-    };
-    const abort = () =>
-      finish(signal?.reason ?? new DOMException("Canceled", "AbortError"));
-    signal?.addEventListener("abort", abort, { once: true });
-    reader.onload = () => {
-      if (settled) return;
-      readComplete = true;
-      const src = String(reader.result || "");
-      image = new Image();
-      image.onload = () => {
-        if (settled) return;
-        const width = image!.naturalWidth,
-          height = image!.naturalHeight;
-        if (
-          width < 1 ||
-          height < 1 ||
-          width > 8192 ||
-          height > 8192 ||
-          width * height > 16_777_216
-        ) {
-          finish(
-            new RangeError(
-              "Изображение должно быть не больше 8192 пикселей по стороне и 16 мегапикселей.",
-            ),
-          );
-          return;
-        }
-        // Preserve the uploaded aspect ratio and transparency in the DropZone draft.
-        const factor = Math.min(1, 960 / Math.max(width, height));
-        const canvas = document.createElement("canvas");
-        canvas.width = Math.max(1, Math.round(width * factor));
-        canvas.height = Math.max(1, Math.round(height * factor));
-        const context = canvas.getContext("2d");
-        if (!context) { finish(new Error("Не удалось подготовить изображение.")); return; }
-        context.drawImage(image!, 0, 0, canvas.width, canvas.height);
-        const preview = canvas.toDataURL("image/webp", .9);
-        void preserveOriginal(file,signal).then(originalId=>finish(null,{src:preview,width,height,originalId}),finish);
-      };
-      image.onerror = () =>
-        finish(
-          new Error("Не удалось прочитать изображение. Выберите другой файл."),
-        );
-      image.src = src;
-    };
-    reader.onerror = () =>
-      finish(reader.error ?? new Error("Не удалось прочитать файл."));
-    reader.onabort = () => finish(new DOMException("Canceled", "AbortError"));
-    reader.readAsDataURL(file);
-  });
+export async function uploadPhoto(file: File, signal: AbortSignal): Promise<Photo> {
+  if (!CONSTRUCTOR_IMAGE_ACCEPT.split(",").includes(file.type) || !file.size || file.size > photoMaxBytes) {
+    throw new RangeError(sizeError);
+  }
+  // Send the original once. Never compress it via canvas or embed it in a draft.
+  const response = await fetch("/api/design/original", { method: "POST", body: file, signal });
+  const result = await response.json().catch(() => null);
+  if (!response.ok || !result?.originalId) {
+    throw new Error(result?.error ?? (response.status === 413 ? sizeError : "Не удалось загрузить фото. Попробуйте ещё раз."));
+  }
+  return result;
+}
+
+export function asPrint({ originalId, width, height }: Photo): HardwareVariant {
+  const scale = 72 / Math.max(width, height);
+  return {
+    id: "photo_" + originalId, categoryId: "prints", name: "Фото", originalId,
+    src: photoPath(originalId), price: 0, defaultWidth: width * scale, defaultHeight: height * scale,
+    minSizeMm: 10, maxSizeMm: 300, isCustom: true,
+  };
+}
+
+export function numbered(prints: HardwareVariant[]) {
+  return prints.map((print, index) => ({ ...print, name: "Фото " + (index + 1) }));
+}
+
+// Restoring a historical design must never remove its layers just because
+// newer uploads now occupy the gallery. Fill unused slots in upload order.
+export function restoredGallery(variants: HardwareVariant[], gallery: Photo[]) {
+  const saved = variants.filter(print => !print.text);
+  const available = gallery.filter(photo => !saved.some(print => print.originalId === photo.originalId));
+  const recent = available.slice(Math.max(0, available.length - Math.max(0, photoLimit - saved.length)));
+  const rank = (print: HardwareVariant) => gallery.findIndex(photo => photo.originalId === print.originalId);
+  return numbered([...saved, ...recent.map(asPrint)].sort((a, b) => rank(a) - rank(b)));
 }
