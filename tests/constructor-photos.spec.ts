@@ -3,7 +3,8 @@ import { createHash } from "node:crypto";
 import { Client } from "minio";
 import { buffer } from "node:stream/consumers";
 import sharp from "sharp";
-import { photoMaxBytes, photoPath, type Photo } from "../lib/gb-constructor/photos";
+import { photoMaxBytes, photoPartBytes, photoPath, type Photo } from "../lib/gb-constructor/photos";
+import { receivePhoto } from "../lib/server/photo-upload";
 import { baseURL, fixture, isolated, openTestDb } from "./account-fixture";
 
 test.skip(!isolated, "Для загрузки файлов нужна изолированная локальная база");
@@ -25,6 +26,56 @@ async function upload(api: APIRequestContext, data: Buffer): Promise<Photo> {
   return response.json();
 }
 const sha = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
+
+test("Ограничение памяти при сборке фото освобождается и при сбое хранилища", async () => {
+  const gate = Promise.withResolvers<Photo>();
+  const send = () => receivePhoto(new Request("http://localhost", { method: "POST", body: "abc" }), "guest", undefined, () => gate.promise);
+  const pending = Promise.allSettled([send(), send()]);
+  await expect(send()).rejects.toMatchObject({ status: 429 });
+  gate.reject(new Error("MinIO unavailable"));
+  expect((await pending).map(result => result.status)).toEqual(["rejected", "rejected"]);
+  const photo = { originalId: "photo", width: 10, height: 10 };
+  await expect(receivePhoto(new Request("http://localhost", { method: "POST", body: "ok" }), "guest", undefined, async () => photo)).resolves.toEqual(photo);
+});
+
+test("Браузер передаёт 15 МБ частями меньше лимита прокси, оригинал совпадает побайтно", async ({ page }) => {
+  const bytes = Buffer.concat([await png(1)], photoMaxBytes);
+  for (let i = photoPartBytes; i < bytes.length; i += photoPartBytes) bytes[i] = i / photoPartBytes;
+  const lengths: number[] = [];
+  await page.route("**/api/design/original", async route => {
+    const length = route.request().postDataBuffer()?.length ?? 0;
+    lengths.push(length);
+    if (length > 1024 * 1024) return route.fulfill({ status: 413 });
+    await route.continue();
+  });
+  await page.goto("/constructor?mode=partner&productId=6");
+  await page.getByRole("button", { name: "Закрыть инструкцию конструктора" }).click();
+  await page.locator("[data-gb-constructor] input[type=file]").setInputFiles({ name: "photo.png", mimeType: "image/png", buffer: bytes });
+  await expect(page.locator('[data-decoration-scroller] img[src^="/api/design/photos/"]')).toHaveCount(1, { timeout: 30000 });
+  expect(lengths).toHaveLength(Math.ceil(photoMaxBytes / photoPartBytes));
+  const [photo] = await gallery(page.request);
+  expect(sha(await (await page.request.get(photoPath(photo.originalId))).body())).toBe(sha(bytes));
+});
+
+test("Чужая сессия и повтор последней части не могут завершить загрузку", async ({ request, page }) => {
+  await gallery(request);
+  await gallery(page.request);
+  const bytes = Buffer.concat([await png(2)], photoPartBytes + 1);
+  const first = await request.post("/api/design/original", {
+    headers: { "Content-Range": `bytes 0-${photoPartBytes - 1}/${bytes.length}` }, data: bytes.subarray(0, photoPartBytes),
+  });
+  expect(first.status()).toBe(202);
+  const { uploadId } = await first.json();
+  const finish = (api: APIRequestContext) => api.post("/api/design/original", {
+    headers: { "X-Upload-Id": uploadId, "Content-Range": `bytes ${photoPartBytes}-${photoPartBytes}/${bytes.length}` },
+    data: bytes.subarray(photoPartBytes),
+  });
+  expect((await finish(page.request)).status()).toBe(409);
+  expect(await gallery(request)).toEqual([]);
+  expect((await Promise.all([finish(request), finish(request)])).map(r => r.status()).sort()).toEqual([201, 409]);
+  expect(await gallery(request)).toHaveLength(1);
+  expect(await gallery(page.request)).toEqual([]);
+});
 
 test("Гость загружает оригинал до 15 МБ. Шестой файл заменяет первый, чужим сессиям фото недоступны", async ({ page, request }) => {
   const api = page.request;

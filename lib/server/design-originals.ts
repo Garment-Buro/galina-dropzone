@@ -2,7 +2,8 @@ import { createHash, randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import sharp from "sharp";
 import { z } from "zod";
-import { photoLimit, photoMaxBytes, photoMaxPixels, type Photo } from "@/lib/gb-constructor/photos";
+import { photoLimit, photoMaxPixels, type Photo } from "@/lib/gb-constructor/photos";
+import { receivePhoto } from "./photo-upload";
 import { database, transaction } from "./db";
 import { RequestError } from "./errors";
 import { deletePhoto, fetchPhoto, storePhoto } from "./photo-store";
@@ -46,21 +47,13 @@ export function photoGallery(uploader: string, owner?: string) {
   });
 }
 
-export async function uploadArtwork(request: Request, uploader: string, owner?: string): Promise<Photo> {
+export async function uploadArtwork(request: Request, uploader: string, owner?: string): Promise<Photo | { uploadId: string }> {
   const scope = owner ? account(owner) : uploader;
-  const sizeError = () => new RequestError("Выберите JPEG, PNG или WebP размером до 15 МБ.", 413);
-  if (!request.body || Number(request.headers.get("content-length")) > photoMaxBytes) throw sizeError();
-  const reader = request.body.getReader();
-  const buffers: Uint8Array[] = [];
-  let length = 0;
-  while (true) {
-    const {value, done} = await reader.read();
-    if (done) break;
-    if ((length += value.byteLength) > photoMaxBytes) { await reader.cancel(); throw sizeError(); }
-    buffers.push(value);
-  }
-  if (!length) throw sizeError();
-  const bytes = Buffer.concat(buffers);
+  return receivePhoto(request, uploader, owner, bytes => saveArtwork(bytes, scope));
+}
+
+async function saveArtwork(bytes: Buffer, scope: string): Promise<Photo> {
+  const length = bytes.length;
   const image = sharp(bytes, { limitInputPixels: photoMaxPixels, failOn: "error" });
   const metadata = await image.metadata().catch(() => null);
   if (!metadata || !["png","jpeg","webp"].includes(metadata.format) || (metadata.pages ?? 1) > 1 ||

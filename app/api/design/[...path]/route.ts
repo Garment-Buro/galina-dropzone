@@ -46,7 +46,10 @@ async function handle(request:NextRequest, context:{params:Promise<{path:string[
         if (!uploader) response.cookies.set(uploadCookie,session,{httpOnly:true,secure:origin.startsWith("https:"),sameSite:"lax",path:"/",maxAge:7*86400});
         return response;
       }
-      if (path[0]==="original" && uploader) return json(await uploadArtwork(request,uploader,owner),201);
+      if (path[0]==="original" && uploader) {
+        const result = await uploadArtwork(request,uploader,owner);
+        return json(result, "originalId" in result ? 201 : 202);
+      }
       if (path[0]==="preview") {
         if (Number(request.headers.get("content-length"))>64000) throw new RequestError("Слишком длинное значение.",413);
         const parsed = schema.safeParse(await request.json().catch(()=>null));

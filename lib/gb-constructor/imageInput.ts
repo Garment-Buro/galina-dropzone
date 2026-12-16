@@ -1,4 +1,4 @@
-import { photoLimit, photoMaxBytes, photoPath, type Photo } from "./photos";
+import { photoLimit, photoMaxBytes, photoPartBytes, photoPath, type Photo } from "./photos";
 import type { HardwareVariant } from "./types";
 
 export const CONSTRUCTOR_IMAGE_ACCEPT = "image/jpeg,image/png,image/webp";
@@ -18,13 +18,24 @@ export async function uploadPhoto(file: File, signal: AbortSignal): Promise<Phot
   if (!CONSTRUCTOR_IMAGE_ACCEPT.split(",").includes(file.type) || !file.size || file.size > photoMaxBytes) {
     throw new RangeError(sizeError);
   }
-  // Send the original once. Never compress it via canvas or embed it in a draft.
-  const response = await fetch("/api/design/original", { method: "POST", body: file, signal });
-  const result = await response.json().catch(() => null);
-  if (!response.ok || !result?.originalId) {
-    throw new Error(result?.error ?? (response.status === 413 ? sizeError : "Не удалось загрузить фото. Попробуйте ещё раз."));
+  let uploadId: string | undefined;
+  const failure = "Не удалось загрузить фото. Попробуйте ещё раз.";
+  for (let start = 0; start < file.size; start += photoPartBytes) {
+    const end = Math.min(file.size, start + photoPartBytes);
+    const headers = new Headers();
+    const multipart = file.size > photoPartBytes;
+    if (multipart) headers.set("Content-Range", `bytes ${start}-${end - 1}/${file.size}`);
+    if (uploadId) headers.set("X-Upload-Id", uploadId);
+    const response = await fetch("/api/design/original", {
+      method: "POST", body: multipart ? file.slice(start, end, file.type) : file, headers, signal,
+    });
+    const result = await response.json().catch(() => null);
+    if (!response.ok) throw new Error(result?.error ?? (response.status === 413 ? sizeError : failure));
+    if (end === file.size && response.status === 201 && result?.originalId) return result;
+    if (response.status !== 202 || !result?.uploadId) throw new Error(failure);
+    uploadId = result.uploadId;
   }
-  return result;
+  throw new Error(failure);
 }
 
 export function asPrint({ originalId, width, height }: Photo): HardwareVariant {
