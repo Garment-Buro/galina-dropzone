@@ -1,0 +1,523 @@
+"use client";
+
+import { useEffect, useRef, useState, type FormEvent, type ReactElement, type ReactNode } from "react";
+import { Popover } from "@base-ui/react/popover";
+import {
+    ArrowDown, ArrowLeft, ArrowUp, Check, ChevronDown, CopyPlus, ImagePlus, Layers3, LockKeyhole, LockKeyholeOpen,
+    MoreHorizontal, Plus, Redo2, RotateCcw, Trash2, Type, Undo2,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import {
+    clamp, fileImage, loadPatternLayout, MAX_LAYERS,
+    parts, testImage, textImage, type Artwork, type PatternLayout,
+} from "@/lib/gb-constructor/pattern-renderer/layout";
+import type { createPreview } from "@/lib/gb-constructor/pattern-renderer/engine";
+import type { Mode, SeamSide } from "@/lib/gb-constructor/pattern-renderer/board";
+import PatternBoard from "./PatternBoard";
+import PatternDivider from "./PatternDivider";
+import styles from "./PatternWorkspace.module.css";
+
+type Preview = Awaited<ReturnType<typeof createPreview>>;
+type Frame = { part: number; layers: Artwork[]; selected: string | null };
+type Props = { active: boolean; onClose: () => void };
+type PanelName = "part" | "add" | "layers" | "print";
+const initial: Frame = { part: 0, layers: [], selected: null };
+const formatCm = (mm: number) => Number((mm / 10).toFixed(1));
+
+export default function PatternWorkspace({ active, onClose }: Props) {
+    const [frame, setFrame] = useState(initial);
+    const [layout, setLayout] = useState<PatternLayout>();
+    const [ready, setReady] = useState(false);
+    const [loadError, setLoadError] = useState("");
+    const [notice, setNotice] = useState("");
+    const [retry, setRetry] = useState(0);
+    const [snap, setSnap] = useState(true);
+    const [mode, setMode] = useState<Mode>("all");
+    const [seamSide, setSeamSide] = useState<SeamSide>(1);
+    const [revealSide, setRevealSide] = useState(true);
+    const [lockProportions, setLockProportions] = useState(true);
+    const [panel, setPanel] = useState<PanelName | null>(null);
+    const [editingText, setEditingText] = useState(false);
+    const [text, setText] = useState("");
+    const [uploading, setUploading] = useState(false);
+    const viewer = useRef<HTMLCanvasElement>(null);
+    const previewPane = useRef<HTMLElement>(null);
+    const back = useRef<HTMLButtonElement>(null);
+    const input = useRef<HTMLInputElement>(null);
+    const preview = useRef<Preview>(null);
+    const cameraTarget = useRef<{ part: number } | { side: SeamSide; reveal: boolean }>({ part: 0 });
+    const current = useRef(frame);
+    const history = useRef<{ past: Frame[]; future: Frame[] }>({ past: [], future: [] });
+    const selected = frame.layers.find((art) => art.id === frame.selected);
+    const piece = layout?.pieces[frame.part];
+    const selectedPiece = selected && layout?.pieces[selected.part];
+
+    useEffect(() => {
+        const abort = new AbortController();
+        let mountedPreview: Preview | undefined;
+        const start = async () => {
+            let data: PatternLayout;
+            try {
+                data = await loadPatternLayout(abort.signal);
+                if (abort.signal.aborted) return;
+                setLayout(data);
+            } catch {
+                if (!abort.signal.aborted) setLoadError("Не удалось загрузить лекала.");
+                return;
+            }
+            try {
+                const { createPreview } = await import("@/lib/gb-constructor/pattern-renderer/engine.js");
+                if (abort.signal.aborted || !viewer.current) return;
+                mountedPreview = await createPreview(viewer.current, data.seams, abort.signal);
+                if (abort.signal.aborted) {
+                    mountedPreview.dispose();
+                    return;
+                }
+                preview.current = mountedPreview;
+                const target = cameraTarget.current;
+                if ("side" in target) mountedPreview.focusSeam(target.side, target.reveal);
+                else mountedPreview.focus(target.part);
+                mountedPreview.update(current.current.layers);
+                setReady(true);
+            } catch {
+                if (!abort.signal.aborted) setLoadError("Не удалось открыть 3D. Лекала доступны ниже.");
+            }
+        };
+        void start();
+        return () => {
+            abort.abort();
+            mountedPreview?.dispose();
+            if (preview.current === mountedPreview) preview.current = null;
+        };
+    }, [retry]);
+
+    useEffect(() => {
+        if (active) back.current?.focus({ preventScroll: true });
+    }, [active]);
+
+    function focusPart(part: number) {
+        cameraTarget.current = { part };
+        preview.current?.focus(part);
+    }
+
+    function focusSeam(side: SeamSide) {
+        cameraTarget.current = { side, reveal: revealSide };
+        preview.current?.focusSeam(side, revealSide);
+    }
+
+    function show(next: Frame) {
+        const partChanged = next.part !== current.current.part;
+        current.current = next;
+        setFrame(next);
+        if (next.part === 1 || next.part === 2) setSeamSide(next.part);
+        if (mode === "seam" && next.part > 2) setMode("piece");
+        preview.current?.update(next.layers);
+        if (partChanged) {
+            const side = next.part === 1 || next.part === 2 ? next.part : seamSide;
+            if (mode === "seam" && next.part < 3) focusSeam(side);
+            else focusPart(next.part);
+        }
+    }
+
+    function commit(next: Frame) {
+        const { past } = history.current;
+        history.current = { past: [...past.slice(-23), current.current], future: [] };
+        show(next);
+    }
+
+    function travel(redo: boolean) {
+        const { past, future } = history.current;
+        const next = (redo ? future : past).pop();
+        if (!next) return;
+        (redo ? past : future).push(current.current);
+        setEditingText(false);
+        show(next);
+    }
+
+    function adjust(patch: Partial<Artwork>) {
+        const now = current.current;
+        const index = now.layers.findIndex(({ id }) => id === now.selected);
+        if (index < 0) return;
+        const layers = [...now.layers];
+        layers[index] = { ...layers[index], ...patch };
+        commit({ ...now, layers });
+    }
+
+    function setDimension(axis: "width" | "height", value: number) {
+        const now = current.current;
+        const art = now.layers.find(({ id }) => id === now.selected);
+        if (!art) return;
+        const other = axis === "width" ? "height" : "width";
+        const ratio = art[other] / art[axis];
+        const size = lockProportions ? clamp(value * 10, Math.max(1, 1 / ratio), Math.min(1200, 1200 / ratio)) : value * 10;
+        adjust(lockProportions ? { [axis]: size, [other]: size * ratio } : { [axis]: size });
+    }
+
+    function duplicate() {
+        const now = current.current;
+        const index = now.layers.findIndex(({ id }) => id === now.selected);
+        if (!layout || index < 0 || now.layers.length >= MAX_LAYERS) return;
+        const art = now.layers[index];
+        const [width, height] = layout.pieces[art.part].size;
+        const copy = {
+            ...art, id: crypto.randomUUID(), name: art.name + " · копия",
+            x: Math.min(art.x + 12, width + 400), y: Math.min(art.y + 12, height + 400),
+        };
+        const layers = [...now.layers];
+        layers.splice(index + 1, 0, copy);
+        commit({ ...now, layers, selected: copy.id });
+    }
+
+    function remove() {
+        const now = current.current;
+        const layers = now.layers.filter(({ id }) => id !== now.selected);
+        const replacement = layers.findLast(({ part }) => part === now.part);
+        commit({ ...now, layers, selected: replacement?.id ?? null });
+    }
+
+    function openSeam(side: SeamSide) {
+        const now = current.current;
+        if (now.part !== side && now.part !== 0) {
+            const replacement = now.layers.findLast((art) => art.part === side || art.part === 0);
+            show({ ...now, part: replacement?.part ?? 0, selected: replacement?.id ?? null });
+        }
+        setSeamSide(side);
+        setMode("seam");
+        setPanel(null);
+        setEditingText(false);
+        focusSeam(side);
+    }
+
+    function openBoard() {
+        setMode("all");
+        setPanel(null);
+        if (mode === "seam") focusPart(frame.part);
+    }
+
+    function add(image: HTMLCanvasElement, name: string, value?: string, seamExample = false) {
+        const now = current.current;
+        const part = seamExample ? 0 : now.part;
+        const target = layout?.pieces[part];
+        if (!target || now.layers.length >= MAX_LAYERS) return;
+        const ratio = image.width / image.height;
+        const width = Math.min(target.size[0] * .64, 340, target.size[1] * .43 * ratio);
+        const id = crypto.randomUUID();
+        const referenceSeam = seamExample ? layout?.seams.find((seam) => seam.target === 0 && seam.source === seamSide) : undefined;
+        const point = referenceSeam?.points[Math.floor(referenceSeam.points.length / 2)];
+        const artwork: Artwork = {
+            id, name, image, part, width, height: width / ratio,
+            x: point?.[0] ?? target.size[0] / 2,
+            y: point?.[1] ?? target.size[1] * .37,
+            angle: 0,
+            wrap: seamExample,
+            text: value,
+        };
+        commit({ part, layers: [...now.layers, artwork], selected: id });
+        setPanel(null);
+        setNotice("");
+        if (seamExample) openSeam(seamSide);
+    }
+
+    async function upload(file?: File) {
+        if (!file) return;
+        setUploading(true);
+        try {
+            const image = await fileImage(file);
+            add(image, file.name.replace(/\.[^.]+$/, ""));
+        } catch {
+            setNotice("Не удалось прочитать изображение. Выберите PNG, JPG или WebP.");
+        } finally {
+            setUploading(false);
+        }
+    }
+
+    function saveText(event: FormEvent) {
+        event.preventDefault();
+        const value = text.trim();
+        if (!value) return;
+        const image = textImage(value);
+        if (selected?.text !== undefined) adjust({ text: value, name: value, image });
+        else add(image, value, value);
+        setEditingText(false);
+    }
+
+    function reorder(direction: number) {
+        const index = frame.layers.findIndex((art) => art.id === frame.selected);
+        if (index < 0 || !frame.layers[index + direction]) return;
+        const layers = [...frame.layers];
+        const [art] = layers.splice(index, 1);
+        layers.splice(index + direction, 0, art);
+        commit({ ...frame, layers });
+    }
+
+    function selectPart(part: number) {
+        setEditingText(false);
+        setPanel(null);
+        setNotice("");
+        const now = current.current;
+        show({ ...now, part, selected: now.layers.findLast((art) => art.part === part)?.id ?? null });
+        if (mode !== "seam") {
+            setMode("piece");
+            if (now.part === part) focusPart(part);
+        }
+    }
+
+    function selectLayer(art: Artwork) {
+        setPanel(null);
+        setEditingText(false);
+        show({ ...current.current, part: art.part, selected: art.id });
+    }
+
+    function editText(value?: string) {
+        setPanel(null);
+        if (value === undefined) show({ ...current.current, selected: null });
+        setText(value ?? "");
+        setEditingText(true);
+    }
+
+    function panelControl(name: PanelName) {
+        return {
+            open: active && panel === name,
+            onOpenChange: (open: boolean) => setPanel((current) => open ? name : current === name ? null : current),
+        };
+    }
+
+    const canAdd = Boolean(layout && frame.layers.length < MAX_LAYERS && !uploading);
+    const layerList = [...frame.layers].reverse();
+    const seamMode = mode === "seam";
+    const canCheckSeam = Boolean(layout && frame.part < 3 && (mode === "piece" || frame.layers.some((art) => art.part < 3)));
+
+    function resetCamera() {
+        if (seamMode) focusSeam(seamSide);
+        else focusPart(frame.part);
+    }
+
+    return (
+        <main className={styles.workspace} hidden={!active} aria-label="Лекала" id="constructor-patterns">
+            <section ref={previewPane} id="k52-model-preview" className={styles.preview} aria-label="Примерка К52">
+                <canvas ref={viewer} className={styles.model} tabIndex={0}
+                    aria-label="3D-модель худи К52. Стрелки поворачивают модель, плюс и минус меняют масштаб."
+                    onKeyDown={(event) => {
+                        const renderer = preview.current;
+                        if (!renderer) return;
+                        switch (event.key) {
+                            case "ArrowLeft": renderer.turn(-Math.PI / 8); break;
+                            case "ArrowRight": renderer.turn(Math.PI / 8); break;
+                            case "+":
+                            case "=": renderer.zoom(1.24); break;
+                            case "-": renderer.zoom(1 / 1.24); break;
+                            case "Home": resetCamera(); break;
+                            default: return;
+                        }
+                        event.preventDefault();
+                    }} />
+                <div className={styles.previewHeader}>
+                    <button className={styles.back} type="button" ref={back} onClick={onClose}>
+                        <ArrowLeft size={16} /> Украшения
+                    </button>
+                    <span className={styles.previewLabel}>Примерка К52</span>
+                </div>
+                {!ready && <div role="status" className={styles.loadState}>
+                    {loadError || "Загружаем К52…"}
+                    {loadError && <button type="button" onClick={() => {
+                        setLoadError("");
+                        setRetry((value) => value + 1);
+                    }}>Повторить</button>}
+                </div>}
+                {ready && <button type="button" className={styles.resetCamera} title="Сбросить ракурс 3D"
+                    aria-label="Сбросить ракурс 3D" onClick={resetCamera}><RotateCcw size={17} /></button>}
+            </section>
+
+            <PatternDivider preview={previewPane} />
+
+            <section id="k52-pattern-editor" className={styles.panel} aria-label="Редактор лекал">
+                <div className={styles.panelHeader}>
+                    {mode !== "all" && <button type="button" className={styles.iconButton}
+                        aria-label="Все лекала" title="Все лекала" onClick={openBoard}><ArrowLeft size={20} /></button>}
+                    <div className={styles.heading}>
+                        <h2>{seamMode ? "Проверка шва" : mode === "piece" ? parts[frame.part].label : "Лекала"}</h2>
+                        {mode === "all" && frame.layers.length === 0 && <p>Коснитесь нужной детали</p>}
+                        {mode === "piece" && piece && <p>{formatCm(piece.size[0])} × {formatCm(piece.size[1])} см</p>}
+                    </div>
+                    {history.current.past.length > 0 && <button type="button" className={styles.iconButton}
+                        title="Отменить действие" aria-label="Отменить действие" onClick={() => travel(false)}><Undo2 size={19} /></button>}
+                    {history.current.future.length > 0 && <button type="button" className={styles.iconButton}
+                        title="Повторить действие" aria-label="Повторить действие" onClick={() => travel(true)}><Redo2 size={19} /></button>}
+                    {!seamMode && <EditorPopover {...panelControl("part")} title="Выбрать деталь" side="bottom"
+                        trigger={<button type="button" className={styles.partButton} aria-label={"Выбрать деталь. Текущая деталь: " + parts[frame.part].label}>
+                            {mode === "all" ? parts[frame.part].label : "Детали"} <ChevronDown size={16} />
+                        </button>}>
+                        {parts.map(({ key, label }, index) => <button key={key} type="button" aria-pressed={frame.part === index}
+                            onClick={() => selectPart(index)}>{label}{frame.part === index && <Check size={16} />}</button>)}
+                    </EditorPopover>}
+                </div>
+
+                <div className={styles.boardRegion}>
+                    {seamMode && <div className={styles.seamTools} aria-label="Ракурс бокового шва">
+                        <div className={styles.sidePicker} aria-label="Боковой шов">
+                            <button type="button" aria-pressed={seamSide === 2} onClick={() => openSeam(2)}>Левый бок</button>
+                            <button type="button" aria-pressed={seamSide === 1} onClick={() => openSeam(1)}>Правый бок</button>
+                        </div>
+                        <button type="button" className={styles.sleeveToggle} onClick={() => {
+                            setRevealSide(!revealSide);
+                            cameraTarget.current = { side: seamSide, reveal: !revealSide };
+                            preview.current?.revealSeam(revealSide ? null : seamSide);
+                        }}>{revealSide ? "Показать рукав" : "Просветить рукав"}</button>
+                    </div>}
+                    {selected ? <div className={styles.quickTools} role="group" aria-label="Размер выбранного принта">
+                        <NumberField key={selected.id + "-width"} label="Ширина, см" short="Ширина" value={formatCm(selected.width)}
+                            min={.1} max={120} onChange={(value) => setDimension("width", value)} />
+                        <NumberField key={selected.id + "-height"} label="Высота, см" short="Высота" value={formatCm(selected.height)}
+                            min={.1} max={120} onChange={(value) => setDimension("height", value)} />
+                        <span className={styles.dimensionUnit}>см</span>
+                        <button type="button" className={styles.iconButton} aria-pressed={lockProportions} title="Сохранять пропорции"
+                            aria-label="Сохранять пропорции" onClick={() => setLockProportions(!lockProportions)}>
+                            {lockProportions ? <LockKeyhole size={16} /> : <LockKeyholeOpen size={16} />}
+                        </button>
+                        <EditorPopover {...panelControl("print")} title="Действия с принтом" side="top" wide
+                            trigger={<button type="button" className={styles.iconButton} title="Действия с принтом"
+                                aria-label="Действия с принтом"><MoreHorizontal size={22} /></button>}>
+                            <button type="button" disabled={frame.layers.length >= MAX_LAYERS} onClick={() => {
+                                duplicate();
+                                setPanel(null);
+                            }}><CopyPlus size={17} /> Дублировать</button>
+                            {frame.layers.length > 1 && <>
+                                <button type="button" disabled={selected.id === layerList[0]?.id}
+                                    onClick={() => reorder(1)}><ArrowUp size={17} /> Поднять слой</button>
+                                <button type="button" disabled={selected.id === layerList.at(-1)?.id}
+                                    onClick={() => reorder(-1)}><ArrowDown size={17} /> Опустить слой</button>
+                            </>}
+                            {selected.text !== undefined && <button type="button" onClick={() => editText(selected.text)}>
+                                <Type size={17} /> Изменить текст
+                            </button>}
+                            <div className={styles.fields} key={selected.id}>
+                                <NumberField label="Угол, °" value={selected.angle} min={-180} max={180}
+                                    onChange={(angle) => adjust({ angle })} />
+                                {selectedPiece && <>
+                                    <NumberField label="X, см" value={formatCm(selected.x)} min={-40}
+                                        max={formatCm(selectedPiece.size[0]) + 40} onChange={(value) => adjust({ x: value * 10 })} />
+                                    <NumberField label="Y, см" value={formatCm(selected.y)} min={-40}
+                                        max={formatCm(selectedPiece.size[1]) + 40} onChange={(value) => adjust({ y: value * 10 })} />
+                                </>}
+                            </div>
+                            <label className={styles.popupCheck}><input type="checkbox" checked={snap}
+                                onChange={(event) => setSnap(event.target.checked)} /> Привязка к сетке и центру</label>
+                            <button type="button" className={styles.removeAction} onClick={() => {
+                                remove();
+                                setPanel(null);
+                            }}><Trash2 size={17} /> Удалить принт</button>
+                        </EditorPopover>
+                    </div> : frame.layers.length > 0 && <div className={styles.quickTools}>
+                        <span className={styles.selectionHint}>Коснитесь принта, чтобы изменить его</span>
+                    </div>}
+                    <div className={styles.editArea}>
+                        {layout && <PatternBoard
+                            layout={layout} part={frame.part} mode={mode} side={seamSide}
+                            layers={frame.layers} selectedId={frame.selected} snap={snap}
+                            onSelect={(part, id) => show({ ...current.current, part, selected: id })}
+                            onPickPart={selectPart}
+                            onDraft={(layers) => preview.current?.update(layers)}
+                            onCommit={(art) => {
+                                const now = current.current;
+                                commit({ part: art.part, selected: art.id, layers: now.layers.map((item) => item.id === art.id ? art : item) });
+                            }} />}
+                        {editingText && <form className={styles.textForm} onSubmit={saveText}>
+                            <label htmlFor="k52-text">Текст принта</label>
+                            <input id="k52-text" autoFocus maxLength={70} value={text} onChange={(event) => setText(event.target.value)} />
+                            <div>
+                                <button type="button" onClick={() => setEditingText(false)}>Отмена</button>
+                                <Button type="submit" className={styles.primaryAction} disabled={!text.trim()}>Применить</Button>
+                            </div>
+                        </form>}
+                    </div>
+                </div>
+
+                {notice && <p className={styles.notice} role="status">{notice}</p>}
+                <div className={styles.actions}>
+                    <input type="file" ref={input} hidden accept="image/png,image/jpeg,image/webp" onChange={(event) => {
+                        void upload(event.target.files?.[0]);
+                        event.target.value = "";
+                    }} />
+                    {seamMode ? <>
+                        {selected && selected.part < 3 && <label className={styles.wrapSwitch}>
+                            <input type="checkbox" checked={selected.wrap} onChange={(event) => adjust({ wrap: event.target.checked })} />
+                            <span>Перенос принта через шов</span>
+                        </label>}
+                        <Button type="button" variant={selected ? "outline" : "default"}
+                            className={selected ? styles.secondaryAction : styles.primaryAction} disabled={!canAdd}
+                            onClick={() => add(testImage(), "Полосы", undefined, true)}>Тестовый принт</Button>
+                    </> : <>
+                        <EditorPopover {...panelControl("add")} title="Добавить принт" side="top" align="start"
+                            trigger={<Button type="button" className={styles.primaryAction} disabled={!canAdd} loading={uploading}>
+                                <Plus size={17} /> {frame.layers.length >= MAX_LAYERS ? "Лимит принтов" : "Добавить принт"}
+                            </Button>}>
+                            <button type="button" onClick={() => {
+                                setPanel(null);
+                                input.current?.click();
+                            }}><ImagePlus size={19} /> Изображение с устройства</button>
+                            <button type="button" onClick={() => editText()}><Type size={19} /> Текст</button>
+                        </EditorPopover>
+                        {canCheckSeam && <Button type="button" variant="outline" className={styles.secondaryAction}
+                            onClick={() => openSeam(seamSide)}>Проверить шов</Button>}
+                        {layerList.length > 0 && <EditorPopover {...panelControl("layers")} title="Слои" side="top"
+                            trigger={<button type="button" className={styles.layersButton} aria-label={"Слои, " + layerList.length}>
+                                <Layers3 size={16} /><span>Слои</span><small>{layerList.length}</small>
+                            </button>}>
+                            {layerList.map((art) => <button className={styles.layerChoice} key={art.id} type="button"
+                                aria-pressed={art.id === frame.selected} onClick={() => selectLayer(art)}>
+                                <span><strong>{art.name}</strong><small>{parts[art.part].label}</small></span>
+                                {art.id === frame.selected && <Check size={16} />}
+                            </button>)}
+                        </EditorPopover>}
+                    </>}
+                </div>
+            </section>
+        </main>
+    );
+}
+
+function EditorPopover({ trigger, title, side, align = "end", wide, children, open, onOpenChange }: {
+    trigger: ReactElement;
+    title: string;
+    side: "top" | "bottom";
+    align?: "start" | "end";
+    wide?: boolean;
+    children: ReactNode;
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+}) {
+    return <Popover.Root open={open} onOpenChange={onOpenChange}>
+        <Popover.Trigger render={trigger} />
+        <Popover.Portal>
+            <Popover.Positioner className={styles.popoverPositioner} side={side} align={align} sideOffset={7} collisionPadding={9}>
+                <Popover.Popup className={wide ? styles.popup + " " + styles.popupWide : styles.popup}>
+                    <Popover.Title className={styles.popupTitle}>{title}</Popover.Title>
+                    {children}
+                </Popover.Popup>
+            </Popover.Positioner>
+        </Popover.Portal>
+    </Popover.Root>;
+}
+
+function NumberField({ label, short, value, min, max, onChange }: {
+    label: string;
+    short?: string;
+    value: number;
+    min: number;
+    max: number;
+    onChange: (value: number) => void;
+}) {
+    return <label>{short ?? label}<input key={value} aria-label={label} type="text" inputMode="decimal" defaultValue={value}
+        onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }}
+        onBlur={(event) => {
+            const raw = event.currentTarget.value.trim().replace(",", ".");
+            const number = Number(raw);
+            if (!raw || !Number.isFinite(number)) {
+                event.currentTarget.value = String(value);
+                return;
+            }
+            const next = clamp(Math.round(number * 10) / 10, min, max);
+            event.currentTarget.value = String(next);
+            if (next !== value) onChange(next);
+        }} /></label>;
+}

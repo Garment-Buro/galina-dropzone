@@ -7,6 +7,28 @@
 }
 
 .canvasButton[aria-pressed="true"] { background: #181818; color: white; border-color: #181818; }
+.workspace[data-patterns] { touch-action: auto; overflow: clip; }
+.workspace[data-patterns]::before { inset: 0; }
+.workspace[data-patterns] .screen { overflow: clip; }
+.stage[hidden], .partnerNotice[hidden] { display: none; }
+.categoryBar { display: flex; align-items: center; min-width: 0; }
+.categoryBar .categories { flex: 1; min-width: 0; }
+.patternToggle {
+    display: inline-flex;
+    align-items: center;
+    flex: none;
+    gap: 5px;
+    min-height: 32px;
+    margin: 0 10px 0 5px;
+    padding-inline: 9px;
+    border: 1px solid #dedbd5;
+    border-radius: 8px;
+    background: #f4f2ee;
+    color: #252424;
+    font: 700 12px/1 var(--font-manrope), sans-serif;
+    cursor: pointer;
+}
+
 .warning { color: #963c13; font-size: 12px; }
 .tourCanvas {
     position: absolute;

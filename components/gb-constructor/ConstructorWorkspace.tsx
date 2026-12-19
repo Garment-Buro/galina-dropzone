@@ -18,6 +18,8 @@ import { CONSTRUCTOR_IMAGE_ACCEPT } from "@/lib/gb-constructor/imageInput";
 import { formatCm } from "@/lib/gb-constructor/utils/constructor";
 import type { ConstructorPageController } from "@/hooks/gb-constructor/useConstructorPageController";
 import { AppIcon } from '@/components/gb-constructor/AppIcon';
+import { Button } from '@/components/ui/button';
+import PatternWorkspace from './PatternWorkspace';
 import styles from './ConstructorWorkspace.module.css';
 
 export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPageController }) => {
@@ -83,6 +85,9 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
         item, saving, guest, saveNotice,
     } = controller;
     const [measure, setMeasure] = useState(false);
+    const [patterns, setPatterns] = useState(false);
+    const [hasOpenedPatterns, setHasOpenedPatterns] = useState(false);
+    const patternToggle = useRef<HTMLButtonElement>(null);
     const [tourIndex, setTourIndex] = useState(0);
     const categories = useRef<HTMLDivElement>(null);
     const tourTarget = isInstructionMounted ? constructorSteps[tourIndex].target : null;
@@ -103,6 +108,7 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
             inert={saving}
             data-gb-constructor
             data-side-panel={controller.sidePanel || undefined}
+            data-patterns={patterns || undefined}
             className={styles.workspace}
         >
             <div className={`${styles.screen} constructorVisibleViewport`}>
@@ -120,7 +126,7 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
                     }}
                 />
 
-                <div className={styles.partnerNotice} aria-live="polite">
+                <div hidden={patterns} className={styles.partnerNotice} aria-live="polite">
                     {saving ? "Сохраняем черновик…" : saveNotice ?? (controller.placementWarning
                         ? <span className={styles.warning}>Переместите элемент в зону нанесения</span>
                         : details ? `${formatCm(details.widthCm)} × ${formatCm(details.heightCm)}`
@@ -129,6 +135,7 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
 
                 <main
                     className={styles.stage}
+                    hidden={patterns}
                     onPointerDownCapture={handleMainPointerDownCapture}
                 >
                 <div className={styles.canvasLayer}>
@@ -242,6 +249,7 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
                             <span className={styles.panelHandleBar} />
                         </button>
 
+                        <div className={styles.categoryBar}>
                         <div ref={categories} className={`${styles.categories} scrollbar-hide`}>
                             <div className={styles.categoryList}>
                                 <button type="button" onClick={() => controller.setTextRail(true)} aria-pressed={showFonts}
@@ -262,6 +270,16 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
                                     </button>
                                 ))}
                             </div>
+                        </div>
+                        {product?.id === 6 && <Button variant="outline" size="sm" className={styles.patternToggle}
+                            aria-controls={hasOpenedPatterns ? "constructor-patterns" : undefined}
+                            ref={patternToggle} onClick={() => {
+                                setIsInstructionMounted(false);
+                                setHasOpenedPatterns(true);
+                                setPatterns(true);
+                            }}>
+                            <Ruler size={14} /> Лекала
+                        </Button>}
                         </div>
 
                         <div className={styles.categoryDivider} />
@@ -414,6 +432,11 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
                 </section>
 
                 </main>
+
+                {hasOpenedPatterns && <PatternWorkspace active={patterns} onClose={() => {
+                    setPatterns(false);
+                    requestAnimationFrame(() => patternToggle.current?.focus({ preventScroll: true }));
+                }} />}
 
                 {isInstructionMounted && !isSizeModalOpen && !isExitPopupOpen && instructionPortalTarget && createPortal(
                     <ConstructorInstructionOverlay
