@@ -33,7 +33,11 @@ async function responseError(response: Response) {
     return new Error(body?.error || "Не удалось получить лекала.");
 }
 
-export default function K52SizePanel({ visible, active }: { visible: boolean; active: boolean }) {
+export default function K52SizePanel({ visible, active, onLengthChange }: {
+    visible: boolean;
+    active: boolean;
+    onLengthChange: (deltaMm: number) => void;
+}) {
     const [length, setLength] = useState(0);
     const [calculation, setCalculation] = useState<Calculation | null>(null);
     const [all, setAll] = useState(false);
@@ -80,6 +84,7 @@ export default function K52SizePanel({ visible, active }: { visible: boolean; ac
         currentDownload.current?.abort();
         currentLength.current = value;
         setLength(value);
+        onLengthChange(value);
         setFailure("");
         setDownloadError("");
     }

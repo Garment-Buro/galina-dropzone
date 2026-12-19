@@ -47,6 +47,7 @@ export default function PatternWorkspace({ active, onClose, sizePreview }: Props
     const back = useRef<HTMLButtonElement>(null);
     const input = useRef<HTMLInputElement>(null);
     const preview = useRef<Preview>(null);
+    const bodyLength = useRef(0);
     const cameraTarget = useRef<{ part: number } | { side: SeamSide; reveal: boolean }>({ part: 0 });
     const current = useRef(frame);
     const history = useRef<{ past: Frame[]; future: Frame[] }>({ past: [], future: [] });
@@ -80,6 +81,7 @@ export default function PatternWorkspace({ active, onClose, sizePreview }: Props
                 if ("side" in target) mountedPreview.focusSeam(target.side, target.reveal);
                 else mountedPreview.focus(target.part);
                 mountedPreview.update(current.current.layers);
+                mountedPreview.setBodyLength(bodyLength.current);
                 setReady(true);
             } catch {
                 if (!abort.signal.aborted) setLoadError("Не удалось открыть 3D. Лекала доступны ниже.");
@@ -299,6 +301,11 @@ export default function PatternWorkspace({ active, onClose, sizePreview }: Props
         else resetPrintCamera();
     }
 
+    function changeBodyLength(deltaMm: number) {
+        bodyLength.current = deltaMm;
+        preview.current?.setBodyLength(deltaMm);
+    }
+
     return (
         <main className={styles.workspace} hidden={!active} aria-label="Лекала" id="constructor-patterns">
             <section ref={previewPane} id="k52-model-preview" className={styles.preview} aria-label="Примерка К52">
@@ -343,12 +350,12 @@ export default function PatternWorkspace({ active, onClose, sizePreview }: Props
                 </div>}
                 {ready && <button type="button" className={styles.resetCamera} title="Сбросить ракурс 3D"
                     aria-label="Сбросить ракурс 3D" onClick={resetCamera}><RotateCcw size={17} /></button>}
-                {sizeMode && <span className={styles.basePreviewLabel}>К52 · базовая 3D-форма</span>}
+                {sizeMode && <span className={styles.basePreviewLabel}>3D-предпросмотр К52</span>}
             </section>
 
             <PatternDivider preview={previewPane} />
 
-            {sizePreview && <K52SizePanel visible={sizeMode} active={active && sizeMode} />}
+            {sizePreview && <K52SizePanel visible={sizeMode} active={active && sizeMode} onLengthChange={changeBodyLength} />}
             <section id={sizeMode ? undefined : "k52-pattern-editor"} className={styles.panel} hidden={sizeMode} aria-label="Редактор лекал">
                 <div className={styles.panelHeader}>
                     {mode !== "all" && <button type="button" className={styles.iconButton}

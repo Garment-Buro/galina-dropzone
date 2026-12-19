@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
+import sharp from "sharp";
 
 test.use({
     baseURL: process.env.DROPZONE_TEST_URL ?? "http://127.0.0.1:3001",
@@ -7,6 +8,8 @@ test.use({
     viewport: { width: 390, height: 844 },
     isMobile: true,
     hasTouch: true,
+    reducedMotion: "reduce",
+    launchOptions: { args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] },
 });
 
 test("К52 показывает актуальную раскладку и отдаёт соответствующий экспериментальный DXF", async ({ page, request }) => {
@@ -66,4 +69,56 @@ test("К52 показывает актуальную раскладку и от�
     await expect(length).toHaveValue("-35");
     await sizes.getByRole("button", { name: "Сбросить" }).click();
     await expect(back).toHaveAttribute("d", baseline!);
+});
+
+async function centerSilhouette(frame: Buffer) {
+    const { data, info } = await sharp(frame).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+    const { width, height, channels } = info;
+    const left = Math.floor(width * .45);
+    const right = Math.ceil(width * .55);
+    let top = height;
+    let bottom = 0;
+    for (let y = 0; y < height * .96; y++) {
+        let fabric = 0;
+        for (let x = left; x < right; x++) {
+            const i = (y * width + x) * channels;
+            if (data[i] < 100 && data[i + 1] < 100 && data[i + 2] < 100) fabric++;
+        }
+        if (fabric <= width * .03) continue;
+        top = Math.min(top, y);
+        bottom = y;
+    }
+    return { top: top / height, bottom: bottom / height };
+}
+
+test("К52 меняет видимый низ худи до серверного расчёта лекал", async ({ page }) => {
+    await page.goto("/constructor?productId=6&preview=k52");
+    const length = page.getByRole("slider", { name: "Длина корпуса" });
+    const canvas = page.locator("#k52-model-preview canvas");
+    await expect(page.getByRole("button", { name: "Сбросить ракурс 3D" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Скачать DXF" })).toBeEnabled();
+
+    const renderSilhouette = async () => {
+        await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+        return centerSilhouette(await canvas.screenshot());
+    };
+    const base = await renderSilhouette();
+    const blocked = Promise.withResolvers<void>();
+    await page.route(/\/api\/k52\/pattern\?lengthMm=-?50$/, async (route) => {
+        await blocked.promise;
+        await route.abort().catch(() => undefined);
+    });
+    try {
+        await length.fill("-50");
+        const shorter = await renderSilhouette();
+        await length.fill("50");
+        const longer = await renderSilhouette();
+        await expect(page.getByRole("button", { name: "Скачать DXF" })).toBeDisabled();
+        expect(shorter.bottom).toBeLessThan(base.bottom - .02);
+        expect(longer.bottom).toBeGreaterThan(base.bottom + .02);
+        expect(Math.abs(longer.top - shorter.top)).toBeLessThan(.02);
+    } finally {
+        blocked.resolve();
+        await page.unrouteAll({ behavior: "wait" });
+    }
 });
