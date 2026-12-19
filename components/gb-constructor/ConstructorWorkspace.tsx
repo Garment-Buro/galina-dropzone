@@ -22,7 +22,7 @@ import { Button } from '@/components/ui/button';
 import PatternWorkspace from './PatternWorkspace';
 import styles from './ConstructorWorkspace.module.css';
 
-export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPageController }) => {
+export const ConstructorWorkspace = ({ controller, k52Preview }: { controller: ConstructorPageController; k52Preview?: "open" | "available" }) => {
     const saveTrigger = useRef<HTMLButtonElement>(null);
     const {
         selectedSize,
@@ -85,8 +85,8 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
         item, saving, guest, saveNotice,
     } = controller;
     const [measure, setMeasure] = useState(false);
-    const [patterns, setPatterns] = useState(false);
-    const [hasOpenedPatterns, setHasOpenedPatterns] = useState(false);
+    const [patterns, setPatterns] = useState(k52Preview === "open");
+    const [hasOpenedPatterns, setHasOpenedPatterns] = useState(k52Preview === "open");
     const patternToggle = useRef<HTMLButtonElement>(null);
     const [tourIndex, setTourIndex] = useState(0);
     const categories = useRef<HTMLDivElement>(null);
@@ -100,6 +100,7 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
     }, [decorationsScrollerRef, showFonts, tourTarget]);
 
     const showDetails = isPanelExpanded && isCustomizationDetailsOpen;
+    const experimentalPatterns = patterns && Boolean(k52Preview);
     const price = (amount?: number) => controller.pricing.quote && amount !== undefined ? formatMoney(amount) : "…";
 
     return (
@@ -115,8 +116,8 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
 
                 <ConstructorHeader
                     toHome={controller.toHome}
-                    sizeLabel={selectedSize ? `Размер: ${selectedSize}` : "Цвет/Размер"}
-                    onSizeClick={() => {
+                    sizeLabel={experimentalPatterns ? "К52" : selectedSize ? `Размер: ${selectedSize}` : "Цвет/Размер"}
+                    onSizeClick={experimentalPatterns ? undefined : () => {
                         setIsInstructionMounted(false);
                         setIsSizeModalOpen(true);
                     }}
@@ -433,7 +434,7 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
 
                 </main>
 
-                {hasOpenedPatterns && <PatternWorkspace active={patterns} onClose={() => {
+                {hasOpenedPatterns && <PatternWorkspace active={patterns} sizePreview={k52Preview} onClose={() => {
                     setPatterns(false);
                     requestAnimationFrame(() => patternToggle.current?.focus({ preventScroll: true }));
                 }} />}

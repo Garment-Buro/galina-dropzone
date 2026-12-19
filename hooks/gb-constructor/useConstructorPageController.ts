@@ -32,9 +32,10 @@ export type PartnerConstructorOptions = {
     focusText?: string;
     productId: number;
     toHome?: boolean;
+    skipInstruction?: boolean;
 };
 
-export const useConstructorPageController = ({ restored, guestDraft, guest: initialGuest, focusText, productId, toHome = false }: PartnerConstructorOptions) => {
+export const useConstructorPageController = ({ restored, guestDraft, guest: initialGuest, focusText, productId, toHome = false, skipInstruction = false }: PartnerConstructorOptions) => {
     const panelGesture = useConstructorPointerSession();
     const source = restored ?? guestDraft;
     const initialDraft = source?.draft;
@@ -74,7 +75,7 @@ export const useConstructorPageController = ({ restored, guestDraft, guest: init
     const { confirmExit: isExitPopupOpen, setConfirmExit: setIsExitPopupOpen, leave } = useConstructorExit(
         initialGuest, loginDraft ? () => setLoginDraft(null) : undefined,
     );
-    const [isInstructionMounted, setIsInstructionMounted] = useState(!initialDraft && focusText === undefined);
+    const [isInstructionMounted, setIsInstructionMounted] = useState(!skipInstruction && !initialDraft && focusText === undefined);
     const [restoredDraftModelImages, setRestoredDraftModelImages] = useState(initialDraft?.customization.modelImages ?? null);
     const uploadInputRef = useRef<HTMLInputElement | null>(null);
     const decorationsScrollerRef = useRef<HTMLDivElement | null>(null);

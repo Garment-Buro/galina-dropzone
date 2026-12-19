@@ -15,16 +15,17 @@ import type { createPreview } from "@/lib/gb-constructor/pattern-renderer/engine
 import type { Mode, SeamSide } from "@/lib/gb-constructor/pattern-renderer/board";
 import PatternBoard from "./PatternBoard";
 import PatternDivider from "./PatternDivider";
+import K52SizePanel from "./K52SizePanel";
 import styles from "./PatternWorkspace.module.css";
 
 type Preview = Awaited<ReturnType<typeof createPreview>>;
 type Frame = { part: number; layers: Artwork[]; selected: string | null };
-type Props = { active: boolean; onClose: () => void };
+type Props = { active: boolean; onClose: () => void; sizePreview?: "open" | "available" };
 type PanelName = "part" | "add" | "layers" | "print";
 const initial: Frame = { part: 0, layers: [], selected: null };
 const formatCm = (mm: number) => Number((mm / 10).toFixed(1));
 
-export default function PatternWorkspace({ active, onClose }: Props) {
+export default function PatternWorkspace({ active, onClose, sizePreview }: Props) {
     const [frame, setFrame] = useState(initial);
     const [layout, setLayout] = useState<PatternLayout>();
     const [ready, setReady] = useState(false);
@@ -40,6 +41,7 @@ export default function PatternWorkspace({ active, onClose }: Props) {
     const [editingText, setEditingText] = useState(false);
     const [text, setText] = useState("");
     const [uploading, setUploading] = useState(false);
+    const [sizeMode, setSizeMode] = useState(sizePreview === "open");
     const viewer = useRef<HTMLCanvasElement>(null);
     const previewPane = useRef<HTMLElement>(null);
     const back = useRef<HTMLButtonElement>(null);
@@ -287,9 +289,14 @@ export default function PatternWorkspace({ active, onClose }: Props) {
     const seamMode = mode === "seam";
     const canCheckSeam = Boolean(layout && frame.part < 3 && (mode === "piece" || frame.layers.some((art) => art.part < 3)));
 
-    function resetCamera() {
+    function resetPrintCamera() {
         if (seamMode) focusSeam(seamSide);
         else focusPart(frame.part);
+    }
+
+    function resetCamera() {
+        if (sizeMode) focusPart(0);
+        else resetPrintCamera();
     }
 
     return (
@@ -315,7 +322,17 @@ export default function PatternWorkspace({ active, onClose }: Props) {
                     <button className={styles.back} type="button" ref={back} onClick={onClose}>
                         <ArrowLeft size={16} /> Украшения
                     </button>
-                    <span className={styles.previewLabel}>Примерка К52</span>
+                    {sizePreview ? <div className={styles.viewPicker} role="group" aria-label="Режим работы с лекалами">
+                        <button type="button" aria-pressed={sizeMode} onClick={() => {
+                            setPanel(null);
+                            if (!sizeMode) focusPart(0);
+                            setSizeMode(true);
+                        }}>Размеры</button>
+                        <button type="button" aria-pressed={!sizeMode} onClick={() => {
+                            if (sizeMode) resetPrintCamera();
+                            setSizeMode(false);
+                        }}>Принты</button>
+                    </div> : <span className={styles.previewLabel}>Примерка К52</span>}
                 </div>
                 {!ready && <div role="status" className={styles.loadState}>
                     {loadError || "Загружаем К52…"}
@@ -326,11 +343,13 @@ export default function PatternWorkspace({ active, onClose }: Props) {
                 </div>}
                 {ready && <button type="button" className={styles.resetCamera} title="Сбросить ракурс 3D"
                     aria-label="Сбросить ракурс 3D" onClick={resetCamera}><RotateCcw size={17} /></button>}
+                {sizeMode && <span className={styles.basePreviewLabel}>К52 · базовая 3D-форма</span>}
             </section>
 
             <PatternDivider preview={previewPane} />
 
-            <section id="k52-pattern-editor" className={styles.panel} aria-label="Редактор лекал">
+            {sizePreview && <K52SizePanel visible={sizeMode} active={active && sizeMode} />}
+            <section id={sizeMode ? undefined : "k52-pattern-editor"} className={styles.panel} hidden={sizeMode} aria-label="Редактор лекал">
                 <div className={styles.panelHeader}>
                     {mode !== "all" && <button type="button" className={styles.iconButton}
                         aria-label="Все лекала" title="Все лекала" onClick={openBoard}><ArrowLeft size={20} /></button>}

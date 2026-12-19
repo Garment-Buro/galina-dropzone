@@ -6,7 +6,7 @@ import styles from "./AdaptiveHeader.module.css";
 export function ConstructorHeader({ toHome, sizeLabel, onSizeClick, onLogoClick }: {
     toHome: boolean;
     sizeLabel: string;
-    onSizeClick: () => void;
+    onSizeClick?: () => void;
     onLogoClick: () => void;
 }) {
     return (
@@ -14,10 +14,10 @@ export function ConstructorHeader({ toHome, sizeLabel, onSizeClick, onLogoClick 
             <button type="button" className={styles.brandButton} onClick={onLogoClick} aria-label={toHome ? "Ателье Коллаба, на главную" : "Ателье Коллаба, в партнёрский кабинет"}>
                 Ателье Коллаба
             </button>
-            <button type="button" className={styles.sizeButton} data-tour="size" onClick={onSizeClick}>
+            {onSizeClick ? <button type="button" className={styles.sizeButton} data-tour="size" onClick={onSizeClick}>
                 <span>{sizeLabel}</span>
                 <AppIcon name="size-filter" width={15} height={11} className={styles.sizeIcon} />
-            </button>
+            </button> : <span className={styles.modelLabel}>{sizeLabel}</span>}
         </header>
     );
 }

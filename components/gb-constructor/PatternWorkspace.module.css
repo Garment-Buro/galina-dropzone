@@ -62,12 +62,26 @@
 }
 
 .previewHeader button { pointer-events: auto; }
+.viewPicker { display: flex; padding: 2px; gap: 1px; border-radius: 10px; background: #fff; }
+.workspace .viewPicker button { min-height: 38px; padding-inline: 8px; border-color: transparent; font-size: 12px; }
+.workspace .viewPicker button[aria-pressed="true"] { background: #ece5dc; color: #432d25; }
 .previewLabel, .loadState {
     padding: 7px 9px;
     border-radius: 8px;
     background: #fff;
     font-size: 12px;
     color: #45413d;
+}
+
+.basePreviewLabel {
+    position: absolute;
+    inset: auto auto 7px 7px;
+    padding: 5px 8px;
+    border-radius: 7px;
+    background: #fff;
+    color: #45413d;
+    font-size: 11px;
+    pointer-events: none;
 }
 
 .loadState {
@@ -112,6 +126,7 @@
     border-radius: 15px;
     background: #fff;
 }
+.panel[hidden] { display: none; }
 
 .panel:has(.notice) {
     grid-template-rows: auto minmax(0, 1fr) auto auto;

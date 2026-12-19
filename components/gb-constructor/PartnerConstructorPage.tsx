@@ -13,20 +13,29 @@ import { readSessionInscription } from "@/lib/session-inscription";
 import { ConstructorWorkspace } from "./ConstructorWorkspace";
 import "./constructor-surface.css";
 
-function Editor(props: PartnerConstructorOptions) {
-    return <ConstructorWorkspace controller={useConstructorPageController(props)} />;
+type K52Preview = "open" | "available";
+
+function Editor({ k52Preview, ...props }: PartnerConstructorOptions & { k52Preview?: K52Preview }) {
+    const preview = props.productId === 6 ? k52Preview : undefined;
+    const controller = useConstructorPageController({
+        ...props,
+        focusText: preview === "open" ? undefined : props.focusText,
+        skipInstruction: preview === "open",
+    });
+    return <ConstructorWorkspace controller={controller} k52Preview={preview} />;
 }
 
 type State = { status: "loading" } | { status: "legacy" }
     | { status: "ready"; options: PartnerConstructorOptions }
     | { status: "error"; message: string; needsLogin: boolean };
 
-export function PartnerConstructorPage({ itemId, focusInscription, resumeDraft, productId, toHome }: {
+export function PartnerConstructorPage({ itemId, focusInscription, resumeDraft, productId, toHome, k52Preview }: {
     toHome: boolean;
     itemId?: string;
     focusInscription: boolean;
     resumeDraft: boolean;
     productId?: number;
+    k52Preview?: K52Preview;
 }) {
     const router = useRouter();
     const [state, setState] = useState<State>({ status: "loading" });
@@ -75,7 +84,7 @@ export function PartnerConstructorPage({ itemId, focusInscription, resumeDraft, 
         return () => operation.abort();
     }, [itemId, focusInscription, resumeDraft, productId, toHome, router]);
 
-    if (state.status === "ready") return <Editor {...state.options} />;
+    if (state.status === "ready") return <Editor {...state.options} k52Preview={k52Preview} />;
     if (state.status === "legacy") return <LegacyConstructor itemId={itemId} focusInscription={focusInscription} resumeDraft={resumeDraft} />;
     return <CommerceFrame title="Конструктор" backHref={toHome ? routes.home : routes.partner} backLabel={toHome ? "На главную" : "В кабинет"} surface="cabinet">
         {state.status === "loading" ? <p role="status">Загружаем конструктор…</p> : (
