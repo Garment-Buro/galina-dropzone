@@ -19,7 +19,14 @@ const { k52AxisNames,isK52QaAxis,k52Axes,k52QaAxes,k52DimensionsSchema,k52Select
     baseK52Dimensions,sameK52Dimensions,k52PatternQuery,k52FileName }=mod.exports;
 const probe=`
 import sys,json
+from itertools import product
+from io import StringIO
+from pathlib import Path
+import ezdxf
 import numpy as np
+from shapely import affinity
+from shapely.geometry import Polygon
+from k52.dxf import encode
 from k52.source import Source
 from k52.model import Engine,CONTROL_DROP,BODY_PIECES,SLEEVE_PATHS
 from k52.web import Preview,REVISION
@@ -47,8 +54,40 @@ def sleeve_shift(i):
     _,cap,_,cuff=SLEEVE_PATHS[i]
     sign=np.sign(zero.lines[cuff][:,1].mean()-zero.lines[cap][:,1].mean())
     return float(sign*(sleeve.lines[cuff][0,1]-zero.lines[cuff][0,1]))
+def scaled_unit(value):
+    return min(1.0, max(0.0, value))
+def sleeve_uv(points, profile, length):
+    projected=[]
+    for x,y in points:
+        depth=max(profile['capUnderarmMm']-y,0)
+        x+=profile['capShiftMm']*scaled_unit(depth/profile['capDepthMm'])
+        y-=profile['capHeightFactor']*depth
+        y+=length*scaled_unit((y-profile['lengthStartMm'])/(profile['lengthEndMm']-profile['lengthStartMm']))
+        if warp:=profile.get('bicep'):
+            t=scaled_unit(min((y-warp['startMm'])/(warp['stationMm']-warp['startMm']),
+                (warp['endMm']-y)/(warp['endMm']-warp['stationMm'])))
+            x+=(x-warp['centerMm'])*warp['factor']*t*t*(3-2*t)
+        projected.append((x,y))
+    return Polygon(projected)
+def centered(shape):
+    left,top,right,_=shape.bounds
+    return affinity.translate(shape,xoff=-(left+right)/2,yoff=-top)
+panels=json.loads(Path(sys.argv[2]).read_text(encoding='utf-8'))
+cases=[(*axes,0,0) for axes in product((-50,0,50),(-45,0,45),(-40,0,40))]
+cases.extend((20,width,length,bicep,20) for width,length,bicep in product((-45,45),(-40,40),(-20,20)))
+sleeve_errors=[]
+for axes in cases:
+    pattern,cid=qa.pattern(*axes)
+    profile=qa.payload(pattern,cid,*axes[3:])['sleeveProjection']
+    dxf=ezdxf.read(StringIO(encode(pattern)))
+    for uv,name,sign in [('Sleeve_1','sleeve2',1),('Sleeve_2','sleeve1',-1)]:
+        [line]=dxf.modelspace().query('LWPOLYLINE[layer=="%s_seam"]' % name)
+        cad=affinity.scale(Polygon(list(line.get_points('xy'))),xfact=sign,yfact=-sign,origin=(0,0))
+        projected=sleeve_uv(panels[uv]['outline'],profile[name],axes[2])
+        sleeve_errors.append(centered(cad).boundary.hausdorff_distance(centered(projected).boundary))
 print(json.dumps(dict(revision=REVISION,normal=mode(normal,(0,0,0,0,0)),qa_zero=mode(qa,(0,0,0,0,0)),
-  qa=mode(qa,(0,0,0,5,5)),history=[qa.pattern(*a)[1] for a in hist], stations=dict(
+  qa=mode(qa,(0,0,0,5,5)),history=[qa.pattern(*a)[1] for a in hist],
+  sleeveAlignment=dict(cases=len(cases), contours=len(sleeve_errors), maxMm=max(sleeve_errors)), stations=dict(
   chest_drop_mm=CONTROL_DROP,bicep_drop_mm=BICEP_STATION_MM,body_y_span_delta=[y_span(body,k)-y_span(zero,k) for k in BODY_PIECES],
   chest_half_section_delta=(width.section_mm-zero.section_mm)/2,
   cuff_y_deltas=[sleeve_shift(i) for i in range(2)],
@@ -56,7 +95,8 @@ print(json.dumps(dict(revision=REVISION,normal=mode(normal,(0,0,0,0,0)),qa_zero=
   hem_candidate_delta=hem_half(hem.lines)-hem_half(zero.lines),
   hem_dxf_delta=qa.hem_case(0,0,0,0,5)[1]["dxf_hem_change_mm"]))))
 `;
-const py=spawnSync(python,["-c",probe,JSON.stringify(registry.historicalFixture.cases.map(x=>x.axesMm))],{
+const uvAsset=path.join(app,"public","gb-constructor","k52-preview","panels.json");
+const py=spawnSync(python,["-c",probe,JSON.stringify(registry.historicalFixture.cases.map(x=>x.axesMm)),uvAsset],{
     cwd:engine,env:{...process.env,PYTHONDONTWRITEBYTECODE:"1"},encoding:"utf8",timeout:60_000,
 });
 if(py.error || py.status!==0) throw new Error("Cannot read Python source contract: "+(py.error||py.stderr));
@@ -102,5 +142,7 @@ for(const row of registry.research) {
 const m=actual.stations;
 assert.equal(m.chest_drop_mm,50);assert.equal(m.bicep_drop_mm,50);
 for(const v of [...m.body_y_span_delta,m.chest_half_section_delta,...m.cuff_y_deltas,...m.bicep_dxf_deltas,m.hem_candidate_delta,m.hem_dxf_delta])close(v,5);
+assert.equal(actual.sleeveAlignment.contours,70);
+assert(actual.sleeveAlignment.maxMm < .25, "Sleeve print coordinates no longer agree with the archived CAD contours.");
 console.log(JSON.stringify({contract:registry.contractVersion, engine:actual.revision, public:actual.normal.limits, qa:actual.qa.limits, research:registry.research.length,
-    baselineId:actual.normal.calculationId, stations:m, release:false},null,2));
+    baselineId:actual.normal.calculationId, stations:m, sleeveAlignment:actual.sleeveAlignment, release:false},null,2));

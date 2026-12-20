@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import sharp from "sharp";
-import { k52PrintHeightMm, type K52QaPrintPanel, type K52QaPrintPreview, type K52QaPng } from "@/lib/gb-constructor/k52-dimensions";
+import { k52PrintHeightMm, k52QaPrintPanels, type K52QaPrintPanel, type K52QaPrintPreview, type K52QaPng } from "@/lib/gb-constructor/k52-dimensions";
 import { qaPngOriginal } from "./design-originals";
 import { RequestError } from "./errors";
 import type { QaPrintMeta } from "@/lib/production/qa-cut-types";
@@ -71,8 +71,7 @@ function crosses(a:Pt,b:Pt,c:Pt,d:Pt) {
     return side(a,b,c)*side(a,b,d)<0&&side(c,d,a)*side(c,d,b)<0;
 }
 function placeOnPanel(dxf:Uint8Array,panel:K52QaPrintPanel,width:number,height:number,x:number,y:number) {
-    // Both front pieces point the other way in the packed DXF.
-    const xDirection=panel==="back" ? 1 : -1;
+    const xDirection=k52QaPrintPanels[panel].rotationToDxfDeg === 180 ? -1 : 1;
     const yDirection=-xDirection;
     const upright=readSeam(dxf,panel).map(([dx,dy])=>[xDirection*dx,yDirection*dy]);
     const xs=upright.map(p=>p[0]),ys=upright.map(p=>p[1]);
@@ -103,6 +102,7 @@ export function prepareQaBackPrint(dxf:Uint8Array,revision:string,calculationId:
 export async function prepareQaPngPrint(dxf:Uint8Array,revision:string,calculationId:string,selection:K52QaPng,owner:string) {
     const original=qaPngOriginal(selection.originalId,owner);
     const {panel="back",widthMm,heightMm,xFromCenterMm,downFromTopMm}=selection;
+    const rotationToDxfDeg=k52QaPrintPanels[panel].rotationToDxfDeg;
     if (original.format !== "png" || hash(original.bytes) !== original.sha || heightMm !== k52PrintHeightMm(widthMm,original)) {
         throw reject("Высота принта должна соответствовать ширине и пропорциям PNG.");
     }
@@ -125,7 +125,7 @@ export async function prepareQaPngPrint(dxf:Uint8Array,revision:string,calculati
     const metadata:QaPrintMeta={fixtureId:"k52-qa-owned-png-v1",artworkSha256:original.sha,svgSha256:hash(bytes),dxfSha256:hash(dxf),
         panel,widthMm,heightMm,centerMm:center,minClearanceMm:clearance,keepoutQaMm:QA_EDGE_MM,revision,calculationId,
         filename:`K52-QA-OWNED-${panel.replaceAll("_","-").toUpperCase()}-DO-NOT-CUT.svg`,release:false,
-        ...(panel==="back" ? {} : {rotationToDxfDeg:180}),
+        ...(rotationToDxfDeg ? {rotationToDxfDeg} : {}),
         anchor:{datum:`${panel}-seam-top-center`,xRightMm:xFromCenterMm,downMm:downFromTopMm}};
     return {metadata,bytes,preview,pixels,interactivePreview};
 }
@@ -143,6 +143,7 @@ export function readQaPrint(db:DatabaseSync,revision:string,calculationId:string
     const metadata=JSON.parse(String(row.meta)) as QaPrintMeta;
     if(![qaBackPrintId,"k52-qa-owned-png-v1"].includes(metadata.fixtureId) || metadata.revision!==revision || metadata.calculationId!==calculationId ||
         metadata.panel!==panel || metadata.release!==false || metadata.dxfSha256!==dxfSha256 || metadata.svgSha256!==hash(row.bytes))return null;
-    if(panel!=="back" && (metadata.rotationToDxfDeg!==180 || metadata.anchor?.datum!==`${panel}-seam-top-center`))return null;
+    if((metadata.rotationToDxfDeg ?? 0)!==k52QaPrintPanels[panel].rotationToDxfDeg ||
+        (panel!=="back" && metadata.anchor?.datum!==`${panel}-seam-top-center`))return null;
     return {metadata,bytes:row.bytes};
 }

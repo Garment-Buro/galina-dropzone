@@ -27,9 +27,11 @@ export const baseK52Dimensions: K52Dimensions = { lengthMm: 0, widthMm: 0, sleev
 export const k52QaPrintSize = { minMm: 5, maxMm: 320, startingWidthMm: 80 } as const;
 export const k52QaPrintPosition = { minX: -400, maxX: 400, maxY: 750 } as const;
 export const k52QaPrintPanels = {
-    back: { label: "Спинка", previewPart: 0, xFromCenterMm: 60, downFromTopMm: 450 },
-    front_right: { label: "Правая полочка", previewPart: 1, xFromCenterMm: 0, downFromTopMm: 450 },
-    front_left: { label: "Левая полочка", previewPart: 2, xFromCenterMm: 0, downFromTopMm: 450 },
+    back: { label: "Спинка", previewPart: 0, rotationToDxfDeg: 0, xFromCenterMm: 60, downFromTopMm: 450 },
+    front_right: { label: "Правая полочка", previewPart: 1, rotationToDxfDeg: 180, xFromCenterMm: 0, downFromTopMm: 450 },
+    front_left: { label: "Левая полочка", previewPart: 2, rotationToDxfDeg: 180, xFromCenterMm: 0, downFromTopMm: 450 },
+    sleeve2: { label: "Правый рукав", previewPart: 3, rotationToDxfDeg: 0, xFromCenterMm: 0, downFromTopMm: 340 },
+    sleeve1: { label: "Левый рукав", previewPart: 4, rotationToDxfDeg: 180, xFromCenterMm: 0, downFromTopMm: 340 },
 } as const;
 export type K52QaPrintPanel = keyof typeof k52QaPrintPanels;
 export type K52QaPrintPreview = {

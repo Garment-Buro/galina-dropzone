@@ -15,6 +15,7 @@ import type { createPreview } from "@/lib/gb-constructor/pattern-renderer/engine
 import type { Mode, SeamSide } from "@/lib/gb-constructor/pattern-renderer/board";
 import { baseK52Dimensions, k52QaPrintPanels, type K52Axis, type K52Dimensions, type K52QaPng, type K52QaPrintPanel, type K52Selection } from "@/lib/gb-constructor/k52-dimensions";
 import { k52PrintCenterX } from "@/lib/gb-constructor/pattern-renderer/k52-length";
+import { k52SleevePrintOrigin, k52SleeveProjectionOrder, type K52SleeveProjection } from "@/lib/gb-constructor/pattern-renderer/k52-sleeve-projection";
 import PatternBoard from "./PatternBoard";
 import PatternDivider from "./PatternDivider";
 import K52SizePanel from "./K52SizePanel";
@@ -54,6 +55,7 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
     const preview = useRef<Preview>(null);
     const initialDimensions = initialK52?.dimensions ?? baseK52Dimensions;
     const dimensions = useRef(initialDimensions);
+    const sleeveProjection = useRef<K52SleeveProjection | null>(null);
     const [qaBicepActive,setQaBicepActive]=useState(Boolean(initialDimensions.bicepMm));
     const [qaHemActive,setQaHemActive]=useState(Boolean(initialDimensions.hemMm));
     const fitAxis = useRef<K52Axis>("lengthMm");
@@ -73,10 +75,15 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
     const changeQaArtwork = useCallback((print?: K52QaPng, image?: HTMLCanvasElement) => {
         const part = k52QaPrintPanels[print?.panel ?? "back"].previewPart;
         const outline = layout?.pieces[part]?.outline;
+        const sleeve = part > 2;
+        const sleeveFit = sleeve ? sleeveProjection.current?.[k52SleeveProjectionOrder[part - 3]] : undefined;
+        const origin = outline?.length && (!sleeve || sleeveFit) ? (sleeveFit
+            ? k52SleevePrintOrigin(outline, sleeveFit, dimensions.current.sleeveMm)
+            : {centerX: k52PrintCenterX(outline, part, dimensions.current.widthMm), top: 0}) : null;
         qaPlacement.current = print && image ? { print, image } : undefined;
-        qaArtwork.current = outline?.length && print && image ? [{
+        qaArtwork.current = origin && print && image ? [{
             id: `qa-${print.originalId}`, name: "Учебный PNG", image, part,
-            x: k52PrintCenterX(outline, part, dimensions.current.widthMm) + print.xFromCenterMm, y: print.downFromTopMm,
+            x: origin.centerX + print.xFromCenterMm, y: origin.top + print.downFromTopMm,
             width: print.widthMm, height: print.heightMm, angle: 0, wrap: false, placement: "cad",
         }] : [];
         if (!current.current.layers.length) preview.current?.update(qaArtwork.current);
@@ -109,6 +116,7 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
                 else mountedPreview.focus(target.part);
                 mountedPreview.update(current.current.layers.length ? current.current.layers : qaArtwork.current);
                 mountedPreview.setDimensions(dimensions.current);
+                mountedPreview.setSleeveProjection(sleeveProjection.current);
                 setReady(true);
             } catch {
                 if (!abort.signal.aborted) setLoadError("Не удалось открыть 3D. Лекала доступны ниже.");
@@ -342,11 +350,15 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
         setSizeMode(false);
     }
 
-    function changeDimensions(value: K52Dimensions) {
+    function changeDimensions(value: K52Dimensions, projection?: K52SleeveProjection | null) {
         dimensions.current = value;
         setQaBicepActive(Boolean(value.bicepMm));
         setQaHemActive(Boolean(value.hemMm));
         preview.current?.setDimensions(value);
+        if (projection !== undefined) {
+            sleeveProjection.current = projection;
+            preview.current?.setSleeveProjection(projection);
+        }
         if (qaPlacement.current) changeQaArtwork(qaPlacement.current.print, qaPlacement.current.image);
     }
 

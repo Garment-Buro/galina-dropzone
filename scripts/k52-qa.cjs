@@ -27,7 +27,7 @@ function args() {
         }
         if (name === "--print-panel") {
             out.printPanel = argv.shift();
-            if (!["back", "front_right", "front_left"].includes(out.printPanel)) throw Error("Unknown print panel.");
+            if (!["back", "front_right", "front_left", "sleeve1", "sleeve2"].includes(out.printPanel)) throw Error("Unknown print panel.");
             continue;
         }
         if (name !== "--app-port" && name !== "--pattern-port") throw Error("Unknown argument: " + name);
@@ -449,8 +449,9 @@ async function launch() {
             await expect(save).toBeEnabled();
             const ownedPreviewEndpoint="/api/design/k52-qa-cad-preview";
             const uploadEndpoint="/api/design/k52-qa-png";
-            let synthetic, otherBuyer, draggedAnchor;
+            let synthetic, otherBuyer, draggedPosition;
             if(opt.ownedPng){
+                const sleevePrint=opt.printPanel.startsWith("sleeve");
                 const sharp=require("sharp");
                 synthetic=await sharp({create:{width:233,height:179,channels:4,background:"#2935ba"}}).png().toBuffer();
                 const jpg=await sharp(synthetic).jpeg().toBuffer();
@@ -481,18 +482,23 @@ async function launch() {
                 await expect(ink).toHaveAttribute("width","200");
                 await expect(ink).toHaveAttribute("height","153.65");
                 const model=editor.getByLabel(/^3D-модель худи К52\./);
-                await expect.poll(()=>blueInkCenter(model)).toBeGreaterThan(0);
-                const before=await blueInkCenter(model);
+                const axis=sleevePrint ? "y" : "x";
+                const colorPosition=async()=>(await blueInkPosition(model))?.[axis] ?? -1;
+                await expect.poll(colorPosition).toBeGreaterThan(0);
+                const before=await colorPosition();
                 await ink.scrollIntoViewIfNeeded();
                 const inkBox=await ink.boundingBox();
                 assert(inkBox,"The archived source must be visible on the interactive CAD board.");
-                const anchor=editor.getByLabel("От центра вправо, мм",{exact:true});
+                const xInput=editor.getByLabel("От центра вправо, мм",{exact:true});
+                const yInput=editor.getByLabel("От верха вниз, мм",{exact:true});
+                const anchor=sleevePrint ? yInput : xInput;
                 const startAnchor=Number(await anchor.inputValue());
-                await touchDrag(editor,inkBox.x+inkBox.width/2,inkBox.y+inkBox.height/2,12,0);
+                await touchDrag(editor,inkBox.x+inkBox.width/2,inkBox.y+inkBox.height/2,sleevePrint ? 0 : 12,sleevePrint ? 12 : 0);
                 await expect.poll(async()=>Number(await anchor.inputValue())).toBeGreaterThan(startAnchor+20);
-                draggedAnchor=Number(await anchor.inputValue());
-                await expect(ink).toHaveAttribute("x",String(draggedAnchor-100));
-                await expect.poll(()=>blueInkCenter(model)).toBeGreaterThan(before+3);
+                draggedPosition={xFromCenterMm:Number(await xInput.inputValue()),downFromTopMm:Number(await yInput.inputValue())};
+                await expect(ink).toHaveAttribute("x",String(draggedPosition.xFromCenterMm-100));
+                await expect(ink).toHaveAttribute("y",String(draggedPosition.downFromTopMm-153.65/2));
+                await expect.poll(colorPosition).toBeGreaterThan(before+3);
                 await expect(save).toHaveCount(0);
                 await editor.getByRole("button",{name:"Проверить размещение PNG"}).click();
                 await expect(save).toBeEnabled();
@@ -540,7 +546,8 @@ async function launch() {
                 assert.equal(png.widthMm,200);
                 assert.equal(png.heightMm,153.65);
                 assert.equal(png.panel ?? "back",opt.printPanel);
-                assert.equal(png.xFromCenterMm,draggedAnchor);
+                assert.equal(png.xFromCenterMm,draggedPosition.xFromCenterMm);
+                assert.equal(png.downFromTopMm,draggedPosition.downFromTopMm);
                 assert.equal((await otherBuyer.request.post(ownedPreviewEndpoint,{data:selection})).status(),403);
                 assert.equal((await otherBuyer.request.post(ownedPreviewEndpoint,{data:selection,headers:{Accept:"application/json"}})).status(),403);
                 const stolen={...savedBody,requestId:randomUUID(),itemId:undefined,previousRevision:undefined};
@@ -552,7 +559,7 @@ async function launch() {
                 const replay=await buyer.request.post("/api/partner/constructor",{data:savedBody});
                 assert.equal((await replay.json()).revision,savedJson.revision);
                 const changedPlacement={...savedBody,draft:{...savedBody.draft,customization:{...savedBody.draft.customization,
-                    k52:{...selection,qaPng:{...png,xFromCenterMm:draggedAnchor+5}}}}};
+                    k52:{...selection,qaPng:{...png,xFromCenterMm:draggedPosition.xFromCenterMm+5}}}}};
                 assert.equal((await buyer.request.post("/api/partner/constructor",{data:changedPlacement})).status(),409);
                 await otherBuyer.close();
             }
@@ -781,8 +788,9 @@ async function launch() {
                     assert(a.artworkSha256===original.sha && b.artworkSha256===original.sha);
                     assert(a.widthMm===200 && a.heightMm===153.65 && a.widthMm===b.widthMm && a.heightMm===b.heightMm && a.dxfSha256!==b.dxfSha256);
                     assert.equal(a.panel,opt.printPanel);
-                    assert.equal(a.rotationToDxfDeg,opt.printPanel==="back" ? undefined : 180);
-                    assert.deepEqual(a.anchor,{datum:`${opt.printPanel}-seam-top-center`,xRightMm:draggedAnchor,downMm:png.downFromTopMm});
+                    const rotates=["front_left","front_right","sleeve1"].includes(opt.printPanel);
+                    assert.equal(a.rotationToDxfDeg,rotates ? 180 : undefined);
+                    assert.deepEqual(a.anchor,{datum:`${opt.printPanel}-seam-top-center`,xRightMm:draggedPosition.xFromCenterMm,downMm:draggedPosition.downFromTopMm});
                     assert.equal(a.centerMm.length,2);
                     assert(a.centerMm.every(Number.isFinite));
                     assert.deepEqual(a.anchor,b.anchor);

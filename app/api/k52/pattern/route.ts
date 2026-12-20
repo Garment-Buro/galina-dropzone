@@ -49,9 +49,9 @@ export async function GET(request: NextRequest) {
             const pared = (input: unknown) => Object.fromEntries(publicAxes.map(axis=>[
                 axis, input && typeof input === "object" ? (input as Record<string, unknown>)[axis] : undefined,
             ]));
-            const { revision, calculationId, bodyDeltaMm, bodyView, sleeveView, allView, pieces } = body;
+            const { revision, calculationId, bodyDeltaMm, bodyView, sleeveView, allView, pieces, sleeveProjection } = body;
             return Response.json({ revision, calculationId, bodyDeltaMm, dimensions: pared(body.dimensions),
-                limits: pared(body.limits), release: false, bodyView, sleeveView, allView, pieces }, { headers: noCache });
+                limits: pared(body.limits), release: false, bodyView, sleeveView, allView, pieces, sleeveProjection }, { headers: noCache });
         }
         const headers = new Headers(noCache);
         for (const name of ["Content-Type", "Content-Disposition"]) {

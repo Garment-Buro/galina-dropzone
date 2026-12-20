@@ -10,6 +10,7 @@ import {
 } from "@/lib/gb-constructor/k52-dimensions";
 import { k52IssueMessage, parseK52PatternIssue, type K52PatternIssue } from "@/lib/gb-constructor/k52-pattern-issue";
 import { artworkImage } from "@/lib/gb-constructor/pattern-renderer/layout";
+import { k52SleeveProjectionSchema, type K52SleeveProjection } from "@/lib/gb-constructor/pattern-renderer/k52-sleeve-projection";
 import K52PrintBoard from "./K52PrintBoard";
 import styles from "./K52SizePanel.module.css";
 
@@ -29,6 +30,7 @@ type Calculation = {
     calculationId: string;
     dimensions: K52Dimensions;
     limits: Partial<Record<K52Axis, number>>;
+    sleeveProjection?: K52SleeveProjection;
     bicepAudit?: { mode:"qa-2d-only"; stationMm:number; sleeves:{piece:string;actual_width_mm:number;baseline_width_mm:number}[] };
     hemAudit?: { mode:"qa-only"; half_width_mm:number; dxf_hem_change_mm:number; waistband_sewing_span_mm:number };
     bodyView: [number, number, number, number];
@@ -78,7 +80,7 @@ export default function K52SizePanel({ visible, printMode, active, onDimensionsC
     visible: boolean;
     printMode: boolean;
     active: boolean;
-    onDimensionsChange: (dimensions: K52Dimensions) => void;
+    onDimensionsChange: (dimensions: K52Dimensions, projection?: K52SleeveProjection | null) => void;
     onAxisChange: (axis: K52Axis) => void;
     onQaPrintChange?: (print?: K52QaPng, artwork?: HTMLCanvasElement) => void;
     onQaPrintFocus?: (panel: K52QaPrintPanel) => void;
@@ -246,8 +248,9 @@ export default function K52SizePanel({ visible, printMode, active, onDimensionsC
                     setFailure(null);
                     setInvalidatedId(undefined);
                     setDownloadError("");
-                    setCalculation(result);
-                    onDimensionsChange(result.dimensions);
+                    const projection = k52SleeveProjectionSchema.safeParse(result.sleeveProjection).data;
+                    setCalculation({ ...result, sleeveProjection: projection });
+                    onDimensionsChange(result.dimensions, projection ?? null);
                 }
             } catch (error) {
                 if (!controller.signal.aborted && sameK52Dimensions(currentDimensions.current, dimensions)) {
@@ -403,7 +406,8 @@ export default function K52SizePanel({ visible, printMode, active, onDimensionsC
         <div className={styles.printBar}>
             <select aria-label="Деталь для печати" value={printPanel} disabled={lockDimensions||pngBusy||hasPreviewPrint}
                 onChange={(event)=>void selectPrintPanel(event.currentTarget.value as K52QaPrintPanel)}>
-                {Object.entries(k52QaPrintPanels).map(([panel,{label}])=><option key={panel} value={panel}>{label}</option>)}
+                {Object.entries(k52QaPrintPanels).map(([panel,{label,previewPart}])=>
+                    <option key={panel} value={panel} disabled={previewPart > 2 && !calculation?.sleeveProjection}>{label}</option>)}
             </select>
             <input ref={pngInput} type="file" aria-label="Учебный PNG" accept="image/png" hidden
                 disabled={lockDimensions||pngBusy||hasPreviewPrint}

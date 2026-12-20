@@ -1,4 +1,5 @@
-import { k52FileName, k52PatternQuery, type K52Selection } from "@/lib/gb-constructor/k52-dimensions";
+import { k52FileName, k52PatternQuery, sameK52Dimensions, k52DimensionsSchema, type K52Selection } from "@/lib/gb-constructor/k52-dimensions";
+import { k52SleeveProjectionSchema } from "@/lib/gb-constructor/pattern-renderer/k52-sleeve-projection";
 import { checkoutMode } from "./checkout-store";
 import { RequestError } from "./errors";
 import { freezeQaBicep2d } from "./k52-qa-bicep-2d";
@@ -42,12 +43,25 @@ export async function prepareK52Pattern(selection: K52Selection) {
         throw new RequestError("Неверный формат проверочного DXF.", 422);
     }
     let qa2d;
-    if (selection.dimensions.bicepMm || selection.dimensions.hemMm) {
+    const panel = selection.qaPng?.panel;
+    const sleevePrint = panel === "sleeve1" || panel === "sleeve2";
+    const hasQaLayout = Boolean(selection.dimensions.bicepMm || selection.dimensions.hemMm);
+    if (hasQaLayout || sleevePrint) {
         const response=await fetchK52Preview(k52PatternQuery(selection.dimensions)).catch(()=>null);
         if (!response?.ok) throw new RequestError("Не удалось получить подтверждённую 2D-схему.",409);
         const raw=await response.text();
         if(raw.length>1_000_000) throw new RequestError("2D-схема превышает предел учебного файла.",422);
-        qa2d=freezeQaBicep2d(JSON.parse(raw),selection,bytes);
+        const layout=JSON.parse(raw);
+        if (sleevePrint) {
+            const dimensions=k52DimensionsSchema.safeParse(layout?.dimensions).data;
+            const projection=k52SleeveProjectionSchema.safeParse(layout?.sleeveProjection).data;
+            if (layout?.release!==false || layout.calculationId!==selection.calculationId || !dimensions ||
+                !sameK52Dimensions(dimensions,selection.dimensions) || !projection ||
+                Boolean(projection[panel].bicep)!==Boolean(selection.dimensions.bicepMm)) {
+                throw new RequestError("Не удалось подтвердить соответствие 3D-развёртки рукава этому DXF.",409);
+            }
+        }
+        if (hasQaLayout) qa2d=freezeQaBicep2d(layout,selection,bytes);
     }
     return { filename: k52FileName(selection.dimensions), bytes, calculationId: selection.calculationId,qa2d };
 }
