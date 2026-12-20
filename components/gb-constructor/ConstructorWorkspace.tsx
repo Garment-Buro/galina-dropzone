@@ -22,7 +22,7 @@ import { Button } from '@/components/ui/button';
 import PatternWorkspace from './PatternWorkspace';
 import styles from './ConstructorWorkspace.module.css';
 
-export const ConstructorWorkspace = ({ controller, k52Preview, k52OrderEnabled, k52QaPrintEnabled, k52QaPngEnabled }: { controller: ConstructorPageController; k52Preview?: "open" | "available"; k52OrderEnabled?: boolean; k52QaPrintEnabled?: boolean; k52QaPngEnabled?: boolean }) => {
+export const ConstructorWorkspace = ({ controller, k52Preview, k52OrderEnabled, k52QaPrintEnabled, k52QaPngEnabled }: { controller: ConstructorPageController; k52Preview?: "open" | "available" | "technical"; k52OrderEnabled?: boolean; k52QaPrintEnabled?: boolean; k52QaPngEnabled?: boolean }) => {
     const saveTrigger = useRef<HTMLButtonElement>(null);
     const {
         selectedSize,
@@ -85,8 +85,8 @@ export const ConstructorWorkspace = ({ controller, k52Preview, k52OrderEnabled, 
         item, saving, guest, saveNotice,
     } = controller;
     const [measure, setMeasure] = useState(false);
-    const [patterns, setPatterns] = useState(k52Preview === "open");
-    const [hasOpenedPatterns, setHasOpenedPatterns] = useState(k52Preview === "open");
+    const [patterns, setPatterns] = useState(k52Preview === "open" || k52Preview === "technical");
+    const [hasOpenedPatterns, setHasOpenedPatterns] = useState(patterns);
     const patternToggle = useRef<HTMLButtonElement>(null);
     const [tourIndex, setTourIndex] = useState(0);
     const categories = useRef<HTMLDivElement>(null);
@@ -437,11 +437,13 @@ export const ConstructorWorkspace = ({ controller, k52Preview, k52OrderEnabled, 
                 {patterns && saving === false && saveNotice && k52OrderEnabled && (
                     <p className={styles.partnerNotice} role="status">{saveNotice}</p>
                 )}
-                {hasOpenedPatterns && <PatternWorkspace active={patterns} sizePreview={k52Preview}
+                {hasOpenedPatterns && <PatternWorkspace active={patterns} sizePreview={k52Preview === "technical" ? "open" : k52Preview}
+                    catalog={k52Preview && k52Preview !== "technical" ? { category: selectedCategory, variants: currentVariants,
+                        onCategory: setSelectedCategory, price: getDecorationPanelPrice, canUpload: canUploadCustomDecoration } : undefined}
                     onSaveSample={k52OrderEnabled ? handleSaveDraft : undefined}
                     savingSample={saving || !controller.selectionAvailable} lockDimensions={saving || controller.signInOpen}
                     initialK52={controller.initialK52} allowQaPrint={k52QaPrintEnabled} allowQaPng={k52QaPngEnabled}
-                    scratchScope={k52Preview==="open" && k52QaPrintEnabled && !controller.hasExistingDraft && !item
+                    scratchScope={k52Preview!=="available" && k52QaPrintEnabled && !controller.hasExistingDraft && !item
                         ? `qa:${controller.toHome ? "home" : "partner"}:new:6` : undefined} onClose={() => {
                     setPatterns(false);
                     requestAnimationFrame(() => patternToggle.current?.focus({ preventScroll: true }));

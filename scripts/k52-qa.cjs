@@ -16,10 +16,12 @@ const qaDb = /[/\\]dot-k52-cutter-[\w-]+[/\\]isolated\.sqlite$/i;
 
 function args() {
     const argv = process.argv.slice(2);
-    const out = { appPort:33352, patternPort:38752, check:false, ownedPng:false, printPanel:"back" };
+    const out = { appPort:33352, patternPort:38752, check:false, checkDock:false, technical:false, ownedPng:false, printPanel:"back" };
     while (argv.length) {
         const name = argv.shift();
         if (name === "--check") { out.check=true; continue; }
+        if (name === "--check-dock") { out.checkDock=true; continue; }
+        if (name === "--technical") { out.technical=true; continue; }
         if (name === "--check-owned-png" || name === "--owned-png") {
             out.ownedPng=true;
             if(name==="--check-owned-png")out.check=true;
@@ -260,16 +262,21 @@ async function blueInkPosition(canvas) {
     let columns = 0;
     let rows = 0;
     let matches = 0;
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     for (let i = 0; i < pixels.data.length; i += 3) {
         const [red, green, blue] = pixels.data.subarray(i, i + 3);
         if (blue > 72 && blue > red * 1.5 && blue > green * 1.5) {
             const index = i / 3;
-            columns += index % pixels.info.width;
-            rows += Math.floor(index / pixels.info.width);
+            const x = index % pixels.info.width;
+            const y = Math.floor(index / pixels.info.width);
+            columns += x;
+            rows += y;
+            minX = Math.min(minX, x); maxX = Math.max(maxX, x);
+            minY = Math.min(minY, y); maxY = Math.max(maxY, y);
             matches++;
         }
     }
-    return matches > 80 ? { x: columns / matches, y: rows / matches, matches, ...pixels.info } : undefined;
+    return matches > 80 ? { x: columns / matches, y: rows / matches, minX, minY, maxX, maxY, matches, ...pixels.info } : undefined;
 }
 
 async function blueInkCenter(canvas) {
@@ -278,6 +285,128 @@ async function blueInkCenter(canvas) {
 
 async function openPrints(page) {
     await page.getByRole("group", { name: "Режим работы с лекалами" }).getByRole("button", { name: "Принты", exact: true }).click();
+}
+
+async function checkPatternDock(editor, expect, home) {
+    const sharp = require("sharp");
+    const nav = editor.getByRole("navigation", { name: "Разделы конструктора К52" });
+    const design = nav.getByRole("button", { name: "Дизайн", exact: true });
+    const fit = nav.getByRole("button", { name: "Посадка", exact: true });
+    const fabric = nav.getByRole("button", { name: "Ткань", exact: true });
+    const model = editor.getByRole("region", { name: "Примерка К52" });
+    const canvas = model.getByLabel(/^3D-модель худи К52\./);
+    const pane = editor.getByRole("region", { name: "Редактор лекал" });
+    const board = pane.getByLabel(/^Раскладка лекал\./);
+    await expect(model.getByRole("button", { name: "Сбросить ракурс 3D" })).toBeVisible({ timeout: 25_000 });
+    await expect(nav.getByRole("button")).toHaveCount(3);
+    await expect(design).toHaveAttribute("aria-pressed", "true");
+    const catalog = editor.getByRole("region", { name: "Каталог дизайна" });
+    const first = catalog.getByRole("button", { name: /Принт 01/ });
+    const second = catalog.getByRole("button", { name: /Принт 02/ });
+    await first.tap();
+    await expect(first).toHaveAttribute("aria-pressed", "true");
+    await second.tap();
+    await expect(second).toHaveAttribute("aria-pressed", "true");
+    const graphic = await sharp({ create: { width: 240, height: 160, channels: 4, background: "#203ddb" } }).png().toBuffer();
+    const [chooser] = await Promise.all([
+        editor.waitForEvent("filechooser"), catalog.getByRole("button", { name: "Загрузить свое украшение" }).tap(),
+    ]);
+    await chooser.setFiles({ name: "синий принт.png", mimeType: "image/png", buffer: graphic });
+    await expect(catalog.getByRole("button", { name: /синий принт/ })).toHaveAttribute("aria-pressed", "true");
+    await expect.poll(() => blueInkCenter(canvas)).toBeGreaterThan(0);
+    await editor.screenshot({path: path.join(home, "k52-dock-catalog.png"), animations: "disabled"});
+
+    await editor.getByRole("button", { name: "Расположение", exact: true }).tap();
+    await expect(board).toBeVisible();
+    await expect(catalog).toBeHidden();
+    await expect(pane.getByRole("button", { name: /Загрузить/ })).toHaveCount(0);
+    await expect.poll(() => blueInkCenter(board)).toBeGreaterThan(0);
+    const coordinates = async () => {
+        const [ink, bounds] = await Promise.all([blueInkPosition(board), board.boundingBox()]);
+        assert(ink && bounds, "the selected print must be visible and reachable");
+        return { ink, x: x => bounds.x + x * bounds.width / ink.width, y: y => bounds.y + y * bounds.height / ink.height };
+    };
+    let position = await coordinates();
+    const priorY = position.ink.y;
+    await touchDrag(editor, position.x(position.ink.x), position.y(position.ink.y), 0, 15);
+    await expect.poll(async () => (await blueInkPosition(board))?.y ?? 0).toBeGreaterThan(priorY + 8);
+    position = await coordinates();
+    const baseArea = position.ink.matches;
+    await touchDrag(editor, position.x(position.ink.maxX), position.y(position.ink.maxY), 12, 9);
+    await expect.poll(async () => (await blueInkPosition(board))?.matches ?? 0).toBeGreaterThan(baseArea * 1.18);
+    position = await coordinates();
+    await touchDrag(editor, position.x(position.ink.x), position.y(position.ink.minY) - 22, 21, 12);
+    await board.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    const settings = pane.getByRole("button", { name: "Параметры принта" });
+    await settings.click();
+    await expect(settings).toHaveAttribute("aria-expanded", "true");
+    const angle = editor.getByLabel("Угол, °", { exact: true });
+    const rotation = Number((await angle.inputValue()).replace(",", "."));
+    assert(Math.abs(rotation) > 10, "the rotation grip must turn the selected print");
+    await editor.keyboard.press("Escape");
+    await expect(settings).toHaveAttribute("aria-expanded", "false");
+    await editor.screenshot({path: path.join(home, "k52-dock-placement.png"), animations: "disabled"});
+
+    position = await coordinates();
+    await touchDrag(editor, position.x(position.ink.x), position.y(position.ink.y),
+        position.x(position.ink.width * .67) - position.x(position.ink.x), 0);
+    await expect(pane.getByRole("button", { name: /Текущая деталь: Спинка/ })).toBeVisible();
+    await expect.poll(() => blueInkCenter(canvas)).toBeGreaterThan(0);
+
+    const paintedBoard = await board.elementHandle();
+    await fit.click();
+    await expect(editor.getByRole("button", { name: "Размещение принтов", exact: true })).toHaveAttribute("aria-pressed", "true");
+    assert(await paintedBoard.evaluate(element => element.isConnected && element.getBoundingClientRect().height > 0), "Both entries must use the same mounted board.");
+    await editor.getByRole("button", { name: "Слои и инструменты" }).tap();
+    const layers = editor.getByRole("group", { name: "Слои", exact: true });
+    await expect(layers.getByRole("button")).toHaveCount(3);
+    await expect(layers.getByRole("button", { name: /синий принт/ })).toHaveAttribute("aria-pressed", "true");
+    await editor.keyboard.press("Escape");
+    await editor.getByRole("button", { name: "Размеры", exact: true }).tap();
+    const sizes = editor.getByRole("region", { name: "Размеры К52" });
+    const length = sizes.getByRole("slider", { name: "Длина корпуса" });
+    await expect(length).toBeVisible();
+    const solved = editor.waitForResponse(response => response.url().includes("/api/k52/pattern?lengthMm=20") && response.ok());
+    await length.fill("20");
+    await solved;
+    await expect(length).toHaveValue("20");
+    await editor.getByRole("button", { name: "Размещение принтов", exact: true }).tap();
+    await expect(board).toBeVisible();
+    await settings.click();
+    await expect(settings).toHaveAttribute("aria-expanded", "true");
+    assert.equal(Number((await angle.inputValue()).replace(",", ".")), rotation);
+    await editor.keyboard.press("Escape");
+
+    await fabric.tap();
+    const dark = await sharp(await canvas.screenshot()).removeAlpha().raw().toBuffer();
+    await editor.getByRole("group", { name: "Цвет ткани" }).getByRole("button", { name: "Молочный" }).tap();
+    await expect.poll(async () => {
+        const light = await sharp(await canvas.screenshot()).removeAlpha().raw().toBuffer();
+        assert.equal(light.length, dark.length);
+        let changed = 0;
+        for (let i = 0; i < light.length; i += 3) if (light[i] - dark[i] > 28) changed++;
+        return changed;
+    }).toBeGreaterThan(900);
+    await editor.getByRole("button", { name: "Гладкая" }).tap();
+    await expect(editor.getByRole("button", { name: "Гладкая" })).toHaveAttribute("aria-pressed", "true");
+    await editor.screenshot({path: path.join(home, "k52-dock-fabric.png"), animations: "disabled"});
+
+    await design.tap();
+    await expect(board).toBeVisible();
+    await editor.getByRole("button", { name: "Каталог", exact: true }).tap();
+    await expect(first).toHaveAttribute("aria-pressed", "true");
+    await first.tap();
+    await expect(first).toHaveAttribute("aria-pressed", "false");
+    await expect(second).toHaveAttribute("aria-pressed", "true");
+    await editor.setViewportSize({ width: 360, height: 740 });
+    const bar = await nav.boundingBox();
+    assert(bar && bar.y + bar.height <= 741 && bar.y > 580, "Navigation stays anchored at the bottom of the mobile screen.");
+    await editor.getByRole("button", { name: "Свернуть панель" }).tap();
+    await expect(catalog).toBeHidden();
+    await expect(nav).toBeVisible();
+    await design.tap();
+    await expect(catalog).toBeVisible();
+    console.log("PASS | persistent mobile navigation, catalog upload, shared layers, touch move/scale/rotation and panel transfer, fit recalculation and live cloth controls");
 }
 
 async function checkMobileEditor(editor, expect, home, ownedPng) {
@@ -401,15 +530,16 @@ async function launch() {
         app=launchChild(process.execPath,[__filename,"--serve-internal"],{cwd:work,env},path.join(home,"app.log"));
         await awaitApp(base,[app,pattern],()=>stopped);
         const {chromium,expect}=require("@playwright/test");
-        browser=await chromium.launch({channel:"msedge",headless:opt.check,
-            args:opt.check ? ["--use-angle=swiftshader","--enable-unsafe-swiftshader"] : []});
+        const checking = opt.check || opt.checkDock;
+        browser=await chromium.launch({channel:"msedge",headless:checking,
+            args:checking ? ["--use-angle=swiftshader","--enable-unsafe-swiftshader"] : []});
         const buyer=await browser.newContext({baseURL:base,viewport:{width:390,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block"});
         const cutter=await browser.newContext({baseURL:base,serviceWorkers:"block"});
         const tech=await browser.newContext({baseURL:base,serviceWorkers:"block"});
         for(const ctx of [buyer,cutter,tech]) await ctx.route("**/*",route=>new URL(route.request().url()).origin===base ? route.continue() : route.abort());
         const buyerId=await seedSessions(base,file,buyer,cutter,tech);
         const editor=await buyer.newPage();
-        if (opt.check) {
+        if (checking) {
             const log = path.join(home, "editor-browser-errors.log");
             editor.on("pageerror", error => fs.appendFileSync(log, `${error.stack || error.message}\n`));
             editor.on("console", message => {
@@ -423,12 +553,20 @@ async function launch() {
                 if(item?.id){ latest={item:item.id,requestId:randomUUID()}; console.log("QA sample saved. Enter O to create its demo order."); }
             }
         });
-        const preview=base+"/constructor?mode=partner&productId=6&preview=k52";
+        const previewMode=opt.check || opt.technical ? "k52-qa" : "k52";
+        const preview=base+"/constructor?mode=partner&productId=6&preview="+previewMode;
         await editor.goto(preview);
         const save=editor.getByRole("button",{name:"Сохранить тестовый образец K52"});
-        await expect(save).toBeEnabled({timeout:25_000});
+        if (previewMode === "k52-qa") await expect(save).toBeEnabled({timeout:25_000});
+        else await expect(editor.getByRole("navigation",{name:"Разделы конструктора К52"})).toBeVisible({timeout:25_000});
         console.log("QA preview: "+preview+" (use the opened isolated Edge window)");
-        if(opt.check){
+        if(opt.checkDock){
+            try { await checkPatternDock(editor, expect, home); }
+            catch (error) {
+                await editor.screenshot({path: path.join(home, "k52-dock-failure.png"), animations: "disabled"}).catch(()=>{});
+                throw error;
+            }
+        } else if(opt.check){
             await checkMobileEditor(editor, expect, home, opt.ownedPng);
             const finalFit=editor.getByRole("group",{name:"Мерки к сохранению"});
             const starterSummary=editor.getByText("С чего начать",{exact:true});
@@ -784,7 +922,7 @@ async function launch() {
             assert(bytes.equals(await (await cutter.request.get(sheetPath)).body()),"Scale sheet must stay byte-stable after QA acknowledgment.");
             fs.writeFileSync(path.join(home,status.scaleTarget.filename),bytes,{flag:"wx"});
             const edit=await buyer.newPage();
-            await edit.goto(base+"/constructor?mode=partner&item="+encodeURIComponent(item)+"&preview=k52",{waitUntil:"domcontentloaded"});
+            await edit.goto(base+"/constructor?mode=partner&item="+encodeURIComponent(item)+"&preview=k52-qa",{waitUntil:"domcontentloaded"});
             const savedFitSlider=edit.getByRole("slider",{name:"Длина корпуса"});
             await expect(savedFitSlider).toHaveValue("20");
             await savedFitSlider.fill("10");
@@ -867,7 +1005,7 @@ async function launch() {
             // A third revision gets valid approval first. Age only this isolated fixture
             // to simulate the real reservation deadline without a wall-clock wait.
             const expireEdit=await buyer.newPage();
-            await expireEdit.goto(base+"/constructor?mode=partner&item="+encodeURIComponent(revised)+"&preview=k52",{waitUntil:"domcontentloaded"});
+            await expireEdit.goto(base+"/constructor?mode=partner&item="+encodeURIComponent(revised)+"&preview=k52-qa",{waitUntil:"domcontentloaded"});
             await expireEdit.getByRole("slider",{name:"Длина корпуса"}).fill("25");
             const expireSave=expireEdit.getByRole("button",{name:"Сохранить тестовый образец K52"});
             if(opt.ownedPng){

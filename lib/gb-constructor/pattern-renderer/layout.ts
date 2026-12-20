@@ -14,6 +14,7 @@ export type Seam = {
     points: [targetX: number, targetY: number, sourceX: number, sourceY: number][];
 };
 export type PatternLayout = { pieces: Piece[]; seams: Seam[] };
+export type K52FabricPreview = { color: string | null; relief: number };
 export type Artwork = {
     id: string;
     name: string;
@@ -27,6 +28,7 @@ export type Artwork = {
     wrap: boolean;
     placement?: "cad";
     text?: string;
+    catalogId?: string;
 };
 
 export const MAX_LAYERS = 8;

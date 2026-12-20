@@ -14,6 +14,7 @@ type Props = {
     part: number;
     mode: Mode;
     side: SeamSide;
+    paper?: boolean;
     layers: Artwork[];
     selectedId: string | null;
     snap: boolean;
@@ -68,8 +69,8 @@ export default function PatternBoard(props: Props) {
     const fitKey = mode === "piece" ? `piece-${part}` : mode === "seam" ? `seam-${side}` : mode;
 
     function measure(node: HTMLCanvasElement) {
-        const { layout, part, mode, side } = latest.current;
-        return makeBoard(node.clientWidth, node.clientHeight, layout.pieces, { part, mode, side, view: view.current });
+        const { layout, part, mode, side, paper } = latest.current;
+        return makeBoard(node.clientWidth, node.clientHeight, layout.pieces, { part, mode, side, view: view.current, paper });
     }
 
     function draw() {
@@ -78,11 +79,11 @@ export default function PatternBoard(props: Props) {
             animation.current = 0;
             const node = canvas.current;
             if (!node) return;
-            const { layers, layout, part, selectedId, mode } = latest.current;
+            const { layers, layout, part, selectedId, mode, paper } = latest.current;
             const layer = draft.current;
             const rendered = layer ? layers.map((art) => art.id === layer.id ? layer : art) : layers;
             paintBoard(node, layout, measure(node), layer?.part ?? part, rendered,
-                layer ?? layers.find(({ id }) => id === selectedId), guides.current, mode);
+                layer ?? layers.find(({ id }) => id === selectedId), guides.current, mode, paper);
         });
     }
 

@@ -93,7 +93,7 @@ async function responseError(response: Response) {
     return new K52RequestError(body?.error || "Не удалось получить лекала.", response.status);
 }
 
-export default function K52SizePanel({ visible, printMode, active, onDimensionsChange, onAxisChange, onQaPrintChange, onQaPrintFocus, onOpenSketch, onOpenQaPrint, onSaveSample, savingSample, lockDimensions, initialDimensions, initialCalculationId, hasPreviewPrint, allowQaPrint, initialQaPrint, allowQaPng, initialQaPng, scratchScope }:  {
+export default function K52SizePanel({ visible, printMode, active, onDimensionsChange, onAxisChange, onQaPrintChange, onQaPrintFocus, onOpenSketch, onOpenQaPrint, onSaveSample, savingSample, lockDimensions, initialDimensions, initialCalculationId, hasPreviewPrint, allowQaPrint, initialQaPrint, allowQaPng, initialQaPng, scratchScope, fromCatalog }:  {
     visible: boolean;
     printMode: boolean;
     active: boolean;
@@ -102,6 +102,7 @@ export default function K52SizePanel({ visible, printMode, active, onDimensionsC
     onQaPrintChange?: (print?: K52QaPng, artwork?: HTMLCanvasElement) => void;
     onQaPrintFocus?: (panel: K52QaPrintPanel) => void;
     onOpenSketch: () => void;
+    fromCatalog?: boolean;
     onOpenQaPrint: () => void;
     onSaveSample?: (selection: K52Selection, scratchKey?:string) => Promise<void>;
     savingSample?: boolean;
@@ -440,14 +441,15 @@ export default function K52SizePanel({ visible, printMode, active, onDimensionsC
                 {Object.entries(k52QaPrintPanels).map(([panel,{label,previewPart}])=>
                     <option key={panel} value={panel} disabled={previewPart > 2 && !calculation?.sleeveProjection}>{label}</option>)}
             </select>
-            <input ref={pngInput} type="file" aria-label="Учебный PNG" accept="image/png" hidden
+            {!fromCatalog && <><input ref={pngInput} type="file" aria-label="Учебный PNG" accept="image/png" hidden
                 disabled={lockDimensions||pngBusy||hasPreviewPrint}
                 onChange={(event)=>{ void importPng(event.currentTarget.files?.[0]);event.currentTarget.value=""; }} />
             <button type="button" className={png ? undefined : styles.download} disabled={lockDimensions||pngBusy||hasPreviewPrint}
                 onClick={()=>pngInput.current?.click()}>
                 {png ? "Заменить PNG" : "Загрузить PNG"}
-            </button>
-            <button type="button" aria-label="Редактор эскиза" onClick={onOpenSketch}>Эскиз</button>
+            </button></>}
+            <button type="button" aria-label={fromCatalog ? "Выбрать дизайн в каталоге" : "Редактор эскиза"}
+                onClick={onOpenSketch}>{fromCatalog ? "Каталог" : "Эскиз"}</button>
         </div>
         <div className={styles.qaPrintFrame}>
             {printScene && placeablePng

@@ -16,6 +16,7 @@
     }
 
     .preview {
+        position: relative;
         display: block;
         height: 50px;
         width: 50px;
@@ -113,4 +114,16 @@
 
 @media (width <= 340px), (height <= 500px) {
     .fontName { font-size: 9px; letter-spacing: -.5px; }
+}
+
+.selected {
+    position: absolute;
+    inset: 5px 5px auto auto;
+    display: grid;
+    width: 20px;
+    height: 20px;
+    place-items: center;
+    border-radius: 50%;
+    background: #232322;
+    color: #fff;
 }

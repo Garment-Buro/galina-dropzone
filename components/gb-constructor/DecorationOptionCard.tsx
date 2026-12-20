@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { Check } from "lucide-react";
 
 import { TEXT_FONTS } from "@/lib/gb-constructor/utils/textDecoration";
 import type { HardwareVariant, TextDecoration } from "@/lib/gb-constructor/types";
@@ -14,6 +15,8 @@ type DecorationOptionCardProps = {
     priceLabel: string;
     variant: DecorationCardVariant;
     captionsVisible?: boolean;
+    selected?: boolean;
+    disabled?: boolean;
     onSelect: (decorationId: string) => void;
 };
 
@@ -34,6 +37,8 @@ export function DecorationOptionCard({
     priceLabel,
     variant,
     captionsVisible = true,
+    selected,
+    disabled,
     onSelect,
 }: DecorationOptionCardProps) {
     const captionTransition = getCaptionTransition(variant, captionsVisible);
@@ -43,6 +48,8 @@ export function DecorationOptionCard({
             type="button"
             onClick={() => onSelect(decoration.id)}
             className={styles.card}
+            aria-pressed={selected}
+            disabled={disabled}
         >
             <span className={styles.preview}>
                 <Image
@@ -53,6 +60,7 @@ export function DecorationOptionCard({
                     unoptimized
                     className={styles.previewImage}
                 />
+                {selected && <span className={styles.selected}><Check size={12} aria-hidden="true" /></span>}
             </span>
             <span
                 className={`${styles.name} ${captionTransition}`}

@@ -8,13 +8,14 @@ export type Guides = { x: boolean; y: boolean };
 type Slot = Point & { piece: Piece };
 export type Board = Point & { scale: number; slots: Slot[] };
 type Handle = { kind: "rotate"; point: Point } | { kind: "scale"; point: Point; opposite: Point };
-type BoardOptions = { part: number; mode: Mode; side: SeamSide; view: View };
+type BoardOptions = { part: number; mode: Mode; side: SeamSide; view: View; paper?: boolean };
 
 export const initialView: View = { x: 0, y: 0, zoom: 1 };
 const gap = 48;
 const accent = "#a74d36";
 const outlines = new WeakMap<Piece, Path2D>();
 const shortLabels = [["Спинка"], ["Перед", "правый"], ["Перед", "левый"], ["Рукав", "правый"], ["Рукав", "левый"]];
+const paperLabels = ["Спинка", "Правая", "Левая", "Правый рукав", "Левый рукав"];
 
 function row(pieces: Piece[], indices: number[], y: number) {
     let x = 0;
@@ -27,8 +28,8 @@ function row(pieces: Piece[], indices: number[], y: number) {
     });
 }
 
-export function makeBoard(width: number, height: number, pieces: Piece[], { part, mode, side, view }: BoardOptions): Board {
-    const indices = mode === "all" ? [2, 0, 1] : mode === "seam" ? (side === 2 ? [2, 0] : [0, 1]) : [part];
+export function makeBoard(width: number, height: number, pieces: Piece[], { part, mode, side, view, paper }: BoardOptions): Board {
+    const indices = mode === "all" ? (paper ? [2, 1, 0] : [2, 0, 1]) : mode === "seam" ? (side === 2 ? [2, 0] : [0, 1]) : [part];
     const slots = row(pieces, indices, 0);
     const span = (items: Slot[]) => Math.max(...items.map(({ x, piece }) => x + piece.size[0]));
     const totalWidth = span(slots);
@@ -36,13 +37,15 @@ export function makeBoard(width: number, height: number, pieces: Piece[], { part
     const paddingX = mode === "piece" ? 68 : 34;
     const scaleFor = (clothHeight: number, labels: number) =>
         Math.max(.01, Math.min((width - paddingX) / totalWidth, (height - labels) / clothHeight));
-    let fitted = scaleFor(topHeight, 48);
+    let fitted = scaleFor(topHeight, paper ? 42 : 48);
     if (mode === "all") {
         const sleeves = row(pieces, [4, 3], 0);
         const bottomHeight = Math.max(...sleeves.map(({ y, piece }) => y + piece.size[1]));
-        fitted = scaleFor(topHeight + bottomHeight, 72);
+        fitted = scaleFor(topHeight + bottomHeight, paper ? 52 : 72);
         const inset = (totalWidth - span(sleeves)) / 2;
-        slots.push(...sleeves.map((slot) => ({ ...slot, x: slot.x + inset, y: slot.y + topHeight + 24 / fitted })));
+        const rowGap = 24 / fitted;
+        if (paper) for (const slot of slots) slot.y += bottomHeight + rowGap;
+        slots.push(...sleeves.map((slot) => ({ ...slot, x: slot.x + inset, y: slot.y + (paper ? 0 : topHeight + rowGap) })));
     }
     const totalHeight = Math.max(...slots.map(({ y, piece }) => y + piece.size[1]));
     const scale = fitted * view.zoom;
@@ -101,7 +104,7 @@ function outlineFor(piece: Piece) {
 
 export function paintBoard(
     canvas: HTMLCanvasElement, layout: PatternLayout, board: Board, activePart: number,
-    layers: Artwork[], selected: Artwork | undefined, guides: Guides | null, mode: Mode,
+    layers: Artwork[], selected: Artwork | undefined, guides: Guides | null, mode: Mode, paper?: boolean,
 ) {
     const width = canvas.clientWidth;
     const height = canvas.clientHeight;
@@ -126,13 +129,13 @@ export function paintBoard(
         const outline = outlineFor(piece);
         ctx.save();
         ctx.translate(x, y);
-        ctx.fillStyle = "#363733";
+        ctx.fillStyle = paper ? "#e9e5e0" : "#363733";
         ctx.fill(outline);
         ctx.save();
         ctx.clip(outline);
         if (index < 3) {
             ctx.setLineDash([3 * px, 4 * px]);
-            ctx.strokeStyle = "#ffffff49";
+            ctx.strokeStyle = paper ? "#a59f95" : "#ffffff49";
             ctx.lineWidth = px;
             ctx.beginPath();
             ctx.moveTo(pieceWidth / 2, 0);
@@ -149,7 +152,7 @@ export function paintBoard(
             }
         }
         ctx.restore();
-        ctx.strokeStyle = index === activePart ? accent : "#828480";
+        ctx.strokeStyle = index === activePart ? accent : paper ? "#66625e" : "#828480";
         ctx.lineWidth = (index === activePart ? 1.65 : .8) * px;
         ctx.stroke(outline);
         if (mode === "seam" || layers.some((layer) => layer.wrap &&
@@ -180,7 +183,7 @@ export function paintBoard(
         if (mode !== "all" || pieceWidth * board.scale >= 27) {
             const labelSize = height < 180 ? 9 : 10;
             ctx.font = `600 ${labelSize * px}px system-ui`;
-            const label = pieceWidth * board.scale > 82 ? [parts[index].label] : shortLabels[index];
+            const label = paper ? [paperLabels[index]] : pieceWidth * board.scale > 82 ? [parts[index].label] : shortLabels[index];
             label.forEach((line, i) => ctx.fillText(line, pieceWidth / 2, pieceHeight + (4 + (labelSize + 1) * i) * px));
         }
         ctx.restore();

@@ -8,7 +8,7 @@ test("K52 QA groups preserve signed measurements and conflict recovery at phone 
     test.setTimeout(60_000);
     for(const viewport of [{width:360,height:800},{width:390,height:844}]){
         await page.setViewportSize(viewport);
-        await page.goto("/constructor?productId=6&preview=k52");
+        await page.goto("/constructor?productId=6&preview=k52-qa");
         const sizes=page.getByRole("region",{name:"Размеры К52"});
         const groups=sizes.getByRole("group",{name:"Область мерок"});
         await expect(groups).toBeVisible();
@@ -75,7 +75,7 @@ test("K52 QA starter compares, applies explicitly and undoes exact measurements"
     test.setTimeout(60_000);
     for(const viewport of [{width:360,height:800},{width:390,height:844},{width:1200,height:840}]){
         await page.setViewportSize(viewport);
-        await page.goto("/constructor?productId=6&preview=k52");
+        await page.goto("/constructor?productId=6&preview=k52-qa");
         const sizes=page.getByRole("region",{name:"Размеры К52"});
         const download=sizes.getByRole("button",{name:"Скачать DXF"});
         await expect(download).toBeEnabled();
@@ -126,7 +126,7 @@ test("K52 QA starter compares, applies explicitly and undoes exact measurements"
 
 test("K52 same-tab reload offers only unsaved QA numeric fit and active group", async ({page,context})=>{
     test.skip(process.env.DROPZONE_K52_CUT_QA!=="1");
-    const path="/constructor?productId=6&preview=k52";
+    const path="/constructor?productId=6&preview=k52-qa";
     await page.goto(path);
     const sizes=page.getByRole("region",{name:"Размеры К52"});
     const groups=sizes.getByRole("group",{name:"Область мерок"});
@@ -179,7 +179,7 @@ test("K52 same-tab reload offers only unsaved QA numeric fit and active group", 
 test("K52 mobile targets, readable width context and keyboard reset", async ({ page }) => {
     for (const viewport of [{ width: 390, height: 844 }, { width: 360, height: 800 }]) {
         await page.setViewportSize(viewport);
-        await page.goto("/constructor?productId=6&preview=k52");
+        await page.goto("/constructor?productId=6&preview=k52-qa");
         const sizes = page.getByRole("region", { name: "Размеры К52" });
         const widthTab = sizes.getByRole("button", { name: "Ширина", exact: true });
         if (process.env.DROPZONE_K52_CUT_QA!=="1") {
@@ -226,7 +226,7 @@ test.use({
 });
 
 test("К52 показывает актуальную раскладку и отдаёт соответствующий экспериментальный DXF", async ({ page, request }) => {
-    await page.goto("/constructor?productId=6&preview=k52");
+    await page.goto("/constructor?productId=6&preview=k52-qa");
     const sizes = page.getByRole("region", { name: "Размеры К52" });
     const length = sizes.getByRole("slider", { name: "Длина корпуса" });
     const board = sizes.getByRole("img", { name: "Раскладка лекал К52" });
@@ -305,7 +305,7 @@ async function centerSilhouette(frame: Buffer) {
 }
 
 test("К52 меняет видимый низ худи до серверного расчёта лекал", async ({ page }) => {
-    await page.goto("/constructor?productId=6&preview=k52");
+    await page.goto("/constructor?productId=6&preview=k52-qa");
     const length = page.getByRole("slider", { name: "Длина корпуса" });
     const canvas = page.locator("#k52-model-preview canvas");
     await expect(page.getByRole("button", { name: "Сбросить ракурс 3D" })).toBeVisible();
@@ -337,7 +337,7 @@ test("К52 меняет видимый низ худи до серверного
 });
 
 test("К52 сохраняет три изменения в одной конфигурации и в одном DXF", async ({ page, request }) => {
-    await page.goto("/constructor?productId=6&preview=k52");
+    await page.goto("/constructor?productId=6&preview=k52-qa");
     const sizes = page.getByRole("region", { name: "Размеры К52" });
     const axes = sizes.getByRole("group", { name: "Что изменить" });
     const board = sizes.getByRole("img", { name: "Раскладка лекал К52" });
@@ -396,7 +396,7 @@ test("K52 carries the UI selection into demo checkout and the staff DXF", async 
         db.prepare("INSERT INTO staff_session VALUES(?,?,?)").run(hash(staffToken), account, Date.now()+300000);
         await page.context().addCookies([{ url: baseURL, name: "dropzone_partner", value: customerToken }]);
         await staff.addCookies([{ url: baseURL, name: "dz_workshop", value: staffToken }]);
-        await page.goto("/constructor?mode=partner&productId=6&preview=k52");
+        await page.goto("/constructor?mode=partner&productId=6&preview=k52-qa");
         const save = page.getByRole("button", { name: "Сохранить тестовый образец K52" });
         await expect(save).toBeEnabled();
         await page.getByRole("slider", { name: "Длина корпуса" }).fill("20");
@@ -474,7 +474,7 @@ test("K52 carries the UI selection into demo checkout and the staff DXF", async 
         expect((await replay.json()).revision).toBe(revision);
         expect((await page.request.post("/api/partner/constructor", { data: withStaleDimensions(originalSave.requestId) })).status()).toBe(409);
         const restored = await page.context().newPage();
-        await restored.goto("/constructor?mode=partner&item=" + item.id + "&preview=k52");
+        await restored.goto("/constructor?mode=partner&item=" + item.id + "&preview=k52-qa");
         await expect(restored.getByRole("slider", { name: "Длина корпуса" })).toHaveValue("20");
         if(bicepQaEnabled){
             await restored.getByRole("group",{name:"Область мерок"}).getByRole("button",{name:"Рукава",exact:true}).click();
@@ -641,7 +641,7 @@ test("K52 carries the UI selection into demo checkout and the staff DXF", async 
             expect(confirmed.manifest.print.minClearanceMm).toBeGreaterThanOrEqual(8);
             expect(createHash("sha256").update(svgBytes).digest("hex")).toBe(confirmed.manifest.print.svgSha256);
             const edits=await page.context().newPage();
-            await edits.goto("/constructor?mode=partner&item=" + item.id + "&preview=k52");
+            await edits.goto("/constructor?mode=partner&item=" + item.id + "&preview=k52-qa");
             await expect(edits.getByRole("checkbox", { name:/Пробный принт QA на спинке/ })).toBeChecked();
             await edits.getByRole("slider", { name:"Длина корпуса" }).fill("30");
             await edits.getByRole("button", { name:"Ширина",exact:true }).click();
@@ -777,7 +777,7 @@ test("K52 uploads both optional fabric normals when late", async ({ page }, info
         await route.continue().catch(()=>undefined);
     });
     try {
-        await page.goto("/constructor?productId=6&preview=k52");
+        await page.goto("/constructor?productId=6&preview=k52-qa");
         await fabricRequested.promise;
         expect((await trace()).draws).toBeGreaterThan(0);
         expect((await trace()).uploaded).not.toContain("1024x1024");
@@ -803,7 +803,7 @@ test("K52 draws and adjusts geometry while an optional fabric normal is missing"
         await route.fulfill({status:404}).catch(()=>undefined);
     });
     try {
-        await page.goto("/constructor?productId=6&preview=k52");
+        await page.goto("/constructor?productId=6&preview=k52-qa");
         const sizes=page.getByRole("region",{name:"Размеры К52"});
         const canvas=page.locator("#k52-model-preview canvas");
         const download=sizes.getByRole("button",{name:"Скачать DXF"});
@@ -832,7 +832,7 @@ test("K52 draws and adjusts geometry while an optional fabric normal is missing"
 });
 
 test("K52 width changes the torso and sleeve length changes the cuff in the 3D canvas", async ({ page }, info) => {
-    await page.goto("/constructor?productId=6&preview=k52");
+    await page.goto("/constructor?productId=6&preview=k52-qa");
     const sizes = page.getByRole("region", { name: "Размеры К52" });
     const canvas = page.locator("#k52-model-preview canvas");
     const download = sizes.getByRole("button", { name: "Скачать DXF" });
@@ -886,7 +886,7 @@ test("K52 keeps print placement in panel millimeters when the three sliders chan
             };
         }
     });
-    await page.goto("/constructor?productId=6&preview=k52");
+    await page.goto("/constructor?productId=6&preview=k52-qa");
     const sizes = page.getByRole("region", { name: "Размеры К52" });
     const canvas = page.locator("#k52-model-preview canvas");
     const download = sizes.getByRole("button", { name: "Скачать DXF" });
@@ -947,7 +947,7 @@ test("K52 pattern diagnostics identify real range and stale DXF without leaking 
     }
     const invalid = await page.request.get("/api/k52/pattern?lengthMm=0&lengthMm=5");
     expect(await invalid.json()).toMatchObject({ issue: { code: "invalid" } });
-    await page.goto("/constructor?productId=6&preview=k52");
+    await page.goto("/constructor?productId=6&preview=k52-qa");
     const sizes = page.getByRole("region", { name: "Размеры К52" });
     const download = sizes.getByRole("button", { name: "Скачать DXF", exact: true });
     const outline = sizes.locator('[data-piece="back"] path').first();
@@ -969,7 +969,7 @@ test("K52 pattern diagnostics identify real range and stale DXF without leaking 
 });
 
 test("K52 keeps the last confirmed combination when the joint solver rejects a candidate", async ({ page }) => {
-    await page.goto("/constructor?productId=6&preview=k52");
+    await page.goto("/constructor?productId=6&preview=k52-qa");
     const sizes = page.getByRole("region", { name: "Размеры К52" });
     const slider = sizes.getByRole("slider", { name: "Длина корпуса" });
     const download = sizes.getByRole("button", { name: "Скачать DXF", exact: true });

@@ -13,14 +13,14 @@ import { readSessionInscription } from "@/lib/session-inscription";
 import { ConstructorWorkspace } from "./ConstructorWorkspace";
 import "./constructor-surface.css";
 
-type K52Preview = "open" | "available";
+type K52Preview = "open" | "available" | "technical";
 
 function Editor({ k52Preview, k52OrderEnabled, k52QaPrintEnabled, k52QaPngEnabled, ...props }: PartnerConstructorOptions & { k52Preview?: K52Preview; k52OrderEnabled?: boolean; k52QaPrintEnabled?: boolean; k52QaPngEnabled?: boolean }) {
     const preview = props.productId === 6 ? k52Preview : undefined;
     const controller = useConstructorPageController({
         ...props,
-        focusText: preview === "open" ? undefined : props.focusText,
-        skipInstruction: preview === "open",
+        focusText: preview && preview !== "available" ? undefined : props.focusText,
+        skipInstruction: Boolean(preview && preview !== "available"),
     });
     return <ConstructorWorkspace controller={controller} k52Preview={preview} k52OrderEnabled={Boolean(preview && k52OrderEnabled)} k52QaPrintEnabled={Boolean(preview && k52QaPrintEnabled)} k52QaPngEnabled={Boolean(preview && k52QaPngEnabled)} />;
 }
