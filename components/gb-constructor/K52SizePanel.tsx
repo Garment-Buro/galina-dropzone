@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Download } from "lucide-react";
 import {
     baseK52Dimensions, isK52QaAxis, k52AxisNames, k52QaAxes as k52Axes, k52FileName, k52PatternQuery, sameK52Dimensions,
@@ -11,7 +11,7 @@ import {
 import { k52IssueMessage, parseK52PatternIssue, type K52PatternIssue } from "@/lib/gb-constructor/k52-pattern-issue";
 import { artworkImage } from "@/lib/gb-constructor/pattern-renderer/layout";
 import { k52SleeveProjectionSchema, type K52SleeveProjection } from "@/lib/gb-constructor/pattern-renderer/k52-sleeve-projection";
-import K52PrintBoard from "./K52PrintBoard";
+import K52PrintBoard, { type K52PrintPlacement } from "./K52PrintBoard";
 import styles from "./K52SizePanel.module.css";
 
 type Piece = {
@@ -59,7 +59,24 @@ class K52RequestError extends Error {
 
 type K52Failure = { kind: "incompatible" | "invalid" | "unavailable" | "stale"; message: string };
 type CheckedPng = { scene: K52QaPrintPreview; artwork: HTMLCanvasElement; originalId: string; calculationId: string; key: string };
-type PngPosition = Pick<K52QaPng, "xFromCenterMm" | "downFromTopMm">;
+type PrintOutline = Pick<K52QaPrintPreview, "panel" | "outline" | "viewBox">;
+
+function printOutlineFromCalculation(calculation: Calculation | null, panel: K52QaPrintPanel): PrintOutline | null {
+    const seam = calculation?.pieces.find(piece => piece.id === panel)?.seam;
+    if (!seam) return null;
+    const points = Array.from(seam.matchAll(/[ML](-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/g), match => [Number(match[1]), Number(match[2])]);
+    if (points.length < 3) return null;
+    const xs = points.map(([x]) => x);
+    const ys = points.map(([, y]) => y);
+    const left = Math.min(...xs), right = Math.max(...xs), top = Math.min(...ys);
+    const center = (left + right) / 2;
+    return {
+        panel,
+        outline: points.map(([x, y]) => [x - center, y - top]),
+        viewBox: [left - center - 8, -8, right - left + 16, Math.max(...ys) - top + 16],
+    };
+}
+
 function initialPrintPosition(panel: K52QaPrintPanel) {
     const {xFromCenterMm,downFromTopMm}=k52QaPrintPanels[panel];
     return {panel:panel === "back" ? undefined : panel,xFromCenterMm,downFromTopMm};
@@ -76,7 +93,7 @@ async function responseError(response: Response) {
     return new K52RequestError(body?.error || "Не удалось получить лекала.", response.status);
 }
 
-export default function K52SizePanel({ visible, printMode, active, onDimensionsChange, onAxisChange, onQaPrintChange, onQaPrintFocus, onOpenSketch, onOpenQaPrint, onSaveSample, savingSample, lockDimensions, initialDimensions, hasPreviewPrint, allowQaPrint, initialQaPrint, allowQaPng, initialQaPng, scratchScope }:  {
+export default function K52SizePanel({ visible, printMode, active, onDimensionsChange, onAxisChange, onQaPrintChange, onQaPrintFocus, onOpenSketch, onOpenQaPrint, onSaveSample, savingSample, lockDimensions, initialDimensions, initialCalculationId, hasPreviewPrint, allowQaPrint, initialQaPrint, allowQaPng, initialQaPng, scratchScope }:  {
     visible: boolean;
     printMode: boolean;
     active: boolean;
@@ -90,6 +107,7 @@ export default function K52SizePanel({ visible, printMode, active, onDimensionsC
     savingSample?: boolean;
     lockDimensions?: boolean;
     initialDimensions?: K52Dimensions;
+    initialCalculationId?: string;
     hasPreviewPrint?: boolean;
     allowQaPrint?: boolean;
     initialQaPrint?: boolean;
@@ -117,6 +135,7 @@ export default function K52SizePanel({ visible, printMode, active, onDimensionsC
     const [pngPreview,setPngPreview]=useState<CheckedPng>();
     const pngInput=useRef<HTMLInputElement>(null);
     const pngWork=useRef(false);
+    const restoredPng=useRef(false);
     const [downloading, setDownloading] = useState(false);
     const currentDimensions = useRef(initialDimensions ?? baseK52Dimensions);
     const sampleInFlight = useRef(false);
@@ -151,9 +170,14 @@ export default function K52SizePanel({ visible, printMode, active, onDimensionsC
     const pngWidth = pngPixels && k52PrintWidthLimits(pngPixels);
     const pngWidthOutOfRange = Boolean(png && pngWidth && !(png.widthMm >= pngWidth.min && png.widthMm <= pngWidth.max));
     const placeablePng = png && !pngWidthOutOfRange && Number.isFinite(png.xFromCenterMm) && Number.isFinite(png.downFromTopMm) ? png : undefined;
-    const previewForFile = placeablePng && pngPreview?.originalId === placeablePng.originalId &&
-        pngPreview.scene.panel === printPanel ? pngPreview : undefined;
-    const previewForFit = previewForFile?.calculationId === latest?.calculationId ? previewForFile : undefined;
+    const previewForFile = placeablePng && pngPreview?.originalId === placeablePng.originalId ? pngPreview : undefined;
+    const layoutOutline = useMemo(() => printOutlineFromCalculation(calculation, printPanel), [calculation, printPanel]);
+    const checkedOutline = previewForFile?.calculationId === calculation?.calculationId &&
+        previewForFile?.scene.panel === printPanel ? previewForFile.scene : undefined;
+    const printOutline = checkedOutline ?? layoutOutline;
+    const printScene = printOutline && previewForFile ? {
+        ...printOutline, image: previewForFile.scene.image, pixels: previewForFile.scene.pixels,
+    } : undefined;
 
     useEffect(() => {
         if (active && allowQaPng && !hasPreviewPrint && previewForFile) onQaPrintChange?.(placeablePng, previewForFile.artwork);
@@ -210,6 +234,13 @@ export default function K52SizePanel({ visible, printMode, active, onDimensionsC
         finally{pngWork.current=false;setPngBusy(false);}
     }
 
+    useEffect(() => {
+        if (!active || !printMode || !allowQaPng || lockDimensions || hasPreviewPrint || !initialQaPng || !latest ||
+            png !== initialQaPng || latest.calculationId !== initialCalculationId || pngPreview || restoredPng.current || pngWork.current) return;
+        restoredPng.current = true;
+        void checkPlacement(initialQaPng, latest);
+    }, [active, printMode, allowQaPng, lockDimensions, hasPreviewPrint, initialQaPng, initialCalculationId, latest, png, pngPreview]);
+
     async function selectPrintPanel(panel:K52QaPrintPanel) {
         if (panel === printPanel || lockDimensions || pngWork.current || sampleInFlight.current) return;
         setPrintPanel(panel);
@@ -227,7 +258,7 @@ export default function K52SizePanel({ visible, printMode, active, onDimensionsC
         void checkPlacement(png,latest);
     }
 
-    function movePng(position:Partial<PngPosition>) {
+    function changePngPlacement(position:Partial<K52PrintPlacement>) {
         if (lockDimensions || pngWork.current || sampleInFlight.current) return;
         setPng(previous => previous && {...previous,...position});
         setPngError("");
@@ -419,14 +450,18 @@ export default function K52SizePanel({ visible, printMode, active, onDimensionsC
             <button type="button" aria-label="Редактор эскиза" onClick={onOpenSketch}>Эскиз</button>
         </div>
         <div className={styles.qaPrintFrame}>
-            {previewForFit && placeablePng
-                ? <K52PrintBoard key={printPanel} preview={previewForFit.scene} print={placeablePng} disabled={Boolean(lockDimensions || pngBusy)}
-                    onMove={movePng} onFocus={()=>onQaPrintFocus?.(printPanel)} />
-                : <p>{png ? "Проверьте размещение, чтобы открыть лекало." : "Загрузите синтетический PNG для учебного образца."}</p>}
+            {printScene && placeablePng
+                ? <K52PrintBoard key={printPanel} preview={printScene} print={placeablePng} disabled={Boolean(!latest || lockDimensions || pngBusy || savingSample)}
+                    onChange={changePngPlacement} onFocus={()=>onQaPrintFocus?.(printPanel)} />
+                : printOutline && <svg viewBox={printOutline.viewBox.join(" ")} className={styles.qaPrintBoard}
+                    role="img" aria-label={`Лекало. ${k52QaPrintPanels[printPanel].label}`}>
+                    <polygon points={printOutline.outline.map(([x, y]) => `${x},${y}`).join(" ")} className={styles.qaPrintOutline}
+                        vectorEffect="non-scaling-stroke" />
+                </svg>}
         </div>
         <div className={styles.footer}>
             {png && <>
-                <p id="k52-qa-print-help" className="sr-only">Перетащите принт по лекалу или переместите стрелками.</p>
+                <p id="k52-qa-print-help" className="sr-only">Перетащите принт по лекалу или переместите стрелками. Потяните угол или нажмите плюс либо минус, чтобы изменить размер.</p>
                 <details className={styles.qaPng}>
                     <summary>Размер и координаты</summary>
                     <div className={styles.qaPngFields}>
@@ -436,15 +471,14 @@ export default function K52SizePanel({ visible, printMode, active, onDimensionsC
                             disabled={lockDimensions||pngBusy||!pngPixels} onChange={(event)=>{
                                 if (!pngPixels) return;
                                 const widthMm=Math.round(event.currentTarget.valueAsNumber * 10);
-                                setPng({...png,widthMm,heightMm:k52PrintHeightMm(widthMm,pngPixels)});
-                                setPngError("");
+                                changePngPlacement({widthMm,heightMm:k52PrintHeightMm(widthMm,pngPixels)});
                             }} /></label>
                         <div className={styles.qaPngHeight}><span>Высота по пропорциям</span>
                             <output aria-label="Высота принта">{Number.isFinite(png.heightMm) ? `${printCm.format(png.heightMm/10)} см` : "—"}</output>
                         </div>
                         {([["xFromCenterMm","От центра вправо, мм"],["downFromTopMm","От верха вниз, мм"]] as const).map(([field,label])=>
                             <label key={field}>{label}<input type="number" step={1} value={Number.isFinite(png[field]) ? png[field] : ""}
-                                disabled={lockDimensions||pngBusy} onChange={event=>movePng({[field]:event.currentTarget.valueAsNumber})} /></label>)}
+                                disabled={lockDimensions||pngBusy} onChange={event=>changePngPlacement({[field]:event.currentTarget.valueAsNumber})} /></label>)}
                         <button type="button" disabled={lockDimensions||pngBusy} onClick={()=>{setPng(undefined);setPngSource(undefined);setPngError("");setPngPreview(undefined);}}>
                             Убрать учебный PNG
                         </button>

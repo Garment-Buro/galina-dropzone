@@ -485,7 +485,8 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
                 onQaPrintChange={changeQaArtwork} onQaPrintFocus={focusQaPrint}
                 onOpenSketch={() => openPrints(true)} onOpenQaPrint={() => openPrints(false)}
                 onSaveSample={onSaveSample} savingSample={savingSample} lockDimensions={lockDimensions}
-                initialDimensions={initialDimensions} hasPreviewPrint={frame.layers.length > 0} scratchScope={scratchScope}
+                initialDimensions={initialDimensions} initialCalculationId={initialK52?.calculationId}
+                hasPreviewPrint={frame.layers.length > 0} scratchScope={scratchScope}
                 allowQaPrint={allowQaPrint} initialQaPrint={Boolean(initialK52?.fixturePrint)} allowQaPng={allowQaPng} initialQaPng={initialK52?.qaPng} />}
             <section id={showSizePanel ? undefined : "k52-pattern-editor"} className={styles.panel} hidden={showSizePanel}
                 data-pattern-pane aria-label="Редактор лекал">

@@ -245,12 +245,13 @@ async function openFloor(order,base,file,cutter,terminal) {
     return {num, unit:row.units[0].id};
 }
 
-async function touchDrag(page, x, y, dx, dy) {
+async function touchDrag(page, x, y, dx, dy, { cancel = false, duringDrag } = {}) {
     const touch = await page.context().newCDPSession(page);
     try {
         await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{x, y}] });
         await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{x: x + dx, y: y + dy}] });
-        await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+        await duringDrag?.();
+        await touch.send("Input.dispatchTouchEvent", { type: cancel ? "touchCancel" : "touchEnd", touchPoints: [] });
     } finally { await touch.detach(); }
 }
 
@@ -268,7 +269,7 @@ async function blueInkPosition(canvas) {
             matches++;
         }
     }
-    return matches > 80 ? { x: columns / matches, y: rows / matches, ...pixels.info } : undefined;
+    return matches > 80 ? { x: columns / matches, y: rows / matches, matches, ...pixels.info } : undefined;
 }
 
 async function blueInkCenter(canvas) {
@@ -449,7 +450,7 @@ async function launch() {
             await expect(save).toBeEnabled();
             const ownedPreviewEndpoint="/api/design/k52-qa-cad-preview";
             const uploadEndpoint="/api/design/k52-qa-png";
-            let synthetic, otherBuyer, draggedPosition;
+            let synthetic, otherBuyer, draggedPosition, resizedPrint, checkedOutline;
             if(opt.ownedPng){
                 const sleevePrint=opt.printPanel.startsWith("sleeve");
                 const sharp=require("sharp");
@@ -465,23 +466,54 @@ async function launch() {
                 await secondSyntheticBuyer(base,file,otherBuyer);
                 await openPrints(editor);
                 await editor.getByRole("combobox",{name:"Деталь для печати"}).selectOption(opt.printPanel);
+                const emptyOutline=editor.getByRole("img",{name:/^Лекало\./}).locator("polygon");
+                await expect(emptyOutline).toBeVisible();
+                const seamBeforeUpload=(await emptyOutline.getAttribute("points")).split(/[ ,]+/).map(Number);
                 const uploaded=editor.waitForResponse(r=>r.url()===base+uploadEndpoint && r.status()===201);
                 await editor.getByLabel("Учебный PNG",{exact:true}).setInputFiles({name:"synthetic-qa.png",mimeType:"image/png",buffer:synthetic});
                 await uploaded;
-                await expect(editor.getByRole("img",{name:/^2D-проверка PNG\./})).toBeVisible();
-                const coordinates = editor.getByText("Размер и координаты",{exact:true});
-                await coordinates.click();
-                await editor.getByLabel("Ширина принта, см",{exact:true}).fill("20");
-                await expect(editor.getByLabel("Высота принта",{exact:true})).toHaveText("15,37 см");
-                await expect(save).toHaveCount(0);
-                await coordinates.click();
-                await editor.getByRole("button",{name:"Проверить размещение PNG"}).click();
                 await expect(save).toBeEnabled();
                 const cadBoard=editor.getByRole("img",{name:/^2D-проверка PNG\./});
+                checkedOutline=await cadBoard.locator("polygon").getAttribute("points");
+                const dxfSeam=checkedOutline.split(/[ ,]+/).map(Number);
+                assert.equal(seamBeforeUpload.length,dxfSeam.length);
+                assert(Math.max(...seamBeforeUpload.map((value,index)=>Math.abs(value-dxfSeam[index])))<.002,
+                    "The outline before upload must agree with the confirmed DXF contour.");
                 const ink=cadBoard.locator("image");
-                await expect(ink).toHaveAttribute("width","200");
-                await expect(ink).toHaveAttribute("height","153.65");
                 const model=editor.getByLabel(/^3D-модель худи К52\./);
+                const inkArea=async()=>(await blueInkPosition(model))?.matches ?? 0;
+                await expect(ink).toHaveAttribute("width","80");
+                const xInput=editor.getByLabel("От центра вправо, мм",{exact:true});
+                const yInput=editor.getByLabel("От верха вниз, мм",{exact:true});
+                const startX=await xInput.inputValue(),startY=await yInput.inputValue();
+                const grip=cadBoard.locator("[data-k52-print-resize]");
+                const gripBox=await grip.boundingBox();
+                assert(gripBox && gripBox.width>=43 && gripBox.height>=43,"The print resize grip must have a touch target.");
+                const scale=await cadBoard.evaluate(node=>node.getScreenCTM().a);
+                const gripX=gripBox.x+gripBox.width/2,gripY=gripBox.y+gripBox.height/2;
+                const dx=60*scale*Number(await grip.getAttribute("data-corner-x"));
+                const dy=60*scale*(179/233)*Number(await grip.getAttribute("data-corner-y"));
+                await touchDrag(editor,gripX,gripY,dx/2,dy/2,{cancel:true,duringDrag:async()=>{
+                    await expect.poll(async()=>Number(await ink.getAttribute("width"))).toBeGreaterThan(110);
+                }});
+                await expect(ink).toHaveAttribute("width","80");
+                await expect(save).toBeEnabled();
+                await expect.poll(inkArea).toBeGreaterThan(80);
+                const originalArea=await inkArea();
+                await touchDrag(editor,gripX,gripY,dx,dy,{duringDrag:async()=>{
+                    await expect.poll(inkArea).toBeGreaterThan(originalArea*1.5);
+                    await expect.poll(async()=>Number(await ink.getAttribute("width"))).toBeGreaterThan(192);
+                }});
+                const resizedWidth=Number(await ink.getAttribute("width"));
+                const resizedHeight=Math.round(100*resizedWidth*179/233)/100;
+                assert(Math.abs(resizedWidth-200)<=8,"The visible resize must correspond to the physical movement.");
+                await expect(ink).toHaveAttribute("height",String(resizedHeight));
+                assert.equal(await xInput.inputValue(),startX);
+                assert.equal(await yInput.inputValue(),startY);
+                resizedPrint={widthMm:resizedWidth,heightMm:resizedHeight};
+                await expect(save).toHaveCount(0);
+                await editor.getByRole("button",{name:"Проверить размещение PNG"}).click();
+                await expect(save).toBeEnabled();
                 const axis=sleevePrint ? "y" : "x";
                 const colorPosition=async()=>(await blueInkPosition(model))?.[axis] ?? -1;
                 await expect.poll(colorPosition).toBeGreaterThan(0);
@@ -489,15 +521,13 @@ async function launch() {
                 await ink.scrollIntoViewIfNeeded();
                 const inkBox=await ink.boundingBox();
                 assert(inkBox,"The archived source must be visible on the interactive CAD board.");
-                const xInput=editor.getByLabel("От центра вправо, мм",{exact:true});
-                const yInput=editor.getByLabel("От верха вниз, мм",{exact:true});
                 const anchor=sleevePrint ? yInput : xInput;
                 const startAnchor=Number(await anchor.inputValue());
                 await touchDrag(editor,inkBox.x+inkBox.width/2,inkBox.y+inkBox.height/2,sleevePrint ? 0 : 12,sleevePrint ? 12 : 0);
                 await expect.poll(async()=>Number(await anchor.inputValue())).toBeGreaterThan(startAnchor+20);
                 draggedPosition={xFromCenterMm:Number(await xInput.inputValue()),downFromTopMm:Number(await yInput.inputValue())};
-                await expect(ink).toHaveAttribute("x",String(draggedPosition.xFromCenterMm-100));
-                await expect(ink).toHaveAttribute("y",String(draggedPosition.downFromTopMm-153.65/2));
+                await expect(ink).toHaveAttribute("x",String(draggedPosition.xFromCenterMm-resizedWidth/2));
+                await expect(ink).toHaveAttribute("y",String(draggedPosition.downFromTopMm-resizedHeight/2));
                 await expect.poll(colorPosition).toBeGreaterThan(before+3);
                 await expect(save).toHaveCount(0);
                 await editor.getByRole("button",{name:"Проверить размещение PNG"}).click();
@@ -517,7 +547,16 @@ async function launch() {
             await starter.getByRole("button",{name:"Применить мерки"}).click();
             await expect(finalFit.locator('[data-summary-axis="widthMm"]')).toHaveText("Ширина 0");
             await expect(finalFit.getByText("Проверено · прибавка к базе, см",{exact:false})).toBeVisible();
-            if(opt.ownedPng) await expect(save).toBeDisabled(); // original still present, preview key is geometry-specific
+            if(opt.ownedPng) {
+                await expect(save).toBeDisabled();
+                await openPrints(editor);
+                const resizedBoard=editor.getByRole("img",{name:/^2D-проверка PNG\./});
+                await expect(resizedBoard.locator("polygon")).not.toHaveAttribute("points",checkedOutline);
+                await expect(resizedBoard.locator("image")).toHaveAttribute("width",String(resizedPrint.widthMm));
+                await expect(editor.getByRole("button",{name:"Проверить размещение PNG"})).toBeEnabled();
+                await editor.getByRole("button",{name:"Посадка",exact:true}).click();
+                await starterSummary.click();
+            }
             else await expect(editor.getByRole("checkbox",{name:/Пробный принт QA на спинке/})).toBeChecked();
             await starter.getByRole("button",{name:"Отменить применение"}).click();
             await expect(save).toBeEnabled();
@@ -543,8 +582,8 @@ async function launch() {
             console.log("PASS | QA starter explicit apply/undo, preserved print, and confirmed preset calculation saved");
             if(opt.ownedPng){
                 const selection=savedBody.draft.customization.k52;
-                assert.equal(png.widthMm,200);
-                assert.equal(png.heightMm,153.65);
+                assert.equal(png.widthMm,resizedPrint.widthMm);
+                assert.equal(png.heightMm,resizedPrint.heightMm);
                 assert.equal(png.panel ?? "back",opt.printPanel);
                 assert.equal(png.xFromCenterMm,draggedPosition.xFromCenterMm);
                 assert.equal(png.downFromTopMm,draggedPosition.downFromTopMm);
@@ -552,7 +591,7 @@ async function launch() {
                 assert.equal((await otherBuyer.request.post(ownedPreviewEndpoint,{data:selection,headers:{Accept:"application/json"}})).status(),403);
                 const stolen={...savedBody,requestId:randomUUID(),itemId:undefined,previousRevision:undefined};
                 assert.equal((await otherBuyer.request.post("/api/partner/constructor",{data:stolen})).status(),403);
-                for(const invalid of [{...png,widthMm:201},{...png,xFromCenterMm:399}]){
+                for(const invalid of [{...png,widthMm:png.widthMm+1},{...png,xFromCenterMm:399}]){
                     const response=await buyer.request.post(ownedPreviewEndpoint,{data:{...selection,qaPng:invalid}});
                     assert.equal(response.status(),422);
                 }
@@ -612,7 +651,7 @@ async function launch() {
             assert.equal((await clickDxf).suggestedFilename(),first.manifest.dxf.filename);
             if(opt.ownedPng){
                 const svg=firstArtifacts.print.toString();
-                assert.match(svg,/width="200mm" height="153\.65mm"/);
+                assert(svg.includes(`width="${resizedPrint.widthMm}mm" height="${resizedPrint.heightMm}mm"`));
                 const embedded=svg.match(/data:image\/png;base64,([A-Za-z0-9+/=]+)"/);
                 assert(embedded);
                 const raster=await require("sharp")(Buffer.from(embedded[1],"base64")).removeAlpha().raw().toBuffer({resolveWithObject:true});
@@ -752,6 +791,13 @@ async function launch() {
             await edit.reload();
             await expect(savedFitSlider).toHaveValue("20");
             await expect(edit.getByRole("button",{name:"Восстановить мерки после перезагрузки"})).toHaveCount(0);
+            if(opt.ownedPng){
+                await openPrints(edit);
+                await expect(edit.getByRole("img",{name:/^2D-проверка PNG\./}).locator("image"))
+                    .toHaveAttribute("width",String(resizedPrint.widthMm));
+                await expect(edit.getByRole("button",{name:"Сохранить тестовый образец K52"})).toBeEnabled();
+                await edit.getByRole("button",{name:"Посадка",exact:true}).click();
+            }
             await savedFitSlider.fill("15");
             console.log("PASS | QA same-tab restore/recalculate; saved draft stays authoritative and old archive remains separate");
             const saveAgain=edit.getByRole("button",{name:"Сохранить тестовый образец K52"});
@@ -762,8 +808,9 @@ async function launch() {
                 await expect(edit.getByRole("img",{name:/^2D-проверка PNG\./})).toBeVisible();
                 await expect(edit.getByRole("combobox",{name:"Деталь для печати"})).toHaveValue(opt.printPanel);
                 await edit.getByText("Размер и координаты",{exact:true}).click();
-                await expect(edit.getByLabel("Ширина принта, см",{exact:true})).toHaveValue("20");
-                await expect(edit.getByLabel("Высота принта",{exact:true})).toHaveText("15,37 см");
+                await expect(edit.getByLabel("Ширина принта, см",{exact:true})).toHaveValue(String(resizedPrint.widthMm/10));
+                const heightLabel=new Intl.NumberFormat("ru-RU",{maximumFractionDigits:2}).format(resizedPrint.heightMm/10);
+                await expect(edit.getByLabel("Высота принта",{exact:true})).toHaveText(`${heightLabel} см`);
                 await edit.getByText("Размер и координаты",{exact:true}).click();
             }
             await expect(saveAgain).toBeEnabled();
@@ -786,7 +833,7 @@ async function launch() {
                     const old=row.get(savedJson.revision),next=row.get(forkJson.revision);
                     const a=JSON.parse(old.meta),b=JSON.parse(next.meta);
                     assert(a.artworkSha256===original.sha && b.artworkSha256===original.sha);
-                    assert(a.widthMm===200 && a.heightMm===153.65 && a.widthMm===b.widthMm && a.heightMm===b.heightMm && a.dxfSha256!==b.dxfSha256);
+                    assert(a.widthMm===resizedPrint.widthMm && a.heightMm===resizedPrint.heightMm && a.widthMm===b.widthMm && a.heightMm===b.heightMm && a.dxfSha256!==b.dxfSha256);
                     assert.equal(a.panel,opt.printPanel);
                     const rotates=["front_left","front_right","sleeve1"].includes(opt.printPanel);
                     assert.equal(a.rotationToDxfDeg,rotates ? 180 : undefined);
@@ -798,7 +845,7 @@ async function launch() {
                 } finally { db.close(); }
                 const oldCut=await cutter.request.get(api+"&artifact=print");
                 assert(oldCut.ok() && (await oldCut.body()).equals(firstArtifacts.print));
-                console.log("PASS | 200 mm owned PNG moves in CAD and rendered 3D for " + opt.printPanel + ", exact anchor in archive, new shape preserves print mm");
+                console.log(`PASS | touch resize, cancellation and move in CAD and rendered 3D for ${opt.printPanel}, ${png.widthMm} × ${png.heightMm} mm preserved in the archive and after fit changes`);
             }
             const newOrder=await createDemoOrder({item:revised,requestId:randomUUID()},buyer);
             const newApi="/api/production/qa-k52-prepay/"+newOrder.id+"?station=tech";
