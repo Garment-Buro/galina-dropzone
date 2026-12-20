@@ -4,8 +4,9 @@ import { useEffect, useRef, useState } from "react";
 import { Download } from "lucide-react";
 import {
     baseK52Dimensions, isK52QaAxis, k52AxisNames, k52QaAxes as k52Axes, k52FileName, k52PatternQuery, sameK52Dimensions,
+    k52PrintHeightMm, k52PrintWidthLimits, k52QaPrintSize,
     k52ScratchKey, readK52Scratch, writeK52Scratch,
-    type K52Axis, type K52Dimensions, type K52Selection, type K52QaPng,
+    type K52Axis, type K52Dimensions, type K52Selection, type K52QaPng, type K52PrintPixels,
 } from "@/lib/gb-constructor/k52-dimensions";
 import { k52IssueMessage, parseK52PatternIssue, type K52PatternIssue } from "@/lib/gb-constructor/k52-pattern-issue";
 import styles from "./K52SizePanel.module.css";
@@ -37,6 +38,7 @@ type Calculation = {
 
 const cm = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 1, signDisplay: "exceptZero" });
 const absoluteCm = new Intl.NumberFormat("ru-RU",{maximumFractionDigits:1});
+const printCm = new Intl.NumberFormat("ru-RU",{maximumFractionDigits:2});
 const route = "/api/k52/pattern";
 const bodyAxes: readonly K52Axis[]=["lengthMm","widthMm","hemMm"];
 const sleeveAxes: readonly K52Axis[]=["sleeveMm","bicepMm"];
@@ -93,6 +95,7 @@ export default function K52SizePanel({ visible, active, onDimensionsChange, onAx
     const [downloadError, setDownloadError] = useState("");
     const [fixturePrint,setFixturePrint]=useState(Boolean(initialQaPrint));
     const [png,setPng]=useState<K52QaPng|undefined>(initialQaPng);
+    const [pngSource,setPngSource]=useState<(K52PrintPixels & { originalId:string })>();
     const [pngBusy,setPngBusy]=useState(false);
     const [pngError,setPngError]=useState("");
     const [pngPreview,setPngPreview]=useState<{url:string;key:string}>();
@@ -127,6 +130,9 @@ export default function K52SizePanel({ visible, active, onDimensionsChange, onAx
     const pending = !latest && !failure;
     const pngKey=png && latest ? JSON.stringify([png,latest.calculationId]) : "";
     const pngReady=Boolean(allowQaPng && pngKey && pngPreview?.key===pngKey);
+    const pngPixels = pngSource?.originalId === png?.originalId ? pngSource : undefined;
+    const pngWidth = pngPixels && k52PrintWidthLimits(pngPixels);
+    const pngWidthOutOfRange = Boolean(png && pngWidth && !(png.widthMm >= pngWidth.min && png.widthMm <= pngWidth.max));
     useEffect(()=>()=>{if(pngPreview)URL.revokeObjectURL(pngPreview.url);},[pngPreview]);
 
     async function importPng(file:File|undefined) {
@@ -137,8 +143,14 @@ export default function K52SizePanel({ visible, active, onDimensionsChange, onAx
         try {
             const response=await fetch("/api/design/k52-qa-png",{method:"POST",body:file});
             if(!response.ok) throw await responseError(response);
-            const {originalId}=await response.json();
-            setPng({originalId,widthMm:80,heightMm:50,xFromCenterMm:60,downFromTopMm:450});
+            const {originalId,width,height}=await response.json();
+            if (typeof originalId !== "string" || !Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1) {
+                throw new Error("Не удалось определить пропорции PNG.");
+            }
+            const limits = k52PrintWidthLimits({width,height});
+            const widthMm = Math.max(limits.min,Math.min(limits.max,k52QaPrintSize.startingWidthMm));
+            setPngSource({originalId,width,height});
+            setPng({originalId,widthMm,heightMm:k52PrintHeightMm(widthMm,{width,height}),xFromCenterMm:60,downFromTopMm:450});
             setFixturePrint(false);
             setPngPreview(undefined);
         } catch(error){setPngError(error instanceof Error ? error.message : "Не удалось загрузить учебный PNG.");}
@@ -146,7 +158,7 @@ export default function K52SizePanel({ visible, active, onDimensionsChange, onAx
     }
 
     async function previewPng() {
-        if(!allowQaPng || !png || !latest || lockDimensions || sampleInFlight.current || pngWork.current) return;
+        if(!allowQaPng || !png || !latest || pngWidthOutOfRange || lockDimensions || sampleInFlight.current || pngWork.current) return;
         pngWork.current=true;
         setPngBusy(true);
         setPngError("");
@@ -155,6 +167,11 @@ export default function K52SizePanel({ visible, active, onDimensionsChange, onAx
             const response=await fetch("/api/design/k52-qa-cad-preview",{method:"POST",headers:{"Content-Type":"application/json"},
                 body:JSON.stringify({qaPng:png,dimensions:latest.dimensions,calculationId:latest.calculationId})});
             if(!response.ok) throw await responseError(response);
+            const width = Number(response.headers.get("X-K52-PNG-Width"));
+            const height = Number(response.headers.get("X-K52-PNG-Height"));
+            if (Number.isInteger(width) && width > 0 && Number.isInteger(height) && height > 0) {
+                setPngSource({originalId:png.originalId,width,height});
+            }
             setPngPreview({url:URL.createObjectURL(await response.blob()),key:pngKey});
         } catch(error){setPngError(error instanceof Error ? error.message : "Не удалось проверить размещение PNG.");}
         finally{pngWork.current=false;setPngBusy(false);}
@@ -430,16 +447,32 @@ export default function K52SizePanel({ visible, active, onDimensionsChange, onAx
             {onSaveSample && allowQaPng && <details className={styles.qaPng}>
                 <summary>Учебный PNG на спинке · только 2D</summary>
                 <div className={styles.qaPngBody}>
-                    <p>Только синтетическая картинка. Пропорции PNG и размеры в мм должны совпадать. Не для 3D или раскроя.</p>
+                    <p>Синтетический PNG для проверки. Высота рассчитывается по пропорциям изображения.</p>
                     <label>Учебный PNG <input type="file" accept="image/png" disabled={lockDimensions||pngBusy||hasPreviewPrint}
                         onChange={(event)=>{ void importPng(event.currentTarget.files?.[0]);event.currentTarget.value=""; }} /></label>
                     {png && <>
-                        <div className={styles.qaPngFields}>{([
-                            ["widthMm","Ширина, мм"],["heightMm","Высота, мм"],["xFromCenterMm","От центра вправо, мм"],["downFromTopMm","От верха вниз, мм"],
-                        ] as const).map(([field,label])=><label key={field}>{label}<input type="number" step={1} value={Number.isFinite(png[field]) ? png[field] : ""}
-                            disabled={lockDimensions||pngBusy} onChange={event=>{setPng({...png,[field]:event.currentTarget.valueAsNumber});setPngPreview(undefined);}} /></label>)}</div>
-                        <button type="button" disabled={!latest||lockDimensions||pngBusy} onClick={()=>void previewPng()}>Проверить размещение PNG</button>
-                        <button type="button" disabled={lockDimensions||pngBusy} onClick={()=>{setPng(undefined);setPngError("");setPngPreview(undefined);}}>Убрать учебный PNG</button>
+                        <div className={styles.qaPngFields}>
+                            <label>Ширина принта, см<input type="number" inputMode="decimal" step={.1}
+                                min={pngWidth && pngWidth.min/10} max={pngWidth && pngWidth.max/10}
+                                value={Number.isFinite(png.widthMm) ? png.widthMm/10 : ""}
+                                disabled={lockDimensions||pngBusy||!pngPixels} onChange={event=>{
+                                    if (!pngPixels) return;
+                                    const widthMm=Math.round(event.currentTarget.valueAsNumber * 10);
+                                    setPng({...png,widthMm,heightMm:k52PrintHeightMm(widthMm,pngPixels)});
+                                    setPngError("");
+                                    setPngPreview(undefined);
+                                }} /></label>
+                            <div className={styles.qaPngHeight}><span>Высота по пропорциям</span>
+                                <output aria-label="Высота принта">{Number.isFinite(png.heightMm) ? `${printCm.format(png.heightMm/10)} см` : "—"}</output>
+                            </div>
+                            {([["xFromCenterMm","От центра вправо, мм"],["downFromTopMm","От верха вниз, мм"]] as const).map(([field,label])=>
+                                <label key={field}>{label}<input type="number" step={1} value={Number.isFinite(png[field]) ? png[field] : ""}
+                                    disabled={lockDimensions||pngBusy} onChange={event=>{setPng({...png,[field]:event.currentTarget.valueAsNumber});setPngPreview(undefined);}} /></label>)}
+                        </div>
+                        {!pngPixels && <p>Проверьте сохранённый PNG, чтобы изменить его размер.</p>}
+                        {pngWidthOutOfRange && pngWidth && <p role="alert">Ширина для этого PNG от {printCm.format(pngWidth.min/10)} до {printCm.format(pngWidth.max/10)} см.</p>}
+                        <button type="button" disabled={!latest||lockDimensions||pngBusy||pngWidthOutOfRange} onClick={()=>void previewPng()}>Проверить размещение PNG</button>
+                        <button type="button" disabled={lockDimensions||pngBusy} onClick={()=>{setPng(undefined);setPngSource(undefined);setPngError("");setPngPreview(undefined);}}>Убрать учебный PNG</button>
                     </>}
                     {pngError && <p role="alert">{pngError}</p>}
                     {pngReady && pngPreview && <img alt="2D-проверка PNG на спинке К52" src={pngPreview.url} />}

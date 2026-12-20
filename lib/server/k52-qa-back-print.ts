@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import sharp from "sharp";
-import type { K52QaPng } from "@/lib/gb-constructor/k52-dimensions";
+import { k52PrintHeightMm, type K52QaPng } from "@/lib/gb-constructor/k52-dimensions";
 import { qaPngOriginal } from "./design-originals";
 import { RequestError } from "./errors";
 import type { QaBackPrintMeta } from "@/lib/production/qa-cut-types";
@@ -99,13 +99,12 @@ export function prepareQaBackPrint(dxf:Uint8Array,revision:string,calculationId:
 export async function prepareQaPngBackPrint(dxf:Uint8Array,revision:string,calculationId:string,selection:K52QaPng,owner:string) {
     const original=qaPngOriginal(selection.originalId,owner);
     const {widthMm,heightMm,xFromCenterMm,downFromTopMm}=selection;
-    if(original.format!=="png" || hash(original.bytes)!==original.sha ||
-        widthMm*original.height!==heightMm*original.width) {
-        throw reject("Физические размеры должны сохранять пропорции учебного PNG.");
+    if (original.format !== "png" || hash(original.bytes) !== original.sha || heightMm !== k52PrintHeightMm(widthMm,original)) {
+        throw reject("Высота принта должна соответствовать ширине и пропорциям PNG.");
     }
     const {polygon,center,clearance,minX,maxX,maxY}=placeOnBack(dxf,widthMm,heightMm,xFromCenterMm,downFromTopMm);
     // Decode and re-encode. No user XML, metadata, or remote image reference is ever emitted.
-    const normalized=await sharp(original.bytes,{limitInputPixels:2048*2048,failOn:"error"}).toColourspace("srgb").png().toBuffer().catch(()=>null);
+    const normalized=await sharp(original.bytes,{limitInputPixels:2048*2048,failOn:"error"}).autoOrient().toColourspace("srgb").png().toBuffer().catch(()=>null);
     if(!normalized || normalized.length>4*1024*1024) throw reject("Не удалось подготовить безопасную копию PNG для QA.");
     const src="data:image/png;base64,"+normalized.toString("base64");
     const bytes=Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${widthMm}mm" height="${heightMm}mm" viewBox="0 0 ${widthMm} ${heightMm}"><desc>K52 QA / RELEASE=false / DO NOT CUT</desc><image width="${widthMm}" height="${heightMm}" href="${src}"/></svg>`);
@@ -116,7 +115,7 @@ export async function prepareQaPngBackPrint(dxf:Uint8Array,revision:string,calcu
         panel:"back",widthMm,heightMm,centerMm:center,minClearanceMm:clearance,keepoutQaMm:QA_EDGE_MM,revision,calculationId,
         filename:"K52-QA-OWNED-BACK-DO-NOT-CUT.svg",release:false,
         anchor:{datum:"back-seam-top-center",xRightMm:xFromCenterMm,downMm:downFromTopMm}};
-    return {metadata,bytes,preview};
+    return {metadata,bytes,preview,pixels:{width:original.width,height:original.height}};
 }
 
 export function storeQaBackPrint(db:DatabaseSync,artifact:ReturnType<typeof prepareQaBackPrint>) {

@@ -51,7 +51,7 @@ function copyInputs(dest) {
             if (fs.lstatSync(p).isSymbolicLink()) throw Error("Unexpected link in QA source: " + path.basename(p));
             return true;
         }});
-    for(const file of ["package.json","next.config.ts","next-env.d.ts","postcss.config.mjs","tsconfig.json","instrumentation.ts"])
+    for(const file of ["package.json","next.config.ts","postcss.config.mjs","tsconfig.json","instrumentation.ts"])
         fs.copyFileSync(path.join(source,file),path.join(dest,file));
     fs.symlinkSync(path.join(source,"node_modules"),path.join(dest,"node_modules"),"junction");
 }
@@ -102,19 +102,25 @@ async function stopChild(child){
 }
 
 async function awaitApp(base, children, stopped) {
+    let lastStatus="no response";
     for(let i=0;i<80;i++) {
         if(stopped()) throw Error("Stopped.");
         if(children.some(c=>!c.pid || c.exitCode!==null || c.signalCode!==null)) throw Error("QA server stopped. See the run logs.");
         try {
             const r=await fetch(base+"/api/k52/pattern?lengthMm=0&bicepMm=15&hemMm=20",{signal:AbortSignal.timeout(6000)});
+            lastStatus=`HTTP ${r.status}`;
             if (r.ok) {
                 const data=await r.json();
                 if (data.bicepAudit && data.hemAudit) return;
+                lastStatus="the pattern endpoint did not return both QA controls";
             }
-        } catch { /* Wait for Next build and Python. */ }
+        } catch(error) {
+            lastStatus=error.cause?.code ?? error.name;
+            if(lastStatus==="EACCES") throw Error("QA needs access to its local loopback ports.");
+        }
         await delay(700);
     }
-    throw Error("QA server did not become ready. See the run logs.");
+    throw Error("QA server did not become ready ("+lastStatus+"). See the run logs.");
 }
 
 const digest = value=>createHash("sha256").update(value).digest("hex");
@@ -309,7 +315,7 @@ async function launch() {
             let synthetic, otherBuyer;
             if(opt.ownedPng){
                 const sharp=require("sharp");
-                synthetic=await sharp({create:{width:160,height:100,channels:4,background:"#2935ba"}}).png().toBuffer();
+                synthetic=await sharp({create:{width:233,height:179,channels:4,background:"#2935ba"}}).png().toBuffer();
                 const jpg=await sharp(synthetic).jpeg().toBuffer();
                 const tooSmall=await sharp(synthetic).resize(32,20).png().toBuffer();
                 assert.equal((await buyer.request.post(uploadEndpoint,{data:jpg})).status(),422);
@@ -324,6 +330,8 @@ async function launch() {
                 await editor.getByLabel("Учебный PNG",{exact:true}).setInputFiles({name:"synthetic-qa.png",mimeType:"image/png",buffer:synthetic});
                 await uploaded;
                 await expect(save).toBeDisabled();
+                await editor.getByLabel("Ширина принта, см",{exact:true}).fill("20");
+                await expect(editor.getByLabel("Высота принта",{exact:true})).toHaveText("15,37 см");
                 await editor.getByRole("button",{name:"Проверить размещение PNG"}).click();
                 const previewImg=editor.getByRole("img",{name:"2D-проверка PNG на спинке К52"});
                 await expect.poll(()=>previewImg.evaluate(img=>img.naturalWidth)).toBeGreaterThan(0);
@@ -366,12 +374,12 @@ async function launch() {
             console.log("PASS | QA starter explicit apply/undo, preserved print, and confirmed preset calculation saved");
             if(opt.ownedPng){
                 const selection=savedBody.draft.customization.k52;
-                assert.equal(png.widthMm,80);
-                assert.equal(png.heightMm,50);
+                assert.equal(png.widthMm,200);
+                assert.equal(png.heightMm,153.65);
                 assert.equal((await otherBuyer.request.post(ownedPreviewEndpoint,{data:selection})).status(),403);
                 const stolen={...savedBody,requestId:randomUUID(),itemId:undefined,previousRevision:undefined};
                 assert.equal((await otherBuyer.request.post("/api/partner/constructor",{data:stolen})).status(),403);
-                for(const invalid of [{...png,widthMm:81},{...png,xFromCenterMm:399}]){
+                for(const invalid of [{...png,widthMm:201},{...png,xFromCenterMm:399}]){
                     const response=await buyer.request.post(ownedPreviewEndpoint,{data:{...selection,qaPng:invalid}});
                     assert.equal(response.status(),422);
                 }
@@ -431,12 +439,12 @@ async function launch() {
             assert.equal((await clickDxf).suggestedFilename(),first.manifest.dxf.filename);
             if(opt.ownedPng){
                 const svg=firstArtifacts.print.toString();
-                assert.match(svg,/width="80mm" height="50mm"/);
+                assert.match(svg,/width="200mm" height="153\.65mm"/);
                 const embedded=svg.match(/data:image\/png;base64,([A-Za-z0-9+/=]+)"/);
                 assert(embedded);
                 const raster=await require("sharp")(Buffer.from(embedded[1],"base64")).removeAlpha().raw().toBuffer({resolveWithObject:true});
-                assert.equal(raster.info.width,160);
-                assert.equal(raster.info.height,100);
+                assert.equal(raster.info.width,233);
+                assert.equal(raster.info.height,179);
                 assert.deepEqual([...raster.data.subarray(0,3)],[41,53,186]);
                 assert.equal((await buyer.request.get(prepayApi+"&artifact=print")).status(),401);
                 assert.equal((await cutter.request.get(prepayApi+"&artifact=print")).status(),403);
@@ -579,6 +587,8 @@ async function launch() {
                 await edit.getByText("Учебный PNG на спинке · только 2D",{exact:true}).click();
                 await edit.getByRole("button",{name:"Проверить размещение PNG"}).click();
                 await expect(edit.getByRole("img",{name:"2D-проверка PNG на спинке К52"})).toBeVisible();
+                await expect(edit.getByLabel("Ширина принта, см",{exact:true})).toHaveValue("20");
+                await expect(edit.getByLabel("Высота принта",{exact:true})).toHaveText("15,37 см");
                 await edit.getByText("Учебный PNG на спинке · только 2D",{exact:true}).click();
             }
             await expect(saveAgain).toBeEnabled();
@@ -601,14 +611,14 @@ async function launch() {
                     const old=row.get(savedJson.revision),next=row.get(forkJson.revision);
                     const a=JSON.parse(old.meta),b=JSON.parse(next.meta);
                     assert(a.artworkSha256===original.sha && b.artworkSha256===original.sha);
-                    assert(a.widthMm===b.widthMm && a.heightMm===b.heightMm && a.dxfSha256!==b.dxfSha256);
+                    assert(a.widthMm===200 && a.heightMm===153.65 && a.widthMm===b.widthMm && a.heightMm===b.heightMm && a.dxfSha256!==b.dxfSha256);
                     assert.deepEqual(a.anchor,{datum:"back-seam-top-center",xRightMm:60,downMm:450});
                     assert.deepEqual(a.anchor,b.anchor);
                     assert(Buffer.from(old.bytes).equals(firstArtifacts.print) && Buffer.from(next.bytes).equals(firstArtifacts.print));
                 } finally { db.close(); }
                 const oldCut=await cutter.request.get(api+"&artifact=print");
                 assert(oldCut.ok() && (await oldCut.body()).equals(firstArtifacts.print));
-                console.log("PASS | owned synthetic PNG, strict size/zone, original SHA, new revision preserves mm, archived bytes and access");
+                console.log("PASS | 200 mm owned PNG, derived height, strict zone, new shape preserves print mm, archived bytes and access");
             }
             const newOrder=await createDemoOrder({item:revised,requestId:randomUUID()},buyer);
             const newApi="/api/production/qa-k52-prepay/"+newOrder.id+"?station=tech";

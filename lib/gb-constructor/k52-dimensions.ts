@@ -24,8 +24,23 @@ export const k52DimensionsSchema = z.strictObject({
 export type K52Dimensions = z.infer<typeof k52DimensionsSchema>;
 export const baseK52Dimensions: K52Dimensions = { lengthMm: 0, widthMm: 0, sleeveMm: 0 };
 
+export const k52QaPrintSize = { minMm: 5, maxMm: 320, startingWidthMm: 80 } as const;
+export type K52PrintPixels = { width: number; height: number };
+
+export function k52PrintHeightMm(widthMm: number, pixels: K52PrintPixels) {
+    return Math.round(100 * widthMm * pixels.height / pixels.width) / 100;
+}
+
+export function k52PrintWidthLimits(pixels: K52PrintPixels) {
+    const ratio = pixels.width / pixels.height;
+    const { minMm, maxMm } = k52QaPrintSize;
+    return { min: Math.max(minMm, Math.ceil(minMm * ratio)), max: Math.min(maxMm, Math.floor(maxMm * ratio)) };
+}
+
 export const k52QaPngSchema=z.strictObject({
-    originalId:z.uuid(),widthMm:z.int().min(40).max(120),heightMm:z.int().min(25).max(80),
+    originalId: z.uuid(),
+    widthMm: z.int().min(k52QaPrintSize.minMm).max(k52QaPrintSize.maxMm),
+    heightMm: z.number().min(k52QaPrintSize.minMm).max(k52QaPrintSize.maxMm),
     xFromCenterMm:z.int().min(-400).max(400),downFromTopMm:z.int().min(0).max(750),
 });
 export type K52QaPng=z.infer<typeof k52QaPngSchema>;

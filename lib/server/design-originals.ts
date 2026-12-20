@@ -34,6 +34,8 @@ export async function uploadArtwork(request:Request, uploader:string,qaPngOwner?
   const alpha = await image.autoOrient().resize(256,256,{fit:"inside"}).ensureAlpha().extractChannel("alpha").raw().toBuffer().catch(()=>null);
   if (!alpha?.some(value=>value>0)) throw new RequestError("Пустое или повреждённое изображение.");
   const sha = createHash("sha256").update(bytes).digest("hex");
+  const {width,height} = metadata.autoOrient;
+  const uploaded = (originalId: string) => qaPngOwner ? {originalId,width,height} : {originalId};
   return transaction(db=>{
     db.exec("DELETE FROM design_originals WHERE owner IS NULL AND created_at < datetime('now','-7 days')");
     const previous = qaPngOwner
@@ -43,14 +45,13 @@ export async function uploadArtwork(request:Request, uploader:string,qaPngOwner?
       const owned=db.prepare("SELECT count(*) n,sum(length(bytes)) size FROM design_originals WHERE owner=? AND uploader=?").get(qaPngOwner,uploader)!;
       if(!previous && (Number(owned.n)>=12 || Number(owned.size)+length>24*1024*1024)) throw new RequestError("Учебный лимит PNG заполнен.",429);
     }
-    if (previous) return {originalId:previous.id};
+    if (previous) return uploaded(String(previous.id));
     const quota = db.prepare("SELECT count(*) AS n, sum(length(bytes)) AS size FROM design_originals WHERE owner IS NULL AND (uploader=? OR created_at>datetime('now','-1 minute'))").get(uploader)!;
     if (Number(quota.n)>=50 || Number(quota.size)+length>160*1024*1024) throw new RequestError("Слишком много загрузок. Попробуй позже.",429);
     const id = randomUUID();
-    const {width,height} = metadata.autoOrient;
     db.prepare(`INSERT INTO design_originals(id,uploader,owner,width,height,format,sha,bytes) VALUES(?,?,?,?,?,?,?,?)`)
       .run(id,uploader,qaPngOwner ?? null,width,height,metadata.format,sha,bytes);
-    return {originalId:id};
+    return uploaded(id);
   });
 }
 
