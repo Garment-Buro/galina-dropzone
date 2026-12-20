@@ -40,7 +40,10 @@ async function handle(request:NextRequest, context:{params:Promise<{path:string[
         const selection=k52SelectionSchema.safeParse(await request.json().catch(()=>null)).data;
         if(!selection?.qaPng) throw new RequestError("Проверьте параметры учебного PNG.",422);
         const pattern=await prepareK52Pattern(selection);
-        const {preview,pixels}=await prepareQaPngBackPrint(pattern.bytes,"preview",pattern.calculationId,selection.qaPng,owner);
+        const {preview,pixels,interactivePreview}=await prepareQaPngBackPrint(pattern.bytes,"preview",pattern.calculationId,selection.qaPng,owner);
+        if(request.headers.get("accept")==="application/json") {
+          return NextResponse.json(interactivePreview,{headers:{"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});
+        }
         return new Response(new Uint8Array(preview),{headers:{"Content-Type":"image/svg+xml","Cache-Control":"private, no-store",
           "X-K52-PNG-Width":String(pixels.width),"X-K52-PNG-Height":String(pixels.height),
           "X-Content-Type-Options":"nosniff","Content-Security-Policy":"sandbox; default-src 'none'; img-src data:"}});

@@ -6,9 +6,11 @@ import {
     baseK52Dimensions, isK52QaAxis, k52AxisNames, k52QaAxes as k52Axes, k52FileName, k52PatternQuery, sameK52Dimensions,
     k52PrintHeightMm, k52PrintWidthLimits, k52QaPrintSize,
     k52ScratchKey, readK52Scratch, writeK52Scratch,
-    type K52Axis, type K52Dimensions, type K52Selection, type K52QaPng, type K52PrintPixels,
+    type K52Axis, type K52Dimensions, type K52Selection, type K52QaBackPreview, type K52QaPng, type K52PrintPixels,
 } from "@/lib/gb-constructor/k52-dimensions";
 import { k52IssueMessage, parseK52PatternIssue, type K52PatternIssue } from "@/lib/gb-constructor/k52-pattern-issue";
+import { artworkImage } from "@/lib/gb-constructor/pattern-renderer/layout";
+import K52BackPrintBoard from "./K52BackPrintBoard";
 import styles from "./K52SizePanel.module.css";
 
 type Piece = {
@@ -54,6 +56,8 @@ class K52RequestError extends Error {
 }
 
 type K52Failure = { kind: "incompatible" | "invalid" | "unavailable" | "stale"; message: string };
+type CheckedPng = { scene: K52QaBackPreview; artwork: HTMLCanvasElement; originalId: string; calculationId: string; key: string };
+type PngPosition = Pick<K52QaPng, "xFromCenterMm" | "downFromTopMm">;
 class K52PatternError extends Error {
     constructor(readonly issue: K52PatternIssue) { super(k52IssueMessage(issue)); }
 }
@@ -66,11 +70,16 @@ async function responseError(response: Response) {
     return new K52RequestError(body?.error || "Не удалось получить лекала.", response.status);
 }
 
-export default function K52SizePanel({ visible, active, onDimensionsChange, onAxisChange, onSaveSample, savingSample, lockDimensions, initialDimensions, hasPreviewPrint, allowQaPrint, initialQaPrint, allowQaPng, initialQaPng, scratchScope }:  {
+export default function K52SizePanel({ visible, printMode, active, onDimensionsChange, onAxisChange, onQaPrintChange, onQaPrintFocus, onOpenSketch, onOpenQaPrint, onSaveSample, savingSample, lockDimensions, initialDimensions, hasPreviewPrint, allowQaPrint, initialQaPrint, allowQaPng, initialQaPng, scratchScope }:  {
     visible: boolean;
+    printMode: boolean;
     active: boolean;
     onDimensionsChange: (dimensions: K52Dimensions) => void;
     onAxisChange: (axis: K52Axis) => void;
+    onQaPrintChange?: (print?: K52QaPng, artwork?: HTMLCanvasElement) => void;
+    onQaPrintFocus?: () => void;
+    onOpenSketch: () => void;
+    onOpenQaPrint: () => void;
     onSaveSample?: (selection: K52Selection, scratchKey?:string) => Promise<void>;
     savingSample?: boolean;
     lockDimensions?: boolean;
@@ -98,7 +107,8 @@ export default function K52SizePanel({ visible, active, onDimensionsChange, onAx
     const [pngSource,setPngSource]=useState<(K52PrintPixels & { originalId:string })>();
     const [pngBusy,setPngBusy]=useState(false);
     const [pngError,setPngError]=useState("");
-    const [pngPreview,setPngPreview]=useState<{url:string;key:string}>();
+    const [pngPreview,setPngPreview]=useState<CheckedPng>();
+    const pngInput=useRef<HTMLInputElement>(null);
     const pngWork=useRef(false);
     const [downloading, setDownloading] = useState(false);
     const currentDimensions = useRef(initialDimensions ?? baseK52Dimensions);
@@ -133,13 +143,31 @@ export default function K52SizePanel({ visible, active, onDimensionsChange, onAx
     const pngPixels = pngSource?.originalId === png?.originalId ? pngSource : undefined;
     const pngWidth = pngPixels && k52PrintWidthLimits(pngPixels);
     const pngWidthOutOfRange = Boolean(png && pngWidth && !(png.widthMm >= pngWidth.min && png.widthMm <= pngWidth.max));
-    useEffect(()=>()=>{if(pngPreview)URL.revokeObjectURL(pngPreview.url);},[pngPreview]);
+    const placeablePng = png && !pngWidthOutOfRange && Number.isFinite(png.xFromCenterMm) && Number.isFinite(png.downFromTopMm) ? png : undefined;
+    const previewForFile = placeablePng && pngPreview?.originalId === placeablePng.originalId ? pngPreview : undefined;
+    const previewForFit = previewForFile?.calculationId === latest?.calculationId ? previewForFile : undefined;
+
+    useEffect(() => {
+        if (active && allowQaPng && !hasPreviewPrint && previewForFile) onQaPrintChange?.(placeablePng, previewForFile.artwork);
+        else onQaPrintChange?.();
+    }, [active, allowQaPng, hasPreviewPrint, onQaPrintChange, placeablePng, previewForFile]);
+
+    async function verifyPng(candidate:K52QaPng, fit:Calculation) {
+        const response=await fetch("/api/design/k52-qa-cad-preview",{method:"POST",headers:{"Content-Type":"application/json","Accept":"application/json"},
+            body:JSON.stringify({qaPng:candidate,dimensions:fit.dimensions,calculationId:fit.calculationId})});
+        if(!response.ok) throw await responseError(response);
+        const scene:K52QaBackPreview=await response.json();
+        const artwork=pngPreview?.scene.image === scene.image ? pngPreview.artwork : await artworkImage(scene.image);
+        setPngSource({originalId:candidate.originalId,...scene.pixels});
+        setPngPreview({scene,artwork,originalId:candidate.originalId,calculationId:fit.calculationId,key:JSON.stringify([candidate,fit.calculationId])});
+    }
 
     async function importPng(file:File|undefined) {
         if(!allowQaPng || !file || lockDimensions || sampleInFlight.current || pngWork.current) return;
         pngWork.current=true;
         setPngBusy(true);
         setPngError("");
+        onQaPrintFocus?.();
         try {
             const response=await fetch("/api/design/k52-qa-png",{method:"POST",body:file});
             if(!response.ok) throw await responseError(response);
@@ -149,10 +177,12 @@ export default function K52SizePanel({ visible, active, onDimensionsChange, onAx
             }
             const limits = k52PrintWidthLimits({width,height});
             const widthMm = Math.max(limits.min,Math.min(limits.max,k52QaPrintSize.startingWidthMm));
+            const candidate={originalId,widthMm,heightMm:k52PrintHeightMm(widthMm,{width,height}),xFromCenterMm:60,downFromTopMm:450};
             setPngSource({originalId,width,height});
-            setPng({originalId,widthMm,heightMm:k52PrintHeightMm(widthMm,{width,height}),xFromCenterMm:60,downFromTopMm:450});
+            setPng(candidate);
             setFixturePrint(false);
             setPngPreview(undefined);
+            if(latest) await verifyPng(candidate,latest);
         } catch(error){setPngError(error instanceof Error ? error.message : "Не удалось загрузить учебный PNG.");}
         finally{pngWork.current=false;setPngBusy(false);}
     }
@@ -162,19 +192,20 @@ export default function K52SizePanel({ visible, active, onDimensionsChange, onAx
         pngWork.current=true;
         setPngBusy(true);
         setPngError("");
-        setPngPreview(undefined);
+        onQaPrintFocus?.();
         try {
-            const response=await fetch("/api/design/k52-qa-cad-preview",{method:"POST",headers:{"Content-Type":"application/json"},
-                body:JSON.stringify({qaPng:png,dimensions:latest.dimensions,calculationId:latest.calculationId})});
-            if(!response.ok) throw await responseError(response);
-            const width = Number(response.headers.get("X-K52-PNG-Width"));
-            const height = Number(response.headers.get("X-K52-PNG-Height"));
-            if (Number.isInteger(width) && width > 0 && Number.isInteger(height) && height > 0) {
-                setPngSource({originalId:png.originalId,width,height});
-            }
-            setPngPreview({url:URL.createObjectURL(await response.blob()),key:pngKey});
-        } catch(error){setPngError(error instanceof Error ? error.message : "Не удалось проверить размещение PNG.");}
+            await verifyPng(png,latest);
+        } catch(error){
+            setPngError(error instanceof Error ? error.message : "Не удалось проверить размещение PNG.");
+            setPngPreview(previous => previous?.key === pngKey ? {...previous,key:""} : previous);
+        }
         finally{pngWork.current=false;setPngBusy(false);}
+    }
+
+    function movePng(position:Partial<PngPosition>) {
+        if (lockDimensions || pngWork.current || sampleInFlight.current) return;
+        setPng(previous => previous && {...previous,...position});
+        setPngError("");
     }
 
     useEffect(() => {
@@ -339,6 +370,69 @@ export default function K52SizePanel({ visible, active, onDimensionsChange, onAx
         }
     }
 
+    const saveButton=onSaveSample && <button type="button" className={`${styles.download} ${styles.saveSample}`}
+        disabled={!latest || savingSample || hasPreviewPrint || pngBusy || (Boolean(png) && !pngReady)} onClick={() => void saveSample()}>
+        Сохранить тестовый образец K52
+    </button>;
+
+    if (allowQaPng && onSaveSample && printMode) return <section id={visible ? "k52-pattern-editor" : undefined}
+        aria-label="Печать на спинке" hidden={!visible} className={`${styles.panel} ${styles.printPanel}`} data-pattern-pane>
+        <div className={styles.printBar}>
+            <h2>Спинка</h2>
+            <input ref={pngInput} type="file" aria-label="Учебный PNG" accept="image/png" hidden
+                disabled={lockDimensions||pngBusy||hasPreviewPrint}
+                onChange={(event)=>{ void importPng(event.currentTarget.files?.[0]);event.currentTarget.value=""; }} />
+            <button type="button" disabled={lockDimensions||pngBusy||hasPreviewPrint} onClick={()=>pngInput.current?.click()}>
+                {png ? "Заменить PNG" : "Загрузить PNG"}
+            </button>
+            <button type="button" onClick={onOpenSketch}>Редактор эскиза</button>
+        </div>
+        <div className={styles.qaBackFrame}>
+            {previewForFit && placeablePng
+                ? <K52BackPrintBoard preview={previewForFit.scene} print={placeablePng} disabled={Boolean(lockDimensions || pngBusy)}
+                    onMove={movePng} onFocus={onQaPrintFocus} />
+                : <p>{png ? "Проверьте размещение, чтобы открыть лекало." : "Загрузите синтетический PNG для учебного образца."}</p>}
+        </div>
+        <div className={styles.footer}>
+            {png && <>
+                <p id="k52-qa-back-help" className="sr-only">Перетащите принт по спинке или переместите стрелками.</p>
+                <details className={styles.qaPng}>
+                    <summary>Размер и координаты</summary>
+                    <div className={styles.qaPngFields}>
+                        <label>Ширина принта, см<input type="number" inputMode="decimal" step={.1}
+                            min={pngWidth && pngWidth.min/10} max={pngWidth && pngWidth.max/10}
+                            value={Number.isFinite(png.widthMm) ? png.widthMm/10 : ""}
+                            disabled={lockDimensions||pngBusy||!pngPixels} onChange={(event)=>{
+                                if (!pngPixels) return;
+                                const widthMm=Math.round(event.currentTarget.valueAsNumber * 10);
+                                setPng({...png,widthMm,heightMm:k52PrintHeightMm(widthMm,pngPixels)});
+                                setPngError("");
+                            }} /></label>
+                        <div className={styles.qaPngHeight}><span>Высота по пропорциям</span>
+                            <output aria-label="Высота принта">{Number.isFinite(png.heightMm) ? `${printCm.format(png.heightMm/10)} см` : "—"}</output>
+                        </div>
+                        {([["xFromCenterMm","От центра вправо, мм"],["downFromTopMm","От верха вниз, мм"]] as const).map(([field,label])=>
+                            <label key={field}>{label}<input type="number" step={1} value={Number.isFinite(png[field]) ? png[field] : ""}
+                                disabled={lockDimensions||pngBusy} onChange={event=>movePng({[field]:event.currentTarget.valueAsNumber})} /></label>)}
+                        <button type="button" disabled={lockDimensions||pngBusy} onClick={()=>{setPng(undefined);setPngSource(undefined);setPngError("");setPngPreview(undefined);}}>
+                            Убрать учебный PNG
+                        </button>
+                    </div>
+                </details>
+                {pngWidthOutOfRange && pngWidth && <p className={styles.note} role="alert">
+                    Ширина для этого PNG от {printCm.format(pngWidth.min/10)} до {printCm.format(pngWidth.max/10)} см.
+                </p>}
+                <button type="button" className={styles.saveSample} disabled={!latest||lockDimensions||pngBusy||pngWidthOutOfRange}
+                    onClick={()=>void previewPng()}>{pngBusy ? "Сверяем с DXF…" : "Проверить размещение PNG"}</button>
+                {previewForFit && <p className={styles.note} role="status">{pngReady ? "Положение проверено по DXF." : "Проверьте новое положение перед сохранением."}</p>}
+            </>}
+            {pngError && <p className={styles.note} role="alert">{pngError}</p>}
+            {!latest && <p className={styles.note} role="status">{failure ? "Вернитесь в «Посадку» и проверьте мерки." : "Считаем лекала…"}</p>}
+            {hasPreviewPrint && <p className={styles.note} role="status">Уберите принты из редактора эскиза, чтобы сохранить учебный образец.</p>}
+            {saveButton}
+        </div>
+    </section>;
+
     return <section id={visible ? "k52-pattern-editor" : undefined} aria-label="Размеры К52" hidden={!visible}
         className={styles.panel} data-pattern-pane data-grouped={grouped || undefined}>
         <div className={styles.control}>
@@ -445,40 +539,8 @@ export default function K52SizePanel({ visible, active, onDimensionsChange, onAx
                 <input type="checkbox" checked={fixturePrint} disabled={lockDimensions || hasPreviewPrint || Boolean(png) || pngBusy}
                     onChange={(event)=>setFixturePrint(event.target.checked)} /> Пробный принт QA на спинке · 80×50 мм
             </label>}
-            {onSaveSample && allowQaPng && <details className={styles.qaPng}>
-                <summary>Учебный PNG на спинке · только 2D</summary>
-                <div className={styles.qaPngBody}>
-                    <p>Синтетический PNG для проверки. Высота рассчитывается по пропорциям изображения.</p>
-                    <label>Учебный PNG <input type="file" accept="image/png" disabled={lockDimensions||pngBusy||hasPreviewPrint}
-                        onChange={(event)=>{ void importPng(event.currentTarget.files?.[0]);event.currentTarget.value=""; }} /></label>
-                    {png && <>
-                        <div className={styles.qaPngFields}>
-                            <label>Ширина принта, см<input type="number" inputMode="decimal" step={.1}
-                                min={pngWidth && pngWidth.min/10} max={pngWidth && pngWidth.max/10}
-                                value={Number.isFinite(png.widthMm) ? png.widthMm/10 : ""}
-                                disabled={lockDimensions||pngBusy||!pngPixels} onChange={event=>{
-                                    if (!pngPixels) return;
-                                    const widthMm=Math.round(event.currentTarget.valueAsNumber * 10);
-                                    setPng({...png,widthMm,heightMm:k52PrintHeightMm(widthMm,pngPixels)});
-                                    setPngError("");
-                                    setPngPreview(undefined);
-                                }} /></label>
-                            <div className={styles.qaPngHeight}><span>Высота по пропорциям</span>
-                                <output aria-label="Высота принта">{Number.isFinite(png.heightMm) ? `${printCm.format(png.heightMm/10)} см` : "—"}</output>
-                            </div>
-                            {([["xFromCenterMm","От центра вправо, мм"],["downFromTopMm","От верха вниз, мм"]] as const).map(([field,label])=>
-                                <label key={field}>{label}<input type="number" step={1} value={Number.isFinite(png[field]) ? png[field] : ""}
-                                    disabled={lockDimensions||pngBusy} onChange={event=>{setPng({...png,[field]:event.currentTarget.valueAsNumber});setPngPreview(undefined);}} /></label>)}
-                        </div>
-                        {!pngPixels && <p>Проверьте сохранённый PNG, чтобы изменить его размер.</p>}
-                        {pngWidthOutOfRange && pngWidth && <p role="alert">Ширина для этого PNG от {printCm.format(pngWidth.min/10)} до {printCm.format(pngWidth.max/10)} см.</p>}
-                        <button type="button" disabled={!latest||lockDimensions||pngBusy||pngWidthOutOfRange} onClick={()=>void previewPng()}>Проверить размещение PNG</button>
-                        <button type="button" disabled={lockDimensions||pngBusy} onClick={()=>{setPng(undefined);setPngSource(undefined);setPngError("");setPngPreview(undefined);}}>Убрать учебный PNG</button>
-                    </>}
-                    {pngError && <p role="alert">{pngError}</p>}
-                    {pngReady && pngPreview && <img alt="2D-проверка PNG на спинке К52" src={pngPreview.url} />}
-                </div>
-            </details>}
+            {allowQaPng && onSaveSample && png && !pngReady && <button type="button" className={styles.saveSample}
+                onClick={onOpenQaPrint}>Проверить принт для этих мерок</button>}
             {grouped && onSaveSample && <div className={styles.measureSummary} role="group" aria-label="Мерки к сохранению">
                 <p>{latest ? "Проверено · прибавка к базе, см" : "Не подтверждено · прибавка к базе, см"}{latest && <code title={latest.calculationId}> {latest.calculationId.slice(0,8)}</code>}</p>
                 {([["Корпус",bodyAxes],["Рукава",sleeveAxes]] as const).map(([label,keys])=><p key={label}>
@@ -486,10 +548,7 @@ export default function K52SizePanel({ visible, active, onDimensionsChange, onAx
                         {summaryLabels[key]} {cm.format((dimensions[key] ?? 0)/10)}</span>)}
                 </p>)}
             </div>}
-            {onSaveSample && <button type="button" className={`${styles.download} ${styles.saveSample}`} disabled={!latest || savingSample || hasPreviewPrint || pngBusy || (Boolean(png) && !pngReady)}
-                onClick={() => void saveSample()}>
-                Сохранить тестовый образец K52
-            </button>}
+            {saveButton}
             {hasPreviewPrint && <p className={styles.note} role="status">Принт доступен только в предпросмотре. Уберите его, чтобы сохранить тестовый образец.</p>}
             <p className={styles.note} role={downloadError ? "status" : undefined}>{downloadError || "Проверка геометрии не подтверждает посадку. Пробный DXF — без раскроя."}</p>
         </div>

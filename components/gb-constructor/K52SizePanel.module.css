@@ -168,27 +168,35 @@
     text-align: center;
 }
 
-.qaPng { position: relative; grid-column: 1 / -1; }
-.qaPng summary { min-height: 34px; display: list-item; cursor: pointer; }
-.qaPngBody {
-    position: absolute;
-    z-index: 3;
-    inset-inline: 0;
-    bottom: 100%;
-    display: grid;
-    gap: 5px;
-    max-block-size: min(36dvh, 230px);
-    overflow: auto;
+.printPanel {
+    grid-template-rows: auto minmax(116px, 1fr) auto;
+    overflow-y: auto;
     overscroll-behavior: contain;
-    padding: 8px;
-    border: 1px solid #e5e2dd;
-    border-radius: 9px;
-    background: #fff;
-    font-size: 12px;
 }
-.qaPngBody p { margin: 0; }
-.qaPngBody img { width: min(100%, 220px); margin-inline: auto; }
-.qaPngFields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
+.printBar { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.printBar h2 { flex: 1; margin: 0; font-size: 16px; }
+.printBar button { min-width: 44px; font-size: 12px; }
+.qaPng { grid-column: 1 / -1; border: 1px solid #e5e2dd; border-radius: 9px; }
+.qaPng summary { min-height: 44px; display: list-item; padding: 11px 8px; cursor: pointer; }
+.qaBackFrame {
+    display: grid;
+    place-items: center;
+    min-height: 0;
+    overflow: hidden;
+    border: 1px solid #e6e3de;
+    border-radius: 10px;
+    background: #f6f4f0;
+    text-align: center;
+}
+.qaBackFrame p { max-width: 26ch; margin: 12px; color: #625e59; }
+.qaBackBoard { display: block; width: 100%; height: 100%; overflow: hidden; touch-action: none; }
+.qaBackBoard:focus-visible { outline: 2px solid #783b29; outline-offset: -3px; }
+.qaBackOutline { fill: #f3f0e9; stroke: #625e59; stroke-width: 1; }
+.qaBackArtwork { cursor: grab; touch-action: none; pointer-events: all; }
+.qaBackArtwork:active { cursor: grabbing; }
+.qaBackArtworkEdge { fill: none; stroke: #79432e; stroke-width: 1; pointer-events: none; }
+.qaPngFields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; padding: 0 8px 8px; }
+.qaPngFields button { grid-column: 1 / -1; justify-self: start; }
 .qaPngFields label { display: grid; gap: 2px; }
 .qaPngFields input { min-width: 0; width: 100%; }
 .qaPngHeight { display: grid; align-content: space-between; gap: 2px; min-width: 0; }

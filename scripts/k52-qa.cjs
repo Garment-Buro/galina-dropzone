@@ -239,7 +239,34 @@ async function openFloor(order,base,file,cutter,terminal) {
     return {num, unit:row.units[0].id};
 }
 
-async function checkMobileEditor(editor, expect, home) {
+async function touchDrag(page, x, y, dx, dy) {
+    const touch = await page.context().newCDPSession(page);
+    try {
+        await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{x, y}] });
+        await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{x: x + dx, y: y + dy}] });
+        await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    } finally { await touch.detach(); }
+}
+
+async function blueInkCenter(model) {
+    const pixels = await require("sharp")(await model.screenshot()).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+    let columns = 0;
+    let matches = 0;
+    for (let i = 0; i < pixels.data.length; i += 3) {
+        const [red, green, blue] = pixels.data.subarray(i, i + 3);
+        if (blue > 72 && blue > red * 1.5 && blue > green * 1.5) {
+            columns += (i / 3) % pixels.info.width;
+            matches++;
+        }
+    }
+    return matches > 80 ? columns / matches : -1;
+}
+
+async function openPrints(page) {
+    await page.getByRole("group", { name: "Режим работы с лекалами" }).getByRole("button", { name: "Принты", exact: true }).click();
+}
+
+async function checkMobileEditor(editor, expect, home, ownedPng) {
     const model = editor.getByRole("region", { name: "Примерка К52" });
     await expect(model.getByRole("button", { name: "Сбросить ракурс 3D" })).toBeVisible({ timeout: 25_000 });
     const modes = editor.getByRole("group", { name: "Режим работы с лекалами" });
@@ -247,6 +274,7 @@ async function checkMobileEditor(editor, expect, home) {
     const prints = modes.getByRole("button", { name: "Принты" });
     await expect(fit).toHaveAttribute("aria-pressed", "true");
     await prints.click();
+    if (ownedPng) await editor.getByRole("button", { name: "Редактор эскиза" }).click();
     const pane = editor.getByRole("region", { name: "Редактор лекал" });
     const board = pane.getByLabel(/^Раскладка лекал\./);
     await expect(board).toBeVisible();
@@ -273,14 +301,7 @@ async function checkMobileEditor(editor, expect, home) {
     await separator.press("ArrowDown");
     const handle = await separator.boundingBox();
     assert(handle, "The mobile pane should have a visible drag handle.");
-    const touch = await editor.context().newCDPSession(editor);
-    const x = handle.x + handle.width / 2;
-    const y = handle.y + handle.height / 2;
-    try {
-        await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{x, y}] });
-        await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{x, y: y - 28}] });
-        await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-    } finally { await touch.detach(); }
+    await touchDrag(editor, handle.x + handle.width / 2, handle.y + handle.height / 2, 0, -28);
     await expect.poll(() => model.evaluate(node => node.clientHeight)).toBeLessThan(normalHeight);
     await separator.press("ArrowDown");
     await separator.blur();
@@ -361,7 +382,7 @@ async function launch() {
         await expect(save).toBeEnabled({timeout:25_000});
         console.log("QA preview: "+preview+" (use the opened isolated Edge window)");
         if(opt.check){
-            await checkMobileEditor(editor, expect, home);
+            await checkMobileEditor(editor, expect, home, opt.ownedPng);
             const finalFit=editor.getByRole("group",{name:"Мерки к сохранению"});
             const starterSummary=editor.getByText("С чего начать",{exact:true});
             const starter=editor.getByRole("group",{name:"Стартовые мерки"});
@@ -382,7 +403,7 @@ async function launch() {
             await expect(save).toBeEnabled();
             const ownedPreviewEndpoint="/api/design/k52-qa-cad-preview";
             const uploadEndpoint="/api/design/k52-qa-png";
-            let synthetic, otherBuyer;
+            let synthetic, otherBuyer, draggedAnchor;
             if(opt.ownedPng){
                 const sharp=require("sharp");
                 synthetic=await sharp({create:{width:233,height:179,channels:4,background:"#2935ba"}}).png().toBuffer();
@@ -395,19 +416,42 @@ async function launch() {
                 await anonymous.close();
                 otherBuyer=await browser.newContext({baseURL:base});
                 await secondSyntheticBuyer(base,file,otherBuyer);
-                await editor.getByText("Учебный PNG на спинке · только 2D",{exact:true}).click();
+                await openPrints(editor);
                 const uploaded=editor.waitForResponse(r=>r.url()===base+uploadEndpoint && r.status()===201);
                 await editor.getByLabel("Учебный PNG",{exact:true}).setInputFiles({name:"synthetic-qa.png",mimeType:"image/png",buffer:synthetic});
                 await uploaded;
-                await expect(save).toBeDisabled();
+                await expect(editor.getByRole("img",{name:"2D-проверка PNG на спинке К52"})).toBeVisible();
+                const coordinates = editor.getByText("Размер и координаты",{exact:true});
+                await coordinates.click();
                 await editor.getByLabel("Ширина принта, см",{exact:true}).fill("20");
                 await expect(editor.getByLabel("Высота принта",{exact:true})).toHaveText("15,37 см");
+                await expect(save).toBeDisabled();
+                await coordinates.click();
                 await editor.getByRole("button",{name:"Проверить размещение PNG"}).click();
-                const previewImg=editor.getByRole("img",{name:"2D-проверка PNG на спинке К52"});
-                await expect.poll(()=>previewImg.evaluate(img=>img.naturalWidth)).toBeGreaterThan(0);
-                await editor.getByText("Учебный PNG на спинке · только 2D",{exact:true}).click();
+                const cadBoard=editor.getByRole("img",{name:"2D-проверка PNG на спинке К52"});
+                const ink=cadBoard.locator("image");
+                await expect(ink).toHaveAttribute("width","200");
+                await expect(ink).toHaveAttribute("height","153.65");
+                const model=editor.getByLabel(/^3D-модель худи К52\./);
+                await expect.poll(()=>blueInkCenter(model)).toBeGreaterThan(0);
+                const before=await blueInkCenter(model);
+                await ink.scrollIntoViewIfNeeded();
+                const inkBox=await ink.boundingBox();
+                assert(inkBox,"The archived source must be visible on the interactive CAD board.");
+                await touchDrag(editor,inkBox.x+inkBox.width/2,inkBox.y+inkBox.height/2,24,0);
+                const anchor=editor.getByLabel("От центра вправо, мм",{exact:true});
+                await expect.poll(async()=>Number(await anchor.inputValue())).toBeGreaterThan(80);
+                draggedAnchor=Number(await anchor.inputValue());
+                await expect(ink).toHaveAttribute("x",String(draggedAnchor-100));
+                await expect.poll(()=>blueInkCenter(model)).toBeGreaterThan(before+3);
+                await expect(save).toBeDisabled();
+                await editor.getByRole("button",{name:"Проверить размещение PNG"}).click();
+                await expect(save).toBeEnabled();
+                await ink.scrollIntoViewIfNeeded();
+                await editor.screenshot({path:path.join(home,"k52-mobile-owned-print.png"),animations:"disabled"});
+                await editor.getByRole("button",{name:"Посадка",exact:true}).click();
             }else{
-                await expect(editor.getByText("Учебный PNG на спинке · только 2D",{exact:true})).toHaveCount(0);
+                await expect(editor.getByRole("region",{name:"Печать на спинке"})).toHaveCount(0);
                 assert.equal((await buyer.request.post(uploadEndpoint,{data:Buffer.from([0])})).status(),404);
                 await editor.getByRole("checkbox",{name:/Пробный принт QA на спинке/}).check();
             }
@@ -446,7 +490,9 @@ async function launch() {
                 const selection=savedBody.draft.customization.k52;
                 assert.equal(png.widthMm,200);
                 assert.equal(png.heightMm,153.65);
+                assert.equal(png.xFromCenterMm,draggedAnchor);
                 assert.equal((await otherBuyer.request.post(ownedPreviewEndpoint,{data:selection})).status(),403);
+                assert.equal((await otherBuyer.request.post(ownedPreviewEndpoint,{data:selection,headers:{Accept:"application/json"}})).status(),403);
                 const stolen={...savedBody,requestId:randomUUID(),itemId:undefined,previousRevision:undefined};
                 assert.equal((await otherBuyer.request.post("/api/partner/constructor",{data:stolen})).status(),403);
                 for(const invalid of [{...png,widthMm:201},{...png,xFromCenterMm:399}]){
@@ -456,7 +502,7 @@ async function launch() {
                 const replay=await buyer.request.post("/api/partner/constructor",{data:savedBody});
                 assert.equal((await replay.json()).revision,savedJson.revision);
                 const changedPlacement={...savedBody,draft:{...savedBody.draft,customization:{...savedBody.draft.customization,
-                    k52:{...selection,qaPng:{...png,xFromCenterMm:65}}}}};
+                    k52:{...selection,qaPng:{...png,xFromCenterMm:draggedAnchor+5}}}}};
                 assert.equal((await buyer.request.post("/api/partner/constructor",{data:changedPlacement})).status(),409);
                 await otherBuyer.close();
             }
@@ -654,12 +700,13 @@ async function launch() {
             const saveAgain=edit.getByRole("button",{name:"Сохранить тестовый образец K52"});
             if(opt.ownedPng){
                 await expect(saveAgain).toBeDisabled();
-                await edit.getByText("Учебный PNG на спинке · только 2D",{exact:true}).click();
+                await openPrints(edit);
                 await edit.getByRole("button",{name:"Проверить размещение PNG"}).click();
                 await expect(edit.getByRole("img",{name:"2D-проверка PNG на спинке К52"})).toBeVisible();
+                await edit.getByText("Размер и координаты",{exact:true}).click();
                 await expect(edit.getByLabel("Ширина принта, см",{exact:true})).toHaveValue("20");
                 await expect(edit.getByLabel("Высота принта",{exact:true})).toHaveText("15,37 см");
-                await edit.getByText("Учебный PNG на спинке · только 2D",{exact:true}).click();
+                await edit.getByText("Размер и координаты",{exact:true}).click();
             }
             await expect(saveAgain).toBeEnabled();
             const forked=edit.waitForResponse(r=>r.url()===base+"/api/partner/constructor" && r.request().method()==="POST");
@@ -682,13 +729,13 @@ async function launch() {
                     const a=JSON.parse(old.meta),b=JSON.parse(next.meta);
                     assert(a.artworkSha256===original.sha && b.artworkSha256===original.sha);
                     assert(a.widthMm===200 && a.heightMm===153.65 && a.widthMm===b.widthMm && a.heightMm===b.heightMm && a.dxfSha256!==b.dxfSha256);
-                    assert.deepEqual(a.anchor,{datum:"back-seam-top-center",xRightMm:60,downMm:450});
+                    assert.deepEqual(a.anchor,{datum:"back-seam-top-center",xRightMm:draggedAnchor,downMm:450});
                     assert.deepEqual(a.anchor,b.anchor);
                     assert(Buffer.from(old.bytes).equals(firstArtifacts.print) && Buffer.from(next.bytes).equals(firstArtifacts.print));
                 } finally { db.close(); }
                 const oldCut=await cutter.request.get(api+"&artifact=print");
                 assert(oldCut.ok() && (await oldCut.body()).equals(firstArtifacts.print));
-                console.log("PASS | 200 mm owned PNG, derived height, strict zone, new shape preserves print mm, archived bytes and access");
+                console.log("PASS | 200 mm owned PNG moves in CAD and rendered 3D, exact anchor in archive, new shape preserves print mm");
             }
             const newOrder=await createDemoOrder({item:revised,requestId:randomUUID()},buyer);
             const newApi="/api/production/qa-k52-prepay/"+newOrder.id+"?station=tech";
@@ -714,10 +761,9 @@ async function launch() {
             await expireEdit.getByRole("slider",{name:"Длина корпуса"}).fill("25");
             const expireSave=expireEdit.getByRole("button",{name:"Сохранить тестовый образец K52"});
             if(opt.ownedPng){
-                await expireEdit.getByText("Учебный PNG на спинке · только 2D",{exact:true}).click();
+                await openPrints(expireEdit);
                 await expireEdit.getByRole("button",{name:"Проверить размещение PNG"}).click();
                 await expect(expireEdit.getByRole("img",{name:"2D-проверка PNG на спинке К52"})).toBeVisible();
-                await expireEdit.getByText("Учебный PNG на спинке · только 2D",{exact:true}).click();
             }
             await expect(expireSave).toBeEnabled();
             const expiredDraft=expireEdit.waitForResponse(r=>r.url()===base+"/api/partner/constructor" && r.request().method()==="POST");

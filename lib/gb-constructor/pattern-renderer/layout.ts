@@ -25,6 +25,7 @@ export type Artwork = {
     height: number;
     angle: number;
     wrap: boolean;
+    placement?: "cad-back";
     text?: string;
 };
 
@@ -58,18 +59,22 @@ export function textImage(text: string) {
 export async function fileImage(file: File) {
     const url = URL.createObjectURL(file);
     try {
-        const image = new Image();
-        image.src = url;
-        await image.decode();
-        const canvas = document.createElement("canvas");
-        const scale = Math.min(1, 960 / Math.max(image.naturalWidth, image.naturalHeight));
-        canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
-        canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
-        canvas.getContext("2d")!.drawImage(image, 0, 0, canvas.width, canvas.height);
-        return canvas;
+        return await artworkImage(url);
     } finally {
         URL.revokeObjectURL(url);
     }
+}
+
+export async function artworkImage(url: string) {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    const canvas = document.createElement("canvas");
+    const scale = Math.min(1, 960 / Math.max(image.naturalWidth, image.naturalHeight));
+    canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+    canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+    canvas.getContext("2d")!.drawImage(image, 0, 0, canvas.width, canvas.height);
+    return canvas;
 }
 
 export function testImage() {

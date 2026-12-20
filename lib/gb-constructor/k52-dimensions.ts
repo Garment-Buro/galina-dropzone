@@ -25,6 +25,13 @@ export type K52Dimensions = z.infer<typeof k52DimensionsSchema>;
 export const baseK52Dimensions: K52Dimensions = { lengthMm: 0, widthMm: 0, sleeveMm: 0 };
 
 export const k52QaPrintSize = { minMm: 5, maxMm: 320, startingWidthMm: 80 } as const;
+export const k52QaBackPosition = { minX: -400, maxX: 400, maxY: 750 } as const;
+export type K52QaBackPreview = {
+    outline: [number, number][];
+    viewBox: [number, number, number, number];
+    image: string;
+    pixels: K52PrintPixels;
+};
 export type K52PrintPixels = { width: number; height: number };
 
 export function k52PrintHeightMm(widthMm: number, pixels: K52PrintPixels) {
@@ -41,7 +48,8 @@ export const k52QaPngSchema=z.strictObject({
     originalId: z.uuid(),
     widthMm: z.int().min(k52QaPrintSize.minMm).max(k52QaPrintSize.maxMm),
     heightMm: z.number().min(k52QaPrintSize.minMm).max(k52QaPrintSize.maxMm),
-    xFromCenterMm:z.int().min(-400).max(400),downFromTopMm:z.int().min(0).max(750),
+    xFromCenterMm:z.int().min(k52QaBackPosition.minX).max(k52QaBackPosition.maxX),
+    downFromTopMm:z.int().min(0).max(k52QaBackPosition.maxY),
 });
 export type K52QaPng=z.infer<typeof k52QaPngSchema>;
 export const k52SelectionSchema = z.strictObject({

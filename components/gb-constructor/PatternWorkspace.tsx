@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent, type ReactElement, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactElement, type ReactNode } from "react";
 import { Popover } from "@base-ui/react/popover";
 import {
     ArrowDown, ArrowLeft, ArrowUp, Check, ChevronDown, ChevronUp, CopyPlus, ImagePlus, Layers3,
@@ -13,7 +13,8 @@ import {
 } from "@/lib/gb-constructor/pattern-renderer/layout";
 import type { createPreview } from "@/lib/gb-constructor/pattern-renderer/engine";
 import type { Mode, SeamSide } from "@/lib/gb-constructor/pattern-renderer/board";
-import { baseK52Dimensions, type K52Axis, type K52Dimensions, type K52Selection } from "@/lib/gb-constructor/k52-dimensions";
+import { baseK52Dimensions, type K52Axis, type K52Dimensions, type K52QaPng, type K52Selection } from "@/lib/gb-constructor/k52-dimensions";
+import { k52WidthFit } from "@/lib/gb-constructor/pattern-renderer/k52-length";
 import PatternBoard from "./PatternBoard";
 import PatternDivider from "./PatternDivider";
 import K52SizePanel from "./K52SizePanel";
@@ -43,6 +44,7 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
     const [text, setText] = useState("");
     const [uploading, setUploading] = useState(false);
     const [sizeMode, setSizeMode] = useState(sizePreview === "open");
+    const [sketchMode, setSketchMode] = useState(false);
     const [dockCollapsed, setDockCollapsed] = useState(false);
     const viewer = useRef<HTMLCanvasElement>(null);
     const previewPane = useRef<HTMLElement>(null);
@@ -56,10 +58,23 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
     const fitAxis = useRef<K52Axis>("lengthMm");
     const cameraTarget = useRef<{ part: number } | { side: SeamSide; reveal: boolean }>({ part: 0 });
     const current = useRef(frame);
+    const qaArtwork = useRef<Artwork[]>([]);
     const history = useRef<{ past: Frame[]; future: Frame[] }>({ past: [], future: [] });
     const selected = frame.layers.find((art) => art.id === frame.selected);
     const piece = layout?.pieces[frame.part];
     const selectedPiece = selected && layout?.pieces[selected.part];
+    const qaPrintTools = Boolean(sizePreview && allowQaPng && onSaveSample);
+    const qaPrintMode = qaPrintTools && !sizeMode && !sketchMode;
+    const showSizePanel = sizeMode || qaPrintMode;
+
+    const changeQaArtwork = useCallback((print?: K52QaPng, image?: HTMLCanvasElement) => {
+        qaArtwork.current = print && image ? [{
+            id: `qa-${print.originalId}`, name: "Учебный PNG", image, part: 0,
+            x: k52WidthFit.flatBackMm / 2 + print.xFromCenterMm, y: print.downFromTopMm,
+            width: print.widthMm, height: print.heightMm, angle: 0, wrap: false, placement: "cad-back",
+        }] : [];
+        if (!current.current.layers.length) preview.current?.update(qaArtwork.current);
+    }, []);
 
     useEffect(() => {
         const abort = new AbortController();
@@ -86,7 +101,7 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
                 const target = cameraTarget.current;
                 if ("side" in target) mountedPreview.focusSeam(target.side, target.reveal);
                 else mountedPreview.focus(target.part);
-                mountedPreview.update(current.current.layers);
+                mountedPreview.update(current.current.layers.length ? current.current.layers : qaArtwork.current);
                 mountedPreview.setDimensions(dimensions.current);
                 setReady(true);
             } catch {
@@ -121,7 +136,7 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
         setFrame(next);
         if (next.part === 1 || next.part === 2) setSeamSide(next.part);
         if (mode === "seam" && next.part > 2) setMode("piece");
-        preview.current?.update(next.layers);
+        preview.current?.update(next.layers.length ? next.layers : qaArtwork.current);
         if (partChanged) {
             const side = next.part === 1 || next.part === 2 ? next.part : seamSide;
             if (mode === "seam" && next.part < 3) focusSeam(side);
@@ -304,7 +319,17 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
 
     function resetCamera() {
         if (sizeMode) focusPart(fitAxis.current === "sleeveMm" || fitAxis.current === "bicepMm" ? 3 : 0);
+        else if (qaPrintMode) focusPart(0);
         else resetPrintCamera();
+    }
+
+    function openPrints(sketch: boolean) {
+        setPanel(null);
+        setDockCollapsed(false);
+        setSketchMode(sketch);
+        if (qaPrintTools && !sketch) focusPart(0);
+        else resetPrintCamera();
+        setSizeMode(false);
     }
 
     function changeDimensions(value: K52Dimensions) {
@@ -368,11 +393,7 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
                         if (!sizeMode) focusDimension(fitAxis.current);
                         setSizeMode(true);
                     }}>Посадка</button>
-                    <button type="button" aria-pressed={!sizeMode} onClick={() => {
-                        setDockCollapsed(false);
-                        if (sizeMode) resetPrintCamera();
-                        setSizeMode(false);
-                    }}>Принты</button>
+                    <button type="button" aria-pressed={!sizeMode} onClick={() => openPrints(sketchMode)}>Принты</button>
                 </div>}
                 <button type="button" className={styles.dockToggle} aria-expanded={!dockCollapsed}
                     aria-controls="k52-pattern-editor" onClick={() => {
@@ -384,12 +405,14 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
                 </button>
             </div>
 
-            {sizePreview && <K52SizePanel visible={sizeMode} active={active && sizeMode}
+            {sizePreview && <K52SizePanel visible={showSizePanel} printMode={qaPrintMode} active={active && showSizePanel}
                 onDimensionsChange={changeDimensions} onAxisChange={focusDimension}
+                onQaPrintChange={changeQaArtwork} onQaPrintFocus={() => focusPart(0)}
+                onOpenSketch={() => openPrints(true)} onOpenQaPrint={() => openPrints(false)}
                 onSaveSample={onSaveSample} savingSample={savingSample} lockDimensions={lockDimensions}
                 initialDimensions={initialDimensions} hasPreviewPrint={frame.layers.length > 0} scratchScope={scratchScope}
                 allowQaPrint={allowQaPrint} initialQaPrint={Boolean(initialK52?.fixturePrint)} allowQaPng={allowQaPng} initialQaPng={initialK52?.qaPng} />}
-            <section id={sizeMode ? undefined : "k52-pattern-editor"} className={styles.panel} hidden={sizeMode}
+            <section id={showSizePanel ? undefined : "k52-pattern-editor"} className={styles.panel} hidden={showSizePanel}
                 data-pattern-pane aria-label="Редактор лекал">
                 <div className={styles.panelHeader}>
                     {mode !== "all" && <button type="button" className={styles.iconButton}
@@ -399,6 +422,10 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
                         {mode === "all" && frame.layers.length === 0 && <p>Коснитесь нужной детали</p>}
                         {mode === "piece" && piece && <p>{formatCm(piece.size[0])} × {formatCm(piece.size[1])} см</p>}
                     </div>
+                    {qaPrintTools && <button type="button" className={styles.partButton} aria-label="Печать на спинке"
+                        onClick={() => openPrints(false)}>
+                        К печати
+                    </button>}
                     {history.current.past.length > 0 && <button type="button" className={styles.iconButton}
                         title="Отменить действие" aria-label="Отменить действие" onClick={() => travel(false)}><Undo2 size={19} /></button>}
                     {history.current.future.length > 0 && <button type="button" className={styles.iconButton}

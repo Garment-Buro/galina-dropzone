@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import sharp from "sharp";
-import { k52PrintHeightMm, type K52QaPng } from "@/lib/gb-constructor/k52-dimensions";
+import { k52PrintHeightMm, type K52QaBackPreview, type K52QaPng } from "@/lib/gb-constructor/k52-dimensions";
 import { qaPngOriginal } from "./design-originals";
 import { RequestError } from "./errors";
 import type { QaBackPrintMeta } from "@/lib/production/qa-cut-types";
@@ -110,12 +110,20 @@ export async function prepareQaPngBackPrint(dxf:Uint8Array,revision:string,calcu
     const bytes=Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${widthMm}mm" height="${heightMm}mm" viewBox="0 0 ${widthMm} ${heightMm}"><desc>K52 QA / RELEASE=false / DO NOT CUT</desc><image width="${widthMm}" height="${heightMm}" href="${src}"/></svg>`);
     const markup=polygon.map(([x,y])=>`${x.toFixed(5)},${(maxY-y).toFixed(5)}`).join(" ");
     const height=maxY-Math.min(...polygon.map(p=>p[1]));
+    const halfWidth=(maxX-minX)/2, centerX=(minX+maxX)/2;
+    const pixels={width:original.width,height:original.height};
+    const interactivePreview:K52QaBackPreview={
+        outline:polygon.map(([x,y])=>[x-centerX,maxY-y]),
+        viewBox:[-halfWidth-8,-8,2*halfWidth+16,height+16],
+        image:src,
+        pixels,
+    };
     const preview=Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${minX-5} -30 ${maxX-minX+10} ${height+38}"><title>K52 QA CAD-only preview — DO NOT CUT</title><text x="${minX}" y="-11" font-size="13">K52 QA / CAD mm / DO NOT CUT</text><polygon points="${markup}" fill="#f3f0e9" stroke="#42413e" stroke-width="1"/><image x="${center[0]-widthMm/2}" y="${maxY-center[1]-heightMm/2}" width="${widthMm}" height="${heightMm}" href="${src}"/></svg>`);
     const metadata:QaBackPrintMeta={fixtureId:"k52-qa-owned-png-v1",artworkSha256:original.sha,svgSha256:hash(bytes),dxfSha256:hash(dxf),
         panel:"back",widthMm,heightMm,centerMm:center,minClearanceMm:clearance,keepoutQaMm:QA_EDGE_MM,revision,calculationId,
         filename:"K52-QA-OWNED-BACK-DO-NOT-CUT.svg",release:false,
         anchor:{datum:"back-seam-top-center",xRightMm:xFromCenterMm,downMm:downFromTopMm}};
-    return {metadata,bytes,preview,pixels:{width:original.width,height:original.height}};
+    return {metadata,bytes,preview,pixels,interactivePreview};
 }
 
 export function storeQaBackPrint(db:DatabaseSync,artifact:ReturnType<typeof prepareQaBackPrint>) {
