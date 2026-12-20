@@ -1,6 +1,7 @@
 .workspace {
     display: grid;
-    grid-template-rows: clamp(min(148px, 30%), var(--pattern-preview, 44%), max(44%, calc(100% - 340px))) 24px minmax(0, 1fr);
+    grid-template-areas: "preview" "divider" "modes" "editor";
+    grid-template-rows: clamp(min(148px, 30%), var(--pattern-preview, 46%), max(46%, calc(100% - 355px))) 24px auto minmax(0, 1fr);
     flex: 1;
     min-height: 0;
     padding: 5px 5px max(5px, env(safe-area-inset-bottom));
@@ -9,6 +10,7 @@
 }
 
 .workspace[hidden] { display: none; }
+.workspace > [data-pattern-pane] { grid-area: editor; }
 
 .workspace button, .popup button {
     display: inline-flex;
@@ -33,6 +35,7 @@
 }
 
 .preview {
+    grid-area: preview;
     position: relative;
     min-height: 0;
     overflow: hidden;
@@ -62,10 +65,31 @@
 }
 
 .previewHeader button { pointer-events: auto; }
-.viewPicker { display: flex; padding: 2px; gap: 1px; border-radius: 10px; background: #fff; }
-.workspace .viewPicker button { min-height: 38px; padding-inline: 8px; border-color: transparent; font-size: 12px; }
-.workspace .viewPicker button[aria-pressed="true"] { background: #ece5dc; color: #432d25; }
-.previewLabel, .loadState {
+.dockBar {
+    grid-area: modes;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 5px;
+    padding: 3px;
+    border: 1px solid #e5e2dd;
+    border-radius: 12px;
+    background: #fff;
+}
+.dockBar:not([data-with-modes]) { justify-content: flex-end; }
+.viewPicker { display: flex; flex: 1; min-width: 0; gap: 3px; }
+.workspace .viewPicker button {
+    flex: 1;
+    min-width: 0;
+    padding-inline: 6px;
+    border-color: transparent;
+    background: #f7f5f1;
+    font-weight: 650;
+}
+.workspace .viewPicker button[aria-pressed="true"] { background: #292826; color: #fff; }
+.workspace .dockToggle { border-color: transparent; font-size: 12px; }
+.loadState {
     padding: 7px 9px;
     border-radius: 8px;
     background: #fff;
@@ -76,6 +100,7 @@
 .basePreviewLabel {
     position: absolute;
     inset: auto auto 7px 7px;
+    max-width: calc(100% - 64px);
     padding: 5px 8px;
     border-radius: 7px;
     background: #fff;
@@ -102,6 +127,7 @@
 }
 
 .divider {
+    grid-area: divider;
     display: grid;
     place-items: center;
     color: #77736a;
@@ -173,30 +199,15 @@
     background-position: center;
 }
 
-.quickTools {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto 44px 44px;
-    align-items: end;
-    gap: 5px;
-    min-height: 49px;
-    padding: 0 1px;
-}
+.selectedTools { display: flex; justify-content: flex-end; }
+.workspace .printSettings { background: #f7f5f1; font-size: 12px; }
 
-.quickTools label, .fields label, .textForm label {
+.printSizeFields label, .fields label, .textForm label {
     display: grid;
     gap: 3px;
     min-width: 0;
     color: #57544e;
     font-size: 11px;
-}
-
-.quickTools label input { text-align: center; font-variant-numeric: tabular-nums; }
-.dimensionUnit { align-self: end; padding-bottom: 12px; color: #625e59; font-size: 11px; }
-.selectionHint {
-    grid-column: 1 / -1;
-    align-self: center;
-    color: #625e59;
-    font-size: 12px;
 }
 
 .workspace input:not([type="checkbox"], [type="file"]), .popup input:not([type="checkbox"]) {
@@ -299,11 +310,13 @@
 .layerChoice strong { overflow: hidden; text-overflow: ellipsis; font-weight: 650; }
 .layerChoice small { color: #6a655d; }
 .fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; margin: 3px 1px; }
+.printSizeFields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; margin: 3px 1px; }
 .popupCheck { padding-inline: 4px; }
 
 @media (min-width: 850px), (min-width: 600px) and (orientation: landscape) {
     .workspace {
-        grid-template-rows: minmax(0, 1fr);
+        grid-template-areas: "preview modes" "preview editor";
+        grid-template-rows: auto minmax(0, 1fr);
         grid-template-columns: minmax(0, 1fr) clamp(330px, 51%, 660px);
         width: min(100%, 1360px);
         align-self: center;
@@ -312,7 +325,7 @@
     }
 
     .panel { padding: 12px; }
-    .divider { display: none; }
+    .divider, .workspace .dockToggle, .dockBar:not([data-with-modes]) { display: none; }
 }
 
 @media (max-width: 359px) {
@@ -326,6 +339,12 @@
 
 @media (max-height: 740px) and (orientation: portrait) {
     .workspace {
-        grid-template-rows: clamp(min(136px, 30%), var(--pattern-preview, 34%), max(39%, calc(100% - 357px))) 24px minmax(0, 1fr);
+        grid-template-rows: clamp(min(136px, 30%), var(--pattern-preview, 38%), max(39%, calc(100% - 357px))) 24px auto minmax(0, 1fr);
     }
+}
+
+@media (width < 600px), (width < 850px) and (orientation: portrait) {
+    .workspace[data-dock-collapsed] { grid-template-rows: minmax(0, 1fr) 0 auto 0; }
+    .workspace[data-dock-collapsed] > :is(.divider, [data-pattern-pane]) { display: none; }
+    .workspace[data-dock-collapsed] .dockBar { margin: 5px 0 0; }
 }

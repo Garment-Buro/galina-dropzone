@@ -239,6 +239,68 @@ async function openFloor(order,base,file,cutter,terminal) {
     return {num, unit:row.units[0].id};
 }
 
+async function checkMobileEditor(editor, expect, home) {
+    const model = editor.getByRole("region", { name: "Примерка К52" });
+    await expect(model.getByRole("button", { name: "Сбросить ракурс 3D" })).toBeVisible({ timeout: 25_000 });
+    const modes = editor.getByRole("group", { name: "Режим работы с лекалами" });
+    const fit = modes.getByRole("button", { name: "Посадка" });
+    const prints = modes.getByRole("button", { name: "Принты" });
+    await expect(fit).toHaveAttribute("aria-pressed", "true");
+    await prints.click();
+    const pane = editor.getByRole("region", { name: "Редактор лекал" });
+    const board = pane.getByLabel(/^Раскладка лекал\./);
+    await expect(board).toBeVisible();
+    await pane.getByRole("button", { name: /Выбрать деталь/ }).click();
+    await editor.getByRole("button", { name: "Спинка", exact: true }).click();
+    await expect(pane.getByRole("heading", { name: "Спинка" })).toBeVisible();
+    await pane.getByRole("button", { name: "Добавить принт" }).click();
+    await editor.getByRole("button", { name: "Текст", exact: true }).click();
+    await pane.getByLabel("Текст принта").fill("K52");
+    await pane.getByRole("button", { name: "Применить" }).click();
+    await expect(editor.getByLabel("Ширина, см", { exact: true })).toBeHidden();
+    await pane.getByRole("button", { name: "Параметры принта" }).click();
+    const width = editor.getByLabel("Ширина, см", { exact: true });
+    await expect(editor.getByRole("checkbox", { name: "Сохранять пропорции" })).toBeChecked();
+    await width.fill("20");
+    await width.press("Enter");
+    await expect(width).toHaveValue("20");
+    await editor.keyboard.press("Escape");
+    await expect(width).toBeHidden();
+    const separator = editor.getByRole("separator", { name: "Высота 3D и лекал" });
+    const normalHeight = await model.evaluate(node => node.clientHeight);
+    await separator.press("ArrowUp");
+    await expect.poll(() => model.evaluate(node => node.clientHeight)).toBeLessThan(normalHeight);
+    await separator.press("ArrowDown");
+    const handle = await separator.boundingBox();
+    assert(handle, "The mobile pane should have a visible drag handle.");
+    const touch = await editor.context().newCDPSession(editor);
+    const x = handle.x + handle.width / 2;
+    const y = handle.y + handle.height / 2;
+    try {
+        await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{x, y}] });
+        await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{x, y: y - 28}] });
+        await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    } finally { await touch.detach(); }
+    await expect.poll(() => model.evaluate(node => node.clientHeight)).toBeLessThan(normalHeight);
+    await separator.press("ArrowDown");
+    await separator.blur();
+    await editor.screenshot({ path: path.join(home, "k52-mobile-editor.png"), animations: "disabled" });
+    await editor.getByRole("button", { name: "Свернуть", exact: true }).click();
+    await expect(board).toBeHidden();
+    await expect.poll(() => model.evaluate(node => node.clientHeight)).toBeGreaterThan(normalHeight + 150);
+    await editor.screenshot({ path: path.join(home, "k52-mobile-model.png"), animations: "disabled" });
+    await editor.getByRole("button", { name: "Развернуть", exact: true }).click();
+    await expect(board).toBeVisible();
+    await fit.click();
+    await editor.getByRole("status").filter({ hasText: /Принт доступен только в предпросмотре/ }).waitFor();
+    await prints.click();
+    await pane.getByRole("button", { name: "Параметры принта" }).click();
+    await expect(width).toHaveValue("20");
+    await editor.getByRole("button", { name: "Удалить принт" }).click();
+    await fit.click();
+    console.log("PASS | mobile split, collapsible preview tools, contextual print sizes and retained layer");
+}
+
 async function launch() {
     const opt=args();
     assert(!process.env.DROPZONE_DB_PATH || (qaDb.test(process.env.DROPZONE_DB_PATH) && path.isAbsolute(process.env.DROPZONE_DB_PATH)),
@@ -279,6 +341,13 @@ async function launch() {
         for(const ctx of [buyer,cutter,tech]) await ctx.route("**/*",route=>new URL(route.request().url()).origin===base ? route.continue() : route.abort());
         const buyerId=await seedSessions(base,file,buyer,cutter,tech);
         const editor=await buyer.newPage();
+        if (opt.check) {
+            const log = path.join(home, "editor-browser-errors.log");
+            editor.on("pageerror", error => fs.appendFileSync(log, `${error.stack || error.message}\n`));
+            editor.on("console", message => {
+                if (message.type() === "error") fs.appendFileSync(log, `${message.text()}\n`);
+            });
+        }
         let latest;
         editor.on("response",async response=>{
             if(response.url()===base+"/api/partner/constructor" && response.ok() && response.request().method()==="POST"){
@@ -292,6 +361,7 @@ async function launch() {
         await expect(save).toBeEnabled({timeout:25_000});
         console.log("QA preview: "+preview+" (use the opened isolated Edge window)");
         if(opt.check){
+            await checkMobileEditor(editor, expect, home);
             const finalFit=editor.getByRole("group",{name:"Мерки к сохранению"});
             const starterSummary=editor.getByText("С чего начать",{exact:true});
             const starter=editor.getByRole("group",{name:"Стартовые мерки"});

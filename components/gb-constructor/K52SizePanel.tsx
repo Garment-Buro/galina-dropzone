@@ -339,7 +339,8 @@ export default function K52SizePanel({ visible, active, onDimensionsChange, onAx
         }
     }
 
-    return <section id={visible ? "k52-pattern-editor" : undefined} aria-label="Размеры К52" hidden={!visible} className={styles.panel} data-grouped={grouped || undefined}>
+    return <section id={visible ? "k52-pattern-editor" : undefined} aria-label="Размеры К52" hidden={!visible}
+        className={styles.panel} data-pattern-pane data-grouped={grouped || undefined}>
         <div className={styles.control}>
             {scratchScope && (recoverFit || tabEdited) && <div className={styles.tabDraft} role="group" aria-label="Несохранённые мерки">
                 {recoverFit && <button type="button" disabled={!latest || lockDimensions || savingSample || pngBusy} onClick={restoreTabFit}>Восстановить мерки после перезагрузки</button>}

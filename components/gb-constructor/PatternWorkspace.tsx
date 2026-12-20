@@ -3,8 +3,8 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactElement, type ReactNode } from "react";
 import { Popover } from "@base-ui/react/popover";
 import {
-    ArrowDown, ArrowLeft, ArrowUp, Check, ChevronDown, CopyPlus, ImagePlus, Layers3, LockKeyhole, LockKeyholeOpen,
-    MoreHorizontal, Plus, Redo2, RotateCcw, Trash2, Type, Undo2,
+    ArrowDown, ArrowLeft, ArrowUp, Check, ChevronDown, ChevronUp, CopyPlus, ImagePlus, Layers3,
+    Plus, Redo2, RotateCcw, SlidersHorizontal, Trash2, Type, Undo2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -43,6 +43,7 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
     const [text, setText] = useState("");
     const [uploading, setUploading] = useState(false);
     const [sizeMode, setSizeMode] = useState(sizePreview === "open");
+    const [dockCollapsed, setDockCollapsed] = useState(false);
     const viewer = useRef<HTMLCanvasElement>(null);
     const previewPane = useRef<HTMLElement>(null);
     const back = useRef<HTMLButtonElement>(null);
@@ -319,7 +320,8 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
     }
 
     return (
-        <main className={styles.workspace} hidden={!active} aria-label="Лекала" id="constructor-patterns">
+        <main className={styles.workspace} hidden={!active} aria-label="Лекала" id="constructor-patterns"
+            data-dock-collapsed={dockCollapsed || undefined}>
             <section ref={previewPane} id="k52-model-preview" className={styles.preview} aria-label="Примерка К52">
                 <canvas ref={viewer} className={styles.model} tabIndex={0}
                     aria-label="3D-модель худи К52. Стрелки поворачивают модель, плюс и минус меняют масштаб."
@@ -341,17 +343,6 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
                     <button className={styles.back} type="button" ref={back} onClick={onClose}>
                         <ArrowLeft size={16} /> Украшения
                     </button>
-                    {sizePreview ? <div className={styles.viewPicker} role="group" aria-label="Режим работы с лекалами">
-                        <button type="button" aria-pressed={sizeMode} onClick={() => {
-                            setPanel(null);
-                            if (!sizeMode) focusDimension(fitAxis.current);
-                            setSizeMode(true);
-                        }}>Размеры</button>
-                        <button type="button" aria-pressed={!sizeMode} onClick={() => {
-                            if (sizeMode) resetPrintCamera();
-                            setSizeMode(false);
-                        }}>Принты</button>
-                    </div> : <span className={styles.previewLabel}>Примерка К52</span>}
                 </div>
                 {!ready && <div role="status" className={styles.loadState}>
                     {loadError || "Загружаем К52…"}
@@ -369,12 +360,37 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
 
             <PatternDivider preview={previewPane} />
 
+            <div className={styles.dockBar} data-with-modes={Boolean(sizePreview) || undefined}>
+                {sizePreview && <div className={styles.viewPicker} role="group" aria-label="Режим работы с лекалами">
+                    <button type="button" aria-pressed={sizeMode} onClick={() => {
+                        setPanel(null);
+                        setDockCollapsed(false);
+                        if (!sizeMode) focusDimension(fitAxis.current);
+                        setSizeMode(true);
+                    }}>Посадка</button>
+                    <button type="button" aria-pressed={!sizeMode} onClick={() => {
+                        setDockCollapsed(false);
+                        if (sizeMode) resetPrintCamera();
+                        setSizeMode(false);
+                    }}>Принты</button>
+                </div>}
+                <button type="button" className={styles.dockToggle} aria-expanded={!dockCollapsed}
+                    aria-controls="k52-pattern-editor" onClick={() => {
+                        setPanel(null);
+                        setDockCollapsed(!dockCollapsed);
+                    }}>
+                    {dockCollapsed ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+                    {dockCollapsed ? "Развернуть" : "Свернуть"}
+                </button>
+            </div>
+
             {sizePreview && <K52SizePanel visible={sizeMode} active={active && sizeMode}
                 onDimensionsChange={changeDimensions} onAxisChange={focusDimension}
                 onSaveSample={onSaveSample} savingSample={savingSample} lockDimensions={lockDimensions}
                 initialDimensions={initialDimensions} hasPreviewPrint={frame.layers.length > 0} scratchScope={scratchScope}
                 allowQaPrint={allowQaPrint} initialQaPrint={Boolean(initialK52?.fixturePrint)} allowQaPng={allowQaPng} initialQaPng={initialK52?.qaPng} />}
-            <section id={sizeMode ? undefined : "k52-pattern-editor"} className={styles.panel} hidden={sizeMode} aria-label="Редактор лекал">
+            <section id={sizeMode ? undefined : "k52-pattern-editor"} className={styles.panel} hidden={sizeMode}
+                data-pattern-pane aria-label="Редактор лекал">
                 <div className={styles.panelHeader}>
                     {mode !== "all" && <button type="button" className={styles.iconButton}
                         aria-label="Все лекала" title="Все лекала" onClick={openBoard}><ArrowLeft size={20} /></button>}
@@ -408,19 +424,19 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
                             preview.current?.revealSeam(revealSide ? null : seamSide);
                         }}>{revealSide ? "Показать рукав" : "Просветить рукав"}</button>
                     </div>}
-                    {selected ? <div className={styles.quickTools} role="group" aria-label="Размер выбранного принта">
-                        <NumberField key={selected.id + "-width"} label="Ширина, см" short="Ширина" value={formatCm(selected.width)}
-                            min={.1} max={120} onChange={(value) => setDimension("width", value)} />
-                        <NumberField key={selected.id + "-height"} label="Высота, см" short="Высота" value={formatCm(selected.height)}
-                            min={.1} max={120} onChange={(value) => setDimension("height", value)} />
-                        <span className={styles.dimensionUnit}>см</span>
-                        <button type="button" className={styles.iconButton} aria-pressed={lockProportions} title="Сохранять пропорции"
-                            aria-label="Сохранять пропорции" onClick={() => setLockProportions(!lockProportions)}>
-                            {lockProportions ? <LockKeyhole size={16} /> : <LockKeyholeOpen size={16} />}
-                        </button>
-                        <EditorPopover {...panelControl("print")} title="Действия с принтом" side="top" wide
-                            trigger={<button type="button" className={styles.iconButton} title="Действия с принтом"
-                                aria-label="Действия с принтом"><MoreHorizontal size={22} /></button>}>
+                    {selected && <div className={styles.selectedTools}>
+                        <EditorPopover {...panelControl("print")} title="Параметры принта" side="bottom" wide
+                            trigger={<button type="button" className={styles.printSettings}>
+                                <SlidersHorizontal size={15} /> Параметры принта
+                            </button>}>
+                            <div className={styles.printSizeFields} key={`size-${selected.id}`}>
+                                <NumberField label="Ширина, см" value={formatCm(selected.width)}
+                                    min={.1} max={120} onChange={(value) => setDimension("width", value)} />
+                                <NumberField label="Высота, см" value={formatCm(selected.height)}
+                                    min={.1} max={120} onChange={(value) => setDimension("height", value)} />
+                            </div>
+                            <label className={styles.popupCheck}><input type="checkbox" checked={lockProportions}
+                                onChange={(event) => setLockProportions(event.target.checked)} /> Сохранять пропорции</label>
                             <button type="button" disabled={frame.layers.length >= MAX_LAYERS} onClick={() => {
                                 duplicate();
                                 setPanel(null);
@@ -434,7 +450,7 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
                             {selected.text !== undefined && <button type="button" onClick={() => editText(selected.text)}>
                                 <Type size={17} /> Изменить текст
                             </button>}
-                            <div className={styles.fields} key={selected.id}>
+                            <div className={styles.fields} key={`placement-${selected.id}`}>
                                 <NumberField label="Угол, °" value={selected.angle} min={-180} max={180}
                                     onChange={(angle) => adjust({ angle })} />
                                 {selectedPiece && <>
@@ -451,8 +467,6 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
                                 setPanel(null);
                             }}><Trash2 size={17} /> Удалить принт</button>
                         </EditorPopover>
-                    </div> : frame.layers.length > 0 && <div className={styles.quickTools}>
-                        <span className={styles.selectionHint}>Коснитесь принта, чтобы изменить его</span>
                     </div>}
                     <div className={styles.editArea}>
                         {layout && <PatternBoard
@@ -543,15 +557,14 @@ function EditorPopover({ trigger, title, side, align = "end", wide, children, op
     </Popover.Root>;
 }
 
-function NumberField({ label, short, value, min, max, onChange }: {
+function NumberField({ label, value, min, max, onChange }: {
     label: string;
-    short?: string;
     value: number;
     min: number;
     max: number;
     onChange: (value: number) => void;
 }) {
-    return <label>{short ?? label}<input key={value} aria-label={label} type="text" inputMode="decimal" defaultValue={value}
+    return <label>{label}<input key={value} aria-label={label} type="text" inputMode="decimal" defaultValue={value}
         onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }}
         onBlur={(event) => {
             const raw = event.currentTarget.value.trim().replace(",", ".");
