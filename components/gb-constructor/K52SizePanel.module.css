@@ -174,11 +174,21 @@
     overscroll-behavior: contain;
 }
 .printBar { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
-.printBar h2 { flex: 1; margin: 0; font-size: 16px; }
+.printBar select {
+    flex: 1;
+    min-width: 115px;
+    min-height: 44px;
+    padding: 5px;
+    border: 1px solid #e5e2dd;
+    border-radius: 9px;
+    background: #fff;
+    font: inherit;
+    font-size: 16px;
+}
 .printBar button { min-width: 44px; font-size: 12px; }
 .qaPng { grid-column: 1 / -1; border: 1px solid #e5e2dd; border-radius: 9px; }
 .qaPng summary { min-height: 44px; display: list-item; padding: 11px 8px; cursor: pointer; }
-.qaBackFrame {
+.qaPrintFrame {
     display: grid;
     place-items: center;
     min-height: 0;
@@ -188,13 +198,13 @@
     background: #f6f4f0;
     text-align: center;
 }
-.qaBackFrame p { max-width: 26ch; margin: 12px; color: #625e59; }
-.qaBackBoard { display: block; width: 100%; height: 100%; overflow: hidden; touch-action: none; }
-.qaBackBoard:focus-visible { outline: 2px solid #783b29; outline-offset: -3px; }
-.qaBackOutline { fill: #f3f0e9; stroke: #625e59; stroke-width: 1; }
-.qaBackArtwork { cursor: grab; touch-action: none; pointer-events: all; }
-.qaBackArtwork:active { cursor: grabbing; }
-.qaBackArtworkEdge { fill: none; stroke: #79432e; stroke-width: 1; pointer-events: none; }
+.qaPrintFrame p { max-width: 26ch; margin: 12px; color: #625e59; }
+.qaPrintBoard { display: block; width: 100%; height: 100%; overflow: hidden; touch-action: none; }
+.qaPrintBoard:focus-visible { outline: 2px solid #783b29; outline-offset: -3px; }
+.qaPrintOutline { fill: #f3f0e9; stroke: #625e59; stroke-width: 1; }
+.qaPrintArtwork { cursor: grab; touch-action: none; pointer-events: all; }
+.qaPrintArtwork:active { cursor: grabbing; }
+.qaPrintArtworkEdge { fill: none; stroke: #79432e; stroke-width: 1; pointer-events: none; }
 .qaPngFields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; padding: 0 8px 8px; }
 .qaPngFields button { grid-column: 1 / -1; justify-self: start; }
 .qaPngFields label { display: grid; gap: 2px; }

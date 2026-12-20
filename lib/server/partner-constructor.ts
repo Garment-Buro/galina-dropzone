@@ -13,7 +13,7 @@ import { database, transaction } from "./db";
 import { RequestError } from "./errors";
 import { prepareK52Pattern } from "./k52-preview";
 import { qaCutEnabled,qaPngEnabled } from "./production/qa-cut";
-import { prepareQaBackPrint,prepareQaPngBackPrint,storeQaBackPrint } from "./k52-qa-back-print";
+import { prepareQaBackPrint,prepareQaPngPrint,storeQaPrint } from "./k52-qa-print";
 import { storeQaBicep2d } from "./k52-qa-bicep-2d";
 
 export function buyerColor(hex: string | null): GarmentColor {
@@ -100,7 +100,7 @@ export async function savePartnerConstructor(partner: PartnerProfile, input: Con
     if (customization.k52?.dimensions.hemMm && !qaCutEnabled()) throw new RequestError("Пробная ширина низа доступна только на учебном стенде.",409);
     const k52Pattern = customization.k52 ? await prepareK52Pattern(customization.k52) : null;
     const qaPrint = k52Pattern && (customization.k52?.qaPng
-        ? await prepareQaPngBackPrint(k52Pattern.bytes,requestId,k52Pattern.calculationId,customization.k52.qaPng,owner)
+        ? await prepareQaPngPrint(k52Pattern.bytes,requestId,k52Pattern.calculationId,customization.k52.qaPng,owner)
         : customization.k52?.fixturePrint ? prepareQaBackPrint(k52Pattern.bytes,requestId,k52Pattern.calculationId) : null);
     const size = customization.selectedSize;
     const selection = { size, color: customization.selectedColor };
@@ -188,7 +188,7 @@ export async function savePartnerConstructor(partner: PartnerProfile, input: Con
         if (k52Pattern) {
             db.prepare("INSERT INTO constructor_k52_patterns(revision,calculation_id,filename,bytes) VALUES(?,?,?,?)")
                 .run(requestId, k52Pattern.calculationId, k52Pattern.filename, k52Pattern.bytes);
-            if (qaPrint) storeQaBackPrint(db,qaPrint);
+            if (qaPrint) storeQaPrint(db,qaPrint);
             if (k52Pattern.qa2d) storeQaBicep2d(db,requestId,k52Pattern.calculationId,k52Pattern.qa2d);
         }
         return { item: { id, slug, status, name }, revision: requestId };

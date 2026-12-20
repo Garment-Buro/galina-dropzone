@@ -5,7 +5,7 @@ import { checkoutMode } from "../checkout-store";
 import { database, transaction } from "../db";
 import { RequestError } from "../errors";
 import type { Job } from "../unit-spec";
-import { readQaBackPrint } from "../k52-qa-back-print";
+import { readQaPrint } from "../k52-qa-print";
 import { readQaBicep2d } from "../k52-qa-bicep-2d";
 import type { Staff } from "./auth";
 import { makeQaScaleSheet } from "./qa-scale-pdf";
@@ -55,7 +55,7 @@ function readManifest(staff:Staff,projectId:number,unitId:number,station:QaStati
       !Buffer.from(archive.bytes).includes("K52 EXPERIMENTAL / RELEASE=false / DO NOT CUT")) throw missing();
   const dxfSha256=hash(archive.bytes);
   const expectsPrint=job.k52.fixturePrint ?? (job.k52.qaPng ? "k52-qa-owned-png-v1" : null);
-  const print=expectsPrint ? readQaBackPrint(db,job.revision,job.k52.calculationId,dxfSha256) : null;
+  const print=expectsPrint ? readQaPrint(db,job.revision,job.k52.calculationId,dxfSha256,job.k52.qaPng?.panel ?? "back") : null;
   if(expectsPrint && print?.metadata.fixtureId!==expectsPrint)throw missing();
   const hasQa2d=Boolean(job.k52.dimensions.bicepMm || job.k52.dimensions.hemMm);
   const layout=hasQa2d ? readQaBicep2d(db,job.revision,job.k52.calculationId,dxfSha256) : null;
@@ -78,7 +78,7 @@ function preflightFor(manifest:QaCutManifest):QaCutPreflight {
       {id:"scale",state:"missing",evidence:"Пробная печать 1:1: измеренные X и Y с физического листа, вывод/принтер, дата и ответственный. PDF — только контрольная мишень."},
       {id:"grain-notches",state:"missing",evidence:"Долевая, зеркальные пары и соответствие монтажных надсечек по проверенному комплекту лекал."},
       {id:"print-route",state:manifest.print ? "example-only" : "missing",evidence:manifest.print
-        ? "Только учебный SVG спинки. Очерёдность печати, раскроя и операций не подтверждена."
+        ? "Подтвердить технологический маршрут для детали, указанной в учебном SVG."
         : "Подтвердить, нужен ли принт, когда он выполняется относительно раскроя, и какой файл относится к операции."},
       {id:"equipment",state:"missing",evidence:"Оборудование: подтверждение специалиста, что импорт верной версии и контрольный вывод подходят для маршрута. Машина не подключена."},
     ],
@@ -137,7 +137,7 @@ export function downloadQaCut2d(staff:Staff,projectId:number,unitId:number,stati
 export function downloadQaCutPrint(staff:Staff,projectId:number,unitId:number,station:QaStation="cut") {
   const manifest=readManifest(staff,projectId,unitId,station);
   if(!manifest.print)throw missing();
-  const print=readQaBackPrint(database(),manifest.revision,manifest.calculationId,manifest.artifact.sha256);
+  const print=readQaPrint(database(),manifest.revision,manifest.calculationId,manifest.artifact.sha256,manifest.print.panel);
   if(!print)throw missing();
   return svgDownload(print.bytes,print.metadata.filename);
 }

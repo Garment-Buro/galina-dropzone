@@ -25,7 +25,7 @@ export type Artwork = {
     height: number;
     angle: number;
     wrap: boolean;
-    placement?: "cad-back";
+    placement?: "cad";
     text?: string;
 };
 

@@ -11,7 +11,7 @@ import { database } from "@/lib/server/db";
 import { RequestError } from "@/lib/server/errors";
 import { k52SelectionSchema } from "@/lib/gb-constructor/k52-dimensions";
 import { prepareK52Pattern } from "@/lib/server/k52-preview";
-import { prepareQaPngBackPrint } from "@/lib/server/k52-qa-back-print";
+import { prepareQaPngPrint } from "@/lib/server/k52-qa-print";
 import { qaPngEnabled } from "@/lib/server/production/qa-cut";
 
 const schema = z.object({
@@ -40,7 +40,7 @@ async function handle(request:NextRequest, context:{params:Promise<{path:string[
         const selection=k52SelectionSchema.safeParse(await request.json().catch(()=>null)).data;
         if(!selection?.qaPng) throw new RequestError("Проверьте параметры учебного PNG.",422);
         const pattern=await prepareK52Pattern(selection);
-        const {preview,pixels,interactivePreview}=await prepareQaPngBackPrint(pattern.bytes,"preview",pattern.calculationId,selection.qaPng,owner);
+        const {preview,pixels,interactivePreview}=await prepareQaPngPrint(pattern.bytes,"preview",pattern.calculationId,selection.qaPng,owner);
         if(request.headers.get("accept")==="application/json") {
           return NextResponse.json(interactivePreview,{headers:{"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});
         }

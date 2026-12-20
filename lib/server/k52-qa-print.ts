@@ -1,10 +1,10 @@
 import { createHash } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import sharp from "sharp";
-import { k52PrintHeightMm, type K52QaBackPreview, type K52QaPng } from "@/lib/gb-constructor/k52-dimensions";
+import { k52PrintHeightMm, type K52QaPrintPanel, type K52QaPrintPreview, type K52QaPng } from "@/lib/gb-constructor/k52-dimensions";
 import { qaPngOriginal } from "./design-originals";
 import { RequestError } from "./errors";
-import type { QaBackPrintMeta } from "@/lib/production/qa-cut-types";
+import type { QaPrintMeta } from "@/lib/production/qa-cut-types";
 
 export const qaBackPrintId="k52-qa-back-80x50-v1" as const;
 const hash=(value:string|Uint8Array)=>createHash("sha256").update(value).digest("hex");
@@ -15,9 +15,9 @@ const SVG='<svg xmlns="http://www.w3.org/2000/svg" width="80mm" height="50mm" vi
     '<text x="40" y="31" text-anchor="middle" fill="#171717" font-size="3">RELEASE=false / DO NOT CUT</text></svg>';
 type Pt=[number,number];
 const reject=(message:string)=>new RequestError(message,422);
-const invalid=()=>reject("Не удалось подтвердить CAD-координаты спинки в архивном DXF.");
+const invalid=()=>reject("Не удалось подтвердить координаты детали в архивном DXF.");
 
-function backSeam(bytes:Uint8Array):Pt[] {
+function readSeam(bytes:Uint8Array,panel:K52QaPrintPanel):Pt[] {
     const lines=Buffer.from(bytes).toString("utf8").replace(/\r/g,"").split("\n");
     if (lines.at(-1)==="") lines.pop();
     if (lines.length%2) throw invalid();
@@ -34,7 +34,7 @@ function backSeam(bytes:Uint8Array):Pt[] {
         let j=i+1;
         while(j<pairs.length&&pairs[j][0]!==0) j++;
         const tags=pairs.slice(i+1,j); i=j;
-        if(!tags.some(([code,value])=>code===8&&value==="back_seam"))continue;
+        if(!tags.some(([code,value])=>code===8&&value===`${panel}_seam`))continue;
         if(found || !(Number(tags.find(([c])=>c===70)?.[1])&1) ||
             tags.some(([code,value])=>code===42&&Number(value)!==0)) throw invalid();
         const pts:Pt[]=[];
@@ -70,73 +70,79 @@ function crosses(a:Pt,b:Pt,c:Pt,d:Pt) {
     const side=(p:Pt,q:Pt,r:Pt)=>(q[0]-p[0])*(r[1]-p[1])-(q[1]-p[1])*(r[0]-p[0]);
     return side(a,b,c)*side(a,b,d)<0&&side(c,d,a)*side(c,d,b)<0;
 }
-function placeOnBack(dxf:Uint8Array,width:number,height:number,xFromCenterMm:number,downFromTopMm:number) {
-    const polygon=backSeam(dxf);
-    const minX=Math.min(...polygon.map(p=>p[0])),maxX=Math.max(...polygon.map(p=>p[0])),maxY=Math.max(...polygon.map(p=>p[1]));
-    // This is a fixed QA datum in the CAD sewing outline, not normalized 3D UV or a fit recommendation.
-    const center:Pt=[(minX+maxX)/2+xFromCenterMm,maxY-downFromTopMm];
-    const [x,y]=center;
+function placeOnPanel(dxf:Uint8Array,panel:K52QaPrintPanel,width:number,height:number,x:number,y:number) {
+    // Both front pieces point the other way in the packed DXF.
+    const xDirection=panel==="back" ? 1 : -1;
+    const yDirection=-xDirection;
+    const upright=readSeam(dxf,panel).map(([dx,dy])=>[xDirection*dx,yDirection*dy]);
+    const xs=upright.map(p=>p[0]),ys=upright.map(p=>p[1]);
+    const minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys);
+    const centerX=(minX+maxX)/2;
+    const polygon:Pt[]=upright.map(([px,py])=>[px-centerX,py-minY]);
+    const center:Pt=[xDirection*(centerX+x),yDirection*(minY+y)];
     const rectangle:Pt[]=[[x-width/2,y-height/2],[x+width/2,y-height/2],[x+width/2,y+height/2],[x-width/2,y+height/2]];
-    if(!rectangle.every(p=>inside(p,polygon)))throw reject("Учебный принт не помещается в выбранном месте на спинке.");
+    if(!rectangle.every(p=>inside(p,polygon)))throw reject("Учебный принт не помещается в выбранном месте детали.");
     let clearance=Infinity;
     for(let i=0;i<polygon.length;i++)for(let j=0;j<4;j++){
         const a=polygon[i],b=polygon[(i+1)%polygon.length],c=rectangle[j],d=rectangle[(j+1)%4];
-        if(crosses(a,b,c,d)) throw reject("Пробный принт пересекает линию шва спинки.");
+        if(crosses(a,b,c,d)) throw reject("Пробный принт пересекает линию шва детали.");
         clearance=Math.min(clearance,pointDistance(a,c,d),pointDistance(b,c,d),pointDistance(c,a,b),pointDistance(d,a,b));
     }
     if(clearance<QA_EDGE_MM)throw reject("Пробный принт не проходит защитный отступ QA 8 мм от шва. Это не производственный допуск.");
-    return {polygon,center,clearance,minX,maxX,maxY};
+    return {polygon,center,clearance,halfWidth:(maxX-minX)/2,panelHeight:Math.max(...ys)-minY};
 }
 export function prepareQaBackPrint(dxf:Uint8Array,revision:string,calculationId:string) {
-    const {center,clearance}=placeOnBack(dxf,WIDTH,HEIGHT,60,450);
+    const {center,clearance}=placeOnPanel(dxf,"back",WIDTH,HEIGHT,60,450);
     const bytes=Buffer.from(SVG);
-    const metadata:QaBackPrintMeta={fixtureId:qaBackPrintId,artworkSha256:hash(ART),svgSha256:hash(bytes),dxfSha256:hash(dxf),
+    const metadata:QaPrintMeta={fixtureId:qaBackPrintId,artworkSha256:hash(ART),svgSha256:hash(bytes),dxfSha256:hash(dxf),
         panel:"back",widthMm:WIDTH,heightMm:HEIGHT,centerMm:center,minClearanceMm:clearance,keepoutQaMm:QA_EDGE_MM,revision,calculationId,
         filename:"K52-QA-BACK-80x50-DO-NOT-CUT.svg",release:false};
     return {metadata,bytes};
 }
 
-export async function prepareQaPngBackPrint(dxf:Uint8Array,revision:string,calculationId:string,selection:K52QaPng,owner:string) {
+export async function prepareQaPngPrint(dxf:Uint8Array,revision:string,calculationId:string,selection:K52QaPng,owner:string) {
     const original=qaPngOriginal(selection.originalId,owner);
-    const {widthMm,heightMm,xFromCenterMm,downFromTopMm}=selection;
+    const {panel="back",widthMm,heightMm,xFromCenterMm,downFromTopMm}=selection;
     if (original.format !== "png" || hash(original.bytes) !== original.sha || heightMm !== k52PrintHeightMm(widthMm,original)) {
         throw reject("Высота принта должна соответствовать ширине и пропорциям PNG.");
     }
-    const {polygon,center,clearance,minX,maxX,maxY}=placeOnBack(dxf,widthMm,heightMm,xFromCenterMm,downFromTopMm);
+    const {polygon,center,clearance,halfWidth,panelHeight}=placeOnPanel(dxf,panel,widthMm,heightMm,xFromCenterMm,downFromTopMm);
     // Decode and re-encode. No user XML, metadata, or remote image reference is ever emitted.
     const normalized=await sharp(original.bytes,{limitInputPixels:2048*2048,failOn:"error"}).autoOrient().toColourspace("srgb").png().toBuffer().catch(()=>null);
     if(!normalized || normalized.length>4*1024*1024) throw reject("Не удалось подготовить безопасную копию PNG для QA.");
     const src="data:image/png;base64,"+normalized.toString("base64");
     const bytes=Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${widthMm}mm" height="${heightMm}mm" viewBox="0 0 ${widthMm} ${heightMm}"><desc>K52 QA / RELEASE=false / DO NOT CUT</desc><image width="${widthMm}" height="${heightMm}" href="${src}"/></svg>`);
-    const markup=polygon.map(([x,y])=>`${x.toFixed(5)},${(maxY-y).toFixed(5)}`).join(" ");
-    const height=maxY-Math.min(...polygon.map(p=>p[1]));
-    const halfWidth=(maxX-minX)/2, centerX=(minX+maxX)/2;
+    const markup=polygon.map(([x,y])=>`${x.toFixed(5)},${y.toFixed(5)}`).join(" ");
     const pixels={width:original.width,height:original.height};
-    const interactivePreview:K52QaBackPreview={
-        outline:polygon.map(([x,y])=>[x-centerX,maxY-y]),
-        viewBox:[-halfWidth-8,-8,2*halfWidth+16,height+16],
+    const interactivePreview:K52QaPrintPreview={
+        panel,
+        outline:polygon,
+        viewBox:[-halfWidth-8,-8,2*halfWidth+16,panelHeight+16],
         image:src,
         pixels,
     };
-    const preview=Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${minX-5} -30 ${maxX-minX+10} ${height+38}"><title>K52 QA CAD-only preview — DO NOT CUT</title><text x="${minX}" y="-11" font-size="13">K52 QA / CAD mm / DO NOT CUT</text><polygon points="${markup}" fill="#f3f0e9" stroke="#42413e" stroke-width="1"/><image x="${center[0]-widthMm/2}" y="${maxY-center[1]-heightMm/2}" width="${widthMm}" height="${heightMm}" href="${src}"/></svg>`);
-    const metadata:QaBackPrintMeta={fixtureId:"k52-qa-owned-png-v1",artworkSha256:original.sha,svgSha256:hash(bytes),dxfSha256:hash(dxf),
-        panel:"back",widthMm,heightMm,centerMm:center,minClearanceMm:clearance,keepoutQaMm:QA_EDGE_MM,revision,calculationId,
-        filename:"K52-QA-OWNED-BACK-DO-NOT-CUT.svg",release:false,
-        anchor:{datum:"back-seam-top-center",xRightMm:xFromCenterMm,downMm:downFromTopMm}};
+    const preview=Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${-halfWidth-5} -30 ${2*halfWidth+10} ${panelHeight+38}"><title>K52 QA CAD-only preview — DO NOT CUT</title><text x="${-halfWidth}" y="-11" font-size="13">K52 QA / CAD mm / DO NOT CUT</text><polygon points="${markup}" fill="#f3f0e9" stroke="#42413e" stroke-width="1"/><image x="${xFromCenterMm-widthMm/2}" y="${downFromTopMm-heightMm/2}" width="${widthMm}" height="${heightMm}" href="${src}"/></svg>`);
+    const metadata:QaPrintMeta={fixtureId:"k52-qa-owned-png-v1",artworkSha256:original.sha,svgSha256:hash(bytes),dxfSha256:hash(dxf),
+        panel,widthMm,heightMm,centerMm:center,minClearanceMm:clearance,keepoutQaMm:QA_EDGE_MM,revision,calculationId,
+        filename:`K52-QA-OWNED-${panel.replaceAll("_","-").toUpperCase()}-DO-NOT-CUT.svg`,release:false,
+        ...(panel==="back" ? {} : {rotationToDxfDeg:180}),
+        anchor:{datum:`${panel}-seam-top-center`,xRightMm:xFromCenterMm,downMm:downFromTopMm}};
     return {metadata,bytes,preview,pixels,interactivePreview};
 }
 
-export function storeQaBackPrint(db:DatabaseSync,artifact:ReturnType<typeof prepareQaBackPrint>) {
+export function storeQaPrint(db:DatabaseSync,artifact:ReturnType<typeof prepareQaBackPrint>) {
+    // Preserve the table used by existing back-print archives.
     db.exec("CREATE TABLE IF NOT EXISTS qa_k52_back_print (revision TEXT PRIMARY KEY, calculation_id TEXT NOT NULL, meta TEXT NOT NULL, bytes BLOB NOT NULL)");
     db.prepare("INSERT INTO qa_k52_back_print(revision,calculation_id,meta,bytes) VALUES(?,?,?,?)")
       .run(artifact.metadata.revision,artifact.metadata.calculationId,JSON.stringify(artifact.metadata),artifact.bytes);
 }
-export function readQaBackPrint(db:DatabaseSync,revision:string,calculationId:string,dxfSha256:string) {
+export function readQaPrint(db:DatabaseSync,revision:string,calculationId:string,dxfSha256:string,panel:K52QaPrintPanel) {
     if(!db.prepare("SELECT 1 FROM sqlite_schema WHERE name='qa_k52_back_print' AND type='table'").get())return null;
     const row=db.prepare("SELECT meta,bytes FROM qa_k52_back_print WHERE revision=? AND calculation_id=?").get(revision,calculationId);
     if(!row || !(row.bytes instanceof Uint8Array))return null;
-    const metadata=JSON.parse(String(row.meta)) as QaBackPrintMeta;
+    const metadata=JSON.parse(String(row.meta)) as QaPrintMeta;
     if(![qaBackPrintId,"k52-qa-owned-png-v1"].includes(metadata.fixtureId) || metadata.revision!==revision || metadata.calculationId!==calculationId ||
-        metadata.release!==false || metadata.dxfSha256!==dxfSha256 || metadata.svgSha256!==hash(row.bytes))return null;
+        metadata.panel!==panel || metadata.release!==false || metadata.dxfSha256!==dxfSha256 || metadata.svgSha256!==hash(row.bytes))return null;
+    if(panel!=="back" && (metadata.rotationToDxfDeg!==180 || metadata.anchor?.datum!==`${panel}-seam-top-center`))return null;
     return {metadata,bytes:row.bytes};
 }

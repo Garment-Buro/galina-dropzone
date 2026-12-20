@@ -1,6 +1,7 @@
 'use client';
 import { useRef, useState } from 'react';
 import { productionApi } from '@/lib/api/production';
+import { k52QaPrintPanels } from '@/lib/gb-constructor/k52-dimensions';
 import { useProductionAuthStore } from '@/store/productionAuthStore';
 import type { QaCutView, QaReviewDecision } from '@/lib/production/qa-cut-types';
 import styles from './ProductionTerminal.module.css';
@@ -68,7 +69,9 @@ export function QaCutPackage({projectId,unitId,station}: {projectId:number;unitI
             {data.manifest.pattern2d && <p><a href={artifactBase+"&artifact=pattern-2d"} download>
                 Скачать архивную 2D-схему K52</a> · не для раскроя</p>}
             {data.manifest.print && <p><a href={artifactBase+"&artifact=print"} download>
-                Скачать учебный принт спинки {data.manifest.print.widthMm}×{data.manifest.print.heightMm} мм</a> · QA, не для производства</p>}
+                Скачать учебный принт {data.manifest.print.widthMm}×{data.manifest.print.heightMm} мм</a>
+                {` · ${k52QaPrintPanels[data.manifest.print.panel].label}`}
+                {data.manifest.print.rotationToDxfDeg && ` · поворот ${data.manifest.print.rotationToDxfDeg}° к DXF`}</p>}
             <div role="group" aria-label="Перед физическим контрольным образцом">
                 <h5>Что ещё проверить перед физическим образцом</h5>
                 <p><strong>Физический допуск не подтверждён.</strong> Учебное решение не закрывает эти проверки.</p>

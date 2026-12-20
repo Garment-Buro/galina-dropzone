@@ -6,7 +6,7 @@ import type { QaPrepayDecision, QaPrepayView } from "@/lib/production/qa-prepay-
 import { reservationMinutes } from "../batches";
 import { database,transaction } from "../db";
 import { RequestError } from "../errors";
-import { readQaBackPrint } from "../k52-qa-back-print";
+import { readQaPrint } from "../k52-qa-print";
 import { readQaBicep2d } from "../k52-qa-bicep-2d";
 import type { Job } from "../unit-spec";
 import type { Staff } from "./auth";
@@ -48,7 +48,7 @@ function loadPackage(db:DatabaseSync,orderId:string) {
     !Buffer.from(archive.bytes).includes("K52 EXPERIMENTAL / RELEASE=false / DO NOT CUT")) throw missing();
   const dxfSha256=sha(archive.bytes);
   const expectsPrint=k52.fixturePrint ?? (k52.qaPng ? "k52-qa-owned-png-v1" : null);
-  const print=expectsPrint ? readQaBackPrint(db,revision,k52.calculationId,dxfSha256) : null;
+  const print=expectsPrint ? readQaPrint(db,revision,k52.calculationId,dxfSha256,k52.qaPng?.panel ?? "back") : null;
   const hasLayout=Boolean(k52.dimensions.bicepMm || k52.dimensions.hemMm);
   const layout=hasLayout ? readQaBicep2d(db,revision,k52.calculationId,dxfSha256) : null;
   if((expectsPrint && print?.metadata.fixtureId!==expectsPrint) || (hasLayout && !layout)) throw missing();

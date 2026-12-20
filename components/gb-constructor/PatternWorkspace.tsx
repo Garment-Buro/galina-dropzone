@@ -13,8 +13,8 @@ import {
 } from "@/lib/gb-constructor/pattern-renderer/layout";
 import type { createPreview } from "@/lib/gb-constructor/pattern-renderer/engine";
 import type { Mode, SeamSide } from "@/lib/gb-constructor/pattern-renderer/board";
-import { baseK52Dimensions, type K52Axis, type K52Dimensions, type K52QaPng, type K52Selection } from "@/lib/gb-constructor/k52-dimensions";
-import { k52WidthFit } from "@/lib/gb-constructor/pattern-renderer/k52-length";
+import { baseK52Dimensions, k52QaPrintPanels, type K52Axis, type K52Dimensions, type K52QaPng, type K52QaPrintPanel, type K52Selection } from "@/lib/gb-constructor/k52-dimensions";
+import { k52PrintCenterX } from "@/lib/gb-constructor/pattern-renderer/k52-length";
 import PatternBoard from "./PatternBoard";
 import PatternDivider from "./PatternDivider";
 import K52SizePanel from "./K52SizePanel";
@@ -60,6 +60,8 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
     const cameraTarget = useRef<{ part: number } | { side: SeamSide; reveal: boolean }>({ part: frontPart });
     const current = useRef(frame);
     const qaArtwork = useRef<Artwork[]>([]);
+    const qaPlacement = useRef<{ print: K52QaPng; image: HTMLCanvasElement } | undefined>(undefined);
+    const qaTarget = useRef<K52QaPrintPanel>(initialK52?.qaPng?.panel ?? "back");
     const history = useRef<{ past: Frame[]; future: Frame[] }>({ past: [], future: [] });
     const selected = frame.layers.find((art) => art.id === frame.selected);
     const piece = layout?.pieces[frame.part];
@@ -69,13 +71,16 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
     const showSizePanel = sizeMode || qaPrintMode;
 
     const changeQaArtwork = useCallback((print?: K52QaPng, image?: HTMLCanvasElement) => {
-        qaArtwork.current = print && image ? [{
-            id: `qa-${print.originalId}`, name: "Учебный PNG", image, part: 0,
-            x: k52WidthFit.flatBackMm / 2 + print.xFromCenterMm, y: print.downFromTopMm,
-            width: print.widthMm, height: print.heightMm, angle: 0, wrap: false, placement: "cad-back",
+        const part = k52QaPrintPanels[print?.panel ?? "back"].previewPart;
+        const outline = layout?.pieces[part]?.outline;
+        qaPlacement.current = print && image ? { print, image } : undefined;
+        qaArtwork.current = outline?.length && print && image ? [{
+            id: `qa-${print.originalId}`, name: "Учебный PNG", image, part,
+            x: k52PrintCenterX(outline, part, dimensions.current.widthMm) + print.xFromCenterMm, y: print.downFromTopMm,
+            width: print.widthMm, height: print.heightMm, angle: 0, wrap: false, placement: "cad",
         }] : [];
         if (!current.current.layers.length) preview.current?.update(qaArtwork.current);
-    }, []);
+    }, [layout]);
 
     useEffect(() => {
         const abort = new AbortController();
@@ -324,7 +329,7 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
 
     function resetCamera() {
         if (sizeMode) focusDimension(fitAxis.current);
-        else if (qaPrintMode) focusPart(0);
+        else if (qaPrintMode) focusQaPrint(qaTarget.current);
         else resetPrintCamera();
     }
 
@@ -332,7 +337,7 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
         setPanel(null);
         setDockCollapsed(false);
         setSketchMode(sketch);
-        if (qaPrintTools && !sketch) focusPart(0);
+        if (qaPrintTools && !sketch) focusQaPrint(qaTarget.current);
         else resetPrintCamera();
         setSizeMode(false);
     }
@@ -342,6 +347,12 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
         setQaBicepActive(Boolean(value.bicepMm));
         setQaHemActive(Boolean(value.hemMm));
         preview.current?.setDimensions(value);
+        if (qaPlacement.current) changeQaArtwork(qaPlacement.current.print, qaPlacement.current.image);
+    }
+
+    function focusQaPrint(panel: K52QaPrintPanel) {
+        qaTarget.current = panel;
+        focusPart(k52QaPrintPanels[panel].previewPart);
     }
 
     function focusDimension(axis: K52Axis) {
@@ -426,6 +437,11 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
                 </div>}
                 {ready && <button type="button" className={styles.resetCamera} title="Сбросить ракурс 3D"
                     aria-label="Сбросить ракурс 3D" onClick={resetCamera}><RotateCcw size={17} /></button>}
+                {ready && dockCollapsed && <div className={styles.cameraShortcuts} role="group" aria-label="Ракурсы худи">
+                    <button type="button" onClick={() => focusPart(frontPart)}>Перед</button>
+                    <button type="button" onClick={() => focusPart(0)}>Спинка</button>
+                    <button type="button" onClick={() => focusPart(3)}>Бок</button>
+                </div>}
                 {(qaBicepActive || qaHemActive) && <span className={styles.basePreviewLabel}>{qaHemActive ?
                     (qaBicepActive ? "3D без изменения ширины рукава и низа QA" : "3D без изменения ширины низа QA") :
                     "3D без изменения ширины рукава QA"}</span>}
@@ -454,7 +470,7 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
 
             {sizePreview && <K52SizePanel visible={showSizePanel} printMode={qaPrintMode} active={active && showSizePanel}
                 onDimensionsChange={changeDimensions} onAxisChange={focusDimension}
-                onQaPrintChange={changeQaArtwork} onQaPrintFocus={() => focusPart(0)}
+                onQaPrintChange={changeQaArtwork} onQaPrintFocus={focusQaPrint}
                 onOpenSketch={() => openPrints(true)} onOpenQaPrint={() => openPrints(false)}
                 onSaveSample={onSaveSample} savingSample={savingSample} lockDimensions={lockDimensions}
                 initialDimensions={initialDimensions} hasPreviewPrint={frame.layers.length > 0} scratchScope={scratchScope}
@@ -469,7 +485,7 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
                         {mode === "all" && frame.layers.length === 0 && <p>Коснитесь нужной детали</p>}
                         {mode === "piece" && piece && <p>{formatCm(piece.size[0])} × {formatCm(piece.size[1])} см</p>}
                     </div>
-                    {qaPrintTools && <button type="button" className={styles.partButton} aria-label="Печать на спинке"
+                    {qaPrintTools && <button type="button" className={styles.partButton} aria-label="Печать по лекалу"
                         onClick={() => openPrints(false)}>
                         К печати
                     </button>}

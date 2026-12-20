@@ -25,8 +25,15 @@ export type K52Dimensions = z.infer<typeof k52DimensionsSchema>;
 export const baseK52Dimensions: K52Dimensions = { lengthMm: 0, widthMm: 0, sleeveMm: 0 };
 
 export const k52QaPrintSize = { minMm: 5, maxMm: 320, startingWidthMm: 80 } as const;
-export const k52QaBackPosition = { minX: -400, maxX: 400, maxY: 750 } as const;
-export type K52QaBackPreview = {
+export const k52QaPrintPosition = { minX: -400, maxX: 400, maxY: 750 } as const;
+export const k52QaPrintPanels = {
+    back: { label: "Спинка", previewPart: 0, xFromCenterMm: 60, downFromTopMm: 450 },
+    front_right: { label: "Правая полочка", previewPart: 1, xFromCenterMm: 0, downFromTopMm: 450 },
+    front_left: { label: "Левая полочка", previewPart: 2, xFromCenterMm: 0, downFromTopMm: 450 },
+} as const;
+export type K52QaPrintPanel = keyof typeof k52QaPrintPanels;
+export type K52QaPrintPreview = {
+    panel: K52QaPrintPanel;
     outline: [number, number][];
     viewBox: [number, number, number, number];
     image: string;
@@ -46,10 +53,11 @@ export function k52PrintWidthLimits(pixels: K52PrintPixels) {
 
 export const k52QaPngSchema=z.strictObject({
     originalId: z.uuid(),
+    panel: z.enum(Object.keys(k52QaPrintPanels) as K52QaPrintPanel[]).optional(),
     widthMm: z.int().min(k52QaPrintSize.minMm).max(k52QaPrintSize.maxMm),
     heightMm: z.number().min(k52QaPrintSize.minMm).max(k52QaPrintSize.maxMm),
-    xFromCenterMm:z.int().min(k52QaBackPosition.minX).max(k52QaBackPosition.maxX),
-    downFromTopMm:z.int().min(0).max(k52QaBackPosition.maxY),
+    xFromCenterMm:z.int().min(k52QaPrintPosition.minX).max(k52QaPrintPosition.maxX),
+    downFromTopMm:z.int().min(0).max(k52QaPrintPosition.maxY),
 });
 export type K52QaPng=z.infer<typeof k52QaPngSchema>;
 export const k52SelectionSchema = z.strictObject({

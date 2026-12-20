@@ -125,6 +125,8 @@
     width: 44px;
 }
 
+.cameraShortcuts { display: none; }
+
 .divider {
     display: grid;
     flex: 0 0 42px;
@@ -346,4 +348,6 @@
     .workspace[data-dock-collapsed] .divider,
     .workspace[data-dock-collapsed] > [data-pattern-pane] { display: none; }
     .workspace[data-dock-collapsed] .dockBar { margin: 5px 0 0; }
+    .workspace[data-dock-collapsed] .basePreviewLabel { bottom: 58px; }
+    .cameraShortcuts { position: absolute; inset: auto auto 7px 7px; display: flex; gap: 4px; }
 }
