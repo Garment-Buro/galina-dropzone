@@ -1,5 +1,4 @@
 export const k52LengthFit = {
-    limitMm: 50,
     topY: 1.24,
     bottomY: 1.05,
     // The existing print map expresses panel positions in millimeters from the shoulder.
@@ -9,9 +8,33 @@ export const k52LengthFit = {
 
 export const k52LengthParts = new Set(["Front_R", "Front_L", "Back", "Pocket_R", "Pocket_L", "Waistband"]);
 
+export const k52WidthFit = { topY: 1.56, bottomY: 1.28, fullAtX: .18, flatBackMm: 721.4 } as const;
+
+export const k52SleeveFit = {
+    patternStartMm: 649.56 * .55,
+    patternEndMm: 649.56 * .85,
+    directions: [
+        [-.1103, -.9885, .1039],
+        [.0902, -.9899, .1093],
+    ],
+} as const;
+
+function smooth(fraction: number) {
+    const t = Math.max(0, Math.min(1, fraction));
+    return t * t * (3 - 2 * t);
+}
+
 export function k52LengthY(y: number, deltaMm: number): number {
     const { topY, bottomY } = k52LengthFit;
-    const fraction = Math.max(0, Math.min(1, (topY - y) / (topY - bottomY)));
-    const weight = fraction * fraction * (3 - 2 * fraction);
-    return y - deltaMm * .001 * weight;
+    return y - deltaMm * .001 * smooth((topY - y) / (topY - bottomY));
+}
+
+export function k52WidthX(x: number, y: number, deltaMm: number): number {
+    const { topY, bottomY, fullAtX } = k52WidthFit;
+    return x + Math.sign(x) * deltaMm * .0005 * smooth(Math.abs(x) / fullAtX) * smooth((topY - y) / (topY - bottomY));
+}
+
+export function k52SleeveWeight(panelY: number) {
+    const { patternStartMm, patternEndMm } = k52SleeveFit;
+    return smooth((panelY - patternStartMm) / (patternEndMm - patternStartMm));
 }

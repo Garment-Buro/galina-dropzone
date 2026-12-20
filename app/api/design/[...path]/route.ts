@@ -9,6 +9,10 @@ import { getPartner, partnerSessionCookie } from "@/lib/server/partners";
 import { getPublicProduct, partnerProduct, type ItemRow } from "@/lib/server/products";
 import { database } from "@/lib/server/db";
 import { RequestError } from "@/lib/server/errors";
+import { k52SelectionSchema } from "@/lib/gb-constructor/k52-dimensions";
+import { prepareK52Pattern } from "@/lib/server/k52-preview";
+import { prepareQaPngBackPrint } from "@/lib/server/k52-qa-back-print";
+import { qaPngEnabled } from "@/lib/server/production/qa-cut";
 
 const schema = z.object({
   slug:z.string().min(1).max(100), revision:z.uuid(), size:z.enum(sizes), look:z.boolean().optional(),
@@ -23,10 +27,23 @@ async function handle(request:NextRequest, context:{params:Promise<{path:string[
   const json = (body:unknown,status=200)=>NextResponse.json(body,{status,headers:{"Cache-Control":"no-store"}});
   try {
     const {path} = await context.params;
-    const owner = getPartner(request.cookies.get(partnerSessionCookie)?.value)?.identityId;
+    const partner = getPartner(request.cookies.get(partnerSessionCookie)?.value);
+    const owner = partner?.identityId;
     if (request.method==="POST") {
       if (request.headers.has("origin") && request.headers.get("origin")!==new URL(origin).origin) throw new RequestError("Неверный источник.",403);
       const uploader = z.uuid().safeParse(request.cookies.get(uploadCookie)?.value).data;
+      if (path.length===1 && (path[0]==="k52-qa-png" || path[0]==="k52-qa-cad-preview")) {
+        if(!qaPngEnabled()) throw new RequestError("Учебный PNG недоступен.",404);
+        if(!owner || !partner?.verifiedEmail) throw new RequestError("Нужен подтверждённый учебный кабинет.",401);
+        if(path[0]==="k52-qa-png") return json(await uploadArtwork(request,"k52-qa:"+owner,owner),201);
+        if(Number(request.headers.get("content-length"))>16_384) throw new RequestError("Слишком большой запрос.",413);
+        const selection=k52SelectionSchema.safeParse(await request.json().catch(()=>null)).data;
+        if(!selection?.qaPng) throw new RequestError("Проверьте параметры учебного PNG.",422);
+        const pattern=await prepareK52Pattern(selection);
+        const {preview}=await prepareQaPngBackPrint(pattern.bytes,"preview",pattern.calculationId,selection.qaPng,owner);
+        return new Response(new Uint8Array(preview),{headers:{"Content-Type":"image/svg+xml","Cache-Control":"private, no-store",
+          "X-Content-Type-Options":"nosniff","Content-Security-Policy":"sandbox; default-src 'none'; img-src data:"}});
+      }
       if (path[0]==="session") {
         const response=json({ok:true});
         if (!uploader) response.cookies.set(uploadCookie,randomUUID(),{httpOnly:true,secure:origin.startsWith("https:"),sameSite:"lax",path:"/",maxAge:7*86400});

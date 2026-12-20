@@ -32,6 +32,14 @@ export async function jobFile(staff:Staff,unitId:number,path:string[]) {
     return result(file.bytes as Uint8Array,"image/webp");
   }
   if (staff.role==="employee" && !staff.stations.some(s=>["tech","dtf","workshop","cut"].includes(s))) throw denied();
+  if (operation==="k52-dxf") {
+    if (staff.role==="employee" && !staff.stations.some(s=>["tech","workshop","cut"].includes(s))) throw denied();
+    if (!job.k52 || !job.revision) throw missing();
+    const file=database().prepare("SELECT filename,bytes FROM constructor_k52_patterns WHERE revision=? AND calculation_id=?")
+      .get(job.revision,job.k52.calculationId);
+    if (!file) throw missing();
+    return result(file.bytes as Uint8Array,"application/dxf",String(file.filename));
+  }
   if (operation==="specification") return result(Buffer.from(JSON.stringify(job,null,2)),"application/json",`unit-${unitId}.json`);
   if (operation==="sheet" && (path[1]==="front" || path[1]==="back") && job.layers.some(l=>l.side===path[1] && l.method==="prints")) {
     const snapshot=database().prepare(`SELECT ${path[1]} AS bytes FROM order_artwork WHERE line_id=?`).get(job.lineId);

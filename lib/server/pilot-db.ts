@@ -30,6 +30,12 @@ export function installPilotTables(db: DatabaseSync) {
     ) STRICT;
     CREATE TRIGGER IF NOT EXISTS freeze_artwork BEFORE UPDATE ON order_artwork
     BEGIN SELECT RAISE(ABORT,'Artwork is immutable'); END;
+    CREATE TABLE IF NOT EXISTS constructor_k52_patterns (
+      revision TEXT PRIMARY KEY REFERENCES partner_constructor_designs(id), calculation_id TEXT NOT NULL,
+      filename TEXT NOT NULL, bytes BLOB NOT NULL
+    ) STRICT;
+    CREATE TRIGGER IF NOT EXISTS freeze_constructor_k52_pattern BEFORE UPDATE ON constructor_k52_patterns
+    BEGIN SELECT RAISE(ABORT,'K52 pattern is immutable'); END;
     CREATE TABLE IF NOT EXISTS production_units (
       id INTEGER PRIMARY KEY, line_id INTEGER NOT NULL REFERENCES order_items(id), ordinal INTEGER NOT NULL,
       specification TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, UNIQUE(line_id,ordinal)

@@ -76,6 +76,9 @@ export function changeRelease(partner:PartnerProfile,id:string,input:z.infer<typ
     if (input.action==="rename") {
       db.prepare("UPDATE partner_items SET name=?,updated_at=CURRENT_TIMESTAMP WHERE id=?").run(input.name,id);
     } else if (input.action==="publish") {
+      if (db.prepare("SELECT 1 FROM constructor_k52_patterns WHERE revision=?").get(current.revision)) {
+        throw new RequestError("Образец K52 тестовый и не может быть опубликован.",409);
+      }
       if (!partner.profileComplete || !partner.verifiedEmail) throw new RequestError("Заполни данные партнёра.",403);
       if (current.issue || sample?.decision!=="approved" || sample.stage!=="delivered") throw new RequestError(current.issue ?? "Сначала согласуй доставленный образец.",409);
       db.prepare("UPDATE partner_items SET status='published',updated_at=CURRENT_TIMESTAMP WHERE id=?").run(id);

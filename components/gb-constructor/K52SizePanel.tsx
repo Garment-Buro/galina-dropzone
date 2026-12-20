@@ -2,12 +2,19 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Download } from "lucide-react";
+import {
+    baseK52Dimensions, isK52QaAxis, k52AxisNames, k52QaAxes as k52Axes, k52FileName, k52PatternQuery, sameK52Dimensions,
+    k52ScratchKey, readK52Scratch, writeK52Scratch,
+    type K52Axis, type K52Dimensions, type K52Selection, type K52QaPng,
+} from "@/lib/gb-constructor/k52-dimensions";
+import { k52IssueMessage, parseK52PatternIssue, type K52PatternIssue } from "@/lib/gb-constructor/k52-pattern-issue";
 import styles from "./K52SizePanel.module.css";
 
 type Piece = {
     id: string;
     label: string;
     body: boolean;
+    sleeve: boolean;
     cut: string;
     seam: string | null;
     baseCut: string | null;
@@ -17,58 +24,167 @@ type Piece = {
 
 type Calculation = {
     calculationId: string;
-    bodyDeltaMm: number;
-    bodyLimitMm: number;
+    dimensions: K52Dimensions;
+    limits: Partial<Record<K52Axis, number>>;
+    bicepAudit?: { mode:"qa-2d-only"; stationMm:number; sleeves:{piece:string;actual_width_mm:number;baseline_width_mm:number}[] };
+    hemAudit?: { mode:"qa-only"; half_width_mm:number; dxf_hem_change_mm:number; waistband_sewing_span_mm:number };
     bodyView: [number, number, number, number];
+    sleeveView: [number, number, number, number];
     allView: [number, number, number, number];
     pieces: Piece[];
     release: false;
 };
 
 const cm = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 1, signDisplay: "exceptZero" });
+const absoluteCm = new Intl.NumberFormat("ru-RU",{maximumFractionDigits:1});
 const route = "/api/k52/pattern";
+const bodyAxes: readonly K52Axis[]=["lengthMm","widthMm","hemMm"];
+const sleeveAxes: readonly K52Axis[]=["sleeveMm","bicepMm"];
+const qaShort:Record<K52Axis,string>={lengthMm:"Длина",widthMm:"Ширина",hemMm:"Низ QA",sleeveMm:"Длина",bicepMm:"Ширина QA"};
+const summaryLabels:Record<K52Axis,string>={lengthMm:"Длина",widthMm:"Ширина",hemMm:"Низ",sleeveMm:"Длина",bicepMm:"Ширина"};
+const starterDimensions = {
+    base:{ title:"Базовые мерки", dimensions:baseK52Dimensions },
+    changed:{ title:"Шире корпус, короче рукав", dimensions:{ lengthMm:20,widthMm:25,sleeveMm:-30,bicepMm:15,hemMm:20 } },
+} satisfies Record<string,{ title:string; dimensions:K52Dimensions }>;
+
+class K52RequestError extends Error {
+    constructor(message: string, readonly status: number) { super(message); }
+}
+
+type K52Failure = { kind: "incompatible" | "invalid" | "unavailable" | "stale"; message: string };
+class K52PatternError extends Error {
+    constructor(readonly issue: K52PatternIssue) { super(k52IssueMessage(issue)); }
+}
+async function patternError(response: Response) {
+    return new K52PatternError(parseK52PatternIssue(response.status, await response.json().catch(() => null)));
+}
 
 async function responseError(response: Response) {
     const body = await response.json().catch(() => null) as { error?: string } | null;
-    return new Error(body?.error || "Не удалось получить лекала.");
+    return new K52RequestError(body?.error || "Не удалось получить лекала.", response.status);
 }
 
-export default function K52SizePanel({ visible, active, onLengthChange }: {
+export default function K52SizePanel({ visible, active, onDimensionsChange, onAxisChange, onSaveSample, savingSample, lockDimensions, initialDimensions, hasPreviewPrint, allowQaPrint, initialQaPrint, allowQaPng, initialQaPng, scratchScope }:  {
     visible: boolean;
     active: boolean;
-    onLengthChange: (deltaMm: number) => void;
+    onDimensionsChange: (dimensions: K52Dimensions) => void;
+    onAxisChange: (axis: K52Axis) => void;
+    onSaveSample?: (selection: K52Selection, scratchKey?:string) => Promise<void>;
+    savingSample?: boolean;
+    lockDimensions?: boolean;
+    initialDimensions?: K52Dimensions;
+    hasPreviewPrint?: boolean;
+    allowQaPrint?: boolean;
+    initialQaPrint?: boolean;
+    allowQaPng?: boolean;
+    initialQaPng?: K52QaPng;
+    scratchScope?: string;
 }) {
-    const [length, setLength] = useState(0);
+    const [dimensions, setDimensions] = useState(initialDimensions ?? baseK52Dimensions);
+    const [axis, setAxis] = useState<K52Axis>("lengthMm");
+    const lastAxis=useRef<{body:K52Axis;sleeve:K52Axis}>({body:"lengthMm",sleeve:"sleeveMm"});
     const [calculation, setCalculation] = useState<Calculation | null>(null);
     const [all, setAll] = useState(false);
+    const [starter, setStarter] = useState<keyof typeof starterDimensions>("base");
+    const [beforeStarter, setBeforeStarter] = useState<K52Dimensions>();
+    const [invalidatedId, setInvalidatedId] = useState<string>();
     const [retry, setRetry] = useState(0);
-    const [failure, setFailure] = useState("");
+    const [failure, setFailure] = useState<K52Failure | null>(null);
     const [downloadError, setDownloadError] = useState("");
+    const [fixturePrint,setFixturePrint]=useState(Boolean(initialQaPrint));
+    const [png,setPng]=useState<K52QaPng|undefined>(initialQaPng);
+    const [pngBusy,setPngBusy]=useState(false);
+    const [pngError,setPngError]=useState("");
+    const [pngPreview,setPngPreview]=useState<{url:string;key:string}>();
+    const pngWork=useRef(false);
     const [downloading, setDownloading] = useState(false);
-    const currentLength = useRef(0);
+    const currentDimensions = useRef(initialDimensions ?? baseK52Dimensions);
+    const sampleInFlight = useRef(false);
     const currentDownload = useRef<AbortController | null>(null);
-    const latest = calculation?.bodyDeltaMm === length ? calculation : null;
-    const limit = calculation?.bodyLimitMm ?? 50;
+    const scratch = useRef<{key:string; edited:boolean} | undefined>(undefined);
+    const [recoverFit,setRecoverFit]=useState<ReturnType<typeof readK52Scratch>>();
+    const [tabEdited,setTabEdited]=useState(false);
+    useEffect(()=>{
+        setRecoverFit(undefined);
+        setTabEdited(false);
+        if (!scratchScope) { scratch.current=undefined; return; }
+        const key=k52ScratchKey(scratchScope);
+        if(!key)return;
+        scratch.current={key,edited:false};
+        const nav=window.performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming|undefined;
+        if(nav?.type==="reload") setRecoverFit(readK52Scratch(key));
+        return()=>{scratch.current=undefined;};
+    },[scratchScope]);
+    const latest = calculation && calculation.calculationId !== invalidatedId && sameK52Dimensions(calculation.dimensions, dimensions) ? calculation : null;
+    const limit = calculation?.limits[axis] ?? k52Axes[axis].limit;
+    const value = dimensions[axis] ?? 0;
+    const sleeve = axis === "sleeveMm" || axis === "bicepMm";
+    const shownAxes = k52AxisNames(Boolean(allowQaPrint)).filter(key=>!isK52QaAxis(key) || Boolean(calculation?.limits[key]));
+    const grouped=Boolean(allowQaPrint);
+    const canOfferStarter=grouped && shownAxes.length===5;
+    const proposed:K52Dimensions=starterDimensions[starter].dimensions;
+    const groupedAxes=(sleeve ? sleeveAxes : bodyAxes).filter(key=>shownAxes.includes(key));
     const pending = !latest && !failure;
+    const pngKey=png && latest ? JSON.stringify([png,latest.calculationId]) : "";
+    const pngReady=Boolean(allowQaPng && pngKey && pngPreview?.key===pngKey);
+    useEffect(()=>()=>{if(pngPreview)URL.revokeObjectURL(pngPreview.url);},[pngPreview]);
+
+    async function importPng(file:File|undefined) {
+        if(!allowQaPng || !file || lockDimensions || sampleInFlight.current || pngWork.current) return;
+        pngWork.current=true;
+        setPngBusy(true);
+        setPngError("");
+        try {
+            const response=await fetch("/api/design/k52-qa-png",{method:"POST",body:file});
+            if(!response.ok) throw await responseError(response);
+            const {originalId}=await response.json();
+            setPng({originalId,widthMm:80,heightMm:50,xFromCenterMm:60,downFromTopMm:450});
+            setFixturePrint(false);
+            setPngPreview(undefined);
+        } catch(error){setPngError(error instanceof Error ? error.message : "Не удалось загрузить учебный PNG.");}
+        finally{pngWork.current=false;setPngBusy(false);}
+    }
+
+    async function previewPng() {
+        if(!allowQaPng || !png || !latest || lockDimensions || sampleInFlight.current || pngWork.current) return;
+        pngWork.current=true;
+        setPngBusy(true);
+        setPngError("");
+        setPngPreview(undefined);
+        try {
+            const response=await fetch("/api/design/k52-qa-cad-preview",{method:"POST",headers:{"Content-Type":"application/json"},
+                body:JSON.stringify({qaPng:png,dimensions:latest.dimensions,calculationId:latest.calculationId})});
+            if(!response.ok) throw await responseError(response);
+            setPngPreview({url:URL.createObjectURL(await response.blob()),key:pngKey});
+        } catch(error){setPngError(error instanceof Error ? error.message : "Не удалось проверить размещение PNG.");}
+        finally{pngWork.current=false;setPngBusy(false);}
+    }
 
     useEffect(() => {
-        if (!active || latest) return;
+        if (!active || latest || failure) return;
         const controller = new AbortController();
         const timer = window.setTimeout(async () => {
             try {
-                const response = await fetch(`${route}?lengthMm=${length}`, { signal: controller.signal });
-                if (!response.ok) throw await responseError(response);
+                const response = await fetch(`${route}?${k52PatternQuery(dimensions)}`, { signal: controller.signal });
+                if (!response.ok) throw await patternError(response);
                 const result: Calculation = await response.json();
-                if (result.release !== false || result.bodyDeltaMm !== length || !result.calculationId) {
-                    throw new Error("Ответ не совпал с выбранной длиной.");
+                if (result.release !== false || !result.dimensions || !sameK52Dimensions(result.dimensions, dimensions) || !result.calculationId) {
+                    throw new K52PatternError({ code:"stale" });
                 }
-                if (!controller.signal.aborted && currentLength.current === length) {
-                    setFailure("");
+                if (!controller.signal.aborted && sameK52Dimensions(currentDimensions.current, dimensions)) {
+                    setFailure(null);
+                    setInvalidatedId(undefined);
+                    setDownloadError("");
                     setCalculation(result);
+                    onDimensionsChange(result.dimensions);
                 }
             } catch (error) {
-                if (!controller.signal.aborted && currentLength.current === length) {
-                    setFailure(error instanceof Error ? error.message : "Не удалось пересчитать лекала.");
+                if (!controller.signal.aborted && sameK52Dimensions(currentDimensions.current, dimensions)) {
+                    const issue = error instanceof K52PatternError ? error.issue : { code: "unavailable" } as const;
+                    const kind = issue.code === "seam" || issue.code === "geometry" ? "incompatible"
+                        : issue.code === "stale" || issue.code === "unavailable" ? issue.code : "invalid";
+                    setFailure({ kind, message: k52IssueMessage(issue) });
+                    if (kind !== "unavailable" && calculation) onDimensionsChange(calculation.dimensions);
                 }
             }
         }, calculation ? 95 : 0);
@@ -76,36 +192,124 @@ export default function K52SizePanel({ visible, active, onLengthChange }: {
             window.clearTimeout(timer);
             controller.abort();
         };
-    }, [active, calculation, latest, length, retry]);
+    }, [active, calculation, dimensions, latest, retry, failure]);
+
+    function retryCalculation() {
+        setFailure(null);
+        setDownloadError("");
+        setRetry(value => value + 1);
+    }
+    const needsRetry = failure?.kind === "unavailable" || failure?.kind === "stale";
 
     useEffect(() => () => currentDownload.current?.abort(), []);
 
-    function selectLength(value: number) {
+    function selectAxis(key:K52Axis) {
+        lastAxis.current[sleeveAxes.includes(key) ? "sleeve" : "body"]=key;
+        setAxis(key);
+        onAxisChange(key);
+        if(scratch.current?.edited)writeK52Scratch(scratch.current.key,{axis:key,dimensions:currentDimensions.current});
+    }
+    function selectGroup(group:"body"|"sleeve") {
+        const previous=lastAxis.current[group];
+        selectAxis(shownAxes.includes(previous) ? previous : group==="body" ? "lengthMm" : "sleeveMm");
+    }
+
+    function applyDimensions(next:K52Dimensions,remember=true,activeAxis=axis) {
         currentDownload.current?.abort();
-        currentLength.current = value;
-        setLength(value);
-        onLengthChange(value);
-        setFailure("");
+        currentDimensions.current = next;
+        setDimensions(next);
+        onDimensionsChange(next);
+        setFailure(null);
         setDownloadError("");
+        if(scratch.current && remember) {
+            scratch.current.edited=true;
+            setTabEdited(true);
+            setRecoverFit(undefined);
+            writeK52Scratch(scratch.current.key,{ axis:activeAxis, dimensions:next });
+        }
+    }
+
+    function restoreTabFit() {
+        if(!recoverFit || !latest || lockDimensions || savingSample || sampleInFlight.current || pngWork.current) return;
+        const nextAxis=shownAxes.includes(recoverFit.axis) ? recoverFit.axis : "lengthMm";
+        if ((recoverFit.dimensions.bicepMm && !shownAxes.includes("bicepMm")) ||
+            (recoverFit.dimensions.hemMm && !shownAxes.includes("hemMm"))) return;
+        setBeforeStarter(undefined);
+        selectAxis(nextAxis);
+        applyDimensions(recoverFit.dimensions,true,nextAxis);
+    }
+
+    function discardTabFit() {
+        if(!scratch.current || lockDimensions || savingSample || sampleInFlight.current || pngWork.current) return;
+        writeK52Scratch(scratch.current.key,undefined);
+        scratch.current.edited=false;
+        if(tabEdited) {
+            setBeforeStarter(undefined);
+            selectAxis("lengthMm");
+            applyDimensions(initialDimensions ?? baseK52Dimensions,false);
+        }
+        setTabEdited(false);
+        setRecoverFit(undefined);
+    }
+
+    function selectValue(value: number) {
+        if (sampleInFlight.current || lockDimensions) return;
+        setBeforeStarter(undefined);
+        applyDimensions({ ...currentDimensions.current, [axis]: value });
+    }
+
+    function applyStarter() {
+        if (!canOfferStarter || !latest || lockDimensions || savingSample || sampleInFlight.current || pngWork.current ||
+            !sameK52Dimensions(currentDimensions.current,latest.dimensions) || sameK52Dimensions(latest.dimensions,proposed)) return;
+        setBeforeStarter({ ...currentDimensions.current });
+        applyDimensions({ ...proposed });
+    }
+
+    function undoStarter() {
+        if (!beforeStarter || lockDimensions || savingSample || sampleInFlight.current || pngWork.current) return;
+        applyDimensions(beforeStarter);
+        setBeforeStarter(undefined);
+    }
+
+    function restoreLastGood() {
+        if (!calculation || sampleInFlight.current || lockDimensions) return;
+        setBeforeStarter(undefined);
+        applyDimensions(calculation.dimensions);
+    }
+
+    async function saveSample() {
+        if (!latest || !onSaveSample || savingSample || hasPreviewPrint || sampleInFlight.current || pngWork.current || (png && !pngReady) ||
+            !sameK52Dimensions(currentDimensions.current, latest.dimensions)) return;
+        sampleInFlight.current = true;
+        try { await onSaveSample({ dimensions: latest.dimensions, calculationId: latest.calculationId,
+            ...(allowQaPrint && fixturePrint ? {fixturePrint:"k52-qa-back-80x50-v1"} : {}),
+            ...(png && pngReady ? {qaPng:png} : {}), },scratch.current?.key); }
+        finally { sampleInFlight.current = false; }
     }
 
     async function download() {
-        if (!latest || currentDownload.current) return;
+        if (!latest || currentDownload.current || !sameK52Dimensions(currentDimensions.current, latest.dimensions)) return;
         const controller = new AbortController();
         currentDownload.current = controller;
         setDownloading(true);
         setDownloadError("");
         try {
-            const query = new URLSearchParams({ lengthMm: String(length), format: "dxf", calculationId: latest.calculationId });
+            const query = k52PatternQuery(dimensions);
+            query.set("format", "dxf");
+            query.set("calculationId", latest.calculationId);
             const response = await fetch(`${route}?${query}`, { signal: controller.signal });
-            if (response.status === 409 && !controller.signal.aborted) setCalculation(null);
-            if (!response.ok) throw await responseError(response);
+            if (response.status === 409 && !controller.signal.aborted) {
+                setInvalidatedId(latest.calculationId);
+                setFailure({ kind:"stale", message:k52IssueMessage({code:"stale"}) });
+                return;
+            }
+            if (!response.ok) throw await patternError(response);
             const file = await response.blob();
-            if (controller.signal.aborted || currentLength.current !== length) return;
+            if (controller.signal.aborted || !sameK52Dimensions(currentDimensions.current, dimensions)) return;
             const href = URL.createObjectURL(file);
             const link = document.createElement("a");
             link.href = href;
-            link.download = `K52-TEST-length${length >= 0 ? "+" : ""}${length}mm.dxf`;
+            link.download = k52FileName(dimensions);
             document.body.append(link);
             link.click();
             link.remove();
@@ -118,26 +322,76 @@ export default function K52SizePanel({ visible, active, onLengthChange }: {
         }
     }
 
-    return <section id={visible ? "k52-pattern-editor" : undefined} aria-label="Размеры К52" hidden={!visible} className={styles.panel}>
+    return <section id={visible ? "k52-pattern-editor" : undefined} aria-label="Размеры К52" hidden={!visible} className={styles.panel} data-grouped={grouped || undefined}>
         <div className={styles.control}>
-            <div className={styles.controlHeading}>
-                <label htmlFor="k52-body-length">Длина корпуса</label>
-                <output htmlFor="k52-body-length">{length === 0 ? "Базовая" : `${cm.format(length / 10)} см`}</output>
+            {scratchScope && (recoverFit || tabEdited) && <div className={styles.tabDraft} role="group" aria-label="Несохранённые мерки">
+                {recoverFit && <button type="button" disabled={!latest || lockDimensions || savingSample || pngBusy} onClick={restoreTabFit}>Восстановить мерки после перезагрузки</button>}
+                <button type="button" disabled={lockDimensions || savingSample || pngBusy} onClick={discardTabFit}>{recoverFit ? "Не восстанавливать" : "Очистить несохранённые мерки"}</button>
+            </div>}
+            {canOfferStarter && <details className={styles.fitStarter}>
+                <summary>С чего начать</summary>
+                <div role="group" aria-label="Стартовые мерки" className={styles.starterBody}>
+                    <label>Выбрать пример
+                        <select value={starter} onChange={event=>setStarter(event.target.value as keyof typeof starterDimensions)}>
+                            {Object.entries(starterDimensions).map(([id,item])=><option key={id} value={id}>{item.title}</option>)}
+                        </select>
+                    </label>
+                    <p>Учебные примеры, не рекомендации по фигуре. Ширина рукава и низа только в 2D/DXF.</p>
+                    <p><strong>Сейчас → после применения</strong></p>
+                    <dl>
+                        {shownAxes.map(key=><div key={key} data-starter-axis={key}>
+                            <dt>{k52Axes[key].label}</dt>
+                            <dd>{cm.format((dimensions[key] ?? 0)/10)} → {cm.format((proposed[key] ?? 0)/10)} см</dd>
+                        </div>)}
+                    </dl>
+                    <div className={styles.starterActions}>
+                        <button type="button" disabled={!latest || lockDimensions || savingSample || pngBusy || sameK52Dimensions(dimensions,proposed)}
+                            onClick={applyStarter}>Применить мерки</button>
+                        {beforeStarter && <button type="button" disabled={lockDimensions || savingSample || pngBusy} onClick={undoStarter}>Отменить применение</button>}
+                    </div>
+                </div>
+            </details>}
+            {grouped && <div className={styles.axes} data-count="2" role="group" aria-label="Область мерок">
+                <button type="button" aria-pressed={!sleeve} onClick={()=>selectGroup("body")}>Корпус</button>
+                <button type="button" aria-pressed={sleeve} onClick={()=>selectGroup("sleeve")}>Рукава</button>
+            </div>}
+            <div className={grouped ? styles.qaControls : undefined}>
+                <div className={styles.axes} data-count={(grouped ? groupedAxes : shownAxes).length} role="group" aria-label="Что изменить">
+                    {(grouped ? groupedAxes : shownAxes).map((key) => <button key={key} type="button" aria-pressed={axis === key}
+                        onClick={() => selectAxis(key)}>{grouped ? qaShort[key] : k52Axes[key].tab}</button>)}
+                </div>
+                <div className={styles.controlHeading}>
+                    <label className={grouped ? "sr-only" : undefined} htmlFor="k52-dimension">{k52Axes[axis].label}</label>
+                    <output htmlFor="k52-dimension">{value === 0 ? (grouped ? "0 см" : "База") : `${cm.format(value / 10)} см`}</output>
+                </div>
             </div>
-            <input id="k52-body-length" type="range" min={-limit} max={limit} step={5} value={length}
-                aria-valuetext={length === 0 ? "Базовая длина" : `${cm.format(length / 10)} см к базовой длине`}
-                onChange={(event) => selectLength(event.currentTarget.valueAsNumber)} />
-            <div className={styles.scale}>
-                <span>−{limit / 10} см</span>
-                <button type="button" className={styles.resetLength} disabled={length === 0} onClick={() => selectLength(0)}>Сбросить</button>
-                <span>+{limit / 10} см</span>
+            <div className={styles.rangeRow}>
+                <div>
+                    <input id="k52-dimension" type="range" min={-limit} max={limit} step={5} value={value}
+                        aria-describedby={axis === "widthMm" ? "k52-width-help" : axis==="hemMm" || axis==="bicepMm" ? "k52-axis-help" : undefined}
+                        aria-valuetext={value === 0 ? "Базовый размер" : `${cm.format(value / 10)} см к базовому размеру`}
+                        onChange={(event) => selectValue(event.currentTarget.valueAsNumber)} />
+                    <div className={styles.scale} aria-hidden="true">
+                        <span>{cm.format(-limit / 10)} см</span>
+                        <span>{cm.format(limit / 10)} см</span>
+                    </div>
+                </div>
+                <button type="button" className={styles.resetLength} disabled={value === 0} onClick={() => selectValue(0)}>Сбросить</button>
             </div>
+            {axis === "widthMm" && <p id="k52-width-help" className={styles.measureHelp}>В разложенном виде, на 5 см ниже проймы.</p>}
+            {axis === "bicepMm" && <p className={styles.measureHelp}>
+                <span id="k52-axis-help">50 мм к манжете от нижней точки оката. Только 2D/DXF.</span>
+                {latest?.bicepAudit && <span> По лекалам: {latest.bicepAudit.sleeves.map(({actual_width_mm})=>absoluteCm.format(actual_width_mm / 10)).join(" / ")} см.</span>}
+            </p>}
+            {axis === "hemMm" && <p className={styles.measureHelp}>
+                <span id="k52-axis-help">По боковым концам линии притачивания пояса. Только 2D/DXF; натяжение пояса не проверено.</span>
+                {latest?.hemAudit && <span> По лекалам: {absoluteCm.format(latest.hemAudit.half_width_mm / 10)} см.</span>}
+            </p>}
         </div>
-
         <div className={styles.board} aria-busy={pending}>
-            {calculation && <svg viewBox={(all ? calculation.allView : calculation.bodyView).join(" ")}
+            {calculation && <svg viewBox={(all ? calculation.allView : sleeve ? calculation.sleeveView : calculation.bodyView).join(" ")}
                 className={latest ? styles.drawing : `${styles.drawing} ${styles.stale}`} role="img" aria-label="Раскладка лекал К52">
-                {calculation.pieces.filter((piece) => all || piece.body).map((piece) => <g key={piece.id} data-piece={piece.id}>
+                {calculation.pieces.filter((piece) => all || (sleeve ? piece.sleeve : piece.body)).map((piece) => <g key={piece.id} data-piece={piece.id}>
                     <path d={piece.cut} className={styles.cut} />
                     {piece.seam && <path d={piece.seam} className={styles.sewing} />}
                     {piece.baseCut && <path d={piece.baseCut} className={styles.baseline} />}
@@ -145,19 +399,65 @@ export default function K52SizePanel({ visible, active, onLengthChange }: {
                 </g>)}
             </svg>}
             {(pending || failure) && <div className={styles.message} role="status">
-                <span>{failure || "Считаем лекала…"}</span>
-                {failure && <button type="button" onClick={() => { setFailure(""); setRetry((value) => value + 1); }}>Повторить</button>}
+                <span>{failure ? (
+                    failure.kind === "incompatible"
+                        ? "Это сочетание размеров не прошло проверку лекал. " + failure.message
+                        : failure.kind === "invalid" ? "Проверьте значения размеров. " + failure.message : failure.message
+                ) : "Считаем лекала…"}</span>
+                {calculation && <small>{failure?.kind === "incompatible" || failure?.kind === "invalid"
+                    ? "3D и раскладка показывают последнее проверенное сочетание."
+                    : "Раскладка показывает последнее проверенное сочетание."}</small>}
+                {!grouped && needsRetry && <button type="button" onClick={retryCalculation}>Повторить</button>}
+                {!grouped && failure && calculation && !latest && <button type="button" onClick={restoreLastGood}>Вернуться к проверенным размерам</button>}
             </div>}
         </div>
 
         <div className={styles.footer}>
+            {grouped && failure && <div className={styles.recovery} role="group" aria-label="Восстановление мерок">
+                {needsRetry && <button type="button" onClick={retryCalculation}>Повторить</button>}
+                {calculation && !latest && <button type="button" onClick={restoreLastGood}>Вернуться к проверенным размерам</button>}
+            </div>}
             <button type="button" aria-pressed={all} disabled={!calculation} onClick={() => setAll((value) => !value)}>
-                {all ? "Корпус" : "Все детали"}
+                {all ? (sleeve ? (grouped ? "Только рукава" : "Рукава") : (grouped ? "Только корпус" : "Корпус")) : "Все детали"}
             </button>
             <button type="button" className={styles.download} disabled={!latest || downloading} onClick={() => void download()}>
                 <Download size={16} aria-hidden="true" /> {downloading ? "Готовим DXF…" : "Скачать DXF"}
             </button>
-            <p className={styles.note} role={downloadError ? "status" : undefined}>{downloadError || "Проверочный DXF · для примерки"}</p>
+            {onSaveSample && allowQaPrint && <label className={styles.note}>
+                <input type="checkbox" checked={fixturePrint} disabled={lockDimensions || hasPreviewPrint || Boolean(png) || pngBusy}
+                    onChange={(event)=>setFixturePrint(event.target.checked)} /> Пробный принт QA на спинке · 80×50 мм
+            </label>}
+            {onSaveSample && allowQaPng && <details className={styles.qaPng}>
+                <summary>Учебный PNG на спинке · только 2D</summary>
+                <div className={styles.qaPngBody}>
+                    <p>Только синтетическая картинка. Пропорции PNG и размеры в мм должны совпадать. Не для 3D или раскроя.</p>
+                    <label>Учебный PNG <input type="file" accept="image/png" disabled={lockDimensions||pngBusy||hasPreviewPrint}
+                        onChange={(event)=>{ void importPng(event.currentTarget.files?.[0]);event.currentTarget.value=""; }} /></label>
+                    {png && <>
+                        <div className={styles.qaPngFields}>{([
+                            ["widthMm","Ширина, мм"],["heightMm","Высота, мм"],["xFromCenterMm","От центра вправо, мм"],["downFromTopMm","От верха вниз, мм"],
+                        ] as const).map(([field,label])=><label key={field}>{label}<input type="number" step={1} value={Number.isFinite(png[field]) ? png[field] : ""}
+                            disabled={lockDimensions||pngBusy} onChange={event=>{setPng({...png,[field]:event.currentTarget.valueAsNumber});setPngPreview(undefined);}} /></label>)}</div>
+                        <button type="button" disabled={!latest||lockDimensions||pngBusy} onClick={()=>void previewPng()}>Проверить размещение PNG</button>
+                        <button type="button" disabled={lockDimensions||pngBusy} onClick={()=>{setPng(undefined);setPngError("");setPngPreview(undefined);}}>Убрать учебный PNG</button>
+                    </>}
+                    {pngError && <p role="alert">{pngError}</p>}
+                    {pngReady && pngPreview && <img alt="2D-проверка PNG на спинке К52" src={pngPreview.url} />}
+                </div>
+            </details>}
+            {grouped && onSaveSample && <div className={styles.measureSummary} role="group" aria-label="Мерки к сохранению">
+                <p>{latest ? "Проверено · прибавка к базе, см" : "Не подтверждено · прибавка к базе, см"}{latest && <code title={latest.calculationId}> {latest.calculationId.slice(0,8)}</code>}</p>
+                {([["Корпус",bodyAxes],["Рукава",sleeveAxes]] as const).map(([label,keys])=><p key={label}>
+                    <strong>{label}</strong>{keys.filter(key=>shownAxes.includes(key)).map(key=><span key={key} data-summary-axis={key}>
+                        {summaryLabels[key]} {cm.format((dimensions[key] ?? 0)/10)}</span>)}
+                </p>)}
+            </div>}
+            {onSaveSample && <button type="button" className={`${styles.download} ${styles.saveSample}`} disabled={!latest || savingSample || hasPreviewPrint || pngBusy || (Boolean(png) && !pngReady)}
+                onClick={() => void saveSample()}>
+                Сохранить тестовый образец K52
+            </button>}
+            {hasPreviewPrint && <p className={styles.note} role="status">Принт доступен только в предпросмотре. Уберите его, чтобы сохранить тестовый образец.</p>}
+            <p className={styles.note} role={downloadError ? "status" : undefined}>{downloadError || "Проверка геометрии не подтверждает посадку. Пробный DXF — без раскроя."}</p>
         </div>
     </section>;
 }

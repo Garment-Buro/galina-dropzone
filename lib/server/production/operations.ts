@@ -4,6 +4,7 @@ import { acceptLatePayment, checkoutOrder, paymentInfo, refreshPayment, refundPa
 import { checkoutMode, checkoutStore } from "../checkout-store";
 import { payOrder } from "../commerce";
 import { transaction } from "../db";
+import { assertNoExperimentalK52Fulfillment } from "./projects";
 import { RequestError } from "../errors";
 import { updateFulfillment } from "../fulfillment";
 import { createShipment, downloadWaybill, shipmentInfo, syncShipment } from "../shipping";
@@ -50,6 +51,9 @@ function snapshot(orderId: string) {
 export type OrderOperations = ReturnType<typeof snapshot>;
 
 async function perform(orderId: string, actor: string, input: Command) {
+  if (["plan", "shipment", "tracking", "waybill", "shipped", "delivered"].includes(input.action)) {
+    assertNoExperimentalK52Fulfillment(orderId);
+  }
   const state = snapshot(orderId);
   const { payment, stage, remaining, pending, shipment, active } = state;
   if (!active) throw new RequestError("Проверьте режим интеграции для этого заказа.", 409);

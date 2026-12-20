@@ -1,13 +1,16 @@
 import { sampleForOrder } from "./partner-release";
 import { prepareRender } from "./design-previews";
 import { updateFulfillment } from "./fulfillment";
+import { assertQaPrepayApproval } from "./production/qa-prepay";
+import { qaCutEnabled } from "./production/qa-cut";
+import { qaSingleUnitMessage } from "./production/qa-single-unit";
 import { buyerOrderEvents } from "./order-events";
 import { prepareUnits } from "./unit-spec";
 import { designDocument } from "./products";
 import { createHash, randomUUID } from "node:crypto";
 import { getModel } from "@/lib/catalog";
 import { confirmDelivery } from "@/lib/server/cdek";
-import { checkoutStore } from "@/lib/server/checkout-store";
+import { checkoutMode, checkoutStore } from "@/lib/server/checkout-store";
 import { rememberCheckout } from "@/lib/server/customer";
 import {
   demoCommissionRate, type CartDisplay, type CustomerOrder, type FulfillmentStage, type GarmentColor,
@@ -268,10 +271,13 @@ function orderLine({ selection, quantity }: OrderInput["items"][number], shopper
   if ((product.source==="partner" && (customization?.lettering.length || customization && customization.color!==product.color)) ||
       (!product.constructorDesignId && customization?.fields && Object.keys(customization.fields).length))
     throw new RequestError("Изменить можно только поля, которые открыл автор.");
+  const design = product.constructorDesignId ? designDocument(product.constructorDesignId) : null;
+  if (design?.customization.k52 && (!sample || checkoutMode() !== "demo")) {
+    throw new RequestError("К52 пока доступен только как демонстрационный образец.", 409);
+  }
   const render = product.constructorDesignId
     ? prepareRender(product,selection.size,customization?.fields,Boolean(sample),retain,selection.fit) : undefined;
-  const fit = sample && product.constructorDesignId
-    ? designDocument(product.constructorDesignId).customization.fit : selection.fit;
+  const fit = sample && design ? design.customization.fit : selection.fit;
   const item = product.source === "partner" && !sample ? findPublishedItem(product.slug)! : null;
   let visit: VisitRow | undefined;
   if (selection.visitId) {
@@ -300,8 +306,10 @@ export function customerConfigurationDisplay(selection: PurchaseSelection): Cart
 }
 
 export function quoteOrderLines(items: OrderInput["items"], shopper?: string, buyerPartnerId?: string, retain=false) {
-  if (items.some(line=>line.selection.kind==="product" && line.selection.sample) && (items.length!==1 || items[0].quantity!==1))
+  if (items.some(line=>line.selection.kind==="product" && line.selection.sample) && (items.length!==1 || items[0].quantity!==1)) {
+    if (qaCutEnabled()) throw new RequestError(qaSingleUnitMessage,422);
     throw new RequestError("Оформи один образец отдельным заказом.");
+  }
   return items.map(line => orderLine(line, shopper,buyerPartnerId,retain));
 }
 
@@ -379,6 +387,7 @@ export function payOrder(id: string, shopper?: string, buyerPartnerId?: string, 
         WHERE a.order_id=? AND b.order_id<>a.order_id AND ${activeOrder}`).get(id))
       throw new RequestError("Другой образец этой версии уже в работе.",409);
     requireBatchStock(lines.map(({ model_id, quantity, name,size,color }) => ({ modelId: model_id, quantity, name,size,color })),id);
+    assertQaPrepayApproval(db,id);
     db.prepare("UPDATE orders SET status = 'paid', paid_at = CURRENT_TIMESTAMP WHERE id = ?").run(id);
     db.prepare(`
       INSERT INTO commissions (order_id, partner_id, amount)

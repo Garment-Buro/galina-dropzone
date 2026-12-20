@@ -276,6 +276,14 @@ export function AdminOrderDetails({
                                                               ?.state ||
                                                           'В очереди'}
                                                 </span>
+                                                {data.production?.is_demo && Boolean(unit.source.customization?.k52) && (
+                                                    <small>
+                                                        <a href={`/api/production/units/${unit.id}/k52-dxf`} download>
+                                                            Скачать тестовый DXF K52
+                                                        </a>
+                                                        {' · Не для раскроя'}
+                                                    </small>
+                                                )}
                                                 {unit.issue && (
                                                     <small
                                                         className={

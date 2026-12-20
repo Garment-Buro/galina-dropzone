@@ -1,0 +1,96 @@
+{
+  "contractVersion": 1,
+  "domain": "K52",
+  "units": "signed integer mm relative to nominal PDF CAD; not garment/body fit",
+  "release": false,
+  "axisOrder": {
+    "public": [
+      "lengthMm",
+      "widthMm",
+      "sleeveMm"
+    ],
+    "qa": [
+      "lengthMm",
+      "widthMm",
+      "sleeveMm",
+      "bicepMm",
+      "hemMm"
+    ]
+  },
+  "axisSemantics": {
+    "lengthMm": {
+      "id": "body-longitudinal-seam-span",
+      "source": "body seam bounds along y",
+      "surface": "ordinary-preview"
+    },
+    "widthMm": {
+      "id": "half-total-chest-section",
+      "source": "50 mm below source underarm; flat half section, not circumference",
+      "surface": "ordinary-preview"
+    },
+    "sleeveMm": {
+      "id": "sleeve-lower-end-longitudinal-shift",
+      "source": "cuffward on the original straight axis; not cap/grain fit",
+      "surface": "ordinary-preview"
+    },
+    "bicepMm": {
+      "id": "sleeve-cross-section",
+      "source": "50 mm cuffward of lower cap anchor",
+      "surface": "qa-2d-dxf-only"
+    },
+    "hemMm": {
+      "id": "half-sum-endpoint-spans",
+      "source": "GRAFIS sewing paths 178/258 at the waistband join",
+      "surface": "qa-2d-dxf-only"
+    }
+  },
+  "research": [
+    {
+      "id": "body-taper",
+      "status": "not-released",
+      "source": "unapproved chest-to-hem station, protect pocket/zip"
+    },
+    {
+      "id": "cuff-opening",
+      "status": "not-released",
+      "source": "paired hem/rib CAD edges; mark and recovery unverified"
+    },
+    {
+      "id": "shoulder-armhole",
+      "status": "not-released",
+      "source": "one coupled block; signed B/F not approved"
+    },
+    {
+      "id": "hood-depth",
+      "status": "not-released",
+      "source": "two measurement anchors and transitions presently unapproved"
+    }
+  ],
+  "historicalFixture": {
+    "source": "v22 JOINT-5AXIS-STRESS.json, WKB/calc goldens from this Windows source and engine",
+    "revision": "K52-034-035",
+    "cases": [
+      {
+        "axesMm": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "calculationId": "19e845495d2be1a48d7dd82b9a5f499cabe683e43c79523be1d2df47df28f04e"
+      },
+      {
+        "axesMm": [
+          0,
+          0,
+          0,
+          20,
+          20
+        ],
+        "calculationId": "c9a9e9fa9292fe1a390be073fef0c1abea07af1492fe1ede12038915f4ccc24a"
+      }
+    ],
+    "oldSavedId": "86e2926a7131cdd782a4b53d3a8a82b347425d8cc474efb1db32bd5a76d4f4ac"
+  }
+}

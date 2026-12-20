@@ -7,7 +7,7 @@ import { updateFulfillment,recordPacked } from "../fulfillment";
 import { createProductionProblem } from "../support";
 import { shipmentInfo } from "../shipping";
 import type { Staff } from "./auth";
-import { project,findWork,extraFileBase } from "./projects";
+import { project,findWork,extraFileBase,assertNoExperimentalK52Fulfillment } from "./projects";
 import { workEvent } from "./workflow";
 
 const text=z.string().trim().min(1).max(500);
@@ -45,6 +45,7 @@ export function command(staff:Staff,station:Station,number:number,requestId:stri
     }
     const work=findWork(number);
     const orderId=work.order_id;
+    assertNoExperimentalK52Fulfillment(orderId);
     const job=project(number,staff,station);
     const {units}=job;
     const current=units.find(unit=>unit.id===input.unit_id);

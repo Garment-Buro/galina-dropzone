@@ -1,3 +1,5 @@
+import type { K52Selection } from "./k52-dimensions";
+
 export type ModelView = "front" | "back";
 export type GarmentDimensions = { widthCm: number; heightCm: number };
 export type SleeveMode = "standard" | "height";
@@ -86,6 +88,7 @@ export type ConstructorCustomization = {
     decorations: ConstructorDecoration[];
     totalPrice: number;
     comment?: string;
+    k52?: K52Selection;
 };
 
 export type ConstructorDraftState = {

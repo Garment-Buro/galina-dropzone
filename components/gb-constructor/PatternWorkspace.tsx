@@ -13,6 +13,7 @@ import {
 } from "@/lib/gb-constructor/pattern-renderer/layout";
 import type { createPreview } from "@/lib/gb-constructor/pattern-renderer/engine";
 import type { Mode, SeamSide } from "@/lib/gb-constructor/pattern-renderer/board";
+import { baseK52Dimensions, type K52Axis, type K52Dimensions, type K52Selection } from "@/lib/gb-constructor/k52-dimensions";
 import PatternBoard from "./PatternBoard";
 import PatternDivider from "./PatternDivider";
 import K52SizePanel from "./K52SizePanel";
@@ -20,12 +21,12 @@ import styles from "./PatternWorkspace.module.css";
 
 type Preview = Awaited<ReturnType<typeof createPreview>>;
 type Frame = { part: number; layers: Artwork[]; selected: string | null };
-type Props = { active: boolean; onClose: () => void; sizePreview?: "open" | "available" };
+type Props = { active: boolean; onClose: () => void; sizePreview?: "open" | "available"; onSaveSample?: (selection: K52Selection, scratchKey?:string) => Promise<void>; savingSample?: boolean; lockDimensions?: boolean; initialK52?: K52Selection; allowQaPrint?: boolean; allowQaPng?: boolean; scratchScope?: string };
 type PanelName = "part" | "add" | "layers" | "print";
 const initial: Frame = { part: 0, layers: [], selected: null };
 const formatCm = (mm: number) => Number((mm / 10).toFixed(1));
 
-export default function PatternWorkspace({ active, onClose, sizePreview }: Props) {
+export default function PatternWorkspace({ active, onClose, sizePreview, onSaveSample, savingSample, lockDimensions, initialK52, allowQaPrint, allowQaPng, scratchScope }: Props) {
     const [frame, setFrame] = useState(initial);
     const [layout, setLayout] = useState<PatternLayout>();
     const [ready, setReady] = useState(false);
@@ -47,7 +48,11 @@ export default function PatternWorkspace({ active, onClose, sizePreview }: Props
     const back = useRef<HTMLButtonElement>(null);
     const input = useRef<HTMLInputElement>(null);
     const preview = useRef<Preview>(null);
-    const bodyLength = useRef(0);
+    const initialDimensions = initialK52?.dimensions ?? baseK52Dimensions;
+    const dimensions = useRef(initialDimensions);
+    const [qaBicepActive,setQaBicepActive]=useState(Boolean(initialDimensions.bicepMm));
+    const [qaHemActive,setQaHemActive]=useState(Boolean(initialDimensions.hemMm));
+    const fitAxis = useRef<K52Axis>("lengthMm");
     const cameraTarget = useRef<{ part: number } | { side: SeamSide; reveal: boolean }>({ part: 0 });
     const current = useRef(frame);
     const history = useRef<{ past: Frame[]; future: Frame[] }>({ past: [], future: [] });
@@ -81,7 +86,7 @@ export default function PatternWorkspace({ active, onClose, sizePreview }: Props
                 if ("side" in target) mountedPreview.focusSeam(target.side, target.reveal);
                 else mountedPreview.focus(target.part);
                 mountedPreview.update(current.current.layers);
-                mountedPreview.setBodyLength(bodyLength.current);
+                mountedPreview.setDimensions(dimensions.current);
                 setReady(true);
             } catch {
                 if (!abort.signal.aborted) setLoadError("Не удалось открыть 3D. Лекала доступны ниже.");
@@ -297,13 +302,20 @@ export default function PatternWorkspace({ active, onClose, sizePreview }: Props
     }
 
     function resetCamera() {
-        if (sizeMode) focusPart(0);
+        if (sizeMode) focusPart(fitAxis.current === "sleeveMm" || fitAxis.current === "bicepMm" ? 3 : 0);
         else resetPrintCamera();
     }
 
-    function changeBodyLength(deltaMm: number) {
-        bodyLength.current = deltaMm;
-        preview.current?.setBodyLength(deltaMm);
+    function changeDimensions(value: K52Dimensions) {
+        dimensions.current = value;
+        setQaBicepActive(Boolean(value.bicepMm));
+        setQaHemActive(Boolean(value.hemMm));
+        preview.current?.setDimensions(value);
+    }
+
+    function focusDimension(axis: K52Axis) {
+        fitAxis.current = axis;
+        focusPart(axis === "sleeveMm" || axis === "bicepMm" ? 3 : 0);
     }
 
     return (
@@ -332,7 +344,7 @@ export default function PatternWorkspace({ active, onClose, sizePreview }: Props
                     {sizePreview ? <div className={styles.viewPicker} role="group" aria-label="Режим работы с лекалами">
                         <button type="button" aria-pressed={sizeMode} onClick={() => {
                             setPanel(null);
-                            if (!sizeMode) focusPart(0);
+                            if (!sizeMode) focusDimension(fitAxis.current);
                             setSizeMode(true);
                         }}>Размеры</button>
                         <button type="button" aria-pressed={!sizeMode} onClick={() => {
@@ -350,12 +362,18 @@ export default function PatternWorkspace({ active, onClose, sizePreview }: Props
                 </div>}
                 {ready && <button type="button" className={styles.resetCamera} title="Сбросить ракурс 3D"
                     aria-label="Сбросить ракурс 3D" onClick={resetCamera}><RotateCcw size={17} /></button>}
-                {sizeMode && <span className={styles.basePreviewLabel}>3D-предпросмотр К52</span>}
+                {(sizeMode || qaBicepActive || qaHemActive) && <span className={styles.basePreviewLabel}>{qaHemActive ?
+                    (qaBicepActive ? "3D без изменения ширины рукава и низа QA" : "3D без изменения ширины низа QA") :
+                    qaBicepActive ? "3D без изменения ширины рукава QA" : "3D-предпросмотр К52"}</span>}
             </section>
 
             <PatternDivider preview={previewPane} />
 
-            {sizePreview && <K52SizePanel visible={sizeMode} active={active && sizeMode} onLengthChange={changeBodyLength} />}
+            {sizePreview && <K52SizePanel visible={sizeMode} active={active && sizeMode}
+                onDimensionsChange={changeDimensions} onAxisChange={focusDimension}
+                onSaveSample={onSaveSample} savingSample={savingSample} lockDimensions={lockDimensions}
+                initialDimensions={initialDimensions} hasPreviewPrint={frame.layers.length > 0} scratchScope={scratchScope}
+                allowQaPrint={allowQaPrint} initialQaPrint={Boolean(initialK52?.fixturePrint)} allowQaPng={allowQaPng} initialQaPng={initialK52?.qaPng} />}
             <section id={sizeMode ? undefined : "k52-pattern-editor"} className={styles.panel} hidden={sizeMode} aria-label="Редактор лекал">
                 <div className={styles.panelHeader}>
                     {mode !== "all" && <button type="button" className={styles.iconButton}

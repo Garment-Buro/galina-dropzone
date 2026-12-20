@@ -16,6 +16,7 @@ import { CustomerSignIn } from "@/components/customer/sign-in";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
 import { addToCart, getCart } from "@/lib/cart";
+import { readCatalogBuyerDraft, writeCatalogBuyerDraft } from "@/lib/catalog-buyer-draft";
 import { getModel } from "@/lib/catalog";
 import {
   garmentColors, letteringLimit, orderQuantityLimit, routes,
@@ -85,6 +86,11 @@ export function ProductDetail({ product, batch, tracking, focusInscription, save
   ), [authored, model, product.color]);
   const isAtelier = product.modelId === "atelier-collaba";
   const shareHomeInscription = isAtelier && product.source === "catalog";
+  // A deliberately opened inscription editor and an account wardrobe revision keep their own source of truth.
+  const buyerDraftKey = shareHomeInscription && !savedId && !focusInscription && !product.constructorDesignId
+    ? "dropzone:catalog-fit-draft:v1:" + product.slug : null;
+  const [buyerDraftReady,setBuyerDraftReady] = useState(!buyerDraftKey);
+  const [buyerDraftChanged,setBuyerDraftChanged] = useState(false);
   const [sessionInscription, setSessionInscription] = useSessionInscription();
   const [size, setSize] = useState<Size>(() => {
     const initial=product.defaultSize ?? (product.sizes.includes("M") ? "M" : product.sizes[0]);
@@ -163,7 +169,7 @@ export function ProductDetail({ product, batch, tracking, focusInscription, save
   const selection = currentSelection();
   const wardrobe = useProductWardrobe(product, selection, savedId, restore, setError);
   const { restoring, restoreError, restoreNeedsLogin } = wardrobe;
-  const editingLocked = restoring || wardrobe.busy || Boolean(restoreError) || adding || navigating;
+  const editingLocked = !buyerDraftReady || restoring || wardrobe.busy || Boolean(restoreError) || adding || navigating;
   const previewPending = Boolean(product.constructorDesignId && (preview.busy || preview.error || !preview.image));
   const buyDisabled = editingLocked || !quantityLimit || previewPending;
 
@@ -187,7 +193,28 @@ export function ProductDetail({ product, batch, tracking, focusInscription, save
     if (focusInscription) input.current?.focus({ preventScroll: true });
   }, [focusInscription]);
 
+  useEffect(() => {
+    if (!buyerDraftKey) return;
+    const saved=readCatalogBuyerDraft(buyerDraftKey,product,colors.map(option=>option.id));
+    if (saved) {
+      setSize(saved.size);
+      setColor(saved.color);
+      setFit(saved.fit ?? startingFit(product,saved.size));
+      setDraft(saved.lettering.map((layer,id)=>({...layer,id})));
+      nextLayer.current=Math.max(1,saved.lettering.length);
+      setBuyerDraftChanged(true);
+    }
+    setBuyerDraftReady(true);
+  }, [buyerDraftKey,product,colors]);
+
+  useEffect(() => {
+    if (buyerDraftKey && buyerDraftReady && buyerDraftChanged) {
+      writeCatalogBuyerDraft(buyerDraftKey,{size,color,fit,lettering:orderedLettering(layers)});
+    }
+  }, [buyerDraftKey,buyerDraftReady,buyerDraftChanged,size,color,fit,layers]);
+
   function saveLayers(next: DraftLettering[]) {
+    if (buyerDraftKey) setBuyerDraftChanged(true);
     setDraft(next);
     const firstText = next[0]?.text ?? "";
     if (shareHomeInscription && firstText !== sessionInscription) setSessionInscription(firstText);
@@ -274,6 +301,7 @@ export function ProductDetail({ product, batch, tracking, focusInscription, save
   }
 
   function saveFit(size: Size, color: GarmentColor, fit?: PurchaseFit) {
+    if (buyerDraftKey) setBuyerDraftChanged(true);
     setSize(size);
     setColor(color);
     setFit(fit);

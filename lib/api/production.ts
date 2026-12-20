@@ -1,4 +1,5 @@
 import { request, requestJson, requestReadJson } from './http';
+import type { QaCutView, QaPackageBinding, QaReviewDecision } from '@/lib/production/qa-cut-types';
 import type {
     AdminEmployeeCodeResponse,
     AdminEmployeeWrite,
@@ -14,6 +15,14 @@ const json = (method: string, body: unknown): RequestInit => ({
     body: JSON.stringify(body),
 });
 export const productionApi = {
+    qaCut: (token:string,projectId:number,unitId:number,body?:QaPackageBinding&{checksConfirmed:true;reviewId:string},key?:string) =>
+        requestJson<QaCutView>(`/production/projects/${projectId}/qa-cut/${unitId}?station=cut`,body ? {
+            ...json('POST',body), headers:{ ...headers(token),'Content-Type':'application/json','Idempotency-Key':key ?? '' },cache:'no-store',
+        } : { headers:headers(token),cache:'no-store' }),
+    qaK52Review: (token:string,projectId:number,unitId:number,body?:(QaPackageBinding&({decision:Extract<QaReviewDecision,"approve">;checked:true}|{decision:Extract<QaReviewDecision,"return">;reason:string})),key?:string) =>
+        requestJson<QaCutView>(`/production/projects/${projectId}/qa-k52-review/${unitId}?station=tech`,body ? {
+            ...json('POST',body), headers:{ ...headers(token),'Content-Type':'application/json','Idempotency-Key':key ?? '' },cache:'no-store',
+        } : { headers:headers(token),cache:'no-store' }),
     resolveOrder: (token: string, id: number) =>
         requestJson<{ project_id: number }>(
             `/production/orders/${id}/project`,

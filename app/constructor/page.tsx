@@ -3,7 +3,8 @@ import { redirect } from "next/navigation";
 import { PartnerConstructorPage } from "@/components/gb-constructor/PartnerConstructorPage";
 import { constructorCatalog } from "@/lib/gb-constructor/catalog";
 import { routes } from "@/lib/contracts";
-import { k52PreviewPort } from "@/lib/server/k52-preview";
+import { k52PreviewPort, k52TestOrdersAvailable } from "@/lib/server/k52-preview";
+import { qaCutEnabled,qaPngEnabled } from "@/lib/server/production/qa-cut";
 
 export const metadata: Metadata = { title: "Конструктор" };
 
@@ -30,6 +31,9 @@ export default async function ConstructorPage({
       itemId={itemId}
       focusInscription={focus === "inscription"}
       resumeDraft={resumeDraft}
+      k52OrderEnabled={k52TestOrdersAvailable()}
+      k52QaPrintEnabled={qaCutEnabled()}
+      k52QaPngEnabled={partner && qaPngEnabled()}
       k52Preview={k52PreviewPort() ? (preview === "k52" ? "open" : "available") : undefined}
     />
   );

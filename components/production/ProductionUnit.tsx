@@ -19,6 +19,7 @@ import { SpecificationForm } from './SpecificationForm';
 import { OrderEvidence } from './OrderEvidence';
 import { UnitHandoff } from './UnitHandoff';
 import { ProductionCuttingBrief } from './ProductionCuttingBrief';
+import { QaCutPackage } from './QaCutPackage';
 import styles from './ProductionTerminal.module.css';
 import type { PrintTarget } from './PrintSheet';
 
@@ -97,6 +98,8 @@ export function ProductionUnit({
             </div>
             {station !== 'tech' && <OrderEvidence unit={unit} />}
             {station === 'cut' && <ProductionCuttingBrief unit={unit} />}
+            {(station === 'cut' || station === 'tech') && project.qa_cut_enabled && Boolean(unit.source.customization?.k52) &&
+                <QaCutPackage key={station + ':' + unit.id} projectId={project.project_id} unitId={unit.id} station={station} />}
             {project.flow_version === 2 && (
                 <UnitHandoff
                     unit={unit}

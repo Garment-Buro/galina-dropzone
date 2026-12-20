@@ -61,7 +61,7 @@ test("СДЭК и ЮKassa · расчёт, подтверждение, свер�
         if (lostPaymentResponse) { lostPaymentResponse = false; return req.socket.destroy(); }
       }
       const payment = paymentRequests.get(req.method === "POST" ? byKey.get(key)! : path.split("/").at(-1)!)!;
-      return send({ ...payment, test: true, paid: phase === "succeeded", status: phase,
+      return send({ ...payment, test: true, paid: phase === "succeeded" || phase === "waiting_for_capture", status: phase,
         ...(fakeAmount && { amount: { value: "1.00", currency: "RUB" } }),
         ...(phase === "pending" && { confirmation: { confirmation_url: "https://example.test/confirm" } }) });
     }
@@ -233,6 +233,34 @@ test("СДЭК и ЮKassa · расчёт, подтверждение, свер�
     await act({ action: "cancel", operationId, amount: late.total });
     expect(calls.filter(c => c.path === "/refunds")).toHaveLength(2);
     await expect(recheckDelivery(checkout, lines)).rejects.toThrow(/условия доставки/);
+    // Existing direct-capture product is intentionally not a two-stage workflow.
+    // The local provider mimics a hold even if paid=true appears in its envelope.
+    const holdQuote=await calculateDelivery(target,lines);
+    const held=create({...checkout,quoteId:holdQuote.id,payment:"card"});
+    phase="pending";
+    const pending=await startPayment(held.id,owner);
+    const providerId=pending.payment.providerId!;
+    const heldSignal=(event:string)=>payments(new NextRequest(origin+"/api/payments/webhook", {
+      method:"POST",body:JSON.stringify({event,object:{id:providerId,paid:true}}),
+    }),{params:Promise.resolve({action:"webhook"})});
+    const cardRequest=calls.find(entry=>entry.path==="/payments" &&
+        (entry.body.metadata as {order_id?:string}|undefined)?.order_id===held.id);
+    expect(cardRequest?.body).toMatchObject({capture:true,payment_method_data:{type:"bank_card"}});
+    expect((await heldSignal("payment.succeeded")).status).toBe(200);
+    expect(getCustomerOrder(held.id,owner)).toMatchObject({status:"pending",fulfillment:{stage:"awaiting_payment"}});
+    phase="waiting_for_capture";
+    expect((await heldSignal("payment.waiting_for_capture")).status).toBe(200);
+    expect(paymentInfo(held.id).status).toBe("attention");
+    expect(getCustomerOrder(held.id,owner)).toMatchObject({status:"pending",fulfillment:{stage:"awaiting_payment"}});
+    expect(database().prepare("SELECT 1 FROM work_projects WHERE order_id=?").get(held.id)).toBeUndefined();
+    const beforeWake=calls.filter(entry=>entry.path==="/payments/"+providerId).length;
+    expect((await heldSignal("payment.succeeded")).status).toBe(200);
+    expect(calls.filter(entry=>entry.path==="/payments/"+providerId)).toHaveLength(beforeWake);
+    expect(paymentInfo(held.id).status).toBe("attention");
+    phase="canceled";
+    expect((await refreshPayment(held.id)).status).toBe("cancelled");
+    expect(getCustomerOrder(held.id,owner).status).toBe("pending");
+    expect(database().prepare("SELECT 1 FROM work_projects WHERE order_id=?").get(held.id)).toBeUndefined();
     database().prepare("UPDATE checkout_quotes SET expires_at=1").run();
     expect(() => create()).toThrow(/тариф/);
   } finally {

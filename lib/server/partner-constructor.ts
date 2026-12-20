@@ -11,6 +11,10 @@ import type { ConstructorItem, ConstructorSave, SavedConstructor } from "@/lib/g
 import { getProductImageList } from "@/lib/gb-constructor/utils/constructor";
 import { database, transaction } from "./db";
 import { RequestError } from "./errors";
+import { prepareK52Pattern } from "./k52-preview";
+import { qaCutEnabled,qaPngEnabled } from "./production/qa-cut";
+import { prepareQaBackPrint,prepareQaPngBackPrint,storeQaBackPrint } from "./k52-qa-back-print";
+import { storeQaBicep2d } from "./k52-qa-bicep-2d";
 
 export function buyerColor(hex: string | null): GarmentColor {
     return /^#(?:f|e)/i.test(hex ?? "") ? "milk" : "black";
@@ -59,13 +63,25 @@ export async function savePartnerConstructor(partner: PartnerProfile, input: Con
     const id = input.itemId ?? requestId;
 
     function existingResult() {
-        const row = database().prepare("SELECT item_id FROM partner_constructor_designs WHERE id = ?")
-            .get(requestId) as { item_id: string } | undefined;
+        const row = database().prepare("SELECT item_id, document FROM partner_constructor_designs WHERE id = ?")
+            .get(requestId) as { item_id: string; document: string } | undefined;
         if (!row) return null;
         const { slug, name, status } = readOwnedItem(owner, row.item_id);
+        const previous = (JSON.parse(row.document) as ConstructorSave["draft"]).customization.k52;
+        const submitted = draft.customization.k52;
+        if ((previous || submitted) && (!previous || !submitted || previous.calculationId !== submitted.calculationId ||
+            previous.dimensions.lengthMm !== submitted.dimensions.lengthMm ||
+            previous.dimensions.widthMm !== submitted.dimensions.widthMm ||
+            previous.dimensions.sleeveMm !== submitted.dimensions.sleeveMm ||
+            (previous.dimensions.bicepMm ?? 0) !== (submitted.dimensions.bicepMm ?? 0) ||
+            (previous.dimensions.hemMm ?? 0) !== (submitted.dimensions.hemMm ?? 0) || previous.fixturePrint !== submitted.fixturePrint ||
+            JSON.stringify(previous.qaPng ?? null)!==JSON.stringify(submitted.qaPng ?? null))) {
+            throw new RequestError("Эта попытка сохранения относится к другому расчёту K52.",409);
+        }
         return { item: { id: row.item_id, slug, name, status }, revision: requestId };
     }
 
+    if (draft.customization.k52?.qaPng && !qaPngEnabled()) throw new RequestError("Пробный PNG доступен только на учебном стенде.",409);
     const replay = existingResult();
     if (replay) return replay;
     const existing = input.itemId && readOwnedItem(owner, input.itemId);
@@ -76,6 +92,16 @@ export async function savePartnerConstructor(partner: PartnerProfile, input: Con
     const product = constructorProduct(productId);
     if (!product) throw new RequestError("Модель недоступна.");
     const customization = draft.customization;
+    if (customization.k52 && (productId !== 6 || customization.decorations.length)) {
+        throw new RequestError("Проверочный образец размеров доступен для К52 без декора.", 422);
+    }
+    if (customization.k52?.fixturePrint && !qaCutEnabled()) throw new RequestError("Пробный принт доступен только на учебном стенде.",409);
+    if (customization.k52?.dimensions.bicepMm && !qaCutEnabled()) throw new RequestError("Пробная ширина рукава доступна только на учебном стенде.",409);
+    if (customization.k52?.dimensions.hemMm && !qaCutEnabled()) throw new RequestError("Пробная ширина низа доступна только на учебном стенде.",409);
+    const k52Pattern = customization.k52 ? await prepareK52Pattern(customization.k52) : null;
+    const qaPrint = k52Pattern && (customization.k52?.qaPng
+        ? await prepareQaPngBackPrint(k52Pattern.bytes,requestId,k52Pattern.calculationId,customization.k52.qaPng,owner)
+        : customization.k52?.fixturePrint ? prepareQaBackPrint(k52Pattern.bytes,requestId,k52Pattern.calculationId) : null);
     const size = customization.selectedSize;
     const selection = { size, color: customization.selectedColor };
     const variant = constructorVariant(product, selection);
@@ -159,6 +185,12 @@ export async function savePartnerConstructor(partner: PartnerProfile, input: Con
             (id, item_id, product_id, document, price, size, color, status, current, front, back)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`)
             .run(requestId, id, productId, JSON.stringify(draft), quote.totalPrice, size, color, status, previews.front, previews.back);
+        if (k52Pattern) {
+            db.prepare("INSERT INTO constructor_k52_patterns(revision,calculation_id,filename,bytes) VALUES(?,?,?,?)")
+                .run(requestId, k52Pattern.calculationId, k52Pattern.filename, k52Pattern.bytes);
+            if (qaPrint) storeQaBackPrint(db,qaPrint);
+            if (k52Pattern.qa2d) storeQaBicep2d(db,requestId,k52Pattern.calculationId,k52Pattern.qa2d);
+        }
         return { item: { id, slug, status, name }, revision: requestId };
     });
 }

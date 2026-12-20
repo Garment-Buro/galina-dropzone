@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { ConstructorDraftState } from "./types";
+import { k52SelectionSchema } from "./k52-dimensions";
 
 export const maxDesignBytes = 5_000_000;
 const identifier = z.string().regex(/^[A-Za-z0-9_-]{1,100}$/);
@@ -66,6 +67,7 @@ export const constructorDraftSchema = z.object({
         decorations: z.array(decoration).max(100).refine(items => new Set(items.map(item => item.uid)).size === items.length),
         totalPrice: z.number().min(0).max(1000000),
         comment: z.string().max(300).optional(),
+        k52: k52SelectionSchema.optional(),
     }),
 }) satisfies z.ZodType<ConstructorDraftState>;
 

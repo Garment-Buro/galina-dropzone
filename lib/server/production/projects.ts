@@ -6,6 +6,7 @@ import { database } from "../db";
 import { RequestError } from "../errors";
 import type { Job } from "../unit-spec";
 import { productionReferences } from "./assortment";
+import { qaCutEnabled } from "./qa-cut";
 import type { Staff } from "./auth";
 
 export const extraFileBase = 1_000_000;
@@ -79,6 +80,7 @@ function details(row:Piece,index:number,isDemo:boolean):Unit {
     quality_checks:["Проверены размер и посадка","Проверены швы, нанесения и комплектность"],
   };
   const blockers:string[]=[];
+  if (job.k52) blockers.push("К52: тестовые лекала, не для раскроя. Выпуск в цех запрещён.");
   if (!isDemo) {
     if (!spec.tech_card_revision_id) blockers.push("Назначьте опубликованную техкарту модели.");
     if (!spec.pattern_file_ids.length || spec.pattern_file_ids.some(id=>id>=extraFileBase ||
@@ -106,6 +108,12 @@ function details(row:Piece,index:number,isDemo:boolean):Unit {
       back_width_cm:job.widthCm,garment_length_cm:job.garmentLengthCm,sleeve_variant:job.sleeveMode ?? "standard",has_dtf:Boolean(row.requires_dtf)}};
 }
 
+export function assertNoExperimentalK52Fulfillment(orderId:string) {
+  const experimental=database().prepare(`SELECT 1 FROM production_units u JOIN order_items i ON i.id=u.line_id
+    WHERE i.order_id=? AND json_type(u.specification,'$.k52')='object' LIMIT 1`).get(orderId);
+  if (experimental) throw new RequestError("Образец K52 тестовый: выпуск, раскрой и отгрузка запрещены.",409);
+}
+
 export function project(id:number,staff:Staff,station?:Station):Project {
   const work=findWork(id);
   const rows=pieces(work.order_id);
@@ -116,7 +124,7 @@ export function project(id:number,staff:Staff,station?:Station):Project {
   const held=Boolean(checkoutStore().prepare(`SELECT 1 FROM orders o WHERE o.id=? AND
     (SELECT COALESCE(sum(r.amount),0) FROM checkout_refunds r WHERE r.order_id=o.id AND r.status IN ('pending','succeeded'))>=o.total`).get(work.order_id));
   const inactive = held || ["cancelled","delivered","shipped"].includes(work.stage ?? "") || work.state==="archived";
-  return {...head,order_status:held ? "on_hold" : inactive ? work.stage ?? "archived" : "processing",payment_status:"paid",
+  return {...head,qa_cut_enabled:(station==="cut" || station==="tech") && head.is_demo && qaCutEnabled() && work.state==="inbox",order_status:held ? "on_hold" : inactive ? work.stage ?? "archived" : "processing",payment_status:"paid",
     project_status:inactive ? "on_hold" : "in_production",tracking_number:canShip?work.tracking_number:null,
     tech_approved_at:work.tech,dtf_approved_at:work.dtf,units:rows.map((row,i)=>details(row,i,Boolean(head.is_demo))),
     delivery:canShip && checkout ? {recipient:checkout.recipient.name,phone:checkout.recipient.phone,city:checkout.city?.city ?? "",

@@ -1,5 +1,7 @@
 "use client";
 
+import { writeK52Scratch } from "@/lib/gb-constructor/k52-dimensions";
+
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useConstructorPageEnvironment } from "./useConstructorPageEnvironment";
 import { useConstructorProduct } from "./useConstructorProduct";
@@ -7,6 +9,7 @@ import { useConstructorDerivedState } from "./useConstructorDerivedState";
 import { useConstructorPointerSession } from "./useConstructorPointerSession";
 import { useConstructorExit } from "@/components/commerce/use-constructor-exit";
 import { routes } from "@/lib/contracts";
+import type { K52Selection } from "@/lib/gb-constructor/k52-dimensions";
 import { constructorProduct } from "@/lib/gb-constructor/catalog";
 import { discardGuestConstructor, stageGuestConstructor } from "@/lib/gb-constructor/guest";
 import { constructorSaveSchema, type ConstructorSave, type SavedConstructor } from "@/lib/gb-constructor/snapshot";
@@ -432,17 +435,22 @@ export const useConstructorPageController = ({ restored, guestDraft, guest: init
             decorationPrices,
         });
 
+    const pendingK52Scratch=useRef<string | undefined>(undefined);
+
     const persistDraft = async (input: ConstructorSave) => {
         if (savePending.current) return;
         savePending.current = true;
         setSaving(true);
         setSaveNotice(null);
+        const scratchKey=input.draft.customization.k52 ? pendingK52Scratch.current : undefined;
         try {
             const result = await saveConstructor(input);
             setItem(result.item);
             setRevision(result.revision);
             setSaveNotice("Черновик сохранён.");
             discardGuestConstructor(input.requestId);
+            if(scratchKey) writeK52Scratch(scratchKey,undefined);
+            pendingK52Scratch.current=undefined;
             setIsInstructionMounted(false);
             pendingRequest.current = null;
             leave(routes.partnerItem(result.item.id));
@@ -454,7 +462,7 @@ export const useConstructorPageController = ({ restored, guestDraft, guest: init
         }
     };
 
-    const handleSaveDraft = async () => {
+    const handleSaveDraft = async (k52?: K52Selection, scratchKey?:string) => {
         if (!selectedModel || !product || !selectionAvailable || savePending.current || loginDraft) return;
         const customization = getConstructorCustomization();
         if (!customization) return;
@@ -464,7 +472,7 @@ export const useConstructorPageController = ({ restored, guestDraft, guest: init
             productId: product.id,
             name: item?.name ?? guestDraft?.name ?? product.title,
             status: "draft",
-            draft: { activeView: modelView, canvasPixelSize: geometry.canvasPixelSize, modelBounds, customization },
+            draft: { activeView: modelView, canvasPixelSize: geometry.canvasPixelSize, modelBounds, customization: { ...customization, k52: k52 ?? initialDraft?.customization.k52 } },
         };
         const fingerprint = JSON.stringify(payload);
         if (pendingRequest.current?.fingerprint !== fingerprint) {
@@ -476,6 +484,7 @@ export const useConstructorPageController = ({ restored, guestDraft, guest: init
             return;
         }
 
+        pendingK52Scratch.current=k52 ? scratchKey : undefined;
         setIsExitPopupOpen(false);
         if (!guest) {
             await persistDraft(parsed.data);
@@ -535,6 +544,8 @@ export const useConstructorPageController = ({ restored, guestDraft, guest: init
         pixelsPerCm: geometry.pixelsPerCm,
         toHome,
         guest,
+        initialK52: initialDraft?.customization.k52,
+        hasExistingDraft:Boolean(initialDraft || item),
         signInOpen: loginDraft !== null,
         dismissSignIn: () => setLoginDraft(null),
         finishSignIn,

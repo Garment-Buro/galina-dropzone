@@ -150,6 +150,7 @@ export interface QueueItem {
     is_demo?: boolean;
     stage_counts?: Partial<Record<Station | 'waiting_dtf', number>>;
     flow_version?: number;
+    qa_cut_enabled?: boolean;
     public_token?: string | null;
     dtf_pending?: number;
     dtf_overdue?: number;
