@@ -248,18 +248,25 @@ async function touchDrag(page, x, y, dx, dy) {
     } finally { await touch.detach(); }
 }
 
-async function blueInkCenter(model) {
-    const pixels = await require("sharp")(await model.screenshot()).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+async function blueInkPosition(canvas) {
+    const pixels = await require("sharp")(await canvas.screenshot()).removeAlpha().raw().toBuffer({ resolveWithObject: true });
     let columns = 0;
+    let rows = 0;
     let matches = 0;
     for (let i = 0; i < pixels.data.length; i += 3) {
         const [red, green, blue] = pixels.data.subarray(i, i + 3);
         if (blue > 72 && blue > red * 1.5 && blue > green * 1.5) {
-            columns += (i / 3) % pixels.info.width;
+            const index = i / 3;
+            columns += index % pixels.info.width;
+            rows += Math.floor(index / pixels.info.width);
             matches++;
         }
     }
-    return matches > 80 ? columns / matches : -1;
+    return matches > 80 ? { x: columns / matches, y: rows / matches, ...pixels.info } : undefined;
+}
+
+async function blueInkCenter(canvas) {
+    return (await blueInkPosition(canvas))?.x ?? -1;
 }
 
 async function openPrints(page) {
@@ -281,8 +288,31 @@ async function checkMobileEditor(editor, expect, home, ownedPng) {
     await pane.getByRole("button", { name: /Выбрать деталь/ }).click();
     await editor.getByRole("button", { name: "Спинка", exact: true }).click();
     await expect(pane.getByRole("heading", { name: "Спинка" })).toBeVisible();
-    await pane.getByRole("button", { name: "Добавить принт" }).click();
-    await editor.getByRole("button", { name: "Текст", exact: true }).click();
+    const heightBeforeUpload = await board.evaluate(node => node.clientHeight);
+    const graphic = await require("sharp")({ create: { width: 240, height: 160, channels: 4, background: "#203ddb" } }).png().toBuffer();
+    const [chooser] = await Promise.all([
+        editor.waitForEvent("filechooser"),
+        pane.getByRole("button", { name: "Загрузить принт", exact: true }).click(),
+    ]);
+    await chooser.setFiles({ name: "synthetic-preview.png", mimeType: "image/png", buffer: graphic });
+    const canvas = model.getByLabel(/^3D-модель худи К52\./);
+    await expect.poll(() => blueInkCenter(canvas)).toBeGreaterThan(0);
+    await expect.poll(() => blueInkCenter(board)).toBeGreaterThan(0);
+    await expect.poll(() => board.evaluate(node => node.clientHeight)).toBe(heightBeforeUpload);
+    const before = await blueInkPosition(board);
+    const beforeModel = await blueInkCenter(canvas);
+    const bounds = await board.boundingBox();
+    assert(before && bounds, "The uploaded print should have a touchable area on the 2D board.");
+    await touchDrag(editor, bounds.x + before.x * bounds.width / before.width,
+        bounds.y + before.y * bounds.height / before.height, 14, 0);
+    await expect.poll(() => blueInkCenter(board)).toBeGreaterThan(before.x + 5);
+    await expect.poll(() => blueInkCenter(canvas)).toBeGreaterThan(beforeModel + 3);
+    await pane.getByRole("button", { name: "Отменить действие" }).click();
+    await expect.poll(async () => Math.abs(await blueInkCenter(board) - before.x)).toBeLessThan(3);
+    await pane.getByRole("button", { name: "Параметры принта" }).click();
+    await editor.getByRole("button", { name: "Удалить принт" }).click();
+    await pane.getByRole("button", { name: "Ещё", exact: true }).click();
+    await editor.getByRole("button", { name: "Добавить текст", exact: true }).click();
     await pane.getByLabel("Текст принта").fill("K52");
     await pane.getByRole("button", { name: "Применить" }).click();
     await expect(editor.getByLabel("Ширина, см", { exact: true })).toBeHidden();
@@ -319,7 +349,7 @@ async function checkMobileEditor(editor, expect, home, ownedPng) {
     await expect(width).toHaveValue("20");
     await editor.getByRole("button", { name: "Удалить принт" }).click();
     await fit.click();
-    console.log("PASS | mobile split, collapsible preview tools, contextual print sizes and retained layer");
+    console.log("PASS | direct file chooser, stable 2D space, touch drag and undo in 2D and 3D, mobile split and contextual tools");
 }
 
 async function launch() {

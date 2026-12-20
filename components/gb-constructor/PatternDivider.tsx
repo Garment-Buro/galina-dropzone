@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState, type RefObject } from "react";
+import { GripHorizontal } from "lucide-react";
 import { clamp } from "@/lib/gb-constructor/pattern-renderer/layout";
 import styles from "./PatternWorkspace.module.css";
 
 export default function PatternDivider({ preview }: { preview: RefObject<HTMLElement | null> }) {
     const handle = useRef<HTMLDivElement>(null);
     const drag = useRef<{ id: number; y: number; height: number; previous: string } | null>(null);
-    const [value, setValue] = useState(50);
+    const [value, setValue] = useState(44);
 
     useEffect(() => {
         const node = preview.current;
@@ -22,7 +23,7 @@ export default function PatternDivider({ preview }: { preview: RefObject<HTMLEle
     }, [preview]);
 
     function resize(height: number) {
-        const workspace = handle.current?.parentElement;
+        const workspace = preview.current?.parentElement;
         if (!workspace) return;
         const css = getComputedStyle(workspace);
         const available = workspace.clientHeight - parseFloat(css.paddingTop) - parseFloat(css.paddingBottom);
@@ -40,7 +41,7 @@ export default function PatternDivider({ preview }: { preview: RefObject<HTMLEle
             event.currentTarget.setPointerCapture(event.pointerId);
             drag.current = {
                 id: event.pointerId, y: event.clientY, height: preview.current.clientHeight,
-                previous: event.currentTarget.parentElement?.style.getPropertyValue("--pattern-preview") || "",
+                previous: preview.current.parentElement?.style.getPropertyValue("--pattern-preview") || "",
             };
         }}
         onPointerMove={(event) => {
@@ -51,11 +52,11 @@ export default function PatternDivider({ preview }: { preview: RefObject<HTMLEle
         onPointerCancel={(event) => {
             const start = drag.current;
             if (start?.id !== event.pointerId) return;
-            event.currentTarget.parentElement?.style.setProperty("--pattern-preview", start.previous);
+            preview.current?.parentElement?.style.setProperty("--pattern-preview", start.previous);
             drag.current = null;
         }}
         onLostPointerCapture={(event) => { if (drag.current?.id === event.pointerId) drag.current = null; }}
-        onDoubleClick={(event) => event.currentTarget.parentElement?.style.removeProperty("--pattern-preview")}
+        onDoubleClick={() => preview.current?.parentElement?.style.removeProperty("--pattern-preview")}
         onKeyDown={(event) => {
             const height = preview.current?.clientHeight ?? 0;
             const step = event.shiftKey ? 60 : 20;
@@ -67,6 +68,6 @@ export default function PatternDivider({ preview }: { preview: RefObject<HTMLEle
             event.preventDefault();
             resize(target);
         }}>
-        <span aria-hidden="true" />
+        <GripHorizontal size={23} aria-hidden="true" />
     </div>;
 }

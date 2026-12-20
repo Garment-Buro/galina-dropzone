@@ -3,8 +3,8 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactElement, type ReactNode } from "react";
 import { Popover } from "@base-ui/react/popover";
 import {
-    ArrowDown, ArrowLeft, ArrowUp, Check, ChevronDown, ChevronUp, CopyPlus, ImagePlus, Layers3,
-    Plus, Redo2, RotateCcw, SlidersHorizontal, Trash2, Type, Undo2,
+    ArrowDown, ArrowLeft, ArrowUp, Check, ChevronDown, ChevronUp, CopyPlus, ImagePlus,
+    MoreHorizontal, Redo2, RotateCcw, SlidersHorizontal, Trash2, Type, Undo2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -23,8 +23,9 @@ import styles from "./PatternWorkspace.module.css";
 type Preview = Awaited<ReturnType<typeof createPreview>>;
 type Frame = { part: number; layers: Artwork[]; selected: string | null };
 type Props = { active: boolean; onClose: () => void; sizePreview?: "open" | "available"; onSaveSample?: (selection: K52Selection, scratchKey?:string) => Promise<void>; savingSample?: boolean; lockDimensions?: boolean; initialK52?: K52Selection; allowQaPrint?: boolean; allowQaPng?: boolean; scratchScope?: string };
-type PanelName = "part" | "add" | "layers" | "print";
-const initial: Frame = { part: 0, layers: [], selected: null };
+type PanelName = "part" | "tools" | "print";
+const frontPart = 1;
+const initial: Frame = { part: frontPart, layers: [], selected: null };
 const formatCm = (mm: number) => Number((mm / 10).toFixed(1));
 
 export default function PatternWorkspace({ active, onClose, sizePreview, onSaveSample, savingSample, lockDimensions, initialK52, allowQaPrint, allowQaPng, scratchScope }: Props) {
@@ -56,7 +57,7 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
     const [qaBicepActive,setQaBicepActive]=useState(Boolean(initialDimensions.bicepMm));
     const [qaHemActive,setQaHemActive]=useState(Boolean(initialDimensions.hemMm));
     const fitAxis = useRef<K52Axis>("lengthMm");
-    const cameraTarget = useRef<{ part: number } | { side: SeamSide; reveal: boolean }>({ part: 0 });
+    const cameraTarget = useRef<{ part: number } | { side: SeamSide; reveal: boolean }>({ part: frontPart });
     const current = useRef(frame);
     const qaArtwork = useRef<Artwork[]>([]);
     const history = useRef<{ past: Frame[]; future: Frame[] }>({ past: [], future: [] });
@@ -241,6 +242,10 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
         setPanel(null);
         setNotice("");
         if (seamExample) openSeam(seamSide);
+        else if (mode === "all") {
+            setMode("piece");
+            focusPart(part);
+        }
     }
 
     async function upload(file?: File) {
@@ -318,7 +323,7 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
     }
 
     function resetCamera() {
-        if (sizeMode) focusPart(fitAxis.current === "sleeveMm" || fitAxis.current === "bicepMm" ? 3 : 0);
+        if (sizeMode) focusDimension(fitAxis.current);
         else if (qaPrintMode) focusPart(0);
         else resetPrintCamera();
     }
@@ -341,8 +346,51 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
 
     function focusDimension(axis: K52Axis) {
         fitAxis.current = axis;
-        focusPart(axis === "sleeveMm" || axis === "bicepMm" ? 3 : 0);
+        focusPart(axis === "sleeveMm" || axis === "bicepMm" ? 3 : frontPart);
     }
+
+    const printSettings = selected && <EditorPopover {...panelControl("print")} title="Параметры принта" side="top" wide
+        trigger={<button type="button" className={styles.printSettings} aria-label="Параметры принта">
+            <SlidersHorizontal size={15} /> Параметры
+        </button>}>
+        <div className={styles.printSizeFields} key={`size-${selected.id}`}>
+            <NumberField label="Ширина, см" value={formatCm(selected.width)}
+                min={.1} max={120} onChange={(value) => setDimension("width", value)} />
+            <NumberField label="Высота, см" value={formatCm(selected.height)}
+                min={.1} max={120} onChange={(value) => setDimension("height", value)} />
+        </div>
+        <label className={styles.popupCheck}><input type="checkbox" checked={lockProportions}
+            onChange={(event) => setLockProportions(event.target.checked)} /> Сохранять пропорции</label>
+        <button type="button" disabled={frame.layers.length >= MAX_LAYERS} onClick={() => {
+            duplicate();
+            setPanel(null);
+        }}><CopyPlus size={17} /> Дублировать</button>
+        {frame.layers.length > 1 && <>
+            <button type="button" disabled={selected.id === layerList[0]?.id}
+                onClick={() => reorder(1)}><ArrowUp size={17} /> Поднять слой</button>
+            <button type="button" disabled={selected.id === layerList.at(-1)?.id}
+                onClick={() => reorder(-1)}><ArrowDown size={17} /> Опустить слой</button>
+        </>}
+        {selected.text !== undefined && <button type="button" onClick={() => editText(selected.text)}>
+            <Type size={17} /> Изменить текст
+        </button>}
+        <div className={styles.fields} key={`placement-${selected.id}`}>
+            <NumberField label="Угол, °" value={selected.angle} min={-180} max={180}
+                onChange={(angle) => adjust({ angle })} />
+            {selectedPiece && <>
+                <NumberField label="X, см" value={formatCm(selected.x)} min={-40}
+                    max={formatCm(selectedPiece.size[0]) + 40} onChange={(value) => adjust({ x: value * 10 })} />
+                <NumberField label="Y, см" value={formatCm(selected.y)} min={-40}
+                    max={formatCm(selectedPiece.size[1]) + 40} onChange={(value) => adjust({ y: value * 10 })} />
+            </>}
+        </div>
+        <label className={styles.popupCheck}><input type="checkbox" checked={snap}
+            onChange={(event) => setSnap(event.target.checked)} /> Привязка к сетке и центру</label>
+        <button type="button" className={styles.removeAction} onClick={() => {
+            remove();
+            setPanel(null);
+        }}><Trash2 size={17} /> Удалить принт</button>
+    </EditorPopover>;
 
     return (
         <main className={styles.workspace} hidden={!active} aria-label="Лекала" id="constructor-patterns"
@@ -378,14 +426,13 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
                 </div>}
                 {ready && <button type="button" className={styles.resetCamera} title="Сбросить ракурс 3D"
                     aria-label="Сбросить ракурс 3D" onClick={resetCamera}><RotateCcw size={17} /></button>}
-                {(sizeMode || qaBicepActive || qaHemActive) && <span className={styles.basePreviewLabel}>{qaHemActive ?
+                {(qaBicepActive || qaHemActive) && <span className={styles.basePreviewLabel}>{qaHemActive ?
                     (qaBicepActive ? "3D без изменения ширины рукава и низа QA" : "3D без изменения ширины низа QA") :
-                    qaBicepActive ? "3D без изменения ширины рукава QA" : "3D-предпросмотр К52"}</span>}
+                    "3D без изменения ширины рукава QA"}</span>}
             </section>
 
-            <PatternDivider preview={previewPane} />
-
             <div className={styles.dockBar} data-with-modes={Boolean(sizePreview) || undefined}>
+                <PatternDivider preview={previewPane} />
                 {sizePreview && <div className={styles.viewPicker} role="group" aria-label="Режим работы с лекалами">
                     <button type="button" aria-pressed={sizeMode} onClick={() => {
                         setPanel(null);
@@ -451,50 +498,6 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
                             preview.current?.revealSeam(revealSide ? null : seamSide);
                         }}>{revealSide ? "Показать рукав" : "Просветить рукав"}</button>
                     </div>}
-                    {selected && <div className={styles.selectedTools}>
-                        <EditorPopover {...panelControl("print")} title="Параметры принта" side="bottom" wide
-                            trigger={<button type="button" className={styles.printSettings}>
-                                <SlidersHorizontal size={15} /> Параметры принта
-                            </button>}>
-                            <div className={styles.printSizeFields} key={`size-${selected.id}`}>
-                                <NumberField label="Ширина, см" value={formatCm(selected.width)}
-                                    min={.1} max={120} onChange={(value) => setDimension("width", value)} />
-                                <NumberField label="Высота, см" value={formatCm(selected.height)}
-                                    min={.1} max={120} onChange={(value) => setDimension("height", value)} />
-                            </div>
-                            <label className={styles.popupCheck}><input type="checkbox" checked={lockProportions}
-                                onChange={(event) => setLockProportions(event.target.checked)} /> Сохранять пропорции</label>
-                            <button type="button" disabled={frame.layers.length >= MAX_LAYERS} onClick={() => {
-                                duplicate();
-                                setPanel(null);
-                            }}><CopyPlus size={17} /> Дублировать</button>
-                            {frame.layers.length > 1 && <>
-                                <button type="button" disabled={selected.id === layerList[0]?.id}
-                                    onClick={() => reorder(1)}><ArrowUp size={17} /> Поднять слой</button>
-                                <button type="button" disabled={selected.id === layerList.at(-1)?.id}
-                                    onClick={() => reorder(-1)}><ArrowDown size={17} /> Опустить слой</button>
-                            </>}
-                            {selected.text !== undefined && <button type="button" onClick={() => editText(selected.text)}>
-                                <Type size={17} /> Изменить текст
-                            </button>}
-                            <div className={styles.fields} key={`placement-${selected.id}`}>
-                                <NumberField label="Угол, °" value={selected.angle} min={-180} max={180}
-                                    onChange={(angle) => adjust({ angle })} />
-                                {selectedPiece && <>
-                                    <NumberField label="X, см" value={formatCm(selected.x)} min={-40}
-                                        max={formatCm(selectedPiece.size[0]) + 40} onChange={(value) => adjust({ x: value * 10 })} />
-                                    <NumberField label="Y, см" value={formatCm(selected.y)} min={-40}
-                                        max={formatCm(selectedPiece.size[1]) + 40} onChange={(value) => adjust({ y: value * 10 })} />
-                                </>}
-                            </div>
-                            <label className={styles.popupCheck}><input type="checkbox" checked={snap}
-                                onChange={(event) => setSnap(event.target.checked)} /> Привязка к сетке и центру</label>
-                            <button type="button" className={styles.removeAction} onClick={() => {
-                                remove();
-                                setPanel(null);
-                            }}><Trash2 size={17} /> Удалить принт</button>
-                        </EditorPopover>
-                    </div>}
                     <div className={styles.editArea}>
                         {layout && <PatternBoard
                             layout={layout} part={frame.part} mode={mode} side={seamSide}
@@ -518,7 +521,7 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
                 </div>
 
                 {notice && <p className={styles.notice} role="status">{notice}</p>}
-                <div className={styles.actions}>
+                <div className={styles.actions} data-seam={seamMode || undefined}>
                     <input type="file" ref={input} hidden accept="image/png,image/jpeg,image/webp" onChange={(event) => {
                         void upload(event.target.files?.[0]);
                         event.target.value = "";
@@ -531,29 +534,28 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
                         <Button type="button" variant={selected ? "outline" : "default"}
                             className={selected ? styles.secondaryAction : styles.primaryAction} disabled={!canAdd}
                             onClick={() => add(testImage(), "Полосы", undefined, true)}>Тестовый принт</Button>
+                        {printSettings}
                     </> : <>
-                        <EditorPopover {...panelControl("add")} title="Добавить принт" side="top" align="start"
-                            trigger={<Button type="button" className={styles.primaryAction} disabled={!canAdd} loading={uploading}>
-                                <Plus size={17} /> {frame.layers.length >= MAX_LAYERS ? "Лимит принтов" : "Добавить принт"}
-                            </Button>}>
-                            <button type="button" onClick={() => {
-                                setPanel(null);
-                                input.current?.click();
-                            }}><ImagePlus size={19} /> Изображение с устройства</button>
-                            <button type="button" onClick={() => editText()}><Type size={19} /> Текст</button>
-                        </EditorPopover>
-                        {canCheckSeam && <Button type="button" variant="outline" className={styles.secondaryAction}
-                            onClick={() => openSeam(seamSide)}>Проверить шов</Button>}
-                        {layerList.length > 0 && <EditorPopover {...panelControl("layers")} title="Слои" side="top"
-                            trigger={<button type="button" className={styles.layersButton} aria-label={"Слои, " + layerList.length}>
-                                <Layers3 size={16} /><span>Слои</span><small>{layerList.length}</small>
+                        <Button type="button" className={styles.primaryAction} disabled={!canAdd} loading={uploading} onClick={() => {
+                            setPanel(null);
+                            input.current?.click();
+                        }}><ImagePlus size={17} /> {frame.layers.length >= MAX_LAYERS ? "Лимит принтов" : "Загрузить принт"}</Button>
+                        {printSettings}
+                        <EditorPopover {...panelControl("tools")} title="Инструменты" side="top"
+                            trigger={<button type="button" className={styles.moreAction}>
+                                <MoreHorizontal size={17} /> Ещё
                             </button>}>
-                            {layerList.map((art) => <button className={styles.layerChoice} key={art.id} type="button"
-                                aria-pressed={art.id === frame.selected} onClick={() => selectLayer(art)}>
-                                <span><strong>{art.name}</strong><small>{parts[art.part].label}</small></span>
-                                {art.id === frame.selected && <Check size={16} />}
-                            </button>)}
-                        </EditorPopover>}
+                            <button type="button" disabled={!canAdd} onClick={() => editText()}><Type size={17} /> Добавить текст</button>
+                            {canCheckSeam && <button type="button" onClick={() => openSeam(seamSide)}>Проверить шов</button>}
+                            {layerList.length > 0 && <div className={styles.layerList} role="group" aria-label="Слои">
+                                <p>Слои</p>
+                                {layerList.map((art) => <button className={styles.layerChoice} key={art.id} type="button"
+                                    aria-pressed={art.id === frame.selected} onClick={() => selectLayer(art)}>
+                                    <span><strong>{art.name}</strong><small>{parts[art.part].label}</small></span>
+                                    {art.id === frame.selected && <Check size={16} />}
+                                </button>)}
+                            </div>}
+                        </EditorPopover>
                     </>}
                 </div>
             </section>

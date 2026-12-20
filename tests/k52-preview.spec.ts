@@ -277,7 +277,7 @@ test("К52 показывает актуальную раскладку и от�
 
     await page.getByRole("button", { name: "Принты", exact: true }).click();
     await expect(sizes).toBeHidden();
-    await expect(page.getByRole("button", { name: "Добавить принт", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Загрузить принт", exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Посадка", exact: true }).click();
     await expect(length).toHaveValue("-35");
     await sizes.getByRole("button", { name: "Сбросить" }).click();
