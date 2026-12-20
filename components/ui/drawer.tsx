@@ -121,6 +121,7 @@ export function DrawerBackdrop({
         className,
       )}
       data-slot="drawer-backdrop"
+      data-appearance={appearance}
       {...props}
     />
   );
