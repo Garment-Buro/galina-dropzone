@@ -1,7 +1,7 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState, type PointerEvent } from "react";
-import { ScanLine } from "lucide-react";
+import { useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
+import { Maximize, ScanLine, ZoomIn } from "lucide-react";
 import {
     artworkHandles, initialView, makeBoard, paintBoard, pieceAt,
     type Board, type Guides, type Mode, type Point, type SeamSide, type View,
@@ -20,6 +20,9 @@ type Props = {
     snap: boolean;
     onSelect(part: number, id: string | null): void;
     onPickPart(part: number): void;
+    onReset?(): void;
+    onEnlarge?(): void;
+    tools?: ReactNode;
     onDraft(layers: Artwork[]): void;
     onCommit(layer: Artwork): void;
 };
@@ -42,7 +45,6 @@ const arrows: Record<string, Point> = {
 
 function anchoredZoom(view: View, width: number, height: number, from: Point, to: Point, factor: number) {
     const zoom = clamp(view.zoom * factor, 1, 5);
-    if (zoom === 1) return initialView;
     const ratio = zoom / view.zoom;
     const centerX = width / 2;
     const centerY = height / 2 - 4;
@@ -118,14 +120,21 @@ export default function PatternBoard(props: Props) {
         };
     }, []);
 
+    useLayoutEffect(() => {
+        if (canvas.current?.offsetWidth || !pointers.current.size) return;
+        pointers.current.clear();
+        edit.current = draft.current = pan.current = guides.current = pinching.current = null;
+        props.onDraft(props.layers);
+    });
+
     function zoom(factor: number, anchor?: Point) {
         const node = canvas.current;
-        if (!node || edit.current) return;
+        if (!node || edit.current || pointers.current.size) return;
         const width = node.clientWidth;
         const height = node.clientHeight;
         const at = anchor ?? { x: width / 2, y: height / 2 };
         view.current = anchoredZoom(view.current, width, height, at, at, factor);
-        setZoomed(view.current.zoom > 1);
+        setZoomed(view.current.zoom > 1 || Math.abs(view.current.x) + Math.abs(view.current.y) > 0.1);
         draw();
     }
 
@@ -178,7 +187,11 @@ export default function PatternBoard(props: Props) {
 
         const art = props.layers.findLast((art) => {
             const slot = board.slots.find(({ piece }) => piece.index === art.part);
-            return slot && insideArtwork(art, point.x - slot.x, point.y - slot.y);
+            if (!slot) return false;
+            const dx = point.x - slot.x, dy = point.y - slot.y;
+            if (insideArtwork(art, dx, dy)) return true;
+            return event.pointerType === "touch" && pieceAt(board, point)?.piece.index === art.part &&
+                Math.hypot(dx - art.x, dy - art.y) * board.scale <= 10;
         });
         if (art) {
             props.onSelect(art.part, art.id);
@@ -197,7 +210,7 @@ export default function PatternBoard(props: Props) {
             const next = pinchPoints();
             view.current = anchoredZoom(view.current, event.currentTarget.clientWidth, event.currentTarget.clientHeight,
                 previousPinch.midpoint, next.midpoint, next.distance / previousPinch.distance);
-            setZoomed(view.current.zoom > 1);
+            setZoomed(view.current.zoom > 1 || Math.abs(view.current.x) + Math.abs(view.current.y) > 0.1);
             pinching.current = next;
             draw();
             return;
@@ -206,13 +219,14 @@ export default function PatternBoard(props: Props) {
         if (panning?.pointer === event.pointerId) {
             const shift = vector(screen, panning.point);
             panning.moved ||= Math.hypot(shift.x, shift.y) > 4;
-            if (view.current.zoom > 1) {
+            if (panning.moved) {
                 const { clientWidth, clientHeight } = event.currentTarget;
                 view.current = {
                     zoom: panning.startView.zoom,
                     x: clamp(panning.startView.x + shift.x, -clientWidth * view.current.zoom / 2, clientWidth * view.current.zoom / 2),
                     y: clamp(panning.startView.y + shift.y, -clientHeight * view.current.zoom / 2, clientHeight * view.current.zoom / 2),
                 };
+                setZoomed(true);
                 draw();
             }
             return;
@@ -222,7 +236,7 @@ export default function PatternBoard(props: Props) {
         const { art, board, handle } = start;
         const point = { x: (screen.x - board.x) / board.scale, y: (screen.y - board.y) / board.scale };
         const shift = vector(point, start.start);
-        if (!draft.current && Math.hypot(shift.x, shift.y) * board.scale < 2) return;
+        if (!draft.current && Math.hypot(shift.x, shift.y) * board.scale < (event.pointerType === "touch" ? 5 : 2)) return;
         const origin = board.slots.find(({ piece }) => piece.index === art.part)!;
         let next: Artwork;
         if (handle?.kind === "rotate") {
@@ -245,7 +259,10 @@ export default function PatternBoard(props: Props) {
             };
         } else {
             const center = { x: origin.x + art.x + shift.x, y: origin.y + art.y + shift.y };
-            const slot = pieceAt(board, center) ?? origin;
+            const hit = pieceAt(board, center);
+            // Do not lose the design when a finger crosses a gap between pieces.
+            if (props.paper && props.mode === "all" && !hit) return;
+            const slot = hit ?? origin;
             const relative = vector(center, slot);
             const [width, height] = slot.piece.size;
             const centerX = props.snap && Math.abs(relative.x - width / 2) * board.scale < 5;
@@ -266,7 +283,9 @@ export default function PatternBoard(props: Props) {
     function end(event: PointerEvent<HTMLCanvasElement>, save: boolean) {
         if (!pointers.current.delete(event.pointerId)) return;
         if (pinching.current) {
-            if (pointers.current.size === 0) pinching.current = null;
+            pinching.current = null;
+            const remaining = pointers.current.entries().next().value;
+            if (remaining) pan.current = { pointer: remaining[0], point: remaining[1], startView: view.current, part: undefined, moved: true };
             return;
         }
         if (edit.current?.pointer === event.pointerId) {
@@ -294,6 +313,8 @@ export default function PatternBoard(props: Props) {
         draw();
     }
 
+    const reset = zoomed || mode !== "all";
+    const zoomLabel = reset ? "Все лекала" : "Увеличить деталь";
     return <>
         <canvas ref={canvas} className={styles.board} tabIndex={0}
             aria-label="Раскладка лекал. Стрелки перемещают принт, плюс и минус меняют масштаб."
@@ -318,7 +339,13 @@ export default function PatternBoard(props: Props) {
                     y: clamp(selected.y + shift.y * mm, -400, h + 400),
                 });
             }} />
-        {zoomed && <button type="button" className={styles.fitBoard} aria-label="Вписать лекала"
+        {props.paper ? <div className={styles.boardTools} role="group" aria-label="Инструменты лекал">
+            {props.tools}
+            <button type="button" className={styles.boardZoom} aria-label={zoomLabel}
+            title={zoomLabel} onClick={() => {
+                if (reset) { fit(); props.onReset?.(); }
+                else props.onEnlarge?.();
+            }}>{reset ? <Maximize size={20} /> : <ZoomIn size={21} />}</button></div> : zoomed && <button type="button" className={styles.fitBoard} aria-label="Вписать лекала"
             title="Вписать лекала" onClick={fit}><ScanLine size={17} /></button>}
     </>;
 }

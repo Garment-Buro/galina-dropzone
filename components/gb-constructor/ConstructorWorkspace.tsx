@@ -15,7 +15,8 @@ import { SizeFitModal } from "@/components/gb-constructor/SizeFitModal";
 import { TextDecorationEditor } from "@/components/gb-constructor/TextDecorationEditor";
 import { CONSTRUCTOR_CATEGORIES } from "@/lib/gb-constructor/config/categories";
 import { CONSTRUCTOR_IMAGE_ACCEPT } from "@/lib/gb-constructor/imageInput";
-import { formatCm } from "@/lib/gb-constructor/utils/constructor";
+import { constructorSizeOptions, selectConstructorSize } from "@/lib/gb-constructor/selection";
+import { createDefaultFit, getProductDimensions, formatCm } from "@/lib/gb-constructor/utils/constructor";
 import type { ConstructorPageController } from "@/hooks/gb-constructor/useConstructorPageController";
 import { AppIcon } from '@/components/gb-constructor/AppIcon';
 import { Button } from '@/components/ui/button';
@@ -101,6 +102,8 @@ export const ConstructorWorkspace = ({ controller, k52Preview, k52OrderEnabled, 
 
     const showDetails = isPanelExpanded && isCustomizationDetailsOpen;
     const experimentalPatterns = patterns && Boolean(k52Preview);
+    const industrial = experimentalPatterns && k52Preview !== "technical";
+    const fit = selectedFit ?? createDefaultFit(selectedSize, getProductDimensions(product, selectedSize, controller.selectedColor));
     const price = (amount?: number) => controller.pricing.quote && amount !== undefined ? formatMoney(amount) : "…";
 
     return (
@@ -116,7 +119,13 @@ export const ConstructorWorkspace = ({ controller, k52Preview, k52OrderEnabled, 
 
                 <ConstructorHeader
                     toHome={controller.toHome}
-                    sizeLabel={experimentalPatterns ? "К52" : selectedSize ? `Размер: ${selectedSize}` : "Цвет/Размер"}
+                    sizes={industrial ? constructorSizeOptions(product) : undefined}
+                    onPickSize={size => {
+                        if (size === selectedSize) return;
+                        const { color } = selectConstructorSize(product, size, controller.selectedColor);
+                        handleSaveFit({ ...createDefaultFit(size, getProductDimensions(product, size, color)), sleeveMode: fit.sleeveMode }, color);
+                    }}
+                    sizeLabel={industrial ? selectedSize : experimentalPatterns ? "К52" : selectedSize ? `Размер: ${selectedSize}` : "Цвет/Размер"}
                     onSizeClick={experimentalPatterns ? undefined : () => {
                         setIsInstructionMounted(false);
                         setIsSizeModalOpen(true);
@@ -439,7 +448,8 @@ export const ConstructorWorkspace = ({ controller, k52Preview, k52OrderEnabled, 
                 )}
                 {hasOpenedPatterns && <PatternWorkspace active={patterns} sizePreview={k52Preview === "technical" ? "open" : k52Preview}
                     catalog={k52Preview && k52Preview !== "technical" ? { category: selectedCategory, variants: currentVariants,
-                        onCategory: setSelectedCategory, price: getDecorationPanelPrice, canUpload: canUploadCustomDecoration } : undefined}
+                        onCategory: setSelectedCategory, price: getDecorationPanelPrice, canUpload: canUploadCustomDecoration,
+                        fit, onFit: next => handleSaveFit(next, controller.selectedColor) } : undefined}
                     onSaveSample={k52OrderEnabled ? handleSaveDraft : undefined}
                     savingSample={saving || !controller.selectionAvailable} lockDimensions={saving || controller.signInOpen}
                     initialK52={controller.initialK52} allowQaPrint={k52QaPrintEnabled} allowQaPng={k52QaPngEnabled}

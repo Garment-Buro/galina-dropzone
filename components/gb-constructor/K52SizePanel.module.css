@@ -227,3 +227,87 @@
 @media (min-width: 850px), (min-width: 600px) and (orientation: landscape) {
     .panel { padding: 12px; }
 }
+
+.mobileFit {
+    display: flex;
+    flex-direction: column;
+    padding: 0 4px 10px;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: #5d646a transparent;
+}
+.mobileFit[hidden] { display: none; }
+.mobileFit > * { flex-shrink: 0; }
+.measure {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-content: center;
+    min-height: 65px;
+    padding-top: 6px;
+    border-bottom: 1px solid #393e43;
+    color: #f4f6f7;
+    font-size: 13.5px;
+    font-weight: 660;
+}
+.measure output { color: #ffdb63; font: 500 13px "IBM Plex Mono", monospace; }
+.track { grid-column: 1 / -1; height: 40px; margin: 0 10px; position: relative; display: grid; align-items: center; }
+.track::before {
+    content: "";
+    position: absolute;
+    inset: calc(50% - 3px) -1px auto;
+    height: 6px;
+    background:
+        linear-gradient(90deg, #ddbd50 0 1.5px, transparent 1.5px) left center / 25% 6px,
+        linear-gradient(#ddbd50, #ddbd50) right center / 1.5px 6px no-repeat,
+        linear-gradient(#eac75c, #eac75c) center / 100% 1.7px no-repeat;
+}
+.track i {
+    width: 11px;
+    height: 11px;
+    position: absolute;
+    transform: translateX(-50%);
+    border-radius: 50%;
+    background: #746942;
+    border: 1px solid #e6c45c;
+}
+.mobileFit .track input[type="range"] {
+    -webkit-appearance: none;
+    appearance: none;
+    height: 40px;
+    width: calc(100% + 20px);
+    min-width: 0;
+    margin: 0 -10px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+    position: relative;
+    touch-action: pan-y;
+}
+.track input::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 20px;
+    height: 20px;
+    background: #ffdb63;
+    border: 0;
+    border-radius: 50%;
+}
+.track input:active::-webkit-slider-thumb { transform: scale(1.13); }
+.track input::-moz-range-thumb { width: 20px; height: 20px; background: #ffdb63; border: 0; border-radius: 50%; }
+.mobileFit button.more, .mobileFit button.verify, .mobileFit .fitError button {
+    color: #f4f6f7;
+    font-weight: 670;
+    align-self: flex-start;
+    border: none;
+    background: transparent;
+    padding: 0;
+    min-height: 44px;
+}
+.mobileFit button.more svg, .mobileFit button.verify, .mobileFit .fitError button { color: #ffdb63; }
+.more[aria-expanded=true] svg { transform: rotate(180deg); }
+.mobileFit p { margin: 6px 0; line-height: 1.45; color: #b6bcc2; font-size: 12px; }
+.fitError { padding: 0 4px; display: flex; flex-wrap: wrap; gap: 5px; }
+.panel .returnFit { margin-bottom: 8px; }
+@media (max-height: 680px) { .measure { min-height: 60px; padding-top: 2px; } }
