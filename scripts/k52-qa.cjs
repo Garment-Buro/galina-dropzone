@@ -425,7 +425,7 @@ async function launch() {
                 await coordinates.click();
                 await editor.getByLabel("Ширина принта, см",{exact:true}).fill("20");
                 await expect(editor.getByLabel("Высота принта",{exact:true})).toHaveText("15,37 см");
-                await expect(save).toBeDisabled();
+                await expect(save).toHaveCount(0);
                 await coordinates.click();
                 await editor.getByRole("button",{name:"Проверить размещение PNG"}).click();
                 const cadBoard=editor.getByRole("img",{name:"2D-проверка PNG на спинке К52"});
@@ -438,13 +438,13 @@ async function launch() {
                 await ink.scrollIntoViewIfNeeded();
                 const inkBox=await ink.boundingBox();
                 assert(inkBox,"The archived source must be visible on the interactive CAD board.");
-                await touchDrag(editor,inkBox.x+inkBox.width/2,inkBox.y+inkBox.height/2,24,0);
+                await touchDrag(editor,inkBox.x+inkBox.width/2,inkBox.y+inkBox.height/2,12,0);
                 const anchor=editor.getByLabel("От центра вправо, мм",{exact:true});
                 await expect.poll(async()=>Number(await anchor.inputValue())).toBeGreaterThan(80);
                 draggedAnchor=Number(await anchor.inputValue());
                 await expect(ink).toHaveAttribute("x",String(draggedAnchor-100));
                 await expect.poll(()=>blueInkCenter(model)).toBeGreaterThan(before+3);
-                await expect(save).toBeDisabled();
+                await expect(save).toHaveCount(0);
                 await editor.getByRole("button",{name:"Проверить размещение PNG"}).click();
                 await expect(save).toBeEnabled();
                 await ink.scrollIntoViewIfNeeded();

@@ -278,7 +278,7 @@ test("К52 показывает актуальную раскладку и от�
     await page.getByRole("button", { name: "Принты", exact: true }).click();
     await expect(sizes).toBeHidden();
     await expect(page.getByRole("button", { name: "Добавить принт", exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "Размеры", exact: true }).click();
+    await page.getByRole("button", { name: "Посадка", exact: true }).click();
     await expect(length).toHaveValue("-35");
     await sizes.getByRole("button", { name: "Сбросить" }).click();
     await expect(back).toHaveAttribute("d", baseline!);
@@ -908,7 +908,7 @@ test("K52 keeps print placement in panel millimeters when the three sliders chan
         return count;
     };
     await expect.poll(visibleInk).toBeGreaterThan(30);
-    await page.getByRole("button", { name: "Размеры", exact: true }).click();
+    await page.getByRole("button", { name: "Посадка", exact: true }).click();
     expect(await sizes.getByRole("button", { name: "Сохранить тестовый образец K52" }).isEnabled()).toBe(false);
     await expect(sizes.getByText("Принт доступен только в предпросмотре.", { exact: false })).toBeVisible();
     await sizes.getByRole("slider", { name: "Длина корпуса" }).fill("-15");

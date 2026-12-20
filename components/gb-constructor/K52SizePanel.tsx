@@ -382,7 +382,8 @@ export default function K52SizePanel({ visible, printMode, active, onDimensionsC
             <input ref={pngInput} type="file" aria-label="Учебный PNG" accept="image/png" hidden
                 disabled={lockDimensions||pngBusy||hasPreviewPrint}
                 onChange={(event)=>{ void importPng(event.currentTarget.files?.[0]);event.currentTarget.value=""; }} />
-            <button type="button" disabled={lockDimensions||pngBusy||hasPreviewPrint} onClick={()=>pngInput.current?.click()}>
+            <button type="button" className={png ? undefined : styles.download} disabled={lockDimensions||pngBusy||hasPreviewPrint}
+                onClick={()=>pngInput.current?.click()}>
                 {png ? "Заменить PNG" : "Загрузить PNG"}
             </button>
             <button type="button" onClick={onOpenSketch}>Редактор эскиза</button>
@@ -422,14 +423,14 @@ export default function K52SizePanel({ visible, printMode, active, onDimensionsC
                 {pngWidthOutOfRange && pngWidth && <p className={styles.note} role="alert">
                     Ширина для этого PNG от {printCm.format(pngWidth.min/10)} до {printCm.format(pngWidth.max/10)} см.
                 </p>}
-                <button type="button" className={styles.saveSample} disabled={!latest||lockDimensions||pngBusy||pngWidthOutOfRange}
-                    onClick={()=>void previewPng()}>{pngBusy ? "Сверяем с DXF…" : "Проверить размещение PNG"}</button>
-                {previewForFit && <p className={styles.note} role="status">{pngReady ? "Положение проверено по DXF." : "Проверьте новое положение перед сохранением."}</p>}
             </>}
             {pngError && <p className={styles.note} role="alert">{pngError}</p>}
             {!latest && <p className={styles.note} role="status">{failure ? "Вернитесь в «Посадку» и проверьте мерки." : "Считаем лекала…"}</p>}
             {hasPreviewPrint && <p className={styles.note} role="status">Уберите принты из редактора эскиза, чтобы сохранить учебный образец.</p>}
-            {saveButton}
+            {png && (pngReady ? saveButton : <button type="button" className={`${styles.download} ${styles.saveSample}`}
+                disabled={!latest||lockDimensions||pngBusy||pngWidthOutOfRange||hasPreviewPrint} onClick={()=>void previewPng()}>
+                {pngBusy ? "Сверяем с DXF…" : "Проверить размещение PNG"}
+            </button>)}
         </div>
     </section>;
 
