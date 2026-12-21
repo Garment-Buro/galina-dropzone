@@ -1,0 +1,1 @@
+PDF vector outer contours only. Nominal PDF scale 25.4/72 mm per point; physical scale unverified. No seam lines, grainlines, internal markings or zipper cut. Not for production. Layout orientation retained. Polygon validity is not garment validity.

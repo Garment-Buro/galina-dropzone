@@ -1,0 +1,242 @@
+[
+  {
+    "delta": -50,
+    "piece": "front",
+    "height_change_mm": -50.0,
+    "width_change_mm": 0.0,
+    "area_mm2": 419022.38221776695,
+    "valid": true
+  },
+  {
+    "delta": -50,
+    "piece": "back",
+    "height_change_mm": -50.0,
+    "width_change_mm": 0.0,
+    "area_mm2": 448812.72163970175,
+    "valid": true
+  },
+  {
+    "delta": -50,
+    "piece": "cuff_1",
+    "height_change_mm": 0.0,
+    "width_change_mm": 0.0,
+    "area_mm2": 29107.647694793537,
+    "valid": true
+  },
+  {
+    "delta": -50,
+    "piece": "sleeve_1",
+    "height_change_mm": 0.0,
+    "width_change_mm": 0.0,
+    "area_mm2": 311663.68773440603,
+    "valid": true
+  },
+  {
+    "delta": -50,
+    "piece": "cuff_2",
+    "height_change_mm": 0.0,
+    "width_change_mm": 0.0,
+    "area_mm2": 29099.045802082343,
+    "valid": true
+  },
+  {
+    "delta": -50,
+    "piece": "sleeve_2",
+    "height_change_mm": 0.0,
+    "width_change_mm": 0.0,
+    "area_mm2": 311660.8807686964,
+    "valid": true
+  },
+  {
+    "delta": -50,
+    "piece": "waistband",
+    "height_change_mm": 0.0,
+    "width_change_mm": 0.0,
+    "area_mm2": 137491.23397754785,
+    "valid": true
+  },
+  {
+    "delta": -50,
+    "piece": "hood_1",
+    "height_change_mm": 0.0,
+    "width_change_mm": 0.0,
+    "area_mm2": 222296.97886362154,
+    "valid": true
+  },
+  {
+    "delta": -50,
+    "piece": "hood_2",
+    "height_change_mm": 0.0,
+    "width_change_mm": 0.0,
+    "area_mm2": 222297.10126652266,
+    "valid": true
+  },
+  {
+    "delta": -50,
+    "piece": "pocket",
+    "height_change_mm": 0.0,
+    "width_change_mm": 0.0,
+    "area_mm2": 92751.62339713247,
+    "valid": true
+  },
+  {
+    "delta": 0,
+    "piece": "front",
+    "height_change_mm": 0.0,
+    "width_change_mm": 0.0,
+    "area_mm2": 455570.94676076807,
+    "valid": true
+  },
+  {
+    "delta": 0,
+    "piece": "back",
+    "height_change_mm": 0.0,
+    "width_change_mm": 0.0,
+    "area_mm2": 485364.9387088134,
+    "valid": true
+  },
+  {
+    "delta": 0,
+    "piece": "cuff_1",
+    "height_change_mm": 0.0,
+    "width_change_mm": 0.0,
+    "area_mm2": 29107.647694793537,
+    "valid": true
+  },
+  {
+    "delta": 0,
+    "piece": "sleeve_1",
+    "height_change_mm": 0.0,
+    "width_change_mm": 0.0,
+    "area_mm2": 311663.68773440603,
+    "valid": true
+  },
+  {
+    "delta": 0,
+    "piece": "cuff_2",
+    "height_change_mm": 0.0,
+    "width_change_mm": 0.0,
+    "area_mm2": 29099.045802082343,
+    "valid": true
+  },
+  {
+    "delta": 0,
+    "piece": "sleeve_2",
+    "height_change_mm": 0.0,
+    "width_change_mm": 0.0,
+    "area_mm2": 311660.8807686964,
+    "valid": true
+  },
+  {
+    "delta": 0,
+    "piece": "waistband",
+    "height_change_mm": 0.0,
+    "width_change_mm": 0.0,
+    "area_mm2": 137491.23397754785,
+    "valid": true
+  },
+  {
+    "delta": 0,
+    "piece": "hood_1",
+    "height_change_mm": 0.0,
+    "width_change_mm": 0.0,
+    "area_mm2": 222296.97886362154,
+    "valid": true
+  },
+  {
+    "delta": 0,
+    "piece": "hood_2",
+    "height_change_mm": 0.0,
+    "width_change_mm": 0.0,
+    "area_mm2": 222297.10126652266,
+    "valid": true
+  },
+  {
+    "delta": 0,
+    "piece": "pocket",
+    "height_change_mm": 0.0,
+    "width_change_mm": 0.0,
+    "area_mm2": 92751.62339713247,
+    "valid": true
+  },
+  {
+    "delta": 50,
+    "piece": "front",
+    "height_change_mm": 50.0,
+    "width_change_mm": 0.0,
+    "area_mm2": 492119.5113037691,
+    "valid": true
+  },
+  {
+    "delta": 50,
+    "piece": "back",
+    "height_change_mm": 50.0,
+    "width_change_mm": 0.0,
+    "area_mm2": 521917.15577792487,
+    "valid": true
+  },
+  {
+    "delta": 50,
+    "piece": "cuff_1",
+    "height_change_mm": 0.0,
+    "width_change_mm": 0.0,
+    "area_mm2": 29107.647694793537,
+    "valid": true
+  },
+  {
+    "delta": 50,
+    "piece": "sleeve_1",
+    "height_change_mm": 0.0,
+    "width_change_mm": 0.0,
+    "area_mm2": 311663.68773440603,
+    "valid": true
+  },
+  {
+    "delta": 50,
+    "piece": "cuff_2",
+    "height_change_mm": 0.0,
+    "width_change_mm": 0.0,
+    "area_mm2": 29099.045802082343,
+    "valid": true
+  },
+  {
+    "delta": 50,
+    "piece": "sleeve_2",
+    "height_change_mm": 0.0,
+    "width_change_mm": 0.0,
+    "area_mm2": 311660.8807686964,
+    "valid": true
+  },
+  {
+    "delta": 50,
+    "piece": "waistband",
+    "height_change_mm": 0.0,
+    "width_change_mm": 0.0,
+    "area_mm2": 137491.23397754785,
+    "valid": true
+  },
+  {
+    "delta": 50,
+    "piece": "hood_1",
+    "height_change_mm": 0.0,
+    "width_change_mm": 0.0,
+    "area_mm2": 222296.97886362154,
+    "valid": true
+  },
+  {
+    "delta": 50,
+    "piece": "hood_2",
+    "height_change_mm": 0.0,
+    "width_change_mm": 0.0,
+    "area_mm2": 222297.10126652266,
+    "valid": true
+  },
+  {
+    "delta": 50,
+    "piece": "pocket",
+    "height_change_mm": 0.0,
+    "width_change_mm": 0.0,
+    "area_mm2": 92751.62339713247,
+    "valid": true
+  }
+]

@@ -26,3 +26,25 @@
 ## Проверка
 
 Исходный конструктор проверен в Edge на мобильных разрешениях 320, 390 и 430 px. Переносимый комплект собран и проверен на Windows: файлы, версии, запуск вычислительной части и контрольный DXF. Нативный запуск на macOS и Safari требует проверки на Mac.
+
+## Ручной запуск для разработчика
+
+Эта инструкция относится к полному GitHub-репозиторию в ветке `feature/k52-macos-preview`, где web-проект находится в корне, а полный Python-проект в `k52-pattern-engine/`. Для готового ZIP используйте инструкцию первого запуска выше.
+
+Терминал 1, от корня репозитория:
+
+```bash
+cd k52-pattern-engine
+python3.13 -m venv .venv
+.venv/bin/python -m pip install -r requirements-lock.txt
+K52_QA_BICEP=1 K52_QA_HEM=1 .venv/bin/python -m k52.web --port 8765
+```
+
+Терминал 2, от корня репозитория:
+
+```bash
+npm ci
+K52_PREVIEW_PORT=8765 DROPZONE_CHECKOUT_MODE=demo DROPZONE_DB_PATH=.data/k52-preview/test.sqlite npm run dev -- --port 3001
+```
+
+Откройте [К52](http://127.0.0.1:3001/constructor?mode=partner&productId=6&preview=k52). Для разработки двигателем см. `k52-pattern-engine/README.md`. Данные расчёта проверены по исходному манифесту (187 файлов).

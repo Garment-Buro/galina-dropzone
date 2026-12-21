@@ -1,0 +1,1 @@
+Research only. Groups by piece, original PDF path and rounded offset; exact geometric union, no gap bridging. Semantic labels inferred from bounds and iteration 010. Input audit.json from iteration 011. Run python check.py /path/to/audit.json. Scale nominal; not production.

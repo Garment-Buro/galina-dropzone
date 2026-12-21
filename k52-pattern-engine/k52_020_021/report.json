@@ -1,0 +1,174 @@
+{
+  "020": [
+    {
+      "delta": -50,
+      "cut_pieces": 11,
+      "reference_segments": 28,
+      "entities": 43,
+      "waistband_seam_width": 994.8346068488225
+    },
+    {
+      "delta": 0,
+      "cut_pieces": 11,
+      "reference_segments": 28,
+      "entities": 43,
+      "waistband_seam_width": 994.8346068488225
+    },
+    {
+      "delta": 50,
+      "cut_pieces": 11,
+      "reference_segments": 28,
+      "entities": 43,
+      "waistband_seam_width": 994.8346068488225
+    }
+  ],
+  "021": [
+    {
+      "total_flat_width_delta": -100,
+      "front_factor": 0.9306950681569557,
+      "back_factor": 0.9306905931611555,
+      "max_armhole_mismatch": 8.979960452078558,
+      "pass_experimental_1mm": false
+    },
+    {
+      "total_flat_width_delta": -90,
+      "front_factor": 0.9376255613412601,
+      "back_factor": 0.93762153384504,
+      "max_armhole_mismatch": 8.094648918163557,
+      "pass_experimental_1mm": false
+    },
+    {
+      "total_flat_width_delta": -80,
+      "front_factor": 0.9445560545255646,
+      "back_factor": 0.9445524745289244,
+      "max_armhole_mismatch": 7.2060849259830775,
+      "pass_experimental_1mm": false
+    },
+    {
+      "total_flat_width_delta": -70,
+      "front_factor": 0.951486547709869,
+      "back_factor": 0.9514834152128089,
+      "max_armhole_mismatch": 6.314293022500806,
+      "pass_experimental_1mm": false
+    },
+    {
+      "total_flat_width_delta": -60,
+      "front_factor": 0.9584170408941735,
+      "back_factor": 0.9584143558966933,
+      "max_armhole_mismatch": 5.419297473666347,
+      "pass_experimental_1mm": false
+    },
+    {
+      "total_flat_width_delta": -50,
+      "front_factor": 0.9653475340784778,
+      "back_factor": 0.9653452965805778,
+      "max_armhole_mismatch": 4.521122268823092,
+      "pass_experimental_1mm": false
+    },
+    {
+      "total_flat_width_delta": -40,
+      "front_factor": 0.9722780272627822,
+      "back_factor": 0.9722762372644622,
+      "max_armhole_mismatch": 3.619791125021152,
+      "pass_experimental_1mm": false
+    },
+    {
+      "total_flat_width_delta": -30,
+      "front_factor": 0.9792085204470867,
+      "back_factor": 0.9792071779483467,
+      "max_armhole_mismatch": 2.7153274912526513,
+      "pass_experimental_1mm": false
+    },
+    {
+      "total_flat_width_delta": -20,
+      "front_factor": 0.9861390136313911,
+      "back_factor": 0.9861381186322311,
+      "max_armhole_mismatch": 1.8077545525941332,
+      "pass_experimental_1mm": false
+    },
+    {
+      "total_flat_width_delta": -10,
+      "front_factor": 0.9930695068156956,
+      "back_factor": 0.9930690593161156,
+      "max_armhole_mismatch": 0.8970952342754117,
+      "pass_experimental_1mm": true
+    },
+    {
+      "total_flat_width_delta": 0,
+      "front_factor": 1.0,
+      "back_factor": 1.0,
+      "max_armhole_mismatch": 0.02323397079271672,
+      "pass_experimental_1mm": true
+    },
+    {
+      "total_flat_width_delta": 10,
+      "front_factor": 1.0069304931843044,
+      "back_factor": 1.0069309406838844,
+      "max_armhole_mismatch": 0.9400048122406588,
+      "pass_experimental_1mm": true
+    },
+    {
+      "total_flat_width_delta": 20,
+      "front_factor": 1.0138609863686088,
+      "back_factor": 1.013861881367769,
+      "max_armhole_mismatch": 1.8597945470610284,
+      "pass_experimental_1mm": false
+    },
+    {
+      "total_flat_width_delta": 30,
+      "front_factor": 1.0207914795529134,
+      "back_factor": 1.0207928220516533,
+      "max_armhole_mismatch": 2.7825812577308398,
+      "pass_experimental_1mm": false
+    },
+    {
+      "total_flat_width_delta": 40,
+      "front_factor": 1.0277219727372178,
+      "back_factor": 1.0277237627355378,
+      "max_armhole_mismatch": 3.708343267347118,
+      "pass_experimental_1mm": false
+    },
+    {
+      "total_flat_width_delta": 50,
+      "front_factor": 1.0346524659215222,
+      "back_factor": 1.0346547034194222,
+      "max_armhole_mismatch": 4.6370591360139315,
+      "pass_experimental_1mm": false
+    },
+    {
+      "total_flat_width_delta": 60,
+      "front_factor": 1.0415829591058265,
+      "back_factor": 1.0415856441033067,
+      "max_armhole_mismatch": 5.568707657298546,
+      "pass_experimental_1mm": false
+    },
+    {
+      "total_flat_width_delta": 70,
+      "front_factor": 1.048513452290131,
+      "back_factor": 1.0485165847871911,
+      "max_armhole_mismatch": 6.503267854755904,
+      "pass_experimental_1mm": false
+    },
+    {
+      "total_flat_width_delta": 80,
+      "front_factor": 1.0554439454744355,
+      "back_factor": 1.0554475254710756,
+      "max_armhole_mismatch": 7.440718978520408,
+      "pass_experimental_1mm": false
+    },
+    {
+      "total_flat_width_delta": 90,
+      "front_factor": 1.06237443865874,
+      "back_factor": 1.06237846615496,
+      "max_armhole_mismatch": 8.38104050195966,
+      "pass_experimental_1mm": false
+    },
+    {
+      "total_flat_width_delta": 100,
+      "front_factor": 1.0693049318430443,
+      "back_factor": 1.0693094068388445,
+      "max_armhole_mismatch": 9.324212118394598,
+      "pass_experimental_1mm": false
+    }
+  ]
+}

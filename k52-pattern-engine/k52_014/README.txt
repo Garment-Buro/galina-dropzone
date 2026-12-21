@@ -1,0 +1,1 @@
+Research only. Clean cut outlines only; no seam allowances verification, notches, internal lines, zipper or pocket repositioning. Original layout may overlap. Run: python generate.py diagnostic.dxf (input from iteration 008). Dependencies: ezdxf numpy shapely matplotlib.

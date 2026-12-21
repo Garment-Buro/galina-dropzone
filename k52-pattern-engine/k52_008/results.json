@@ -1,0 +1,92 @@
+[
+  {
+    "piece": "front",
+    "original_issue": "Self-intersection[667.937050713433 291.550162760417]",
+    "valid": true,
+    "area_delta_mm2": 3.4924596548080444e-10,
+    "perimeter_removed_mm": 39.98398123535253,
+    "max_deviation_mm": 5.018714241447151,
+    "residual_length_mm": 19.99199061767614
+  },
+  {
+    "piece": "back",
+    "original_issue": "Self-intersection[1127.54917738173 753.744173177083]",
+    "valid": true,
+    "area_delta_mm2": 2.3283064365386963e-10,
+    "perimeter_removed_mm": 19.981553819444343,
+    "max_deviation_mm": 4.995388454861111,
+    "residual_length_mm": 9.990776909722197
+  },
+  {
+    "piece": "cuff_1",
+    "original_issue": "Ring Self-intersection[1453.22137451172 1716.99614393446]",
+    "valid": true,
+    "area_delta_mm2": 0.0,
+    "perimeter_removed_mm": 80.20388997395776,
+    "max_deviation_mm": 5.045686848958439,
+    "residual_length_mm": 40.10194498697888
+  },
+  {
+    "piece": "sleeve_1",
+    "original_issue": "Ring Self-intersection[737.953319634331 1436.41120334201]",
+    "valid": true,
+    "area_delta_mm2": 5.820766091346741e-11,
+    "perimeter_removed_mm": 40.0249546137743,
+    "max_deviation_mm": 5.027068412169138,
+    "residual_length_mm": 20.01247730688662
+  },
+  {
+    "piece": "cuff_2",
+    "original_issue": "Ring Self-intersection[1450.00262179905 1575.73258734809]",
+    "valid": true,
+    "area_delta_mm2": 3.637978807091713e-12,
+    "perimeter_removed_mm": 79.96325005425433,
+    "max_deviation_mm": 4.997972276475593,
+    "residual_length_mm": 39.981625027127166
+  },
+  {
+    "piece": "sleeve_2",
+    "original_issue": "Ring Self-intersection[1180.71509670681 1456.17881673177]",
+    "valid": true,
+    "area_delta_mm2": -1.1641532182693481e-10,
+    "perimeter_removed_mm": 40.020218632928845,
+    "max_deviation_mm": 5.029404556327568,
+    "residual_length_mm": 20.010109316464714
+  },
+  {
+    "piece": "waistband",
+    "original_issue": "Ring Self-intersection[775.503482394748 2011.50926106771]",
+    "valid": true,
+    "area_delta_mm2": 0.0,
+    "perimeter_removed_mm": 59.974633789061954,
+    "max_deviation_mm": 4.997972276475593,
+    "residual_length_mm": 29.98731689453075
+  },
+  {
+    "piece": "hood_1",
+    "original_issue": "Ring Self-intersection[325.415989685059 1870.11444634332]",
+    "valid": true,
+    "area_delta_mm2": 1.4551915228366852e-10,
+    "perimeter_removed_mm": 60.10480633769885,
+    "max_deviation_mm": 5.028562965249499,
+    "residual_length_mm": 30.052403168849292
+  },
+  {
+    "piece": "hood_2",
+    "original_issue": "Ring Self-intersection[1120.39397243924 1475.99259440104]",
+    "valid": true,
+    "area_delta_mm2": -1.1641532182693481e-10,
+    "perimeter_removed_mm": 60.11359803699429,
+    "max_deviation_mm": 5.020301440242042,
+    "residual_length_mm": 30.05679901849699
+  },
+  {
+    "piece": "pocket",
+    "original_issue": "Ring Self-intersection[228.76954176161 1200.66125217014]",
+    "valid": true,
+    "area_delta_mm2": 0.0,
+    "perimeter_removed_mm": 60.11332202664153,
+    "max_deviation_mm": 5.041871576307946,
+    "residual_length_mm": 30.056661013320507
+  }
+]

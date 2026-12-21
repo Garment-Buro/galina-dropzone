@@ -1,0 +1,1035 @@
+{
+  "verified_manifest_files": 187,
+  "pdf": {
+    "pages": 1,
+    "page_mm_nominal": [
+      1500.011111111111,
+      4500.033333333333
+    ],
+    "drawing_paths": 730,
+    "lines": 5162,
+    "quads": 12,
+    "raster_images": 0,
+    "outer_contours": 10,
+    "invalid_raw_contours": 10,
+    "cleaned_contours": 10,
+    "extracted_cut_vs_008_hausdorff_mm": {
+      "front": 0.0,
+      "back": 0.0,
+      "cuff_1": 0.0,
+      "sleeve_1": 0.0,
+      "cuff_2": 0.0,
+      "sleeve_2": 0.0,
+      "waistband": 0.0,
+      "hood_1": 0.0,
+      "hood_2": 0.0,
+      "pocket": 0.0
+    },
+    "source_scale_physically_verified": false
+  },
+  "archived_sleeves": {
+    "files": 27,
+    "sleeves": 54,
+    "cuff_direction_disagreements": 54,
+    "nonzero_variants_with_crown_motion": 36,
+    "original_allowance_min_mm": 6.421499891361396,
+    "rebuilt_allowance_min_mm": 7.99999610260772,
+    "max_true_crown_motion_mm": 40.0,
+    "max_overlap_mm2": 0.0,
+    "seams_unchanged_during_033": true,
+    "max_033_allowance_report_error_mm": 0.0,
+    "old_height300_sections": [
+      {
+        "width_delta_mm": 0,
+        "body_delta_mm": 0,
+        "sleeve_delta_mm": 0,
+        "section_mm": 1147.092029909847
+      },
+      {
+        "width_delta_mm": 0,
+        "body_delta_mm": 0,
+        "sleeve_delta_mm": 40,
+        "section_mm": 1147.092029909847
+      },
+      {
+        "width_delta_mm": 0,
+        "body_delta_mm": 0,
+        "sleeve_delta_mm": -40,
+        "section_mm": 1147.092029909847
+      },
+      {
+        "width_delta_mm": 0,
+        "body_delta_mm": 50,
+        "sleeve_delta_mm": 0,
+        "section_mm": 1147.092029909847
+      },
+      {
+        "width_delta_mm": 0,
+        "body_delta_mm": 50,
+        "sleeve_delta_mm": 40,
+        "section_mm": 1147.092029909847
+      },
+      {
+        "width_delta_mm": 0,
+        "body_delta_mm": 50,
+        "sleeve_delta_mm": -40,
+        "section_mm": 1147.092029909847
+      },
+      {
+        "width_delta_mm": 0,
+        "body_delta_mm": -50,
+        "sleeve_delta_mm": 0,
+        "section_mm": 1147.092029909847
+      },
+      {
+        "width_delta_mm": 0,
+        "body_delta_mm": -50,
+        "sleeve_delta_mm": 40,
+        "section_mm": 1147.092029909847
+      },
+      {
+        "width_delta_mm": 0,
+        "body_delta_mm": -50,
+        "sleeve_delta_mm": -40,
+        "section_mm": 1147.092029909847
+      },
+      {
+        "width_delta_mm": 100,
+        "body_delta_mm": 0,
+        "sleeve_delta_mm": 0,
+        "section_mm": 1216.5384214808837
+      },
+      {
+        "width_delta_mm": 100,
+        "body_delta_mm": 0,
+        "sleeve_delta_mm": 40,
+        "section_mm": 1216.5384214808837
+      },
+      {
+        "width_delta_mm": 100,
+        "body_delta_mm": 0,
+        "sleeve_delta_mm": -40,
+        "section_mm": 1216.5384214808837
+      },
+      {
+        "width_delta_mm": 100,
+        "body_delta_mm": 50,
+        "sleeve_delta_mm": 0,
+        "section_mm": 1216.5384214808837
+      },
+      {
+        "width_delta_mm": 100,
+        "body_delta_mm": 50,
+        "sleeve_delta_mm": 40,
+        "section_mm": 1216.5384214808837
+      },
+      {
+        "width_delta_mm": 100,
+        "body_delta_mm": 50,
+        "sleeve_delta_mm": -40,
+        "section_mm": 1216.5384214808837
+      },
+      {
+        "width_delta_mm": 100,
+        "body_delta_mm": -50,
+        "sleeve_delta_mm": 0,
+        "section_mm": 1216.538421480884
+      },
+      {
+        "width_delta_mm": 100,
+        "body_delta_mm": -50,
+        "sleeve_delta_mm": 40,
+        "section_mm": 1216.538421480884
+      },
+      {
+        "width_delta_mm": 100,
+        "body_delta_mm": -50,
+        "sleeve_delta_mm": -40,
+        "section_mm": 1216.538421480884
+      },
+      {
+        "width_delta_mm": -100,
+        "body_delta_mm": 0,
+        "sleeve_delta_mm": 0,
+        "section_mm": 1077.6456383388104
+      },
+      {
+        "width_delta_mm": -100,
+        "body_delta_mm": 0,
+        "sleeve_delta_mm": 40,
+        "section_mm": 1077.6456383388104
+      },
+      {
+        "width_delta_mm": -100,
+        "body_delta_mm": 0,
+        "sleeve_delta_mm": -40,
+        "section_mm": 1077.6456383388104
+      },
+      {
+        "width_delta_mm": -100,
+        "body_delta_mm": 50,
+        "sleeve_delta_mm": 0,
+        "section_mm": 1077.64563833881
+      },
+      {
+        "width_delta_mm": -100,
+        "body_delta_mm": 50,
+        "sleeve_delta_mm": 40,
+        "section_mm": 1077.64563833881
+      },
+      {
+        "width_delta_mm": -100,
+        "body_delta_mm": 50,
+        "sleeve_delta_mm": -40,
+        "section_mm": 1077.64563833881
+      },
+      {
+        "width_delta_mm": -100,
+        "body_delta_mm": -50,
+        "sleeve_delta_mm": 0,
+        "section_mm": 1077.6456383388104
+      },
+      {
+        "width_delta_mm": -100,
+        "body_delta_mm": -50,
+        "sleeve_delta_mm": 40,
+        "section_mm": 1077.6456383388104
+      },
+      {
+        "width_delta_mm": -100,
+        "body_delta_mm": -50,
+        "sleeve_delta_mm": -40,
+        "section_mm": 1077.6456383388104
+      }
+    ],
+    "cases": [
+      {
+        "file": "W+0_L+0_S+0.dxf",
+        "sleeve": 1,
+        "sleeve_delta_mm": 0,
+        "cuff_direction_from_pdf": 1,
+        "cuff_direction_from_029": -1,
+        "true_crown_zone_motion_mm": 0.0,
+        "seam_unchanged_during_033": true,
+        "original_allowance_min_mm": 7.999996490051833,
+        "rebuilt_allowance_min_mm": 7.9999964900516645,
+        "rebuilt_offset_error_mm": 0.0,
+        "overlap_mm2": 0.0
+      },
+      {
+        "file": "W+0_L+0_S+0.dxf",
+        "sleeve": 2,
+        "sleeve_delta_mm": 0,
+        "cuff_direction_from_pdf": -1,
+        "cuff_direction_from_029": 1,
+        "true_crown_zone_motion_mm": 0.0,
+        "seam_unchanged_during_033": true,
+        "original_allowance_min_mm": 7.999999485314987,
+        "rebuilt_allowance_min_mm": 7.9999994853150405,
+        "rebuilt_offset_error_mm": 0.0,
+        "overlap_mm2": 0.0
+      },
+      {
+        "file": "W+0_L+0_S+40.dxf",
+        "sleeve": 1,
+        "sleeve_delta_mm": 40,
+        "cuff_direction_from_pdf": 1,
+        "cuff_direction_from_029": -1,
+        "true_crown_zone_motion_mm": 40.0,
+        "seam_unchanged_during_033": true,
+        "original_allowance_min_mm": 7.995496935710927,
+        "rebuilt_allowance_min_mm": 7.999996490050291,
+        "rebuilt_offset_error_mm": 0.0,
+        "overlap_mm2": 0.0
+      },
+      {
+        "file": "W+0_L+0_S+40.dxf",
+        "sleeve": 2,
+        "sleeve_delta_mm": 40,
+        "cuff_direction_from_pdf": -1,
+        "cuff_direction_from_029": 1,
+        "true_crown_zone_motion_mm": 40.0,
+        "seam_unchanged_during_033": true,
+        "original_allowance_min_mm": 7.995579999686283,
+        "rebuilt_allowance_min_mm": 7.9999994853150405,
+        "rebuilt_offset_error_mm": 0.0,
+        "overlap_mm2": 0.0
+      },
+      {
+        "file": "W+0_L+0_S-40.dxf",
+        "sleeve": 1,
+        "sleeve_delta_mm": -40,
+        "cuff_direction_from_pdf": 1,
+        "cuff_direction_from_029": -1,
+        "true_crown_zone_motion_mm": 40.0,
+        "seam_unchanged_during_033": true,
+        "original_allowance_min_mm": 6.500164150210323,
+        "rebuilt_allowance_min_mm": 7.999996490053153,
+        "rebuilt_offset_error_mm": 0.0,
+        "overlap_mm2": 0.0
+      },
+      {
+        "file": "W+0_L+0_S-40.dxf",
+        "sleeve": 2,
+        "sleeve_delta_mm": -40,
+        "cuff_direction_from_pdf": -1,
+        "cuff_direction_from_029": 1,
+        "true_crown_zone_motion_mm": 40.0,
+        "seam_unchanged_during_033": true,
+        "original_allowance_min_mm": 6.499748575201727,
+        "rebuilt_allowance_min_mm": 7.9999994853150405,
+        "rebuilt_offset_error_mm": 0.0,
+        "overlap_mm2": 0.0
+      },
+      {
+        "file": "W+0_L+50_S+0.dxf",
+        "sleeve": 1,
+        "sleeve_delta_mm": 0,
+        "cuff_direction_from_pdf": 1,
+        "cuff_direction_from_029": -1,
+        "true_crown_zone_motion_mm": 0.0,
+        "seam_unchanged_during_033": true,
+        "original_allowance_min_mm": 7.999996490051833,
+        "rebuilt_allowance_min_mm": 7.9999964900516645,
+        "rebuilt_offset_error_mm": 0.0,
+        "overlap_mm2": 0.0
+      },
+      {
+        "file": "W+0_L+50_S+0.dxf",
+        "sleeve": 2,
+        "sleeve_delta_mm": 0,
+        "cuff_direction_from_pdf": -1,
+        "cuff_direction_from_029": 1,
+        "true_crown_zone_motion_mm": 0.0,
+        "seam_unchanged_during_033": true,
+        "original_allowance_min_mm": 7.999999485315043,
+        "rebuilt_allowance_min_mm": 7.999999485315011,
+        "rebuilt_offset_error_mm": 0.0,
+        "overlap_mm2": 0.0
+      },
+      {
+        "file": "W+0_L+50_S+40.dxf",
+        "sleeve": 1,
+        "sleeve_delta_mm": 40,
+        "cuff_direction_from_pdf": 1,
+        "cuff_direction_from_029": -1,
+        "true_crown_zone_motion_mm": 40.0,
+        "seam_unchanged_during_033": true,
+        "original_allowance_min_mm": 7.995496935710927,
+        "rebuilt_allowance_min_mm": 7.999996490050291,
+        "rebuilt_offset_error_mm": 0.0,
+        "overlap_mm2": 0.0
+      },
+      {
+        "file": "W+0_L+50_S+40.dxf",
+        "sleeve": 2,
+        "sleeve_delta_mm": 40,
+        "cuff_direction_from_pdf": -1,
+        "cuff_direction_from_029": 1,
+        "true_crown_zone_motion_mm": 40.0,
+        "seam_unchanged_during_033": true,
+        "original_allowance_min_mm": 7.995579999685841,
+        "rebuilt_allowance_min_mm": 7.999999485315011,
+        "rebuilt_offset_error_mm": 0.0,
+        "overlap_mm2": 0.0
+      },
+      {
+        "file": "W+0_L+50_S-40.dxf",
+        "sleeve": 1,
+        "sleeve_delta_mm": -40,
+        "cuff_direction_from_pdf": 1,
+        "cuff_direction_from_029": -1,
+        "true_crown_zone_motion_mm": 40.0,
+        "seam_unchanged_during_033": true,
+        "original_allowance_min_mm": 6.500164150210438,
+        "rebuilt_allowance_min_mm": 7.999996490053153,
+        "rebuilt_offset_error_mm": 0.0,
+        "overlap_mm2": 0.0
+      },
+      {
+        "file": "W+0_L+50_S-40.dxf",
+        "sleeve": 2,
+        "sleeve_delta_mm": -40,
+        "cuff_direction_from_pdf": -1,
+        "cuff_direction_from_029": 1,
+        "true_crown_zone_motion_mm": 40.0,
+        "seam_unchanged_during_033": true,
+        "original_allowance_min_mm": 6.499748575201717,
+        "rebuilt_allowance_min_mm": 7.999999485315011,
+        "rebuilt_offset_error_mm": 0.0,
+        "overlap_mm2": 0.0
+      },
+      {
+        "file": "W+0_L-50_S+0.dxf",
+        "sleeve": 1,
+        "sleeve_delta_mm": 0,
+        "cuff_direction_from_pdf": 1,
+        "cuff_direction_from_029": -1,
+        "true_crown_zone_motion_mm": 0.0,
+        "seam_unchanged_during_033": true,
+        "original_allowance_min_mm": 7.999996490051833,
+        "rebuilt_allowance_min_mm": 7.9999964900516645,
+        "rebuilt_offset_error_mm": 0.0,
+        "overlap_mm2": 0.0
+      },
+      {
+        "file": "W+0_L-50_S+0.dxf",
+        "sleeve": 2,
+        "sleeve_delta_mm": 0,
+        "cuff_direction_from_pdf": -1,
+        "cuff_direction_from_029": 1,
+        "true_crown_zone_motion_mm": 0.0,
+        "seam_unchanged_during_033": true,
+        "original_allowance_min_mm": 7.999999485315043,
+        "rebuilt_allowance_min_mm": 7.999999485315011,
+        "rebuilt_offset_error_mm": 0.0,
+        "overlap_mm2": 0.0
+      },
+      {
+        "file": "W+0_L-50_S+40.dxf",
+        "sleeve": 1,
+        "sleeve_delta_mm": 40,
+        "cuff_direction_from_pdf": 1,
+        "cuff_direction_from_029": -1,
+        "true_crown_zone_motion_mm": 40.0,
+        "seam_unchanged_during_033": true,
+        "original_allowance_min_mm": 7.995496935710927,
+        "rebuilt_allowance_min_mm": 7.999996490050291,
+        "rebuilt_offset_error_mm": 0.0,
+        "overlap_mm2": 0.0
+      },
+      {
+        "file": "W+0_L-50_S+40.dxf",
+        "sleeve": 2,
+        "sleeve_delta_mm": 40,
+        "cuff_direction_from_pdf": -1,
+        "cuff_direction_from_029": 1,
+        "true_crown_zone_motion_mm": 40.0,
+        "seam_unchanged_during_033": true,
+        "original_allowance_min_mm": 7.995579999685841,
+        "rebuilt_allowance_min_mm": 7.999999485315011,
+        "rebuilt_offset_error_mm": 0.0,
+        "overlap_mm2": 0.0
+      },
+      {
+        "file": "W+0_L-50_S-40.dxf",
+        "sleeve": 1,
+        "sleeve_delta_mm": -40,
+        "cuff_direction_from_pdf": 1,
+        "cuff_direction_from_029": -1,
+        "true_crown_zone_motion_mm": 40.0,
+        "seam_unchanged_during_033": true,
+        "original_allowance_min_mm": 6.500164150210438,
+        "rebuilt_allowance_min_mm": 7.999996490053153,
+        "rebuilt_offset_error_mm": 0.0,
+        "overlap_mm2": 0.0
+      },
+      {
+        "file": "W+0_L-50_S-40.dxf",
+        "sleeve": 2,
+        "sleeve_delta_mm": -40,
+        "cuff_direction_from_pdf": -1,
+        "cuff_direction_from_029": 1,
+        "true_crown_zone_motion_mm": 40.0,
+        "seam_unchanged_during_033": true,
+        "original_allowance_min_mm": 6.499748575201717,
+        "rebuilt_allowance_min_mm": 7.999999485315011,
+        "rebuilt_offset_error_mm": 0.0,
+        "overlap_mm2": 0.0
+      },
+      {
+        "file": "W+100_L+0_S+0.dxf",
+        "sleeve": 1,
+        "sleeve_delta_mm": 0,
+        "cuff_direction_from_pdf": 1,
+        "cuff_direction_from_029": -1,
+        "true_crown_zone_motion_mm": 0.0,
+        "seam_unchanged_during_033": true,
+        "original_allowance_min_mm": 7.999996102607731,
+        "rebuilt_allowance_min_mm": 7.99999610260772,
+        "rebuilt_offset_error_mm": 0.0,
+        "overlap_mm2": 0.0
+      },
+      {
+        "file": "W+100_L+0_S+0.dxf",
+        "sleeve": 2,
+        "sleeve_delta_mm": 0,
+        "cuff_direction_from_pdf": -1,
+        "cuff_direction_from_029": 1,
+        "true_crown_zone_motion_mm": 0.0,
+        "seam_unchanged_during_033": true,
+        "original_allowance_min_mm": 7.999999485315043,
+        "rebuilt_allowance_min_mm": 7.999999485315011,
+        "rebuilt_offset_error_mm": 0.0,
+        "overlap_mm2": 0.0
+      },
+      {
+        "file": "W+100_L+0_S+40.dxf",
+        "sleeve": 1,
+        "sleeve_delta_mm": 40,
+        "cuff_direction_from_pdf": 1,
+        "cuff_direction_from_029": -1,
+        "true_crown_zone_motion_mm": 40.0,
+        "seam_unchanged_during_033": true,
+        "original_allowance_min_mm": 7.9984792472719,
+        "rebuilt_allowance_min_mm": 7.999999999999595,
+        "rebuilt_offset_error_mm": 0.0,
+        "overlap_mm2": 0.0
+      },
+      {
+        "file": "W+100_L+0_S+40.dxf",
+        "sleeve": 2,
+        "sleeve_delta_mm": 40,
+        "cuff_direction_from_pdf": -1,
+        "cuff_direction_from_029": 1,
+        "true_crown_zone_motion_mm": 40.0,
+        "seam_unchanged_during_033": true,
+        "original_allowance_min_mm": 7.998529003451362,
+        "rebuilt_allowance_min_mm": 7.999999485315011,
+        "rebuilt_offset_error_mm": 0.0,
+        "overlap_mm2": 0.0
+      },
+      {
+        "file": "W+100_L+0_S-40.dxf",
+        "sleeve": 1,
+        "sleeve_delta_mm": -40,
+        "cuff_direction_from_pdf": 1,
+        "cuff_direction_from_029": -1,
+        "true_crown_zone_motion_mm": 40.0,
+        "seam_unchanged_during_033": true,
+        "original_allowance_min_mm": 6.5845111647931445,
+        "rebuilt_allowance_min_mm": 7.999999999999595,
+        "rebuilt_offset_error_mm": 0.0,
+        "overlap_mm2": 0.0
+      },
+      {
+        "file": "W+100_L+0_S-40.dxf",
+        "sleeve": 2,
+        "sleeve_delta_mm": -40,
+        "cuff_direction_from_pdf": -1,
+        "cuff_direction_from_029": 1,
+        "true_crown_zone_motion_mm": 40.0,
+        "seam_unchanged_during_033": true,
+        "original_allowance_min_mm": 6.584125927920582,
+        "rebuilt_allowance_min_mm": 7.999999485315011,
+        "rebuilt_offset_error_mm": 0.0,
+        "overlap_mm2": 0.0
+      },
+      {
+        "file": "W+100_L+50_S+0.dxf",
+        "sleeve": 1,
+        "sleeve_delta_mm": 0,
+        "cuff_direction_from_pdf": 1,
+        "cuff_direction_from_029": -1,
+        "true_crown_zone_motion_mm": 0.0,
+        "seam_unchanged_during_033": true,
+        "original_allowance_min_mm": 7.999996102607731,
+        "rebuilt_allowance_min_mm": 7.99999610260772,
+        "rebuilt_offset_error_mm": 0.0,
+        "overlap_mm2": 0.0
+      },
+      {
+        "file": "W+100_L+50_S+0.dxf",
+        "sleeve": 2,
+        "sleeve_delta_mm": 0,
+        "cuff_direction_from_pdf": -1,
+        "cuff_direction_from_029": 1,
+        "true_crown_zone_motion_mm": 0.0,
+        "seam_unchanged_during_033": true,
+        "original_allowance_min_mm": 7.999999485315043,
+        "rebuilt_allowance_min_mm": 7.999999485315011,
+        "rebuilt_offset_error_mm": 0.0,
+        "overlap_mm2": 0.0
+      },
+      {
+        "file": "W+100_L+50_S+40.dxf",
+        "sleeve": 1,
+        "sleeve_delta_mm": 40,
+        "cuff_direction_from_pdf": 1,
+        "cuff_direction_from_029": -1,
+        "true_crown_zone_motion_mm": 40.0,
+        "seam_unchanged_during_033": true,
+        "original_allowance_min_mm": 7.9984792472719,
+        "rebuilt_allowance_min_mm": 7.999999999999594,
+        "rebuilt_offset_error_mm": 0.0,
+        "overlap_mm2": 0.0
+      },
+      {
+        "file": "W+100_L+50_S+40.dxf",
+        "sleeve": 2,
+        "sleeve_delta_mm": 40,
+        "cuff_direction_from_pdf": -1,
+        "cuff_direction_from_029": 1,
+        "true_crown_zone_motion_mm": 40.0,
+        "seam_unchanged_during_033": true,
+        "original_allowance_min_mm": 7.998529003451362,
+        "rebuilt_allowance_min_mm": 7.999999485315011,
+        "rebuilt_offset_error_mm": 0.0,
+        "overlap_mm2": 0.0
+      },
+      {
+        "file": "W+100_L+50_S-40.dxf",
+        "sleeve": 1,
+        "sleeve_delta_mm": -40,
+        "cuff_direction_from_pdf": 1,
+        "cuff_direction_from_029": -1,
+        "true_crown_zone_motion_mm": 40.0,
+        "seam_unchanged_during_033": true,
+        "original_allowance_min_mm": 6.584511164793221,
+        "rebuilt_allowance_min_mm": 7.999999999999594,
+        "rebuilt_offset_error_mm": 0.0,
+        "overlap_mm2": 0.0
+      },
+      {
+        "file": "W+100_L+50_S-40.dxf",
+        "sleeve": 2,
+        "sleeve_delta_mm": -40,
+        "cuff_direction_from_pdf": -1,
+        "cuff_direction_from_029": 1,
+        "true_crown_zone_motion_mm": 40.0,
+        "seam_unchanged_during_033": true,
+        "original_allowance_min_mm": 6.584125927920582,
+        "rebuilt_allowance_min_mm": 7.999999485315011,
+        "rebuilt_offset_error_mm": 0.0,
+        "overlap_mm2": 0.0
+      },
+      {
+        "file": "W+100_L-50_S+0.dxf",
+        "sleeve": 1,
+        "sleeve_delta_mm": 0,
+        "cuff_direction_from_pdf": 1,
+        "cuff_direction_from_029": -1,
+        "true_crown_zone_motion_mm": 0.0,
+        "seam_unchanged_during_033": true,
+        "original_allowance_min_mm": 7.999996102607731,
+        "rebuilt_allowance_min_mm": 7.99999610260772,
+        "rebuilt_offset_error_mm": 0.0,
+        "overlap_mm2": 0.0
+      },
+      {
+        "file": "W+100_L-50_S+0.dxf",
+        "sleeve": 2,
+        "sleeve_delta_mm": 0,
+        "cuff_direction_from_pdf": -1,
+        "cuff_direction_from_029": 1,
+        "true_crown_zone_motion_mm": 0.0,
+        "seam_unchanged_during_033": true,
+        "original_allowance_min_mm": 7.999999485315043,
+        "rebuilt_allowance_min_mm": 7.999999485315011,
+        "rebuilt_offset_error_mm": 0.0,
+        "overlap_mm2": 0.0
+      },
+      {
+        "file": "W+100_L-50_S+40.dxf",
+        "sleeve": 1,
+        "sleeve_delta_mm": 40,
+        "cuff_direction_from_pdf": 1,
+        "cuff_direction_from_029": -1,
+        "true_crown_zone_motion_mm": 40.0,
+        "seam_unchanged_during_033": true,
+        "original_allowance_min_mm": 7.9984792472719,
+        "rebuilt_allowance_min_mm": 7.999999999999594,
+        "rebuilt_offset_error_mm": 0.0,
+        "overlap_mm2": 0.0
+      },
+      {
+        "file": "W+100_L-50_S+40.dxf",
+        "sleeve": 2,
+        "sleeve_delta_mm": 40,
+        "cuff_direction_from_pdf": -1,
+        "cuff_direction_from_029": 1,
+        "true_crown_zone_motion_mm": 40.0,
+        "seam_unchanged_during_033": true,
+        "original_allowance_min_mm": 7.998529003451362,
+        "rebuilt_allowance_min_mm": 7.999999485315011,
+        "rebuilt_offset_error_mm": 0.0,
+        "overlap_mm2": 0.0
+      },
+      {
+        "file": "W+100_L-50_S-40.dxf",
+        "sleeve": 1,
+        "sleeve_delta_mm": -40,
+        "cuff_direction_from_pdf": 1,
+        "cuff_direction_from_029": -1,
+        "true_crown_zone_motion_mm": 40.0,
+        "seam_unchanged_during_033": true,
+        "original_allowance_min_mm": 6.584511164793221,
+        "rebuilt_allowance_min_mm": 7.999999999999594,
+        "rebuilt_offset_error_mm": 0.0,
+        "overlap_mm2": 0.0
+      },
+      {
+        "file": "W+100_L-50_S-40.dxf",
+        "sleeve": 2,
+        "sleeve_delta_mm": -40,
+        "cuff_direction_from_pdf": -1,
+        "cuff_direction_from_029": 1,
+        "true_crown_zone_motion_mm": 40.0,
+        "seam_unchanged_during_033": true,
+        "original_allowance_min_mm": 6.584125927920582,
+        "rebuilt_allowance_min_mm": 7.999999485315011,
+        "rebuilt_offset_error_mm": 0.0,
+        "overlap_mm2": 0.0
+      },
+      {
+        "file": "W-100_L+0_S+0.dxf",
+        "sleeve": 1,
+        "sleeve_delta_mm": 0,
+        "cuff_direction_from_pdf": 1,
+        "cuff_direction_from_029": -1,
+        "true_crown_zone_motion_mm": 0.0,
+        "seam_unchanged_during_033": true,
+        "original_allowance_min_mm": 7.999996950487506,
+        "rebuilt_allowance_min_mm": 7.999996950487637,
+        "rebuilt_offset_error_mm": 0.0,
+        "overlap_mm2": 0.0
+      },
+      {
+        "file": "W-100_L+0_S+0.dxf",
+        "sleeve": 2,
+        "sleeve_delta_mm": 0,
+        "cuff_direction_from_pdf": -1,
+        "cuff_direction_from_029": 1,
+        "true_crown_zone_motion_mm": 0.0,
+        "seam_unchanged_during_033": true,
+        "original_allowance_min_mm": 7.999999485314987,
+        "rebuilt_allowance_min_mm": 7.999999485315055,
+        "rebuilt_offset_error_mm": 0.0,
+        "overlap_mm2": 0.0
+      },
+      {
+        "file": "W-100_L+0_S+40.dxf",
+        "sleeve": 1,
+        "sleeve_delta_mm": 40,
+        "cuff_direction_from_pdf": 1,
+        "cuff_direction_from_029": -1,
+        "true_crown_zone_motion_mm": 40.0,
+        "seam_unchanged_during_033": true,
+        "original_allowance_min_mm": 7.999978848589164,
+        "rebuilt_allowance_min_mm": 7.9999969504876365,
+        "rebuilt_offset_error_mm": 0.0,
+        "overlap_mm2": 0.0
+      },
+      {
+        "file": "W-100_L+0_S+40.dxf",
+        "sleeve": 2,
+        "sleeve_delta_mm": 40,
+        "cuff_direction_from_pdf": -1,
+        "cuff_direction_from_029": 1,
+        "true_crown_zone_motion_mm": 40.0,
+        "seam_unchanged_during_033": true,
+        "original_allowance_min_mm": 7.999976558056136,
+        "rebuilt_allowance_min_mm": 7.999999485315055,
+        "rebuilt_offset_error_mm": 0.0,
+        "overlap_mm2": 0.0
+      },
+      {
+        "file": "W-100_L+0_S-40.dxf",
+        "sleeve": 1,
+        "sleeve_delta_mm": -40,
+        "cuff_direction_from_pdf": 1,
+        "cuff_direction_from_029": -1,
+        "true_crown_zone_motion_mm": 40.0,
+        "seam_unchanged_during_033": true,
+        "original_allowance_min_mm": 6.421926521308855,
+        "rebuilt_allowance_min_mm": 7.999996950487637,
+        "rebuilt_offset_error_mm": 0.0,
+        "overlap_mm2": 0.0
+      },
+      {
+        "file": "W-100_L+0_S-40.dxf",
+        "sleeve": 2,
+        "sleeve_delta_mm": -40,
+        "cuff_direction_from_pdf": -1,
+        "cuff_direction_from_029": 1,
+        "true_crown_zone_motion_mm": 40.0,
+        "seam_unchanged_during_033": true,
+        "original_allowance_min_mm": 6.421499891361396,
+        "rebuilt_allowance_min_mm": 7.999999485315055,
+        "rebuilt_offset_error_mm": 0.0,
+        "overlap_mm2": 0.0
+      },
+      {
+        "file": "W-100_L+50_S+0.dxf",
+        "sleeve": 1,
+        "sleeve_delta_mm": 0,
+        "cuff_direction_from_pdf": 1,
+        "cuff_direction_from_029": -1,
+        "true_crown_zone_motion_mm": 0.0,
+        "seam_unchanged_during_033": true,
+        "original_allowance_min_mm": 7.999996950487506,
+        "rebuilt_allowance_min_mm": 7.999996950487637,
+        "rebuilt_offset_error_mm": 0.0,
+        "overlap_mm2": 0.0
+      },
+      {
+        "file": "W-100_L+50_S+0.dxf",
+        "sleeve": 2,
+        "sleeve_delta_mm": 0,
+        "cuff_direction_from_pdf": -1,
+        "cuff_direction_from_029": 1,
+        "true_crown_zone_motion_mm": 0.0,
+        "seam_unchanged_during_033": true,
+        "original_allowance_min_mm": 7.999999485315043,
+        "rebuilt_allowance_min_mm": 7.9999994853150564,
+        "rebuilt_offset_error_mm": 0.0,
+        "overlap_mm2": 0.0
+      },
+      {
+        "file": "W-100_L+50_S+40.dxf",
+        "sleeve": 1,
+        "sleeve_delta_mm": 40,
+        "cuff_direction_from_pdf": 1,
+        "cuff_direction_from_029": -1,
+        "true_crown_zone_motion_mm": 40.0,
+        "seam_unchanged_during_033": true,
+        "original_allowance_min_mm": 7.999978848589164,
+        "rebuilt_allowance_min_mm": 7.9999969504876365,
+        "rebuilt_offset_error_mm": 0.0,
+        "overlap_mm2": 0.0
+      },
+      {
+        "file": "W-100_L+50_S+40.dxf",
+        "sleeve": 2,
+        "sleeve_delta_mm": 40,
+        "cuff_direction_from_pdf": -1,
+        "cuff_direction_from_029": 1,
+        "true_crown_zone_motion_mm": 40.0,
+        "seam_unchanged_during_033": true,
+        "original_allowance_min_mm": 7.999976558056136,
+        "rebuilt_allowance_min_mm": 7.9999994853150564,
+        "rebuilt_offset_error_mm": 0.0,
+        "overlap_mm2": 0.0
+      },
+      {
+        "file": "W-100_L+50_S-40.dxf",
+        "sleeve": 1,
+        "sleeve_delta_mm": -40,
+        "cuff_direction_from_pdf": 1,
+        "cuff_direction_from_029": -1,
+        "true_crown_zone_motion_mm": 40.0,
+        "seam_unchanged_during_033": true,
+        "original_allowance_min_mm": 6.421926521308906,
+        "rebuilt_allowance_min_mm": 7.999996950487637,
+        "rebuilt_offset_error_mm": 0.0,
+        "overlap_mm2": 0.0
+      },
+      {
+        "file": "W-100_L+50_S-40.dxf",
+        "sleeve": 2,
+        "sleeve_delta_mm": -40,
+        "cuff_direction_from_pdf": -1,
+        "cuff_direction_from_029": 1,
+        "true_crown_zone_motion_mm": 40.0,
+        "seam_unchanged_during_033": true,
+        "original_allowance_min_mm": 6.421499891361483,
+        "rebuilt_allowance_min_mm": 7.9999994853150564,
+        "rebuilt_offset_error_mm": 0.0,
+        "overlap_mm2": 0.0
+      },
+      {
+        "file": "W-100_L-50_S+0.dxf",
+        "sleeve": 1,
+        "sleeve_delta_mm": 0,
+        "cuff_direction_from_pdf": 1,
+        "cuff_direction_from_029": -1,
+        "true_crown_zone_motion_mm": 0.0,
+        "seam_unchanged_during_033": true,
+        "original_allowance_min_mm": 7.999996950487506,
+        "rebuilt_allowance_min_mm": 7.999996950487637,
+        "rebuilt_offset_error_mm": 0.0,
+        "overlap_mm2": 0.0
+      },
+      {
+        "file": "W-100_L-50_S+0.dxf",
+        "sleeve": 2,
+        "sleeve_delta_mm": 0,
+        "cuff_direction_from_pdf": -1,
+        "cuff_direction_from_029": 1,
+        "true_crown_zone_motion_mm": 0.0,
+        "seam_unchanged_during_033": true,
+        "original_allowance_min_mm": 7.999999485314987,
+        "rebuilt_allowance_min_mm": 7.999999485315055,
+        "rebuilt_offset_error_mm": 0.0,
+        "overlap_mm2": 0.0
+      },
+      {
+        "file": "W-100_L-50_S+40.dxf",
+        "sleeve": 1,
+        "sleeve_delta_mm": 40,
+        "cuff_direction_from_pdf": 1,
+        "cuff_direction_from_029": -1,
+        "true_crown_zone_motion_mm": 40.0,
+        "seam_unchanged_during_033": true,
+        "original_allowance_min_mm": 7.999978848589164,
+        "rebuilt_allowance_min_mm": 7.9999969504876365,
+        "rebuilt_offset_error_mm": 0.0,
+        "overlap_mm2": 0.0
+      },
+      {
+        "file": "W-100_L-50_S+40.dxf",
+        "sleeve": 2,
+        "sleeve_delta_mm": 40,
+        "cuff_direction_from_pdf": -1,
+        "cuff_direction_from_029": 1,
+        "true_crown_zone_motion_mm": 40.0,
+        "seam_unchanged_during_033": true,
+        "original_allowance_min_mm": 7.999976558056136,
+        "rebuilt_allowance_min_mm": 7.999999485315055,
+        "rebuilt_offset_error_mm": 0.0,
+        "overlap_mm2": 0.0
+      },
+      {
+        "file": "W-100_L-50_S-40.dxf",
+        "sleeve": 1,
+        "sleeve_delta_mm": -40,
+        "cuff_direction_from_pdf": 1,
+        "cuff_direction_from_029": -1,
+        "true_crown_zone_motion_mm": 40.0,
+        "seam_unchanged_during_033": true,
+        "original_allowance_min_mm": 6.421926521308855,
+        "rebuilt_allowance_min_mm": 7.999996950487637,
+        "rebuilt_offset_error_mm": 0.0,
+        "overlap_mm2": 0.0
+      },
+      {
+        "file": "W-100_L-50_S-40.dxf",
+        "sleeve": 2,
+        "sleeve_delta_mm": -40,
+        "cuff_direction_from_pdf": -1,
+        "cuff_direction_from_029": 1,
+        "true_crown_zone_motion_mm": 40.0,
+        "seam_unchanged_during_033": true,
+        "original_allowance_min_mm": 6.421499891361396,
+        "rebuilt_allowance_min_mm": 7.999999485315055,
+        "rebuilt_offset_error_mm": 0.0,
+        "overlap_mm2": 0.0
+      }
+    ]
+  },
+  "baseline": {
+    "zero_vs_033_hausdorff_mm": {
+      "front_left_cut": 2.842170943040401e-14,
+      "front_right_cut": 1.1457157353758233e-13,
+      "back_cut": 2.2737367544323206e-13,
+      "sleeve1_cut": 5.084229945850415e-13,
+      "sleeve2_cut": 4.856703836433968e-13,
+      "waistband_cut": 0.0,
+      "cuff_1_unchanged_cut": 0.0,
+      "cuff_2_unchanged_cut": 9.094947017729282e-13,
+      "hood_1_unchanged_cut": 1.2862197421537486e-12,
+      "hood_2_unchanged_cut": 1.8189894035458565e-12,
+      "pocket_unchanged_cut": 9.094947017729282e-13,
+      "front_left_seam": 1.4210854715202004e-14,
+      "front_right_seam": 0.0,
+      "back_seam": 2.2737367544323206e-13,
+      "sleeve1_seam": 0.0,
+      "sleeve2_seam": 4.723906993886732e-13,
+      "waistband_seam": 0.0
+    },
+    "zero_vs_clean_pdf_cut_hausdorff_mm": {
+      "front_with_zip_split_recombined": 3.5722613289592407e-06,
+      "back": 2.662501357157261e-06,
+      "sleeve1": 3.9175672973282065e-06,
+      "sleeve2": 5.147323069967977e-07,
+      "waistband": 0.005390982600385286
+    },
+    "central_cut_overlap_area_before_packing_mm2": 10255.498046875
+  },
+  "dxf_inventory": {
+    "files": 105,
+    "by_iteration": {
+      "k52_007": {
+        "files": 1,
+        "entities": 10,
+        "units_mm": 1,
+        "dxf_errors": 0
+      },
+      "k52_008": {
+        "files": 1,
+        "entities": 74,
+        "units_mm": 1,
+        "dxf_errors": 0
+      },
+      "k52_009": {
+        "files": 1,
+        "entities": 5172,
+        "units_mm": 1,
+        "dxf_errors": 0
+      },
+      "k52_014": {
+        "files": 3,
+        "entities": 30,
+        "units_mm": 3,
+        "dxf_errors": 0
+      },
+      "k52_015": {
+        "files": 3,
+        "entities": 36,
+        "units_mm": 3,
+        "dxf_errors": 0
+      },
+      "k52_017": {
+        "files": 3,
+        "entities": 13737,
+        "units_mm": 3,
+        "dxf_errors": 0
+      },
+      "k52_018": {
+        "files": 3,
+        "entities": 57,
+        "units_mm": 3,
+        "dxf_errors": 0
+      },
+      "k52_019": {
+        "files": 3,
+        "entities": 45,
+        "units_mm": 3,
+        "dxf_errors": 0
+      },
+      "k52_020_021": {
+        "files": 3,
+        "entities": 129,
+        "units_mm": 3,
+        "dxf_errors": 0
+      },
+      "k52_022_023": {
+        "files": 9,
+        "entities": 72,
+        "units_mm": 9,
+        "dxf_errors": 0
+      },
+      "k52_024_025": {
+        "files": 9,
+        "entities": 153,
+        "units_mm": 9,
+        "dxf_errors": 0
+      },
+      "k52_026_027": {
+        "files": 9,
+        "entities": 153,
+        "units_mm": 9,
+        "dxf_errors": 0
+      },
+      "k52_028_029": {
+        "files": 27,
+        "entities": 459,
+        "units_mm": 27,
+        "dxf_errors": 0
+      },
+      "k52_032_033": {
+        "files": 27,
+        "entities": 459,
+        "units_mm": 27,
+        "dxf_errors": 0
+      },
+      "seamly_pilot": {
+        "files": 3,
+        "entities": 3,
+        "units_mm": 3,
+        "dxf_errors": 0
+      }
+    }
+  },
+  "release": false
+}

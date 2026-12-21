@@ -1,0 +1,37 @@
+{
+  "paths": {
+    "177": {
+      "full_length_mm": 406.3988646975605,
+      "segments": 23,
+      "gaps_mm": []
+    },
+    "189": {
+      "full_length_mm": 406.3995126024882,
+      "segments": 23,
+      "gaps_mm": []
+    },
+    "315": {
+      "full_length_mm": 703.4717545148476,
+      "segments": 66,
+      "gaps_mm": []
+    },
+    "551": {
+      "full_length_mm": 630.8458289094798,
+      "segments": 75,
+      "gaps_mm": []
+    },
+    "605": {
+      "full_length_mm": 1127.7463807683966,
+      "segments": 98,
+      "gaps_mm": []
+    },
+    "196": {
+      "full_length_mm": 474.9801378038194,
+      "segments": 1,
+      "gaps_mm": []
+    }
+  },
+  "cuff_ratio": 0.600016832500778,
+  "waistband_ratio": 0.749991621716411,
+  "status": "candidate only; sewing semantics and scale unconfirmed"
+}

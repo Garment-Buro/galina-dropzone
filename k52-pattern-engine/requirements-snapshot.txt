@@ -1,0 +1,6 @@
+PyMuPDF==1.26.7
+ezdxf==1.4.4
+shapely==2.1.2
+numpy==2.3.5
+scipy==1.17.0
+matplotlib==3.10.8
