@@ -1,0 +1,27 @@
+.button[data-slot="button"] {
+  align-self: stretch;
+  width: 44px;
+  height: auto;
+  min-height: 44px;
+  border-radius: calc(var(--radius-lg) + 6px);
+}
+
+.icon { display: grid; place-items: center; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .icon[data-saved="true"] { animation: bounce 330ms ease-out; }
+  .icon[data-swapping="true"] {
+    animation: bounce 330ms ease-out, tuck 90ms ease-in calc(var(--hold) - 90ms) forwards;
+  }
+}
+
+@keyframes bounce {
+  from { transform: scale(.65); opacity: .4; }
+  42% { transform: scale(1.16); opacity: 1; }
+  70% { transform: scale(.96); }
+  to { transform: scale(1); }
+}
+
+@keyframes tuck {
+  to { transform: scale(.65); opacity: .4; }
+}

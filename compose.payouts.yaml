@@ -1,0 +1,11 @@
+# Only the JWT for the bank API is mounted. Sign payments in Tochka.
+services:
+  app:
+    env_file:
+      - path: .env.payouts
+        required: true
+    secrets:
+      - dropzone_tochka_jwt
+secrets:
+  dropzone_tochka_jwt:
+    file: "${DROPZONE_TOCHKA_TOKEN_FILE:-${HOME}/.config/galina-dropzone/tochka.jwt}"
