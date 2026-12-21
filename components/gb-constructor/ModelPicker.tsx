@@ -12,6 +12,7 @@ import { constructorCatalog } from "@/lib/gb-constructor/catalog";
 import { constructorImageUrls } from "@/lib/gb-constructor/product";
 import { constructorSizeOptions } from "@/lib/gb-constructor/selection";
 import { formatMoney } from "@/lib/utils";
+import { useK52Entry } from "./K52Entry";
 import styles from "./ModelPicker.module.css";
 
 const models = constructorCatalog.map(product => {
@@ -43,6 +44,8 @@ export function ModelPickerLink({ partner = false, ...props }: {
   children: ReactNode;
   id?: string;
 }) {
+  const direct = useK52Entry();
+  if (direct) return <Link {...props} href={routes.newItem(6, partner)} prefetch={false} />;
   return (
     <Link {...props} href={partner ? routes.partnerChooseModel : routes.chooseModel}
       aria-haspopup="dialog" prefetch={false} onNavigate={event => {

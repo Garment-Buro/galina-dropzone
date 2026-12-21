@@ -3,6 +3,8 @@ import type { ReactNode } from "react";
 import "@fontsource-variable/manrope";
 import "@fontsource/ibm-plex-mono/500.css";
 import "./globals.css";
+import { K52Entry } from "@/components/gb-constructor/K52Entry";
+import { k52PreviewPort } from "@/lib/server/k52-preview";
 
 export const metadata: Metadata = {
   title: { default: "Ателье Коллаба", template: "%s — Ателье Коллаба" },
@@ -19,8 +21,10 @@ export default function RootLayout({ children, cart }: { children: ReactNode; ca
   return (
     <html lang="ru">
       <body>
-        {children}
-        {cart}
+        <K52Entry enabled={Boolean(k52PreviewPort())}>
+          {children}
+          {cart}
+        </K52Entry>
         <div aria-hidden="true" data-slot="page-bottom-surface" />
       </body>
     </html>

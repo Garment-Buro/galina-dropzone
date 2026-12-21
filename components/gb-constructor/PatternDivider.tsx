@@ -5,7 +5,8 @@ import { GripHorizontal } from "lucide-react";
 import { clamp } from "@/lib/gb-constructor/pattern-renderer/layout";
 import styles from "./PatternWorkspace.module.css";
 
-export default function PatternDivider({ preview }: { preview: RefObject<HTMLElement | null> }) {
+export default function PatternDivider({ preview, sheet, onCollapse }: { preview: RefObject<HTMLElement | null>; sheet?: string; onCollapse?: () => void }) {
+    const property = sheet ? `--pattern-preview-${sheet}` : "--pattern-preview";
     const handle = useRef<HTMLDivElement>(null);
     const drag = useRef<{ id: number; y: number; height: number; previous: string } | null>(null);
     const [value, setValue] = useState(44);
@@ -28,11 +29,22 @@ export default function PatternDivider({ preview }: { preview: RefObject<HTMLEle
         const css = getComputedStyle(workspace);
         const available = workspace.clientHeight - parseFloat(css.paddingTop) - parseFloat(css.paddingBottom);
         if (available <= 0) return;
-        workspace.style.setProperty("--pattern-preview", `${clamp(height / available * 100, 0, 100)}%`);
+        workspace.style.setProperty(property, `${clamp(height / available * 100, 0, 100)}%`);
+    }
+
+    function finish(id: number, y?: number) {
+        const start = drag.current;
+        if (!start || start.id !== id) return;
+        drag.current = null;
+        if (y === undefined) preview.current?.parentElement?.style.setProperty(property, start.previous);
+        else if (onCollapse && (Math.abs(y - start.y) < 3 || y - start.y > 152)) {
+            preview.current?.parentElement?.style.setProperty(property, start.previous);
+            onCollapse();
+        }
     }
 
     return <div ref={handle} className={styles.divider} role="separator" aria-orientation="horizontal"
-        aria-label="Высота 3D и лекал" aria-controls="k52-model-preview k52-pattern-editor"
+        aria-label="Высота 3D и лекал" aria-controls={sheet ? "k52-model-preview k52-bottom-sheet" : "k52-model-preview k52-pattern-editor"}
         aria-valuemin={0} aria-valuemax={100} aria-valuenow={value} aria-valuetext={`3D занимает ${value}% рабочей области`}
         tabIndex={0}
         onPointerDown={(event) => {
@@ -41,23 +53,19 @@ export default function PatternDivider({ preview }: { preview: RefObject<HTMLEle
             event.currentTarget.setPointerCapture(event.pointerId);
             drag.current = {
                 id: event.pointerId, y: event.clientY, height: preview.current.clientHeight,
-                previous: preview.current.parentElement?.style.getPropertyValue("--pattern-preview") || "",
+                previous: preview.current.parentElement?.style.getPropertyValue(property) || "",
             };
         }}
         onPointerMove={(event) => {
             const start = drag.current;
             if (start?.id === event.pointerId) resize(start.height + event.clientY - start.y);
         }}
-        onPointerUp={(event) => { if (drag.current?.id === event.pointerId) drag.current = null; }}
-        onPointerCancel={(event) => {
-            const start = drag.current;
-            if (start?.id !== event.pointerId) return;
-            preview.current?.parentElement?.style.setProperty("--pattern-preview", start.previous);
-            drag.current = null;
-        }}
-        onLostPointerCapture={(event) => { if (drag.current?.id === event.pointerId) drag.current = null; }}
-        onDoubleClick={() => preview.current?.parentElement?.style.removeProperty("--pattern-preview")}
+        onPointerUp={event => finish(event.pointerId, event.clientY)}
+        onPointerCancel={event => finish(event.pointerId)}
+        onLostPointerCapture={event => finish(event.pointerId)}
+        onDoubleClick={() => preview.current?.parentElement?.style.removeProperty(property)}
         onKeyDown={(event) => {
+            if (onCollapse && event.key === "Enter") { onCollapse(); return; }
             const height = preview.current?.clientHeight ?? 0;
             const step = event.shiftKey ? 60 : 20;
             const targets: Partial<Record<string, number>> = {
@@ -68,6 +76,6 @@ export default function PatternDivider({ preview }: { preview: RefObject<HTMLEle
             event.preventDefault();
             resize(target);
         }}>
-        <GripHorizontal size={23} aria-hidden="true" />
+        {onCollapse ? <span aria-hidden="true" /> : <GripHorizontal size={23} aria-hidden="true" />}
     </div>;
 }

@@ -79,3 +79,47 @@
     font-size: 13px;
     white-space: nowrap;
 }
+
+.header[data-industrial] {
+    min-height: calc(54px + env(safe-area-inset-top));
+    padding: env(safe-area-inset-top) 16px 0;
+    border-radius: 0;
+    background: #1d2023;
+    box-shadow: none;
+    color: #f4f6f7;
+}
+.header[data-industrial] .brandButton {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: inherit;
+    font-size: 17px;
+    font-weight: 735;
+}
+.mark { display: grid; place-items: center; color: #ffdb63; }
+.mark > svg { grid-area: 1 / 1; }
+.header[data-industrial] .sizeButton {
+    min-width: 59px;
+    min-height: 44px;
+    padding: 0 10px;
+    border-radius: 8px;
+    color: inherit;
+    background: #303438;
+    box-shadow: none;
+    font: 500 14px/1 "IBM Plex Mono", monospace;
+}
+.picker { z-index: 180; }
+.picker > div {
+    padding: 16px;
+    font: 650 14px/1.35 var(--font-manrope), sans-serif;
+    background: #1d2023;
+    color: #f4f6f7;
+    border: 1px solid #ffffff24;
+    border-radius: 14px;
+    box-shadow: 0 10px 24px #14151750;
+}
+.picker h2 { margin: 0 0 10px; font-size: 15px; }
+.picker div > div { display: flex; gap: 6px; }
+.picker button { width: 44px; height: 44px; background: #303438; border-radius: 8px; cursor: pointer; }
+.picker button:disabled { opacity: .4; }
+.picker button[aria-pressed=true] { color: #191b1d; background: #ffdb63; }

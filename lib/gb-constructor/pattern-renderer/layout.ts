@@ -14,7 +14,14 @@ export type Seam = {
     points: [targetX: number, targetY: number, sourceX: number, sourceY: number][];
 };
 export type PatternLayout = { pieces: Piece[]; seams: Seam[] };
-export type K52FabricPreview = { color: string | null; relief: number };
+// Preview-only values are intentionally separate from K52Selection.
+export type K52FabricPreview = {
+    color: string | null;
+    relief: number;
+    finish: "base" | "wash" | "brushed" | "vintage";
+    weight: 320 | 400 | 460;
+    cotton: 80 | 100;
+};
 export type Artwork = {
     id: string;
     name: string;
@@ -29,6 +36,7 @@ export type Artwork = {
     placement?: "cad";
     text?: string;
     catalogId?: string;
+    mark?: import("./finishing").Mark;
 };
 
 export const MAX_LAYERS = 8;

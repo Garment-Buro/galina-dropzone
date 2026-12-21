@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import hoodieClosed from "@/assets/hoodie-opening/closed.webp";
+import { useK52Entry } from "@/components/gb-constructor/K52Entry";
 import { openModelPicker } from "@/components/gb-constructor/ModelPicker";
 import { routes } from "@/lib/contracts";
 import { partnerEmailDestination } from "@/lib/partner-email-route";
@@ -38,6 +39,7 @@ function normalizeCatalogLocation() {
 }
 
 export function StorefrontHero() {
+  const direct = useK52Entry();
   const router = useRouter();
   const [aboutOpen, setAboutOpen] = useState(false);
   const [emailReturn, setEmailReturn] = useState<string | null>(null);
@@ -237,17 +239,17 @@ export function StorefrontHero() {
           {actions.map((action) => (
             <Link
               key={action.direction}
-              href={action.href}
+              href={direct && action.direction === "left" ? routes.newItem(6, false) : action.href}
               ref={action.direction === "right" ? partnerTrigger : undefined}
               scroll={false}
               prefetch={false}
               aria-label={action.label.join(" ")}
-              aria-haspopup="dialog"
+              aria-haspopup={direct && action.direction === "left" ? undefined : "dialog"}
               aria-expanded={action.direction === "right" ? aboutOpen : undefined}
               tabIndex={0}
               className={styles.heroAction}
               data-direction={action.direction}
-              onNavigate={(event) => startOpening(event, action)}
+              onNavigate={direct && action.direction === "left" ? undefined : event => startOpening(event, action)}
             >
               <span className={styles.heroActionLabel} aria-hidden="true">
                 <span>{action.label[0]}<br />{action.label[1]}</span>

@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import { Popover } from "@base-ui/react/popover";
 import {
     ArrowDown, ArrowLeft, ArrowUp, Check, ChevronDown, ChevronUp, CopyPlus, ImagePlus,
-    Layers3, MoreHorizontal, Redo2, RotateCcw, SlidersHorizontal, Trash2, Type, Undo2,
+    Camera, CameraOff, Hand, Layers3, MoreHorizontal, Rotate3D, Redo2, RotateCcw, SlidersHorizontal, Trash2, Type, Undo2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -13,10 +13,13 @@ import {
     parts, testImage, textImage, type Artwork, type K52FabricPreview, type PatternLayout,
 } from "@/lib/gb-constructor/pattern-renderer/layout";
 import type { createPreview } from "@/lib/gb-constructor/pattern-renderer/engine";
-import type { Mode, SeamSide } from "@/lib/gb-constructor/pattern-renderer/board";
+import { areaOf, type Mode, type SeamSide } from "@/lib/gb-constructor/pattern-renderer/board";
 import { baseK52Dimensions, k52QaPrintPanels, type K52Axis, type K52Dimensions, type K52QaPng, type K52QaPrintPanel, type K52Selection } from "@/lib/gb-constructor/k52-dimensions";
 import { k52PrintCenterX } from "@/lib/gb-constructor/pattern-renderer/k52-length";
 import { k52SleevePrintOrigin, k52SleeveProjectionOrder, type K52SleeveProjection } from "@/lib/gb-constructor/pattern-renderer/k52-sleeve-projection";
+import { decorationMap, globalPoints, isCustomZip, makeMark, metals, originalZip,
+    type Stud, type Brush, type Tool, type Zipper } from "@/lib/gb-constructor/pattern-renderer/finishing";
+import { FinishControls, MarkPanel, ZipPanel } from "./K52FinishPanel";
 import PatternBoard from "./PatternBoard";
 import PatternDivider from "./PatternDivider";
 import K52SizePanel from "./K52SizePanel";
@@ -27,15 +30,22 @@ import type { TextDecoration } from "@/lib/gb-constructor/types";
 import styles from "./PatternWorkspace.module.css";
 
 type Preview = Awaited<ReturnType<typeof createPreview>>;
-type Frame = { part: number; layers: Artwork[]; selected: string | null };
+type Frame = { zip: Zipper; part: number; layers: Artwork[]; selected: string | null };
 type Props = { active: boolean; onClose: () => void; sizePreview?: "open" | "available"; onSaveSample?: (selection: K52Selection, scratchKey?:string) => Promise<void>; savingSample?: boolean; lockDimensions?: boolean; initialK52?: K52Selection; allowQaPrint?: boolean; allowQaPng?: boolean; scratchScope?: string; catalog?: K52Catalog };
-type PanelName = "part" | "tools" | "print";
+type PanelName = "part" | "tools" | "print" | "stud";
 type CatalogFile = { id: string; name: string; image: string; canvas: HTMLCanvasElement };
 const frontPart = 1;
-const initial: Frame = { part: frontPart, layers: [], selected: null };
+const rivetAreas = [[1, "Перед"], [0, "Спинка"], [3, "Пр. рукав"], [4, "Лев. рукав"]] as const;
+const initial: Frame = { zip: originalZip, part: frontPart, layers: [], selected: null };
 const formatCm = (mm: number) => Number((mm / 10).toFixed(1));
 
 export default function PatternWorkspace({ active, onClose, sizePreview, onSaveSample, savingSample, lockDimensions, initialK52, allowQaPrint, allowQaPng, scratchScope, catalog }: Props) {
+    const [stud, setStud] = useState<Stud>({ kind: "rivets", color: metals[0].color, diameter: 10, step: 26 });
+    const [brush, setBrush] = useState<Brush>({ kind: "distress", width: 44, intensity: 65 });
+    const [drawing, setDrawing] = useState<Tool>();
+    const [rivetTarget, setRivetTarget] = useState<{ part: number }>();
+    const [panning, setPanning] = useState(false);
+    const riveting = drawing?.kind === "rivets";
     const [frame, setFrame] = useState(initial);
     const [layout, setLayout] = useState<PatternLayout>();
     const [ready, setReady] = useState(false);
@@ -54,14 +64,16 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
     const [sizeMode, setSizeMode] = useState(sizePreview === "open");
     const [sketchMode, setSketchMode] = useState(false);
     const [dockCollapsed, setDockCollapsed] = useState(false);
-    const [section, setSection] = useState<K52Section>(initialK52?.qaPng ? "fit" : "design");
-    const [designView, setDesignView] = useState<"catalog" | "placement">("catalog");
-    const [fitView, setFitView] = useState<"placement" | "sizes">("placement");
+    const [section, setSection] = useState<K52Section>("design");
+    const [designView, setDesignView] = useState<"catalog" | "placement">(initialK52?.qaPng ? "placement" : "catalog");
+    const [cameraLocked, setCameraLocked] = useState(false);
+    const [viewPart, setViewPart] = useState(frontPart);
+    const [handlesVisible, setHandlesVisible] = useState(false);
     const [technicalPlacement, setTechnicalPlacement] = useState(Boolean(initialK52?.qaPng));
     const [textCategory, setTextCategory] = useState(false);
     const [catalogFiles, setCatalogFiles] = useState<CatalogFile[]>([]);
     const [catalogText, setCatalogText] = useState<TextDecoration>();
-    const [fabric, setFabric] = useState<K52FabricPreview>({ color: null, relief: 1 });
+    const [fabric, setFabric] = useState<K52FabricPreview>({ color: null, relief: 1, finish: "base", weight: 400, cotton: 100 });
     const activeFabric = useRef(fabric);
     const importing = useRef(false);
     const catalogQueue = useRef(Promise.resolve());
@@ -79,6 +91,7 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
     const fitAxis = useRef<K52Axis>("lengthMm");
     const cameraTarget = useRef<{ part: number } | { side: SeamSide; reveal: boolean }>({ part: frontPart });
     const current = useRef(frame);
+    const draftPart = useRef<number | null>(null);
     const qaArtwork = useRef<Artwork[]>([]);
     const qaPlacement = useRef<{ print: K52QaPng; image: HTMLCanvasElement } | undefined>(undefined);
     const qaTarget = useRef<K52QaPrintPanel>(initialK52?.qaPng?.panel ?? "back");
@@ -88,12 +101,12 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
     const selectedPiece = selected && layout?.pieces[selected.part];
     const qaPrintTools = Boolean(sizePreview && allowQaPng && onSaveSample);
     const catalogOpen = Boolean(catalog && section === "design" && designView === "catalog");
-    const sizesOpen = catalog ? section === "fit" && fitView === "sizes" : sizeMode;
-    const placementOpen = catalog ? (section === "design" && designView === "placement") ||
-        (section === "fit" && fitView === "placement") : !sizeMode;
+    const sizesOpen = catalog ? section === "fit" : sizeMode;
+    const placementOpen = catalog ? section === "design" && designView === "placement" : !sizeMode;
     const qaPrintMode = qaPrintTools && placementOpen && (catalog ? technicalPlacement : !sketchMode);
     const showSizePanel = sizesOpen || qaPrintMode;
-    const hasCatalogLayers = frame.layers.length > 0;
+    const sheetKind = placementOpen ? "placement" : sizesOpen ? "sizes" : section;
+    const hasCatalogLayers = frame.layers.length > 0 || isCustomZip(frame.zip);
 
     const changeQaArtwork = useCallback((print?: K52QaPng, image?: HTMLCanvasElement) => {
         const part = k52QaPrintPanels[print?.panel ?? "back"].previewPart;
@@ -128,7 +141,7 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
             try {
                 const { createPreview } = await import("@/lib/gb-constructor/pattern-renderer/engine.js");
                 if (abort.signal.aborted || !viewer.current) return;
-                mountedPreview = await createPreview(viewer.current, data.seams, abort.signal);
+                mountedPreview = await createPreview(viewer.current, data.seams, abort.signal, setViewPart);
                 if (abort.signal.aborted) {
                     mountedPreview.dispose();
                     return;
@@ -141,6 +154,7 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
                 mountedPreview.setDimensions(dimensions.current);
                 mountedPreview.setSleeveProjection(sleeveProjection.current);
                 mountedPreview.setFabric(activeFabric.current);
+                mountedPreview.setZipper(current.current.zip);
                 setReady(true);
             } catch {
                 if (!abort.signal.aborted) setLoadError("Не удалось открыть 3D. Лекала доступны ниже.");
@@ -155,8 +169,8 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
     }, [retry]);
 
     useEffect(() => {
-        if (active) back.current?.focus({ preventScroll: true });
-    }, [active]);
+        if (active && !catalog) back.current?.focus({ preventScroll: true });
+    }, [active, Boolean(catalog)]);
 
     useEffect(() => {
         if (!active || dockCollapsed || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -166,21 +180,25 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
         return () => transition?.cancel();
     }, [active, dockCollapsed, section]);
 
-    function focusPart(part: number) {
+    function focusPart(part: number, manual = false) {
+        if (cameraLocked && !manual) return;
         cameraTarget.current = { part };
         preview.current?.focus(part);
     }
 
     function focusSeam(side: SeamSide) {
+        if (cameraLocked) return;
         cameraTarget.current = { side, reveal: revealSide };
         preview.current?.focusSeam(side, revealSide);
     }
 
     function show(next: Frame) {
-        const partChanged = next.part !== current.current.part;
+        const partChanged = riveting ? areaOf(next.part) !== areaOf(current.current.part) : next.part !== current.current.part;
+        draftPart.current = null;
+        if (next.zip !== current.current.zip) preview.current?.setZipper(next.zip);
         current.current = next;
         setFrame(next);
-        if (catalog && initialK52?.qaPng && !next.layers.length) setTechnicalPlacement(true);
+        if (catalog && !drawing && initialK52?.qaPng && !next.layers.length) setTechnicalPlacement(true);
         if (next.part === 1 || next.part === 2) setSeamSide(next.part);
         if (mode === "seam" && next.part > 2) setMode("piece");
         preview.current?.update(next.layers.length ? next.layers : qaArtwork.current);
@@ -198,11 +216,16 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
     }
 
     function travel(redo: boolean) {
+        setNotice("");
         const { past, future } = history.current;
         const next = (redo ? future : past).pop();
         if (!next) return;
         (redo ? past : future).push(current.current);
         setEditingText(false);
+        if (riveting && rivetTarget && areaOf(next.part) !== rivetTarget.part) {
+            setRivetTarget({ part: areaOf(next.part) });
+            setPanning(false);
+        }
         show(next);
     }
 
@@ -241,6 +264,7 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
     }
 
     function remove() {
+        setNotice("");
         const now = current.current;
         const layers = now.layers.filter(({ id }) => id !== now.selected);
         const replacement = layers.findLast(({ part }) => part === now.part);
@@ -263,6 +287,10 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
     function openBoard() {
         setMode("all");
         setPanel(null);
+        if (riveting) {
+            setRivetTarget(undefined);
+            setPanning(false);
+        }
         if (mode === "seam") focusPart(frame.part);
     }
 
@@ -284,7 +312,7 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
             wrap: seamExample,
             text: value,
         };
-        commit({ part, layers: [...now.layers, artwork], selected: id });
+        commit({ ...now, part, layers: [...now.layers, artwork], selected: id });
         setPanel(null);
         setNotice("");
         if (seamExample) openSeam(seamSide);
@@ -314,15 +342,16 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
         const ratio = image.width / image.height;
         const width = Math.min(preferredSize, 96 * ratio);
         const height = width / ratio;
-        const slots = [230, 348, 466, 584].flatMap(y => [1, 2].map(part => ({
-            part, x: layout.pieces[part].size[0] / 2, y,
+        const slots = [230, 348, 445, 584].flatMap(y => [1, 2].map(part => ({
+            part, x: y < 500 ? layout.pieces[part].size[0] / 2 : part === 1 ? 88 : layout.pieces[part].size[0] - 88, y,
         })));
         const position = slots.find(({ part, x, y }) => now.layers.every((art) => art.part !== part ||
             Math.abs(art.x - x) >= (art.width + width) / 2 + 8 || Math.abs(art.y - y) >= (art.height + height) / 2 + 8))
             ?? slots[now.layers.length];
         const artwork: Artwork = { id: crypto.randomUUID(), name, image, ...position, width, height,
             angle: 0, wrap: false, text: textValue, catalogId };
-        commit({ part: artwork.part, layers: [...now.layers, artwork], selected: artwork.id });
+        commit({ ...now, part: artwork.part, layers: [...now.layers, artwork], selected: artwork.id });
+        setHandlesVisible(false);
         setTechnicalPlacement(false);
         setNotice("");
     }
@@ -348,7 +377,7 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
             if (upload) placeCatalogArtwork(upload.canvas, upload.name, 132, upload.id);
             else if (variant) {
                 const image = await artworkImage(variant.src);
-                const size = variant.categoryId === "rivets" ? 28 : clamp(variant.defaultWidth * 1.4, 48, 132);
+                const size = clamp(variant.defaultWidth * 1.4, 48, 132);
                 placeCatalogArtwork(image, variant.name, size, id);
             }
         }).catch(() => setNotice("Не удалось загрузить элемент. Попробуйте ещё раз."));
@@ -429,6 +458,10 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
     }
 
     function selectLayer(art: Artwork) {
+        if (riveting && areaOf(art.part) !== rivetTarget?.part) setMode("piece");
+        setDrawing(undefined);
+        setHandlesVisible(true);
+        if (art.part === current.current.part) focusPart(art.part);
         setPanel(null);
         setEditingText(false);
         show({ ...current.current, part: art.part, selected: art.id });
@@ -443,6 +476,7 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
 
     function panelControl(name: PanelName) {
         return {
+            industrial: Boolean(catalog),
             open: active && panel === name,
             onOpenChange: (open: boolean) => setPanel((current) => open ? name : current === name ? null : current),
         };
@@ -451,7 +485,7 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
     const canAdd = Boolean(layout && frame.layers.length < MAX_LAYERS && !uploading && !lockDimensions);
     const layerList = [...frame.layers].reverse();
     const seamMode = mode === "seam";
-    const canCheckSeam = Boolean(layout && frame.part < 3 && (mode === "piece" || frame.layers.some((art) => art.part < 3)));
+    const canCheckSeam = !catalog && Boolean(layout && frame.part < 3 && (mode === "piece" || frame.layers.some((art) => art.part < 3)));
 
     function resetPrintCamera() {
         if (seamMode) focusSeam(seamSide);
@@ -475,8 +509,8 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
         setSketchMode(sketch);
         if (catalog) {
             setTechnicalPlacement(!sketch);
-            if (section === "fit") setFitView("placement");
-            else setDesignView("placement");
+            setSection("design");
+            setDesignView("placement");
         }
         if (qaPrintTools && !sketch) focusQaPrint(qaTarget.current);
         else resetPrintCamera();
@@ -484,7 +518,12 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
     }
 
     function openCatalog() {
+        setDrawing(undefined);
+        if (!qaPlacement.current && !initialK52?.qaPng) setTechnicalPlacement(false);
         setSection("design");
+        if (!textCategory && (catalog?.category === "zippers" || catalog?.category === "pullers")) {
+            focusPart(catalog.category === "zippers" ? 5 : 6);
+        }
         setDesignView("catalog");
         setPanel(null);
         setDockCollapsed(false);
@@ -499,8 +538,11 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
         }
         setSection(next);
         setDockCollapsed(false);
-        if (next === "fit" && fitView === "sizes") focusDimension(fitAxis.current);
-        else if (!placementOpen && (next === "fit" || next === "design" && designView === "placement")) focusPlacement();
+        if (next === "fit") focusDimension(fitAxis.current);
+        else if (next === "design" && designView === "placement") focusPlacement();
+        else if (next === "design" && !textCategory && (catalog?.category === "zippers" || catalog?.category === "pullers")) {
+            focusPart(catalog.category === "zippers" ? 5 : 6);
+        }
     }
 
     function changeDimensions(value: K52Dimensions, projection?: K52SleeveProjection | null) {
@@ -525,9 +567,64 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
         focusPart(axis === "sleeveMm" || axis === "bicepMm" ? 3 : frontPart);
     }
 
-    const printSettings = selected && <EditorPopover {...panelControl("print")} title="Параметры принта" side="top" wide
+    function exportDecor() {
+        if (!layout) return;
+        const map = decorationMap(layout, frame.layers, frame.zip, dimensions.current);
+        const link = document.createElement("a");
+        link.href = URL.createObjectURL(new Blob([JSON.stringify(map, null, 2)], { type: "application/json" }));
+        link.download = "K52-decor-preview.json";
+        link.click();
+        window.setTimeout(() => URL.revokeObjectURL(link.href), 5000);
+        setPanel(null);
+    }
+
+    function chooseRivetArea(part: number) {
+        const target = areaOf(part);
+        setRivetTarget({ part: target });
+        setPanning(false);
+        setPanel(null);
+        setHandlesVisible(false);
+        const now = current.current;
+        if (areaOf(now.part) === target) focusPart(target);
+        show({ ...now, part: target, selected: null });
+    }
+
+    function startDrawing(tool: Tool) {
+        if (tool.kind === "rivets") chooseRivetArea(frontPart);
+        else focusPart(frame.part);
+        setPanel(null);
+        setNotice("");
+        setTechnicalPlacement(false);
+        setDesignView("placement");
+        setHandlesVisible(false);
+        setMode("all");
+        setDrawing(tool);
+    }
+
+    const category = catalog?.category;
+    const finish = category === "rivets" || category === "distress" ?
+        <MarkPanel tool={category === "rivets" ? stud : brush} canAdd={canAdd}
+            onChange={tool => tool.kind === "rivets" ? setStud(tool) : setBrush(tool)}
+            onStart={() => startDrawing(category === "rivets" ? stud : brush)} /> :
+        category === "zippers" || category === "pullers" ?
+        <ZipPanel zip={frame.zip} length={dimensions.current.lengthMm} pullers={category === "pullers"}
+            onChange={zip => commit({ ...frame, zip })} /> : null;
+
+    const printSettings = selected?.mark ?
+        <EditorPopover {...panelControl("print")} title={selected.name} side="top" wide
+            trigger={<button type="button" className={styles.printSettings} aria-label="Параметры декора">
+                <SlidersHorizontal size={19} />
+            </button>}>
+            <FinishControls tool={selected.mark.tool} onChange={tool => {
+                if (selected.mark) adjust(makeMark(tool, globalPoints(selected, selected.mark.path), selected.part, selected.id));
+            }} />
+            <button type="button" className={styles.removeAction} onClick={() => {
+                remove();
+                setPanel(null);
+            }}><Trash2 size={17} /> Удалить слой</button>
+        </EditorPopover> : selected && <EditorPopover {...panelControl("print")} title="Параметры принта" side="top" wide
         trigger={<button type="button" className={styles.printSettings} aria-label="Параметры принта">
-            <SlidersHorizontal size={15} /> Параметры
+            <SlidersHorizontal size={catalog ? 19 : 15} /> {(!catalog || seamMode) && "Параметры"}
         </button>}>
         <div className={styles.printSizeFields} key={`size-${selected.id}`}>
             <NumberField label="Ширина, см" value={formatCm(selected.width)}
@@ -568,11 +665,42 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
         }}><Trash2 size={17} /> Удалить принт</button>
     </EditorPopover>;
 
+    const tools = <EditorPopover {...panelControl("tools")} title="Инструменты" side="top"
+        trigger={<button type="button" className={styles.moreAction} aria-label={catalog ? "Слои и инструменты" : undefined}>
+            {catalog ? <><Layers3 size={21} /></> : <><MoreHorizontal size={17} /> Ещё</>}
+        </button>}>
+        {!catalog && <button type="button" disabled={!canAdd} onClick={() => editText()}><Type size={17} /> Добавить текст</button>}
+        {catalog && !riveting && parts.map(({ key, label }, index) => <button key={key} type="button" aria-pressed={frame.part === index}
+                onClick={() => selectPart(index)}>{label}{frame.part === index && <Check size={16} />}</button>)}
+        {canCheckSeam && <button type="button" onClick={() => openSeam(seamSide)}>Проверить шов</button>}
+        {layerList.length > 0 && <div className={styles.layerList} role="group" aria-label="Слои">
+            <p>Слои</p>
+            {layerList.map((art) => <button className={styles.layerChoice} key={art.id} type="button"
+                aria-pressed={art.id === frame.selected} onClick={() => selectLayer(art)}>
+                <span><strong>{art.name}</strong><small>{parts[art.part].label}</small></span>
+                {art.id === frame.selected && <Check size={16} />}
+            </button>)}
+        </div>}
+    </EditorPopover>;
+    function selectOnBoard(part: number, selected: string | null) {
+        setHandlesVisible(Boolean(selected));
+        if (part === current.current.part && !seamMode) focusPart(part);
+        show({ ...current.current, part, selected });
+    }
+    function showDraft(layers: Artwork[]) {
+        const part = layers.find(layer => layer.id === current.current.selected)?.part ?? current.current.part;
+        if (catalog && !seamMode && part !== (draftPart.current ?? current.current.part)) focusPart(part);
+        draftPart.current = layers === current.current.layers ? null : part;
+        preview.current?.update(layers);
+    }
+
     return (
         <main className={styles.workspace} hidden={!active} aria-label="Лекала" id="constructor-patterns"
             data-dock-collapsed={dockCollapsed || undefined} data-main-dock={catalog ? true : undefined}
-            data-sheet={catalog ? (placementOpen ? "placement" : sizesOpen ? "sizes" : section) : undefined}
+            data-sheet={catalog ? sheetKind : undefined}
             onKeyDown={(event) => {
+                if (catalog && placementOpen && !qaPrintMode && (event.ctrlKey || event.metaKey) && event.code === "KeyZ" &&
+                    !(event.target instanceof HTMLInputElement)) { event.preventDefault(); travel(event.shiftKey); return; }
                 if (!catalog || event.key !== "Escape" || dockCollapsed || panel || catalogText) return;
                 setDockCollapsed(true);
             }}>
@@ -593,12 +721,11 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
                         }
                         event.preventDefault();
                     }} />
-                <div className={styles.previewHeader}>
-                    <button className={styles.back} type="button" ref={back} onClick={onClose}
-                        aria-label={catalog ? "Назад к конструктору" : undefined}>
-                        <ArrowLeft size={16} /> {!catalog && "Украшения"}
+                {!catalog && <div className={styles.previewHeader}>
+                    <button className={styles.back} type="button" ref={back} onClick={onClose}>
+                        <ArrowLeft size={16} /> Украшения
                     </button>
-                </div>
+                </div>}
                 {!ready && <div role="status" className={styles.loadState}>
                     {loadError || "Загружаем К52…"}
                     {loadError && <button type="button" onClick={() => {
@@ -606,14 +733,26 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
                         setRetry((value) => value + 1);
                     }}>Повторить</button>}
                 </div>}
-                {ready && <button type="button" className={styles.resetCamera} title="Сбросить ракурс 3D"
+                {ready && catalog && <>
+                    {!dockCollapsed && <span className={styles.angleLabel}>{viewPart === 1 ? "Перед" : parts[viewPart].label}</span>}
+                    <button type="button" className={styles.cameraLock} aria-pressed={cameraLocked}
+                        aria-label={cameraLocked ? "Включить автоповорот" : "Отключить автоповорот"}
+                        title={cameraLocked ? "Ракурс закреплён" : "Камера следует за деталями"}
+                        onClick={() => {
+                            if (!cameraLocked) preview.current?.stopCamera();
+                            setCameraLocked(!cameraLocked);
+                        }}>{cameraLocked ? <CameraOff size={20} /> : <Camera size={21} />}</button>
+                    <button className={styles.turn} type="button" aria-label={viewPart === 0 ? "Показать перед" : "Показать спинку"}
+                        onClick={() => focusPart(viewPart === 0 ? frontPart : 0, true)}><Rotate3D size={22} /></button>
+                </>}
+                {ready && !catalog && <button type="button" className={styles.resetCamera} title="Сбросить ракурс 3D"
                     aria-label="Сбросить ракурс 3D" onClick={resetCamera}><RotateCcw size={17} /></button>}
                 {ready && dockCollapsed && <div className={styles.cameraShortcuts} role="group" aria-label="Ракурсы худи">
-                    <button type="button" onClick={() => focusPart(frontPart)}>Перед</button>
-                    <button type="button" onClick={() => focusPart(0)}>Спинка</button>
-                    <button type="button" onClick={() => focusPart(3)}>Бок</button>
+                    <button type="button" onClick={() => focusPart(frontPart, true)}>Перед</button>
+                    <button type="button" onClick={() => focusPart(0, true)}>Спинка</button>
+                    <button type="button" onClick={() => focusPart(3, true)}>Бок</button>
                 </div>}
-                {(qaBicepActive || qaHemActive) && <span className={styles.basePreviewLabel}>{qaHemActive ?
+                {!catalog && (qaBicepActive || qaHemActive) && <span className={styles.basePreviewLabel}>{qaHemActive ?
                     (qaBicepActive ? "3D без изменения ширины рукава и низа QA" : "3D без изменения ширины низа QA") :
                     "3D без изменения ширины рукава QA"}</span>}
             </section>
@@ -642,8 +781,8 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
             <div ref={catalog ? sheet : undefined} className={catalog ? styles.sheet : styles.legacyStack} id={catalog ? "k52-bottom-sheet" : undefined}
                 hidden={catalog ? dockCollapsed : undefined}>
             {catalog && <div className={styles.sheetTop}>
-                {(placementOpen || sizesOpen) && <PatternDivider preview={previewPane} />}
-                {section === "design" && <div className={styles.sheetTabs} role="group" aria-label="Дизайн худи">
+                <PatternDivider preview={previewPane} sheet={sheetKind} onCollapse={() => setDockCollapsed(true)} />
+                {section === "design" && !riveting && <div className={styles.sheetTabs} role="group" aria-label="Дизайн худи">
                     <button type="button" aria-pressed={designView === "catalog"} onClick={openCatalog}>Каталог</button>
                     <button type="button" aria-pressed={designView === "placement"} onClick={() => {
                         if (designView !== "placement") focusPlacement();
@@ -651,29 +790,49 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
                         setPanel(null);
                     }}>Расположение</button>
                 </div>}
-                {section === "fit" && <div className={styles.sheetTabs} role="group" aria-label="Настройки посадки">
-                    <button type="button" aria-pressed={fitView === "placement"} onClick={() => {
-                        if (fitView !== "placement") focusPlacement();
-                        setFitView("placement");
-                        setPanel(null);
-                    }}>Размещение принтов</button>
-                    <button type="button" aria-pressed={fitView === "sizes"} onClick={() => {
-                        setFitView("sizes");
-                        setPanel(null);
-                        focusDimension(fitAxis.current);
-                    }}>Размеры</button>
-                </div>}
-                <button className={styles.sheetClose} type="button" aria-label="Свернуть панель" onClick={() => {
-                    setPanel(null);
-                    setDockCollapsed(true);
-                }}><ChevronDown size={18} /></button>
             </div>}
 
+            {catalog && placementOpen && riveting && <>
+                <div className={styles.drawing} data-rivets>
+                    <button type="button" onClick={openCatalog} title="Каталог" aria-label="Каталог"><ArrowLeft size={19} /></button>
+                    <EditorPopover {...panelControl("stud")} title="Заклёпки" side="top" align="center" wide
+                        trigger={<button type="button" className={styles.studControl} aria-label="Настроить заклёпки">
+                            <i style={{ backgroundColor: stud.color }} />Ø {stud.diameter} · шаг {stud.step} мм <SlidersHorizontal size={16} />
+                        </button>}>
+                        <FinishControls tool={stud} onChange={tool => {
+                            if (tool.kind !== "rivets") return;
+                            setStud(tool);
+                            setDrawing(tool);
+                        }} />
+                        <p className={styles.studHint}>Коснитесь ткани для одной заклёпки или проведите пальцем для ряда.</p>
+                        <button type="button" onClick={() => setPanel(null)}><Check size={16} /> К расположению</button>
+                    </EditorPopover>
+                    <button type="button" onClick={() => { setDrawing(undefined); setHandlesVisible(true); }}><Check size={17} /> Готово</button>
+                </div>
+                <div className={styles.areas} role="group" aria-label="Участок для заклёпок">
+                    {rivetAreas.map(([part, label]) => <button key={part} type="button"
+                        aria-label={part > 2 ? parts[part].label : label} aria-pressed={rivetTarget?.part === part}
+                        onClick={() => chooseRivetArea(part)}>{label}</button>)}
+                </div>
+            </>}
+            {catalog && placementOpen && drawing?.kind === "distress" && <div className={styles.drawing}>
+                <button type="button" onClick={openCatalog}><SlidersHorizontal size={16} />
+                    Кисть {drawing.width} мм · {drawing.intensity}%
+                </button>
+                <button type="button" onClick={() => { setDrawing(undefined); setHandlesVisible(true); }}><Check size={17} /> Готово</button>
+            </div>}
             {catalog && catalogOpen && <section className={styles.catalogPanel} aria-label="Каталог дизайна">
-                <K52DesignCatalog catalog={{ ...catalog, onCategory: (category) => {
+                <K52DesignCatalog finish={finish} catalog={{ ...catalog, onCategory: (category) => {
+                    if (category === "rivets" && canAdd) startDrawing(stud);
+                    else if (category === "zippers" || category === "pullers") focusPart(category === "zippers" ? 5 : 6);
+                    else if (catalog.category === "zippers" || catalog.category === "pullers") focusPart(frame.part);
                     catalog.onCategory(category);
+                    setNotice("");
                     setTextCategory(false);
-                } }} isText={textCategory} onTextCategory={() => setTextCategory(true)}
+                } }} isText={textCategory} onTextCategory={() => {
+                    if (category === "zippers" || category === "pullers") focusPart(frame.part);
+                    setTextCategory(true);
+                }}
                     onText={(fontId, editable) => {
                         if (canAdd) setCatalogText({ ...DEFAULT_TEXT_DECORATION, fontId, ...(editable ? { editable, maxLength: 12 } : {}) });
                     }} fileTiles={catalogFiles} selected={new Set(frame.layers.flatMap(({ catalogId }) => catalogId ? [catalogId] : []))}
@@ -685,9 +844,10 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
             </section>}
             {catalog && section === "fabric" && <K52FabricPanel fabric={fabric} onChange={changeFabric} />}
 
-            {sizePreview && <K52SizePanel visible={showSizePanel && (!catalog || !dockCollapsed)} printMode={qaPrintMode}
+            {sizePreview && <K52SizePanel catalog={catalog} visible={showSizePanel && (!catalog || !dockCollapsed)} printMode={qaPrintMode}
                 active={active && (Boolean(catalog) || showSizePanel)}
                 onDimensionsChange={changeDimensions} onAxisChange={focusDimension}
+                onExportDecor={catalog && (isCustomZip(frame.zip) || frame.layers.some(art => art.mark)) ? exportDecor : undefined}
                 onQaPrintChange={changeQaArtwork} onQaPrintFocus={focusQaPrint}
                 fromCatalog={Boolean(catalog)} onOpenSketch={catalog ? openCatalog : () => openPrints(true)} onOpenQaPrint={() => openPrints(false)}
                 onSaveSample={onSaveSample} savingSample={savingSample} lockDimensions={lockDimensions}
@@ -695,9 +855,9 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
                 hasPreviewPrint={hasCatalogLayers} scratchScope={scratchScope}
                 allowQaPrint={allowQaPrint} initialQaPrint={Boolean(initialK52?.fixturePrint)} allowQaPng={allowQaPng} initialQaPng={initialK52?.qaPng} />}
             <section id={showSizePanel || !placementOpen ? undefined : "k52-pattern-editor"} className={styles.panel}
-                hidden={showSizePanel || !placementOpen}
+                hidden={showSizePanel || !placementOpen} data-placing={catalog && !seamMode || undefined}
                 data-pattern-pane aria-label="Редактор лекал">
-                <div className={styles.panelHeader}>
+                {(!catalog || seamMode) && <div className={styles.panelHeader}>
                     {mode !== "all" && <button type="button" className={styles.iconButton}
                         aria-label="Все лекала" title="Все лекала" onClick={openBoard}><ArrowLeft size={20} /></button>}
                     <div className={styles.heading}>
@@ -720,7 +880,7 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
                         {parts.map(({ key, label }, index) => <button key={key} type="button" aria-pressed={frame.part === index}
                             onClick={() => selectPart(index)}>{label}{frame.part === index && <Check size={16} />}</button>)}
                     </EditorPopover>}
-                </div>
+                </div>}
 
                 <div className={styles.boardRegion}>
                     {seamMode && <div className={styles.seamTools} aria-label="Ракурс бокового шва">
@@ -737,13 +897,38 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
                     <div className={styles.editArea}>
                         {layout && <PatternBoard
                             layout={layout} part={frame.part} mode={mode} side={seamSide} paper={Boolean(catalog)}
-                            layers={frame.layers} selectedId={frame.selected} snap={snap}
-                            onSelect={(part, id) => show({ ...current.current, part, selected: id })}
-                            onPickPart={selectPart}
-                            onDraft={(layers) => preview.current?.update(layers)}
+                            layers={frame.layers} selectedId={!catalog || handlesVisible ? frame.selected : null} snap={snap}
+                            tool={drawing}
+                            target={riveting ? rivetTarget : undefined} navigating={riveting && panning}
+                            onAdd={(art) => {
+                                const now = current.current;
+                                if (!canAdd || now.layers.length >= MAX_LAYERS) return;
+                                commit({ ...now, part: art.part, selected: art.id, layers: [...now.layers, art] });
+                                if (now.layers.length + 1 === MAX_LAYERS) {
+                                    setDrawing(undefined);
+                                    setHandlesVisible(true);
+                                    setNotice(`Доступно до ${MAX_LAYERS} слоёв`);
+                                }
+                            }}
+                            onSelect={selectOnBoard}
+                            onPickPart={riveting ? chooseRivetArea : catalog && mode === "all" ? part => selectOnBoard(part, null) : selectPart}
+                            onDraft={showDraft} onReset={openBoard}
+                            onEnlarge={() => riveting ? chooseRivetArea(frame.part) : selectPart(frame.part)}
+                            tools={catalog && !seamMode && <>
+                                {riveting && <button type="button" aria-label="Перемещать поле" aria-pressed={panning}
+                                    title="Перемещать поле" disabled={!rivetTarget} onClick={() => setPanning(!panning)}>
+                                    <Hand size={20} />
+                                </button>}
+                                <button type="button" disabled={!history.current.past.length} aria-label="Отменить действие"
+                                    title="Отменить" onClick={() => travel(false)}><Undo2 size={20} /></button>
+                                <button type="button" disabled={!history.current.future.length} aria-label="Повторить действие"
+                                    title="Повторить" onClick={() => travel(true)}><Redo2 size={20} /></button>
+                                {(!riveting || layerList.length > 0) && tools}
+                                {!drawing && handlesVisible && printSettings}
+                            </>}
                             onCommit={(art) => {
                                 const now = current.current;
-                                commit({ part: art.part, selected: art.id, layers: now.layers.map((item) => item.id === art.id ? art : item) });
+                                commit({ ...now, part: art.part, selected: art.id, layers: now.layers.map((item) => item.id === art.id ? art : item) });
                             }} />}
                         {editingText && <form className={styles.textForm} onSubmit={saveText}>
                             <label htmlFor="k52-text">Текст принта</label>
@@ -757,7 +942,7 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
                 </div>
 
                 {notice && <p className={styles.notice} role="status">{notice}</p>}
-                <div className={styles.actions} data-seam={seamMode || undefined}>
+                {(!catalog || seamMode) && <div className={styles.actions} data-seam={seamMode || undefined}>
                     {seamMode ? <>
                         {selected && selected.part < 3 && <label className={styles.wrapSwitch}>
                             <input type="checkbox" checked={selected.wrap} onChange={(event) => adjust({ wrap: event.target.checked })} />
@@ -772,25 +957,11 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
                             setPanel(null);
                             input.current?.click();
                         }}><ImagePlus size={17} /> {frame.layers.length >= MAX_LAYERS ? "Лимит принтов" : "Загрузить принт"}</Button>}
-                        {catalog && !frame.layers.length && <Button type="button" className={styles.primaryAction} onClick={openCatalog}>Выбрать дизайн</Button>}
                         {printSettings}
-                        <EditorPopover {...panelControl("tools")} title="Инструменты" side="top"
-                            trigger={<button type="button" className={styles.moreAction} aria-label={catalog ? "Слои и инструменты" : undefined}>
-                                {catalog ? <><Layers3 size={17} /> Слои</> : <><MoreHorizontal size={17} /> Ещё</>}
-                            </button>}>
-                            {!catalog && <button type="button" disabled={!canAdd} onClick={() => editText()}><Type size={17} /> Добавить текст</button>}
-                            {canCheckSeam && <button type="button" onClick={() => openSeam(seamSide)}>Проверить шов</button>}
-                            {layerList.length > 0 && <div className={styles.layerList} role="group" aria-label="Слои">
-                                <p>Слои</p>
-                                {layerList.map((art) => <button className={styles.layerChoice} key={art.id} type="button"
-                                    aria-pressed={art.id === frame.selected} onClick={() => selectLayer(art)}>
-                                    <span><strong>{art.name}</strong><small>{parts[art.part].label}</small></span>
-                                    {art.id === frame.selected && <Check size={16} />}
-                                </button>)}
-                            </div>}
-                        </EditorPopover>
+                        {tools}
                     </>}
-                </div>
+                </div>}
+
             </section>
             </div>
             {catalog && <K52Navigation current={section} expanded={!dockCollapsed} onSelect={selectSection} />}
@@ -807,11 +978,12 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
     );
 }
 
-function EditorPopover({ trigger, title, side, align = "end", wide, children, open, onOpenChange }: {
+function EditorPopover({ trigger, title, side, align = "end", wide, children, open, onOpenChange, industrial }: {
+    industrial: boolean;
     trigger: ReactElement;
     title: string;
     side: "top" | "bottom";
-    align?: "start" | "end";
+    align?: "start" | "center" | "end";
     wide?: boolean;
     children: ReactNode;
     open: boolean;
@@ -821,7 +993,7 @@ function EditorPopover({ trigger, title, side, align = "end", wide, children, op
         <Popover.Trigger render={trigger} />
         <Popover.Portal>
             <Popover.Positioner className={styles.popoverPositioner} side={side} align={align} sideOffset={7} collisionPadding={9}>
-                <Popover.Popup className={wide ? styles.popup + " " + styles.popupWide : styles.popup}>
+                <Popover.Popup data-industrial={industrial || undefined} className={wide ? styles.popup + " " + styles.popupWide : styles.popup}>
                     <Popover.Title className={styles.popupTitle}>{title}</Popover.Title>
                     {children}
                 </Popover.Popup>

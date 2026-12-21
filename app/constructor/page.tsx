@@ -34,7 +34,7 @@ export default async function ConstructorPage({
       k52OrderEnabled={k52TestOrdersAvailable()}
       k52QaPrintEnabled={qaCutEnabled()}
       k52QaPngEnabled={partner && qaPngEnabled()}
-      k52Preview={k52PreviewPort() ? (preview === "k52-qa" ? "technical" : preview === "k52" ? "open" : "available") : undefined}
+      k52Preview={k52PreviewPort() ? (preview === "k52-qa" ? "technical" : preview === "classic" || ((itemId || resumeDraft) && preview !== "k52") ? "available" : "open") : undefined}
     />
   );
 }

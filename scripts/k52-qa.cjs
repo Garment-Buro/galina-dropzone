@@ -276,7 +276,9 @@ async function blueInkPosition(canvas) {
             matches++;
         }
     }
-    return matches > 80 ? { x: columns / matches, y: rows / matches, minX, minY, maxX, maxY, matches, ...pixels.info } : undefined;
+    // On the 320px overview the visible ink can be just 13 × 7 px before the grips.
+    const minimum = pixels.info.height < 210 && pixels.info.width < 300 ? 36 : 80;
+    return matches > minimum ? { x: columns / matches, y: rows / matches, minX, minY, maxX, maxY, matches, ...pixels.info } : undefined;
 }
 
 async function blueInkCenter(canvas) {
@@ -285,6 +287,186 @@ async function blueInkCenter(canvas) {
 
 async function openPrints(page) {
     await page.getByRole("group", { name: "Режим работы с лекалами" }).getByRole("button", { name: "Принты", exact: true }).click();
+}
+
+// Sample the rendered silhouette in the same frame, with the studio and contact shadow hidden.
+async function silhouette(canvas) {
+    const selector = "section:has(> canvas[aria-label^='3D-'])";
+    const image = await canvas.screenshot({ style: [
+        selector + "{background:white!important}",
+        selector + "::before," + selector + "::after{display:none!important}",
+        selector + " canvas{filter:none!important}",
+    ].join("\n") });
+    const { data, info } = await require("sharp")(image).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+    const { width, height } = info;
+    let top = height, bottom = 0;
+    const spans = [];
+    for (let y = 5; y < height - 5; ++y) {
+        let left = width, right = 0, count = 0;
+        for (let x = Math.floor(width * .17); x < width * .83; ++x) {
+            const i = (y * width + x) * 3;
+            if (data[i] < 60 && data[i + 1] < 60 && data[i + 2] < 60) {
+                ++count;
+                left = Math.min(left, x);
+                right = x;
+            }
+        }
+        if (count > width * .072) { top = Math.min(top, y); bottom = y; }
+        if (y > height * .55 && y < height * .76 && count > width * .1) spans.push(right - left);
+    }
+    assert(spans.length && bottom > top, "The dark garment must be visible.");
+    return { top, bottom, width: spans.reduce((sum, n) => sum + n, 0) / spans.length };
+}
+
+async function spreadOnBoard(page, bounds) {
+    const touch = await page.context().newCDPSession(page);
+    const points = distance => [-1, 1].map((sign, id) => ({
+        id, x: bounds.x + bounds.width * (.42 + sign * distance), y: bounds.y + bounds.height * .42,
+    }));
+    try {
+        await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: points(.12) });
+        await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: points(.19) });
+        await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    } finally { await touch.detach(); }
+}
+
+async function checkFinishing(editor, expect, home) {
+    const button = name => editor.getByRole("button", { name, exact: true });
+    const slider = name => editor.getByRole("slider", { name, exact: true });
+    const board = editor.getByLabel(/^Раскладка лекал\./);
+    const shot = async name => {
+        await frame();
+        await editor.screenshot({path: path.join(home, "k52-dock-" + name + ".png"), animations: "disabled"});
+    };
+    const model = editor.getByRole("region", { name: "Примерка К52" });
+    const frame = async () => {
+        await editor.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        return model.screenshot({ animations: "disabled" });
+    };
+    await editor.emulateMedia({ reducedMotion: "reduce" });
+    await expect(button("Показать спинку")).toBeVisible({timeout:30000});
+    await button("Посадка").tap();
+    const preset = editor.waitForResponse(r => r.ok() && r.url().includes("/api/k52/pattern?") &&
+        new URL(r.url()).searchParams.get("widthMm") === "-20");
+    await button("S").tap();
+    await expect(button("Выбрать размер. Сейчас S")).toBeVisible();
+    await expect(slider("Длина")).toHaveAttribute("aria-valuetext", "74,5 см");
+    assert.equal((await (await preset).json()).dimensions.lengthMm, -20);
+    await button("M").tap();
+    await expect(slider("Ширина")).toHaveValue("0");
+    await button("Дизайн").tap();
+    await button("Молнии").tap();
+    await expect(editor.getByRole("button", { name: /карт[ау] декора/i })).toHaveCount(0);
+    await expect(button("Тесьма · Молочная")).toBeVisible();
+    const black = await frame();
+    await button("Тесьма · Молочная").tap();
+    await button("Зубья · Золото").tap();
+    await button("Латунь").tap();
+    assert(!(await frame()).equals(black), "Zipper must update the 3D preview");
+    await shot("zipper");
+    await button("Пуллеры").tap();
+    await expect(editor.getByRole("button", { name: /карт[ау] декора/i })).toHaveCount(0);
+    const bar = await frame();
+    await button("Кольцо").tap();
+    assert(!(await frame()).equals(bar), "Shape change must affect the puller");
+    await shot("pull");
+    await button("Заклёпки").tap();
+    const areas = editor.getByRole("group", { name: "Участок для заклёпок" });
+    const area = name => areas.getByRole("button", { name, exact: true });
+    await expect(board).toBeVisible();
+    await expect(area("Перед")).toHaveAttribute("aria-pressed", "true");
+    await expect(button("Все лекала")).toBeVisible();
+    await shot("rivet-front");
+    const front = await board.screenshot();
+    const viewport = await board.boundingBox();
+    await button("Перемещать поле").tap();
+    await touchDrag(editor, viewport.x + viewport.width * .39, viewport.y + viewport.height * .35, 18, -36);
+    await expect(button("Перемещать поле")).toHaveAttribute("aria-pressed", "true");
+    await button("Перемещать поле").click();
+    assert(!(await board.screenshot()).equals(front), "Hand tool must pan from fabric");
+    await area("Перед").click();
+    await expect.poll(async () => (await board.screenshot()).equals(front)).toBe(true);
+    const touch = await editor.context().newCDPSession(editor);
+    const fingers = dy => [.36, .64].map((fraction, id) => ({ id, x: viewport.x + viewport.width * fraction,
+        y: viewport.y + viewport.height * .42 + dy }));
+    try {
+        await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: fingers(0) });
+        await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: fingers(-30) });
+        await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    } finally { await touch.detach(); }
+    assert(!(await board.screenshot()).equals(front), "Two fingers pan without stamping");
+    await area("Спинка").click();
+    await expect(model.getByText("Спинка", { exact: true })).toBeVisible();
+    await shot("rivet-back");
+    await area("Правый рукав").click();
+    await expect(model.getByText("Правый рукав", { exact: true })).toBeVisible();
+    await area("Левый рукав").click();
+    await expect(model.getByText("Левый рукав", { exact: true })).toBeVisible();
+    await button("Все лекала").click();
+    await expect(areas.locator('[aria-pressed=true]')).toHaveCount(0);
+    await board.tap({position:{x:viewport.width * .5, y:viewport.height * .79}});
+    await expect(area("Спинка")).toHaveAttribute("aria-pressed", "true");
+    await expect(model.getByText("Спинка", { exact: true })).toBeVisible();
+    await area("Перед").click();
+    await button("Настроить заклёпки").click();
+    await button("Металл · Золото").tap();
+    await slider("Диаметр").fill("12");
+    await slider("Шаг").fill("30");
+    await shot("studs");
+    await button("К расположению").click();
+    const rect = await board.boundingBox();
+    const x = rect.x + rect.width * .40, y = rect.y + rect.height * .32;
+    const before = await frame();
+    await touchDrag(editor, x, y, 0, rect.height * .25);
+    assert(!(await frame()).equals(before), "Studs must appear on the mesh");
+    await board.tap({position:{x:rect.width * .30, y:rect.height * .34}});
+    await button("Готово").tap();
+    await button("Параметры декора").click();
+    await slider("Диаметр").fill("9");
+    await editor.keyboard.press("Escape");
+    await shot("row");
+    await button("Каталог").tap();
+    await button("Дистресс").tap();
+    await button("Грубая").tap();
+    await expect(slider("Сила")).toHaveValue("90");
+    await shot("brush");
+    await button("Рисовать").tap();
+    await button("Увеличить деталь").click();
+    const bounds = await board.boundingBox();
+    await touchDrag(editor, bounds.x + bounds.width * .46, bounds.y + bounds.height * .40, bounds.width * .12, -9);
+    await button("Готово").click();
+    await expect(button("Параметры декора")).toBeVisible();
+    await frame();
+    await shot("distress");
+    await button("Отменить действие").click();
+    await expect(button("Повторить действие")).toBeEnabled();
+    await button("Повторить действие").click();
+    await button("Слои и инструменты").click();
+    await expect(button("Проверить шов")).toHaveCount(0);
+    await expect(editor.getByRole("button", { name: /карт[ау] декора/i })).toHaveCount(0);
+    await editor.keyboard.press("Escape");
+    await button("Посадка").click();
+    await button("Больше параметров").click();
+    await button("Проверка лекал и DXF").click();
+    const [download] = await Promise.all([editor.waitForEvent("download"), button("Скачать карту декора (JSON)").click()]);
+    const file = path.join(home, "K52-decor-preview.json");
+    await download.saveAs(file);
+    const map = JSON.parse(fs.readFileSync(file, "utf8"));
+    assert.equal(map.release, false);
+    assert.equal(map.zipper.pull, "ring");
+    assert.equal(map.zipper.openingMm, 625);
+    assert.equal(map.marks.length, 3);
+    const [row, single, brush] = map.marks;
+    assert.equal(row.panel, "Front_R");
+    assert.equal(single.panel, "Front_R");
+    assert.equal(row.tool.diameter, 12);
+    assert.equal(row.tool.step, 30);
+    assert(row.centers.length > 3);
+    assert(Math.abs(row.centers[1].y - row.centers[0].y - 30) < .1);
+    assert.equal(single.centers.length, 1);
+    assert.equal(single.tool.diameter, 9);
+    assert(brush.path.length > 1 && brush.seed === 52 && brush.tool.intensity === 90);
+    console.log("PASS | " + editor.viewportSize().width + "px | sizes, zipper, pull, studs, stroke, edit, undo, export");
 }
 
 async function checkPatternDock(editor, expect, home) {
@@ -297,7 +479,23 @@ async function checkPatternDock(editor, expect, home) {
     const canvas = model.getByLabel(/^3D-модель худи К52\./);
     const pane = editor.getByRole("region", { name: "Редактор лекал" });
     const board = pane.getByLabel(/^Раскладка лекал\./);
-    await expect(model.getByRole("button", { name: "Сбросить ракурс 3D" })).toBeVisible({ timeout: 25_000 });
+    await expect(model.getByRole("button", { name: "Показать спинку" })).toBeVisible({ timeout: 25_000 });
+    const button = name => editor.getByRole("button", { name, exact: true });
+    const shot = async name => {
+        await editor.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        await editor.screenshot({path: path.join(home, "k52-dock-" + name + ".png"), animations: "disabled"});
+    };
+    const { width, height } = editor.viewportSize();
+    const checkScreen = async () => {
+        const bar = await nav.boundingBox(), view = await model.boundingBox();
+        assert(bar && view && Math.abs(bar.y + bar.height - height) < 2 && view.y + view.height <= bar.y + 1,
+            "The 3D viewport and the three main actions must remain visible.");
+        assert(await editor.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "Horizontal overflow");
+    };
+    await checkScreen();
+    await editor.getByRole("button", { name: /^Выбрать размер/ }).tap();
+    await button("M").tap();
+    await expect(button("Выбрать размер. Сейчас M")).toBeVisible();
     await expect(nav.getByRole("button")).toHaveCount(3);
     await expect(design).toHaveAttribute("aria-pressed", "true");
     const catalog = editor.getByRole("region", { name: "Каталог дизайна" });
@@ -307,6 +505,7 @@ async function checkPatternDock(editor, expect, home) {
     await expect(first).toHaveAttribute("aria-pressed", "true");
     await second.tap();
     await expect(second).toHaveAttribute("aria-pressed", "true");
+    await shot("catalog");
     const graphic = await sharp({ create: { width: 240, height: 160, channels: 4, background: "#203ddb" } }).png().toBuffer();
     const [chooser] = await Promise.all([
         editor.waitForEvent("filechooser"), catalog.getByRole("button", { name: "Загрузить свое украшение" }).tap(),
@@ -314,7 +513,7 @@ async function checkPatternDock(editor, expect, home) {
     await chooser.setFiles({ name: "синий принт.png", mimeType: "image/png", buffer: graphic });
     await expect(catalog.getByRole("button", { name: /синий принт/ })).toHaveAttribute("aria-pressed", "true");
     await expect.poll(() => blueInkCenter(canvas)).toBeGreaterThan(0);
-    await editor.screenshot({path: path.join(home, "k52-dock-catalog.png"), animations: "disabled"});
+    await shot("upload");
 
     await editor.getByRole("button", { name: "Расположение", exact: true }).tap();
     await expect(board).toBeVisible();
@@ -326,6 +525,22 @@ async function checkPatternDock(editor, expect, home) {
         assert(ink && bounds, "the selected print must be visible and reachable");
         return { ink, x: x => bounds.x + x * bounds.width / ink.width, y: y => bounds.y + y * bounds.height / ink.height };
     };
+    await checkScreen();
+    await shot("placement");
+    const before = (await coordinates()).ink;
+    const rect = await board.boundingBox();
+    // The full layout is stationary. After pinching, empty fabric pans the zoomed board.
+    await touchDrag(editor, rect.x + rect.width * .5, rect.y + rect.height * .79, 17, -8);
+    await expect(button("Все лекала")).toHaveCount(0);
+    await expect.poll(async () => Math.abs(await blueInkCenter(board) - before.x)).toBeLessThan(2);
+    await spreadOnBoard(editor, rect);
+    await expect.poll(async () => (await blueInkPosition(board))?.matches ?? 0).toBeGreaterThan(before.matches * 1.5);
+    const zoomedX = await blueInkCenter(board);
+    await touchDrag(editor, rect.x + rect.width * .52, rect.y + rect.height * .87, 17, -8);
+    await expect.poll(() => blueInkCenter(board)).toBeGreaterThan(zoomedX + 12);
+    await button("Все лекала").click();
+    await expect.poll(async () => Math.abs(await blueInkCenter(board) - before.x)).toBeLessThan(2);
+    await spreadOnBoard(editor, rect);
     let position = await coordinates();
     const priorY = position.ink.y;
     await touchDrag(editor, position.x(position.ink.x), position.y(position.ink.y), 0, 15);
@@ -345,41 +560,113 @@ async function checkPatternDock(editor, expect, home) {
     assert(Math.abs(rotation) > 10, "the rotation grip must turn the selected print");
     await editor.keyboard.press("Escape");
     await expect(settings).toHaveAttribute("aria-expanded", "false");
-    await editor.screenshot({path: path.join(home, "k52-dock-placement.png"), animations: "disabled"});
+    await expect(pane.getByRole("status")).toContainText(/Карман|Шов|Молния/);
+    await shot("rotate");
+    await button("Все лекала").click();
+    await button("Отключить автоповорот").click();
 
     position = await coordinates();
     await touchDrag(editor, position.x(position.ink.x), position.y(position.ink.y),
-        position.x(position.ink.width * .67) - position.x(position.ink.x), 0);
-    await expect(pane.getByRole("button", { name: /Текущая деталь: Спинка/ })).toBeVisible();
+        position.x(position.ink.width * .5) - position.x(position.ink.x),
+        position.y(position.ink.height * .78) - position.y(position.ink.y));
+    await expect(model.getByText("Перед", { exact: true })).toBeVisible();
+    await expect.poll(() => blueInkCenter(canvas)).toBeLessThan(0);
+    await button("Включить автоповорот").click();
+    await board.tap({ position: { x: rect.width * .5, y: rect.height * .78 } });
+    await expect(model.getByText("Спинка", { exact: true })).toBeVisible();
     await expect.poll(() => blueInkCenter(canvas)).toBeGreaterThan(0);
-
     const paintedBoard = await board.elementHandle();
-    await fit.click();
-    await expect(editor.getByRole("button", { name: "Размещение принтов", exact: true })).toHaveAttribute("aria-pressed", "true");
-    assert(await paintedBoard.evaluate(element => element.isConnected && element.getBoundingClientRect().height > 0), "Both entries must use the same mounted board.");
-    await editor.getByRole("button", { name: "Слои и инструменты" }).tap();
     const layers = editor.getByRole("group", { name: "Слои", exact: true });
-    await expect(layers.getByRole("button")).toHaveCount(3);
-    await expect(layers.getByRole("button", { name: /синий принт/ })).toHaveAttribute("aria-pressed", "true");
-    await editor.keyboard.press("Escape");
-    await editor.getByRole("button", { name: "Размеры", exact: true }).tap();
-    const sizes = editor.getByRole("region", { name: "Размеры К52" });
-    const length = sizes.getByRole("slider", { name: "Длина корпуса" });
-    await expect(length).toBeVisible();
-    const solved = editor.waitForResponse(response => response.url().includes("/api/k52/pattern?lengthMm=20") && response.ok());
-    await length.fill("20");
-    await solved;
-    await expect(length).toHaveValue("20");
-    await editor.getByRole("button", { name: "Размещение принтов", exact: true }).tap();
-    await expect(board).toBeVisible();
-    await settings.click();
-    await expect(settings).toHaveAttribute("aria-expanded", "true");
-    assert.equal(Number((await angle.inputValue()).replace(",", ".")), rotation);
-    await editor.keyboard.press("Escape");
+    const checkLayers = async piece => {
+        await button("Слои и инструменты").click();
+        await expect(layers.getByRole("button")).toHaveCount(3);
+        await expect(layers.getByRole("button", { name: new RegExp("синий принт.*" + piece) })).toHaveAttribute("aria-pressed", "true");
+        await editor.keyboard.press("Escape");
+        await expect(layers).toBeHidden();
+    };
+    await checkLayers("Спинка");
+    await shot("back");
+    position = await coordinates();
+    await touchDrag(editor, position.x(position.ink.x), position.y(position.ink.y),
+        position.x(position.ink.width * .80) - position.x(position.ink.x),
+        position.y(position.ink.height * .42) - position.y(position.ink.y));
+    await expect(model.getByText("Левый рукав", { exact: true })).toBeVisible();
+    await checkLayers("Левый рукав");
+    await expect.poll(() => blueInkCenter(canvas)).toBeGreaterThan(0);
+    await shot("sleeve");
+    await button("Отменить действие").click();
+    await checkLayers("Спинка");
+    await button("Повторить действие").click();
+    await checkLayers("Левый рукав");
+    await button("Отменить действие").click();
+    await checkLayers("Спинка");
 
-    await fabric.tap();
+    await editor.emulateMedia({ reducedMotion: "reduce" });
+    await fit.click();
+    await expect(model.getByText("Перед", { exact: true })).toBeVisible();
+    await expect(board).toBeHidden();
+    assert(await paintedBoard.evaluate(element => element.isConnected), "Retain the board while fitting.");
+    const sizes = editor.getByRole("region", { name: "Посадка К52" });
+    await expect(sizes.getByRole("slider")).toHaveCount(2);
+    await expect(sizes.getByRole("group", {name: "Готовые размеры"}).getByRole("button")).toHaveCount(5);
+    await expect(sizes).toContainText("Рекомендуемый рост для M");
+    await expect(sizes).toContainText("76,5 см");
+    await expect(sizes).toContainText("71,2 см");
+    const length = sizes.getByRole("slider", { name: "Длина", exact: true });
+    const bodyWidth = sizes.getByRole("slider", { name: "Ширина", exact: true });
+    await expect(length).toHaveValue("0");
+    await expect(bodyWidth).toHaveValue("0");
+    await checkScreen();
+    const beforeFit = await silhouette(canvas);
+    const change = async (slider, name, value) => {
+        const response = editor.waitForResponse(r => r.ok() && r.url().includes("/api/k52/pattern?") &&
+            new URL(r.url()).searchParams.get(name) === value);
+        await slider.fill(value);
+        return (await response).json();
+    };
+    const longer = await change(length, "lengthMm", "50");
+    await expect.poll(async () => (await silhouette(canvas)).bottom).toBeGreaterThan(beforeFit.bottom + 2);
+    const afterLength = await silhouette(canvas);
+    assert(Math.abs(beforeFit.top - afterLength.top) <= 1, "Length must not shift the hood");
+    const calculation = await change(bodyWidth, "widthMm", "45");
+    await expect.poll(async () => (await silhouette(canvas)).width).toBeGreaterThan(afterLength.width + 2);
+    const afterWidth = await silhouette(canvas);
+    assert(Math.abs(afterLength.top - afterWidth.top) <= 1 && Math.abs(afterLength.bottom - afterWidth.bottom) <= 2,
+        "Width must not shift the hem or hood");
+    assert.equal(calculation.dimensions.lengthMm, 50);
+    assert.equal(calculation.dimensions.widthMm, 45);
+    assert.notEqual(longer.calculationId, calculation.calculationId);
+    console.log("Fit", width, JSON.stringify({ beforeFit, afterLength, afterWidth }));
+    await shot("fit");
+    await button("Больше параметров").click();
+    await expect(sizes.getByRole("slider", { name: "Длина рукава", exact: true })).toHaveCount(1);
+    const growth = sizes.getByRole("slider", { name: "Рост", exact: true });
+    const breadth = sizes.getByRole("slider", { name: "Ширина по размеру", exact: true });
+    const heightCm = Number(await growth.inputValue()) + 1, widthCm = Number(await breadth.inputValue()) + 1;
+    await growth.fill(String(heightCm));
+    await breadth.fill(String(widthCm));
+    if (await button("Точное размещение PNG").count()) await expect(button("Точное размещение PNG")).toBeDisabled();
+    await button("Проверка лекал и DXF").click();
+    await expect(editor.getByRole("group", { name: "Мерки к сохранению" })).toContainText("Длина +5");
+    await expect(button("Сохранить тестовый образец K52")).toBeDisabled();
+    const [download, dxf] = await Promise.all([
+        editor.waitForEvent("download"),
+        editor.waitForResponse(response => response.url().includes("format=dxf") && response.ok()),
+        button("Скачать DXF").click(),
+    ]);
+    assert.equal(new URL(dxf.url()).searchParams.get("calculationId"), calculation.calculationId);
+    const target = path.join(home, "k52-dock-preview.dxf");
+    await download.saveAs(target);
+    assert.match(fs.readFileSync(target, "latin1"), /ENTITIES[\s\S]+EOF\s*$/);
+
+    await button("К посадке").click();
+    await fabric.click();
+    await checkScreen();
+    await button("Варка").click();
+    await button("460").click();
+    await button("80% хлопок · 20% ПЭ").click();
     const dark = await sharp(await canvas.screenshot()).removeAlpha().raw().toBuffer();
-    await editor.getByRole("group", { name: "Цвет ткани" }).getByRole("button", { name: "Молочный" }).tap();
+    await editor.getByRole("group", { name: "Цвет" }).getByRole("button", { name: "Молочный" }).click();
     await expect.poll(async () => {
         const light = await sharp(await canvas.screenshot()).removeAlpha().raw().toBuffer();
         assert.equal(light.length, dark.length);
@@ -387,26 +674,42 @@ async function checkPatternDock(editor, expect, home) {
         for (let i = 0; i < light.length; i += 3) if (light[i] - dark[i] > 28) changed++;
         return changed;
     }).toBeGreaterThan(900);
-    await editor.getByRole("button", { name: "Гладкая" }).tap();
+    await editor.getByRole("button", { name: "Гладкая" }).click();
     await expect(editor.getByRole("button", { name: "Гладкая" })).toHaveAttribute("aria-pressed", "true");
-    await editor.screenshot({path: path.join(home, "k52-dock-fabric.png"), animations: "disabled"});
-
-    await design.tap();
+    await shot("fabric");
+    await design.click();
     await expect(board).toBeVisible();
-    await editor.getByRole("button", { name: "Каталог", exact: true }).tap();
+    assert(await paintedBoard.evaluate(element => element.isConnected), "Use the same board after tab changes.");
+    await checkLayers("Спинка");
+    await settings.click();
+    assert.equal(Number((await angle.inputValue()).replace(",", ".")), rotation);
+    await editor.keyboard.press("Escape");
+    await fit.click();
+    await expect(length).toHaveValue("50");
+    await expect(bodyWidth).toHaveValue("45");
+    await button("Больше параметров").click();
+    await expect(growth).toHaveValue(String(heightCm));
+    await expect(breadth).toHaveValue(String(widthCm));
+    await length.fill("0");
+    await bodyWidth.fill("0");
+    await editor.emulateMedia({ reducedMotion: "no-preference" });
+    await fabric.click();
+    for (const name of ["Варка", "460", "80% хлопок · 20% ПЭ", "Молочный", "Гладкая"]) {
+        await expect(button(name)).toHaveAttribute("aria-pressed", "true");
+    }
+    await design.click();
+    await editor.getByRole("button", { name: "Каталог", exact: true }).click();
     await expect(first).toHaveAttribute("aria-pressed", "true");
-    await first.tap();
+    await first.click();
     await expect(first).toHaveAttribute("aria-pressed", "false");
     await expect(second).toHaveAttribute("aria-pressed", "true");
-    await editor.setViewportSize({ width: 360, height: 740 });
-    const bar = await nav.boundingBox();
-    assert(bar && bar.y + bar.height <= 741 && bar.y > 580, "Navigation stays anchored at the bottom of the mobile screen.");
-    await editor.getByRole("button", { name: "Свернуть панель" }).tap();
+    await design.click();
     await expect(catalog).toBeHidden();
     await expect(nav).toBeVisible();
-    await design.tap();
+    await design.click();
     await expect(catalog).toBeVisible();
-    console.log("PASS | persistent mobile navigation, catalog upload, shared layers, touch move/scale/rotation and panel transfer, fit recalculation and live cloth controls");
+    await checkScreen();
+    console.log("PASS | " + width + "px | size, layers, pan, pinch, resize, rotation, back, sleeve, undo/redo, fit, DXF and fabric");
 }
 
 async function checkMobileEditor(editor, expect, home, ownedPng) {
@@ -561,7 +864,19 @@ async function launch() {
         else await expect(editor.getByRole("navigation",{name:"Разделы конструктора К52"})).toBeVisible({timeout:25_000});
         console.log("QA preview: "+preview+" (use the opened isolated Edge window)");
         if(opt.checkDock){
-            try { await checkPatternDock(editor, expect, home); }
+            try {
+                for (const [width, height] of [[390,844],[320,640],[430,932]]) {
+                    const out = path.join(home, "dock-" + width);
+                    fs.mkdirSync(out);
+                    if (editor.viewportSize().width !== width) {
+                        await editor.setViewportSize({ width, height });
+                        await editor.reload({ waitUntil: "domcontentloaded" });
+                    }
+                    await checkPatternDock(editor, expect, out);
+                    await editor.reload({ waitUntil: "domcontentloaded" });
+                    await checkFinishing(editor, expect, out);
+                }
+            }
             catch (error) {
                 await editor.screenshot({path: path.join(home, "k52-dock-failure.png"), animations: "disabled"}).catch(()=>{});
                 throw error;

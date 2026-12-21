@@ -1,7 +1,10 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Download } from "lucide-react";
+import { ChevronDown, ChevronLeft, Download } from "lucide-react";
+import { DEFAULT_SIZE_DIMENSIONS } from "@/lib/gb-constructor/constants";
+import { getFitRangeForSize } from "@/lib/gb-constructor/utils/constructor";
+import type { K52Catalog } from "./K52PatternDock";
 import {
     baseK52Dimensions, isK52QaAxis, k52AxisNames, k52QaAxes as k52Axes, k52FileName, k52PatternQuery, sameK52Dimensions,
     k52PrintHeightMm, k52PrintWidthLimits, k52QaPrintPanels, k52QaPrintSize,
@@ -93,7 +96,48 @@ async function responseError(response: Response) {
     return new K52RequestError(body?.error || "Не удалось получить лекала.", response.status);
 }
 
-export default function K52SizePanel({ visible, printMode, active, onDimensionsChange, onAxisChange, onQaPrintChange, onQaPrintFocus, onOpenSketch, onOpenQaPrint, onSaveSample, savingSample, lockDimensions, initialDimensions, initialCalculationId, hasPreviewPrint, allowQaPrint, initialQaPrint, allowQaPng, initialQaPng, scratchScope, fromCatalog }:  {
+const fitLabels: Record<K52Axis, string> = {
+    lengthMm: "Длина", widthMm: "Ширина", sleeveMm: "Длина рукава",
+    bicepMm: "Ширина рукава", hemMm: "Ширина по низу",
+};
+
+// Flat K52 seam measurements in mm. Width is half the sewn control section.
+function garmentBase(dimensions: K52Dimensions, result: Calculation | null): Record<K52Axis, number> {
+    const sleeve = result?.sleeveProjection?.sleeve1;
+    return {
+        lengthMm: 765.01, widthMm: 711.62845,
+        sleeveMm: sleeve ? (sleeve.lengthEndMm - sleeve.lengthStartMm) / .30 : 649.56,
+        bicepMm: result?.bicepAudit?.sleeves[0]?.baseline_width_mm ?? 594.266,
+        // The hem follows body width. Use the audited section when a custom hem is active.
+        hemMm: result?.hemAudit ? result.hemAudit.half_width_mm - (result.dimensions.hemMm ?? 0)
+            : 660 + dimensions.widthMm * .92745,
+    };
+}
+
+// Trial grading uses the catalogue's increments around M. Only the deltas enter the K52 solver.
+function fitPreset(size: string) {
+    const target = DEFAULT_SIZE_DIMENSIONS[size];
+    const base = DEFAULT_SIZE_DIMENSIONS.M;
+    return { lengthMm: 10 * (target.heightCm - base.heightCm), widthMm: 10 * (target.widthCm - base.widthCm) };
+}
+
+function FitScale({ label, min, max, value, start, base, disabled, onChange }: {
+    label: string; min: number; max: number; value: number; start: number;
+    base?: number; disabled?: boolean; onChange(value: number): void;
+}) {
+    const text = absoluteCm.format(base === undefined ? value : (base + value) / 10);
+    return <label className={styles.measure}>
+        <span>{label}</span><output>{text} см</output>
+        <span className={styles.track}>
+            <i aria-hidden="true" style={{ left: `${100 * (start - min) / (max - min)}%` }} />
+            <input type="range" min={min} max={max} step={base === undefined ? 1 : 5} value={value}
+                disabled={disabled} aria-label={label} aria-valuetext={`${text} см`}
+                onChange={event => onChange(event.currentTarget.valueAsNumber)} />
+        </span>
+    </label>;
+}
+
+export default function K52SizePanel({ catalog, visible, printMode, active, onDimensionsChange, onAxisChange, onQaPrintChange, onQaPrintFocus, onOpenSketch, onOpenQaPrint, onSaveSample, savingSample, lockDimensions, initialDimensions, initialCalculationId, hasPreviewPrint, allowQaPrint, initialQaPrint, allowQaPng, initialQaPng, scratchScope, fromCatalog, onExportDecor }:  {
     visible: boolean;
     printMode: boolean;
     active: boolean;
@@ -102,7 +146,9 @@ export default function K52SizePanel({ visible, printMode, active, onDimensionsC
     onQaPrintChange?: (print?: K52QaPng, artwork?: HTMLCanvasElement) => void;
     onQaPrintFocus?: (panel: K52QaPrintPanel) => void;
     onOpenSketch: () => void;
+    onExportDecor?: () => void;
     fromCatalog?: boolean;
+    catalog?: Pick<K52Catalog, "fit" | "onFit" | "sizes" | "pickSize" | "sizeRequest">;
     onOpenQaPrint: () => void;
     onSaveSample?: (selection: K52Selection, scratchKey?:string) => Promise<void>;
     savingSample?: boolean;
@@ -117,6 +163,8 @@ export default function K52SizePanel({ visible, printMode, active, onDimensionsC
     scratchScope?: string;
 }) {
     const [dimensions, setDimensions] = useState(initialDimensions ?? baseK52Dimensions);
+    const [expanded, setExpanded] = useState(false);
+    const [technical, setTechnical] = useState(false);
     const [axis, setAxis] = useState<K52Axis>("lengthMm");
     const lastAxis=useRef<{body:K52Axis;sleeve:K52Axis}>({body:"lengthMm",sleeve:"sleeveMm"});
     const [calculation, setCalculation] = useState<Calculation | null>(null);
@@ -335,6 +383,16 @@ export default function K52SizePanel({ visible, printMode, active, onDimensionsC
         }
     }
 
+    const request = catalog?.sizeRequest;
+    useEffect(() => {
+        if (!request || !DEFAULT_SIZE_DIMENSIONS[request.size] || sampleInFlight.current || lockDimensions || pngWork.current) return;
+        const next = { ...currentDimensions.current, ...fitPreset(request.size) };
+        if (sameK52Dimensions(next, currentDimensions.current)) return;
+        setBeforeStarter(undefined);
+        selectAxis("lengthMm");
+        applyDimensions(next, true, "lengthMm");
+    }, [request]);
+
     function restoreTabFit() {
         if(!recoverFit || !latest || lockDimensions || savingSample || sampleInFlight.current || pngWork.current) return;
         const nextAxis=shownAxes.includes(recoverFit.axis) ? recoverFit.axis : "lengthMm";
@@ -428,6 +486,67 @@ export default function K52SizePanel({ visible, printMode, active, onDimensionsC
         }
     }
 
+    useEffect(() => {
+        if (!visible || printMode) {
+            setTechnical(false);
+            setExpanded(false);
+        }
+    }, [visible, printMode]);
+
+    if (catalog && !printMode && !technical) {
+        const { fit, onFit } = catalog;
+        const range = getFitRangeForSize(fit.selectedSize);
+        const disabled = Boolean(lockDimensions || pngBusy || sampleInFlight.current);
+        const bases = garmentBase(dimensions, calculation);
+        const scale = (key: K52Axis) => {
+            const limit = calculation?.limits[key] ?? k52Axes[key].limit;
+            return <FitScale key={key} label={fitLabels[key]} min={-limit} max={limit} start={0}
+                value={dimensions[key] ?? 0} base={bases[key]} disabled={disabled}
+                onChange={mm => {
+                    if (sampleInFlight.current || lockDimensions || pngWork.current) return;
+                    if (axis !== key) selectAxis(key);
+                    setBeforeStarter(undefined);
+                    applyDimensions({ ...currentDimensions.current, [key]: mm }, true, key);
+                }} />;
+        };
+        return <section id={visible ? "k52-pattern-editor" : undefined} aria-label="Посадка К52" hidden={!visible}
+            data-pattern-pane data-expanded={expanded || undefined} className={styles.mobileFit}>
+            <div className={styles.sizes} role="group" aria-label="Готовые размеры">
+                {catalog.sizes.map(({ size, stock }) => <button key={size} type="button" disabled={disabled || stock < 1}
+                    aria-pressed={fit.selectedSize === size} onClick={() => catalog.pickSize(size)}>{size}</button>)}
+            </div>
+            {scale("lengthMm")}
+            <span className={styles.heightHint}>Рекомендуемый рост для {fit.selectedSize} · {range.length.defaultValue} см</span>
+            {scale("widthMm")}
+            <button type="button" className={styles.more} aria-expanded={expanded}
+                onClick={() => setExpanded(!expanded)}>Больше параметров <ChevronDown size={17} /></button>
+            {expanded && <>
+                <p>Пробная сетка размеров. Длина корпуса и рукава указана без пояса и манжет.</p>
+                {shownAxes.filter(key => key !== "lengthMm" && key !== "widthMm").map(scale)}
+                {shownAxes.some(isK52QaAxis) && <p>Ширину рукава и низа можно проверить на плоских лекалах. 3D показывает исходную ширину этих деталей.</p>}
+                <button type="button" className={styles.verify} onClick={() => setTechnical(true)}>Проверка лекал и DXF</button>
+                {allowQaPng && onSaveSample && <button type="button" className={styles.verify} disabled={hasPreviewPrint}
+                    onClick={onOpenQaPrint}>Точное размещение PNG</button>}
+                {hasPreviewPrint && allowQaPng && <p>Для проверки одного PNG удалите слои эскиза и верните исходную молнию.</p>}
+                <div role="group" aria-label="Анкета размера" className={styles.profile}>
+                    <h3>Анкета размера {fit.selectedSize}</h3>
+                    <p>Эти мерки сохраняются отдельно и не меняют лекала К52.</p>
+                    <FitScale label="Рост" {...range.length} start={range.length.defaultValue} value={fit.lengthCm}
+                        disabled={disabled} onChange={lengthCm => onFit({ ...fit, lengthCm })} />
+                    <FitScale label="Ширина по размеру" {...range.width} start={range.width.defaultValue} value={fit.widthCm}
+                        disabled={disabled} onChange={widthCm => onFit({ ...fit, widthCm })} />
+                </div>
+            </>}
+            {failure && <div role="status" className={styles.fitError}>
+                <p>{failure.message}</p>
+                {needsRetry && <button type="button" onClick={retryCalculation}>Повторить</button>}
+                {calculation && !latest && <button type="button" onClick={restoreLastGood}>Вернуться к проверенным размерам</button>}
+            </div>}
+            {recoverFit && <button type="button" className={styles.verify} disabled={!latest || disabled}
+                onClick={restoreTabFit}>Восстановить мерки после перезагрузки</button>}
+        </section>;
+    }
+
     const saveButton=onSaveSample && <button type="button" className={`${styles.download} ${styles.saveSample}`}
         disabled={!latest || savingSample || hasPreviewPrint || pngBusy || (Boolean(png) && !pngReady)} onClick={() => void saveSample()}>
         Сохранить тестовый образец K52
@@ -441,13 +560,13 @@ export default function K52SizePanel({ visible, printMode, active, onDimensionsC
                 {Object.entries(k52QaPrintPanels).map(([panel,{label,previewPart}])=>
                     <option key={panel} value={panel} disabled={previewPart > 2 && !calculation?.sleeveProjection}>{label}</option>)}
             </select>
-            {!fromCatalog && <><input ref={pngInput} type="file" aria-label="Учебный PNG" accept="image/png" hidden
+            <input ref={pngInput} type="file" aria-label="Учебный PNG" accept="image/png" hidden
                 disabled={lockDimensions||pngBusy||hasPreviewPrint}
                 onChange={(event)=>{ void importPng(event.currentTarget.files?.[0]);event.currentTarget.value=""; }} />
             <button type="button" className={png ? undefined : styles.download} disabled={lockDimensions||pngBusy||hasPreviewPrint}
                 onClick={()=>pngInput.current?.click()}>
                 {png ? "Заменить PNG" : "Загрузить PNG"}
-            </button></>}
+            </button>
             <button type="button" aria-label={fromCatalog ? "Выбрать дизайн в каталоге" : "Редактор эскиза"}
                 onClick={onOpenSketch}>{fromCatalog ? "Каталог" : "Эскиз"}</button>
         </div>
@@ -503,6 +622,9 @@ export default function K52SizePanel({ visible, printMode, active, onDimensionsC
     return <section id={visible ? "k52-pattern-editor" : undefined} aria-label="Размеры К52" hidden={!visible}
         className={styles.panel} data-pattern-pane data-grouped={grouped || undefined}>
         <div className={styles.control}>
+            {catalog && <button type="button" className={styles.returnFit} onClick={() => setTechnical(false)}>
+                <ChevronLeft size={17} /> К посадке
+            </button>}
             {scratchScope && (recoverFit || tabEdited) && <div className={styles.tabDraft} role="group" aria-label="Несохранённые мерки">
                 {recoverFit && <button type="button" disabled={!latest || lockDimensions || savingSample || pngBusy} onClick={restoreTabFit}>Восстановить мерки после перезагрузки</button>}
                 <button type="button" disabled={lockDimensions || savingSample || pngBusy} onClick={discardTabFit}>{recoverFit ? "Не восстанавливать" : "Очистить несохранённые мерки"}</button>
@@ -602,6 +724,9 @@ export default function K52SizePanel({ visible, printMode, active, onDimensionsC
             <button type="button" className={styles.download} disabled={!latest || downloading} onClick={() => void download()}>
                 <Download size={16} aria-hidden="true" /> {downloading ? "Готовим DXF…" : "Скачать DXF"}
             </button>
+            {onExportDecor && <button type="button" className={styles.saveSample} disabled={!latest} onClick={onExportDecor}>
+                <Download size={16} aria-hidden="true" /> Скачать карту декора (JSON)
+            </button>}
             {onSaveSample && allowQaPrint && <label className={styles.note}>
                 <input type="checkbox" checked={fixturePrint} disabled={lockDimensions || hasPreviewPrint || Boolean(png) || pngBusy}
                     onChange={(event)=>setFixturePrint(event.target.checked)} /> Пробный принт QA на спинке · 80×50 мм
@@ -616,7 +741,9 @@ export default function K52SizePanel({ visible, printMode, active, onDimensionsC
                 </p>)}
             </div>}
             {saveButton}
-            {hasPreviewPrint && <p className={styles.note} role="status">Принт доступен только в предпросмотре. Уберите его, чтобы сохранить тестовый образец.</p>}
+            {hasPreviewPrint && <p className={styles.note} role="status">{catalog ?
+                "Для учебного образца удалите декор эскиза и верните исходную молнию." :
+                "Принт доступен только в предпросмотре. Уберите его, чтобы сохранить тестовый образец."}</p>}
             <p className={styles.note} role={downloadError ? "status" : undefined}>{downloadError || "Проверка геометрии не подтверждает посадку. Пробный DXF — без раскроя."}</p>
         </div>
     </section>;
