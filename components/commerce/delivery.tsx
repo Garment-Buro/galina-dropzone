@@ -89,6 +89,18 @@ function PickupPicker({ city, current, onChoose }: {
 type Form = { method: DeliveryMethod; query: string; city?: City; address: string; point?: { code: string; address: string } };
 const initial: Form = { method: "pickup", query: "", address: "" };
 
+function savedAddressForm(entry: CustomerAddress): Form {
+  const destination = entry.destination;
+  const pointCode = destination?.pointCode;
+  return {
+    method: pointCode ? "pickup" : "courier",
+    city: destination?.city,
+    query: destination?.city.city ?? "",
+    address: pointCode ? "" : destination?.street || entry.address,
+    point: pointCode ? { code: pointCode, address: entry.address } : undefined,
+  };
+}
+
 export function useDelivery(items: CartEntry[], signedIn?: boolean) {
   const [form, set] = useState<Form>(initial);
   const [retry, refresh] = useState(0);
@@ -148,13 +160,6 @@ export function DeliveryFields({ data, details, saved, onChange }: {
     choose({ method });
     if (details.current) details.current.open = true;
   }
-  function selectAddress(entry: CustomerAddress) {
-    const destination = entry.destination;
-    const pointCode = destination?.pointCode;
-    choose({ method: pointCode ? "pickup" : "courier", city: destination?.city,
-      query: destination?.city.city ?? "", address: pointCode ? "" : destination?.street || entry.address,
-      point: pointCode ? { code: pointCode, address: entry.address } : undefined });
-  }
   const short = method === "pickup" ? point?.address : address.trim();
   return <section className={styles.section + " " + styles.delivery} aria-labelledby="cart-delivery-heading">
     <h2 id="cart-delivery-heading">Доставка · СДЭК</h2>
@@ -174,9 +179,18 @@ export function DeliveryFields({ data, details, saved, onChange }: {
       </summary>
       <div className={styles.fields}>
         {saved.length > 0 && <div className={styles.savedAddresses} role="group" aria-label="Сохранённые адреса">
-          {saved.map(item => <Button key={item.id} type="button" variant="outline" onClick={() => selectAddress(item)}>
-            {item.label} · {item.address}
-          </Button>)}
+          {saved.map(item => {
+            const selection = savedAddressForm(item);
+            const selected = method === selection.method && city?.code === selection.city?.code &&
+              (method === "pickup" ? point?.code === selection.point?.code : address.trim() === selection.address.trim());
+            return (
+              <button key={item.id} type="button" className={styles.savedAddress}
+                aria-pressed={selected} title={item.address} onClick={() => choose(selection)}>
+                <span className={styles.settingIcon}><MapPin size={16} aria-hidden /></span>
+                <span className={styles.settingCopy}><b>{item.label}</b><small>{item.address}</small></span>
+              </button>
+            );
+          })}
         </div>}
         <label>Город
           <Input value={query} type="search" autoComplete="off" maxLength={100} placeholder="Начните вводить город"

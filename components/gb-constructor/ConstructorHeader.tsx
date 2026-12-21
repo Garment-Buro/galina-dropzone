@@ -4,6 +4,18 @@ import { CircleHelp } from "lucide-react";
 import { AppIcon } from "./AppIcon";
 import styles from "./AdaptiveHeader.module.css";
 
+export function ConstructorSizeButton({ label, className = "", ...props }: {
+    label?: string;
+    className?: string;
+} & Omit<React.ComponentProps<"button">, "className" | "children">) {
+    return (
+        <button type="button" className={`${styles.sizeButton} ${className}`} {...props}>
+            <span>{label || "Размер"}</span>
+            <AppIcon name="size-filter" width={15} height={11} className={styles.sizeIcon} />
+        </button>
+    );
+}
+
 export function ConstructorHeader({ toHome, sizeLabel, onHelpClick, onSizeClick, onLogoClick }: {
     toHome: boolean;
     sizeLabel?: string;
@@ -19,10 +31,7 @@ export function ConstructorHeader({ toHome, sizeLabel, onHelpClick, onSizeClick,
             <button type="button" onClick={onHelpClick} className={styles.helpButton} aria-label="Инструкция конструктора">
                 <CircleHelp size={20} />
             </button>
-            <button type="button" disabled={!sizeLabel} className={styles.sizeButton} data-tour="size" onClick={onSizeClick}>
-                <span>{sizeLabel || "Размер"}</span>
-                <AppIcon name="size-filter" width={15} height={11} className={styles.sizeIcon} />
-            </button>
+            <ConstructorSizeButton label={sizeLabel} disabled={!sizeLabel} data-tour="size" onClick={onSizeClick} />
         </header>
     );
 }

@@ -1,19 +1,19 @@
 "use client";
 
 import { useLayoutEffect, useState } from "react";
-import type { Product, PurchaseFit, Size } from "@/lib/contracts";
+import type { FieldBox, FieldStyles, Product, PurchaseFit, Size } from "@/lib/contracts";
 import { constructorPreview } from "@/lib/gb-constructor/snapshot";
 
-type State = { busy: boolean; error?: string; image?: string };
+export type PersonalizedPreviewState = { busy: boolean; error?: string; image?: string; boxes?: Record<string, FieldBox> };
 type Side = "front" | "back";
-type Preview = { payload: string; front: string; back: string; flat?: string; flatBack?: string };
+type Preview = { payload: string; front: string; back: string; flat?: string; flatBack?: string; boxes?: Record<string, FieldBox> };
 
-export function PersonalizedPreview({ product, fields, size, fit, side, look, className, onStateChange }: {
-  product: Product; fields: Record<string, string>; size: Size; fit?: PurchaseFit; side: Side;
-  look?: boolean; className?: string; onStateChange: (state: State) => void;
+export function PersonalizedPreview({ product, fields, fieldStyles, size, fit, side, look, className, onStateChange }: {
+  product: Product; fields: Record<string, string>; fieldStyles?: FieldStyles; size: Size; fit?: PurchaseFit; side: Side;
+  look?: boolean; className?: string; onStateChange: (state: PersonalizedPreviewState) => void;
 }) {
   const revision = product.constructorDesignId!;
-  const payload = JSON.stringify({ slug: product.slug, revision, fields, size, fit, look });
+  const payload = JSON.stringify({ slug: product.slug, revision, fields, fieldStyles, size, fit, look });
   const [images, setImages] = useState<Preview>();
   const [loaded, setLoaded] = useState<{ payload: string; src: string; side: Side }>();
   const [failure, setFailure] = useState<string>();
@@ -74,7 +74,7 @@ export function PersonalizedPreview({ product, fields, size, fit, side, look, cl
     void Promise.all(probes.map(probe => probe.decode())).then(() => {
       if (!active) return;
       setLoaded({ payload, src, side });
-      onStateChange({ busy: false, image: cover });
+      onStateChange({ busy: false, image: cover, boxes: images.boxes });
     }, failed).finally(() => clearTimeout(timeout));
     return () => {
       active = false;

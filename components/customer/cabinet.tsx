@@ -1,9 +1,10 @@
 "use client";
 
-import { Shirt, UserRound } from "lucide-react";
+import { UserRound } from "lucide-react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CabinetFrame, CabinetHeaderLink, CabinetIcon, CabinetNotifications, CabinetPanel, type CabinetTab } from "@/components/partner/cabinet-shell";
+import { StorefrontIcon } from "@/components/storefront/storefront-icon";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import skeletonStyles from "@/components/ui/skeleton.module.css";
@@ -19,7 +20,7 @@ import { CustomerWardrobeView, type WardrobeFilter } from "./wardrobe-view";
 import styles from "./customer.module.css";
 
 const tabs: readonly CabinetTab[] = [
-  { section: "wardrobe", label: "Мой шкаф", href: routes.customerWardrobe, icon: <Shirt aria-hidden="true" /> },
+  { section: "wardrobe", label: "Мой шкаф", href: routes.customerWardrobe, icon: <StorefrontIcon name="wardrobe" /> },
   { section: "orders", label: "Заказы", href: routes.customerOrders, icon: <CabinetIcon name="orders" /> },
   { section: "profile", label: "Профиль", href: routes.customer, icon: <UserRound aria-hidden="true" /> },
 ];

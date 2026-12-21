@@ -1,18 +1,23 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api, ApiRequestError } from "@/lib/api";
 import type { CustomerConfiguration, Product, PurchaseSelection } from "@/lib/contracts";
 import { defaultLettering, orderedLettering } from "@/lib/lettering-options";
 import { onExternalStorefrontSessionChange } from "@/lib/storefront-profile-cache";
 
 type Selection = Extract<PurchaseSelection, { kind: "product" }>;
+type SaveFeedback = { key: string; phase: "added" | "wardrobe" | "returned" };
+const filledDuration = 350;
+const shortcutDuration = 2200;
 
 // Compare the actual design, not visit metadata or JSON property order.
 function fingerprint({ slug, size, fit, customization, constructorDesignId }: Selection) {
   return JSON.stringify([slug, size, constructorDesignId, fit && [fit.lengthCm, fit.widthCm, fit.sleeveMode],
     customization?.color, orderedLettering(customization?.lettering ?? []),
-    Object.entries(customization?.fields ?? {}).sort(([a], [b]) => a.localeCompare(b))]);
+    Object.entries(customization?.fields ?? {}).sort(([a], [b]) => a.localeCompare(b)),
+    Object.entries(customization?.fieldStyles ?? {}).sort(([a], [b]) => a.localeCompare(b))
+      .map(([id, style]) => [id, style.fontId, style.color])]);
 }
 
 export function useProductWardrobe(product: Product, selection: Selection, savedId: string | undefined,
@@ -22,26 +27,34 @@ export function useProductWardrobe(product: Product, selection: Selection, saved
   const [restoreNeedsLogin, setRestoreNeedsLogin] = useState(false);
   const [retry, setRetry] = useState(0);
   const [entries, setEntries] = useState<{ id: string; key: string }[]>([]);
-  const [flash, setFlash] = useState<"added" | "wardrobe">();
+  const [flash, setFlash] = useState<SaveFeedback>();
   const [busy, setBusy] = useState(false);
   const [loginOpen, setLoginOpen] = useState(false);
   const operation = useRef<AbortController | null>(null);
   const editingId = useRef(savedId);
   const guest = useRef(false);
   const generation = useRef(0);
+  const pending = useRef(false);
 
   const key = fingerprint(selection);
+  const currentKey = useRef(key);
   const matching = entries.find(entry => entry.key === key);
-  const shortcut = Boolean(matching && flash === "wardrobe");
+  const phase = matching && flash?.key === key ? flash.phase : undefined;
+  const shortcut = phase === "wardrobe";
+  const nextIconIn = phase === "added" ? filledDuration : phase === "wardrobe" ? shortcutDuration : undefined;
 
+  useLayoutEffect(() => {
+    currentKey.current = key;
+    setFlash(current => current?.key === key ? current : undefined);
+  }, [key]);
+
+  useEffect(() => () => { generation.current++; }, []);
   useEffect(() => {
-    if (!flash) return;
-    if (!matching) { setFlash(undefined); return; }
-    // Give visible feedback before briefly offering a shortcut to the closet.
-    const timer = window.setTimeout(() => setFlash(flash === "added" ? "wardrobe" : undefined),
-      flash === "added" ? 350 : 2200);
+    if (!nextIconIn) return;
+    const timer = window.setTimeout(() => setFlash(current => current?.key === key
+      ? { key, phase: phase === "added" ? "wardrobe" : "returned" } : current), nextIconIn);
     return () => window.clearTimeout(timer);
-  }, [flash, matching]);
+  }, [key, nextIconIn, phase]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -98,7 +111,9 @@ export function useProductWardrobe(product: Product, selection: Selection, saved
     const unsubscribe = onExternalStorefrontSessionChange(() => {
       controller.abort();
       generation.current++;
+      pending.current = false;
       setBusy(false);
+      setFlash(undefined);
       setEntries([]);
       guest.current = false;
       if (editingId.current) setRestoring(true);
@@ -113,10 +128,11 @@ export function useProductWardrobe(product: Product, selection: Selection, saved
   }
 
   async function toggle(authenticated = false) {
-    if (busy || restoring || restoreError) return;
+    if (pending.current || restoring || restoreError) return;
     if (!authenticated && askGuestToSignIn()) return;
     operation.current?.abort();
     const session = generation.current;
+    pending.current = true;
     setBusy(true);
     setError("");
     try {
@@ -136,7 +152,7 @@ export function useProductWardrobe(product: Product, selection: Selection, saved
         const { configuration } = await api.saveCustomerConfiguration(selection, editingId.current);
         if (generation.current !== session) return;
         setEntries(current => [{ id: configuration.id, key }, ...current.filter(entry => entry.id !== configuration.id)]);
-        setFlash("added");
+        if (currentKey.current === key) setFlash({ key, phase: "added" });
       }
     } catch (reason) {
       if (generation.current !== session) return;
@@ -145,7 +161,10 @@ export function useProductWardrobe(product: Product, selection: Selection, saved
         setLoginOpen(true);
       } else setError(reason instanceof Error ? reason.message : "Не удалось обновить шкаф.");
     } finally {
-      if (generation.current === session) setBusy(false);
+      if (generation.current === session) {
+        pending.current = false;
+        setBusy(false);
+      }
     }
   }
 
@@ -164,7 +183,7 @@ export function useProductWardrobe(product: Product, selection: Selection, saved
 
   return {
     restoring, restoreError, restoreNeedsLogin, loginOpen, setLoginOpen, onAuthenticated,
-    busy, shortcut, saved: Boolean(matching), toggle, askGuestToSignIn,
+    busy, shortcut, nextIconIn, animateReturn: phase === "returned", saved: Boolean(matching), toggle, askGuestToSignIn,
     label: shortcut ? "Открыть мой шкаф" : matching ? "Убрать из моего шкафа" : "Сохранить в мой шкаф",
   };
 }

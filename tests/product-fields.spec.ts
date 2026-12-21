@@ -113,6 +113,9 @@ test("Старую надпись из шкафа может заказать т
   };
   const selection = purchaseSchema.parse({ kind: "product", slug: "atelier-collaba", size: "M", customization });
   const lines = [{ selection, quantity: 1 }];
+  saveCustomerConfiguration(buyer, purchaseSchema.parse({
+    kind: "custom", design: { modelId: "atelier-collaba", color: "graphite", size: "M", inscription: "Анна" },
+  }));
   expect(() => quoteOrderLines(lines, undefined, buyer)).toThrow("открыл автор");
   expect(() => saveCustomerConfiguration(buyer, selection)).toThrow("открыл автор");
   database().prepare(`INSERT INTO customer_configurations (id,owner_id,selection,name,image,price,color,inscription)

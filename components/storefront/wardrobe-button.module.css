@@ -9,19 +9,19 @@
 .icon { display: grid; place-items: center; }
 
 @media (prefers-reduced-motion: no-preference) {
-  .icon[data-saved="true"] { animation: bounce 330ms ease-out; }
+  .icon[data-animate="true"] { animation: bounce 280ms ease-out; }
   .icon[data-swapping="true"] {
-    animation: bounce 330ms ease-out, tuck 90ms ease-in calc(var(--hold) - 90ms) forwards;
+    animation: bounce 260ms ease-out, tuck 80ms ease-in calc(var(--hold) - 80ms) forwards;
   }
 }
 
 @keyframes bounce {
-  from { transform: scale(.65); opacity: .4; }
-  42% { transform: scale(1.16); opacity: 1; }
-  70% { transform: scale(.96); }
+  from { transform: scale(.88); opacity: .75; }
+  42% { transform: scale(1.08); opacity: 1; }
+  70% { transform: scale(.98); }
   to { transform: scale(1); }
 }
 
 @keyframes tuck {
-  to { transform: scale(.65); opacity: .4; }
+  to { transform: scale(.9); opacity: .8; }
 }

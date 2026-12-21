@@ -175,7 +175,7 @@ export function saveCustomerConfiguration(ownerId: string, selection: PurchaseSe
       ? { kind: "product", slug: selection.slug, size: selection.size, fit: selection.fit, customization: selection.customization, constructorDesignId: selection.constructorDesignId }
       : selection;
     const serialized = JSON.stringify(savedSelection);
-    const display = customerConfigurationDisplay(savedSelection);
+    const display = customerConfigurationDisplay(savedSelection, ownerId);
     const duplicate = db.prepare(`${configurationSelect} AND selection = ?`).get(ownerId, serialized) as ConfigurationRow | undefined;
     if (id) {
       getCustomerConfiguration(ownerId, id);

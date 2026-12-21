@@ -36,6 +36,15 @@ const icons = {
     width: 20, height: 20, weight: 1.5,
     graphic: <path d="M4.16667 5.83333H15.8333L17.5 17.5H2.5L4.16667 5.83333ZM7.5 7.5V4.16667a2.5 2.5 0 0 1 5 0V7.5" />,
   },
+  wardrobe: {
+    width: 20, height: 20, weight: 1.4,
+    graphic: (
+      <>
+        <rect x="3" y="2.5" width="14" height="14" rx="1.5" />
+        <path d="M10 2.5v14M7.5 8.5v2M12.5 8.5v2M5 16.5v1.5m10-1.5v1.5" />
+      </>
+    ),
+  },
   "inscription-plus": {
     width: 10.5, height: 10.5, weight: 1.5,
     graphic: <path d="M.75 5.25h9M5.25 .75v9" />,

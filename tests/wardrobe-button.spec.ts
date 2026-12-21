@@ -46,11 +46,12 @@ test("Закладка меняется после ответа, временн�
   await expect(add.locator("svg")).toHaveAttribute("fill", "none");
   await expect(add.locator("[data-slot=button-loading-indicator]")).toHaveCount(0);
   await expect(buy).toBeEnabled();
-  await add.evaluate(button => button.click());
+  await add.evaluate(button => (button as HTMLButtonElement).click());
   expect(attempts).toBe(2);
   post.resolve();
   await expect(remove.locator("svg")).toHaveAttribute("fill", "currentColor");
   await expect(open).toBeVisible();
+  await expect(open.locator("svg")).toHaveAttribute("viewBox", "0 0 20 20");
   await expect(open.locator("span")).toHaveCSS("animation-name", /bounce/);
   await expect(remove.locator("svg")).toHaveAttribute("fill", "currentColor");
   await expect(remove.locator("span")).toHaveCSS("animation-name", /bounce/);
@@ -88,4 +89,31 @@ test("Поздний ответ не показывает шкаф для дру
   await expect(remove).toBeVisible();
   await expect(remove.locator("span")).toHaveAttribute("data-swapping", "false");
   await expect(open).toHaveCount(0);
+});
+
+test("Уменьшение движения отключает анимацию, но не подтверждение шкафа", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const saved = Promise.withResolvers<void>();
+  const deleted = Promise.withResolvers<void>();
+  await page.route(configurations, async route => {
+    if (route.request().method() === "GET") return route.fulfill({ json: { configurations: [] } });
+    await saved.promise;
+    return route.fulfill({ json: { configuration: { id: savedId } } });
+  });
+  await page.route(configurations + "/" + savedId, async route => {
+    await deleted.promise;
+    return route.fulfill({ json: {} });
+  });
+
+  const { add, remove, open, buy } = await openProduct(page);
+  await add.click();
+  await expect(add).toHaveAttribute("aria-busy", "true");
+  saved.resolve();
+  await expect(open.locator("span")).toHaveCSS("animation-name", "none");
+  await expect(remove).toBeVisible();
+  await remove.click();
+  await expect(remove.locator("svg")).toHaveAttribute("fill", "currentColor");
+  await expect(buy).toBeEnabled();
+  deleted.resolve();
+  await expect(add.locator("svg")).toHaveAttribute("fill", "none");
 });

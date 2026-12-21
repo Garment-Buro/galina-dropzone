@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { StorefrontHeader } from "@/components/storefront/header";
 import { ProductDetail, type LinkTracking } from "@/components/storefront/product-detail";
 import { storefrontBatch } from "@/lib/server/batches";
 import { getPublicProduct } from "@/lib/server/products";
@@ -43,16 +42,13 @@ export default async function ProductPage({ params, searchParams }: PageProps) {
   };
 
   return (
-    <>
-      <div className="hidden md:block"><StorefrontHeader /></div>
-      <ProductDetail
-        key={JSON.stringify([slug, tracking, query.focus, saved])}
-        product={product}
-        batch={storefrontBatch(product)}
-        tracking={tracking}
-        focusInscription={queryValue(query.focus) === "inscription"}
-        savedId={saved && /^[a-f0-9-]{36}$/i.test(saved) ? saved : undefined}
-      />
-    </>
+    <ProductDetail
+      key={JSON.stringify([slug, tracking, query.focus, saved])}
+      product={product}
+      batch={storefrontBatch(product)}
+      tracking={tracking}
+      focusInscription={queryValue(query.focus) === "inscription"}
+      savedId={saved && /^[a-f0-9-]{36}$/i.test(saved) ? saved : undefined}
+    />
   );
 }

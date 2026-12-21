@@ -5,14 +5,15 @@ import { Rotate3D, UserRound, X } from "lucide-react";
 import { useState } from "react";
 import { PersonalizedPreview } from "@/components/commerce/personalized-preview";
 import { Button } from "@/components/ui/button";
-import type { Product, PurchaseFit, Size } from "@/lib/contracts";
+import type { FieldStyles, Product, PurchaseFit, Size } from "@/lib/contracts";
 import styles from "./product-detail.module.css";
 
 // Viewing a model is independent of the approved flat preview used for
 // checkout. Opening or closing this dialog must never overwrite that image.
-export function ProductLook({ product, fields, size, fit, back }: {
+export function ProductLook({ product, fields, fieldStyles, size, fit, back }: {
   product: Product;
   fields: Record<string, string>;
+  fieldStyles?: FieldStyles;
   size: Size;
   fit?: PurchaseFit;
   back: boolean;
@@ -32,7 +33,7 @@ export function ProductLook({ product, fields, size, fit, back }: {
               <Dialog.Close render={<Button variant="ghost" size="icon" aria-label="Закрыть примерку" />}><X aria-hidden /></Dialog.Close>
             </div>
             <div className={styles.lookFrame}>
-              <PersonalizedPreview key={attempt} product={product} fields={fields} size={size} fit={fit} side={showBack ? "back" : "front"}
+              <PersonalizedPreview key={attempt} product={product} fields={fields} fieldStyles={fieldStyles} size={size} fit={fit} side={showBack ? "back" : "front"}
                 look onStateChange={setState} />
               {state.busy && <span role="status">Готовим примерку…</span>}
               {state.error && <span role="alert">{state.error} <button type="button" className="underline"

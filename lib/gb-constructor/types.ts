@@ -21,7 +21,7 @@ export type ConstructorGeometrySnapshot = {
 };
 export type TextDecoration = {
     content: string;
-    /** Only the example string can be replaced at checkout, never its placement or style. */
+    /** Buyers can replace the example and choose a font or ink; layout remains fixed. */
     editable?: boolean;
     maxLength?: number;
     fontId: 'manrope' | 'inter' | 'mono' | 'serif';

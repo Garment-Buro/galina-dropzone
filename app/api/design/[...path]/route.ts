@@ -10,11 +10,13 @@ import { getPartner, partnerSessionCookie } from "@/lib/server/partners";
 import { getPublicProduct, partnerProduct, type ItemRow } from "@/lib/server/products";
 import { database } from "@/lib/server/db";
 import { RequestError } from "@/lib/server/errors";
+import { fieldStylesSchema } from "@/lib/server/validation";
 
 const schema = z.object({
   slug:z.string().min(1).max(100), revision:z.uuid(), size:z.enum(sizes), look:z.boolean().optional(),
   fit:z.object({widthCm:z.int(),lengthCm:z.int(),sleeveMode:z.enum(["standard","height"])}).optional(),
   fields:z.record(z.string().regex(/^[A-Za-z0-9_-]{1,100}$/),z.string().max(48)).default({}),
+  fieldStyles: fieldStylesSchema.optional(),
 }).refine(({fit,size})=>{
   const {width,length}=SIZE_FIT_RANGES[size];
   return !fit || fit.widthCm>=width.min && fit.widthCm<=width.max && fit.lengthCm>=length.min && fit.lengthCm<=length.max;
@@ -54,16 +56,16 @@ async function handle(request:NextRequest, context:{params:Promise<{path:string[
         if (Number(request.headers.get("content-length"))>64000) throw new RequestError("Слишком длинное значение.",413);
         const parsed = schema.safeParse(await request.json().catch(()=>null));
         if (!parsed.success) throw new RequestError("Проверьте текст.");
-        const {slug,revision,size,fields,look} = parsed.data;
+        const {slug,revision,size,fields,fieldStyles,look} = parsed.data;
         let product = getPublicProduct(slug);
         if (!product && owner) {
           const item = database().prepare("SELECT * FROM partner_items WHERE slug=? AND partner_id=?").get(slug,owner) as ItemRow|undefined;
           if (item) product = partnerProduct(item);
         }
         if (!product || product.constructorDesignId!==revision || !product.sizes.includes(size)) throw new RequestError("Макет недоступен.",404);
-        const result = prepareRender(product,size,fields,true,false,parsed.data.fit);
+        const result = prepareRender(product,size,fields,true,false,parsed.data.fit,fieldStyles);
         const suffix = look ? "/look" : "";
-        return json({front:result.front+suffix,back:result.back+suffix,flat:result.front,flatBack:result.back});
+        return json({front:result.front+suffix,back:result.back+suffix,flat:result.front,flatBack:result.back,boxes:result.boxes});
       }
     }
     if (request.method==="GET" && path[0]==="render" && (path[2]==="front" || path[2]==="back")) {

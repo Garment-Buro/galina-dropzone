@@ -458,7 +458,7 @@ export function PartnerRegistration({ backHref, email, editProfile: profileEdit,
                 <PartnerStatusChoices value={taxStatus} onChange={chooseStatus} />
                 <div className={styles.statusNote}>
                   <RegistrationNote icon={CheckCircle2} success>
-                    Почта подтверждена <span title={email} dir="ltr">{email}</span>
+                    <span title={email} dir="ltr"><span className="sr-only">Подтверждённый email: </span>{email}</span>
                   </RegistrationNote>
                 </div>
               </RegistrationStep>

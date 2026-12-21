@@ -44,28 +44,12 @@
 .back:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 
 .sizePicker {
-  position: relative;
-  display: flex;
   grid-area: size;
-  min-width: 120px;
-  min-height: 29px;
-  align-items: center;
   align-self: center;
-  justify-content: space-between;
-  gap: 10px;
   margin: 20px 10px 0 0;
-  padding-inline: 12px 15px;
-  border-radius: calc(var(--radius-lg) + 2px);
-  background: var(--background);
-  font-size: .75rem;
-  font-weight: 650;
-  cursor: pointer;
 }
 
-.sizePicker:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .sizePicker[data-placement="purchase"] { display: none; }
-
-.sizePicker:disabled { cursor: default; opacity: .65; }
 
 .preview { grid-area: preview; min-width: 0; }
 .stage {
@@ -413,9 +397,9 @@
 
 .purchaseCopy h1 { font-size: 1.125rem; font-weight: 850; line-height: 1.2; overflow-wrap: anywhere; }
 .details { grid-area: details; color: var(--subtle-ink); font-size: .8125rem; font-weight: 600; line-height: 1.4; }
-.details > div { min-height: 0; overflow: hidden; }
+.details > div { display: flow-root; min-height: 0; }
 .details p { margin-block: 10px; overflow-wrap: anywhere; }
-.details span { display: inline-block; margin-inline-end: 8px; }
+.detailMeta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
 .price { grid-area: price; font-variant-numeric: tabular-nums; font-size: 1.125rem; font-weight: 850; line-height: 1.2; }
 .notice { grid-area: notice; padding-block-start: 6px; color: var(--subtle-ink); font-size: .8125rem; }
 .purchaseFooter { display: flex; align-items: center; grid-area: actions; gap: 8px; min-width: 0; }
@@ -457,7 +441,7 @@
      shrinking the photo or pushing the document below the browser edge. */
   .page {
     --bar-inset: max(16px, env(safe-area-inset-bottom));
-    --bar-height: calc(102px + var(--bar-inset));
+    --bar-height: var(--sheet-compact-height, calc(102px + var(--bar-inset)));
     height: calc(var(--visible-height, 100dvh) - var(--page-top-inset));
     top: var(--visible-top, 0px);
     overflow: clip;
@@ -467,48 +451,51 @@
     overflow: clip;
     height: 100%;
     min-height: 0;
-    grid-template-rows: auto minmax(0, 1fr) auto var(--bar-height);
+    grid-template-areas: "back size" "preview preview" "purchase purchase";
+    grid-template-rows: auto minmax(0, 1fr) var(--bar-height);
   }
   .preview { display: grid; container-type: size; place-items: center; min-height: 0; }
   .preview .stage { width: min(100%, 86.46cqh); }
-  .options { padding-block: 5px 16px; }
   .purchaseBar {
+    --sheet-base-padding: 22px;
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas: "title price" "details details" "notice notice" "actions actions";
+    grid-template-areas: "controls controls" "title price" "details details" "notice notice" "actions actions";
     align-items: center;
     column-gap: 10px;
-    padding: 22px 18px var(--bar-inset);
-    touch-action: none;
-    user-select: none;
-    transform: translateY(var(--drag-y, 0px));
+    padding: calc(var(--sheet-base-padding) + var(--sheet-cart-lead, 0px)) 18px var(--bar-inset);
   }
-  .purchaseBar[data-dragging]::after {
-    position: absolute;
-    inset: 100% 0 auto;
-    height: 100px;
-    background: var(--purchase);
-    content: "";
+  .purchasePanel > [data-slot="product-customization-controls"] { grid-area: controls; min-width: 0; }
+  .purchaseBar[data-raised="true"], .purchaseBar[data-dragging] { box-shadow: 0 -12px 30px #0001; }
+  .purchaseHandle { width: 100%; }
+  .purchaseCopy, .purchasePanel, .purchase { display: contents; }
+  .purchaseCopy h1 {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    grid-area: title;
+    min-width: 0;
+    overflow: hidden;
   }
-  .purchaseCopy, .purchase { display: contents; }
-  .purchaseCopy h1 { grid-area: title; min-width: 0; }
-  .purchaseBar[data-raised="false"] h1 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .purchaseBar[data-raised="true"] { box-shadow: 0 -12px 30px #0001; }
-  .details { display: grid; grid-template-rows: 0fr; visibility: hidden; }
-  .purchaseBar[data-raised="true"] .details { grid-template-rows: 1fr; visibility: visible; }
-  .details > div { height: 100%; }
+  .purchaseCopy h1, .price { touch-action: none; }
+  .details {
+    height: var(--sheet-drag-reveal, var(--sheet-reveal, 0px));
+    overflow: hidden;
+    visibility: hidden;
+  }
+  .purchaseBar[data-raised="true"] { --sheet-reveal: var(--sheet-content-height, 0px); }
+  .purchaseBar[data-raised="true"] .details { visibility: visible; overflow-y: auto; }
+  .purchaseBar[data-dragging] .details { visibility: visible; overflow: hidden; }
   .details p { margin-block: 14px; }
-  .details span { margin-block-end: 32px; }
-  .layout:has(.purchaseBar[data-raised="true"]) .options { visibility: hidden; }
+  .detailMeta { padding-block-end: 7px; }
   .purchaseFooter { padding-top: 12px; }
   .purchase .buy { gap: 8px; padding-inline: 8px; }
-  .page[data-editing="true"] { --bar-height: var(--bar-inset); }
-  .page[data-editing="true"] .purchaseBar { transform: translateY(100%); visibility: hidden; }
-  .page[data-editing="true"] .options { padding-bottom: 4px; }
 
   @media (prefers-reduced-motion: no-preference) {
-    .purchaseBar:not([data-dragging]) { transition: transform .22s ease-out, visibility .22s; }
-    .details { transition: grid-template-rows .22s ease, visibility .22s; }
+    .purchaseBar:not([data-dragging]) { transition: padding-block-start .21s ease-out; }
+    .purchaseBar:not([data-dragging]) .details {
+      transition: height .25s cubic-bezier(.2, .75, .3, 1), visibility .25s;
+    }
   }
   @media (max-width: 370px) {
     .purchaseBar { padding-inline: 12px; }
@@ -519,11 +506,10 @@
   @container (max-height: 460px) and (min-width: 500px) {
     .layout {
       width: 100%;
-      grid-template-areas: "back size" "preview options" "purchase purchase";
+      grid-template-areas: "back size" "preview preview" "purchase purchase";
       grid-template-columns: minmax(0, 1fr) minmax(18rem, 55%);
       grid-template-rows: auto minmax(0, 1fr) var(--bar-height);
     }
-    .options { align-self: center; }
     .viewActions { inset-inline: 3px; gap: 3px; }
     .viewActions button { min-width: 32px; min-height: 32px; font-size: .6875rem; padding-inline: 7px; }
     .viewActions button svg { width: 14px; }
@@ -541,11 +527,11 @@
 }
 
 @media (min-width: 768px) and (pointer: coarse) and (max-height: 500px) {
-  .page { height: calc(var(--visible-height, 100dvh) - var(--storefront-header-height) - var(--page-top-inset)); }
+  .page { height: calc(var(--visible-height, 100dvh) - var(--page-top-inset)); }
 }
 
 @media (min-width: 768px) and (min-height: 501px), (min-width: 768px) and (pointer: fine) {
-  .page { height: calc(100dvh - var(--storefront-header-height) - var(--page-top-inset)); }
+  .page { height: calc(100dvh - var(--page-top-inset)); }
 
   .layout {
     width: var(--storefront-desktop-width);
@@ -574,7 +560,7 @@
 
   .preview {
     --preview-space-outside: 100px;
-    --preview-available-height: calc(100svh - var(--storefront-header-height) - var(--page-top-inset) - var(--preview-space-outside));
+    --preview-available-height: calc(100svh - var(--page-top-inset) - var(--preview-space-outside));
     display: grid;
     grid-template-rows: minmax(0, 1fr) auto;
     align-items: center;
@@ -594,8 +580,8 @@
   .sidebar {
     display: grid;
     grid-area: sidebar;
-    grid-template-areas: "copy" "options" "size" "." "purchase";
-    grid-template-rows: auto auto auto minmax(16px, 1fr) auto;
+    grid-template-areas: "copy" "size" "." "purchase";
+    grid-template-rows: auto auto minmax(12px, 1fr) auto;
     align-self: stretch;
     min-width: 0;
     padding-block-start: clamp(24px, 4.2vw, 64px);
@@ -648,33 +634,31 @@
   .fontCard b { font-size: 1.125rem; }
   .inkPalette { justify-content: start; gap: clamp(7px, 1vw, 12px); }
 
-  .sizePicker {
-    min-height: 46px;
-    margin: 0;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-xl);
-    background: var(--card);
-    font-size: .875rem;
-  }
+  .sizePicker { margin: 12px 0 0; }
 
-  .sizePicker:hover { background: var(--background); }
   .sizePicker[data-placement="toolbar"] { display: none; }
   .sizePicker[data-placement="purchase"] { display: flex; }
+
+  .purchasePanel {
+    display: grid;
+    position: sticky;
+    z-index: 2;
+    inset-block-end: 0;
+    grid-area: purchase;
+    gap: clamp(8px, 1.5vh, 12px);
+    min-width: 0;
+    padding: 16px 16px max(16px, env(safe-area-inset-bottom));
+    border-start-start-radius: var(--radius-4xl);
+    border-start-end-radius: var(--radius-4xl);
+    background: var(--purchase);
+  }
 
   .purchase {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas: "price quantity" "notice notice" "actions actions";
     align-items: center;
-    position: sticky;
-    z-index: 2;
-    inset-block-end: 0;
-    grid-area: purchase;
     gap: 12px;
-    padding: 16px 16px max(16px, env(safe-area-inset-bottom));
-    border-start-start-radius: var(--radius-4xl);
-    border-start-end-radius: var(--radius-4xl);
-    background: var(--purchase);
   }
 
   .purchaseHandle { display: none; }
@@ -694,7 +678,8 @@
   .purchaseCopy h1 { font-size: clamp(1.875rem, 2.4vw, 2.25rem); }
   .details { grid-area: auto; }
   .purchaseCopy p { margin-top: 0; max-width: none; }
-  .options { padding-block: 14px 12px; }
+  .purchasePanel { padding-block-start: 10px; }
+  .purchase { gap: 7px; }
   .purchase .buy { min-height: 46px; }
 }
 
@@ -716,6 +701,7 @@
 
 .batch {
   flex: none;
+  margin-inline-start: auto;
   padding: 3px 6px;
   border-radius: 999px;
   background: #edecea;

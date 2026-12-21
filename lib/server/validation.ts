@@ -72,6 +72,12 @@ export const visitSchema = utmSchema.partial().extend({
   viewId: uuidSchema,
 });
 
+export const fieldStyleSchema = z.strictObject({
+  fontId: z.enum(["manrope", "inter", "mono", "serif"]),
+  color: z.string().regex(/^#[0-9a-f]{6}$/i),
+});
+export const fieldStylesSchema = z.record(z.string().regex(/^[A-Za-z0-9_-]{1,100}$/), fieldStyleSchema);
+
 export const purchaseSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("product"), slug: slugSchema, size: z.enum(sizes), visitId: uuidSchema.optional(), constructorDesignId: uuidSchema.optional(),
@@ -85,6 +91,7 @@ export const purchaseSchema = z.discriminatedUnion("kind", [
       color: garmentColorSchema,
       lettering: letteringSchema,
       fields: z.record(z.string().regex(/^[A-Za-z0-9_-]{1,100}$/), z.string().trim().min(1).max(48)).optional(),
+      fieldStyles: fieldStylesSchema.optional(),
     }).optional(),
   }),
   z.object({ kind: z.literal("custom"), design: designSchema }),

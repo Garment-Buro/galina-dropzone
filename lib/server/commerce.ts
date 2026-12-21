@@ -1,5 +1,6 @@
 import { sampleForOrder } from "./partner-release";
 import { prepareRender } from "./design-previews";
+import { unpackFields } from "./design-render";
 import { updateFulfillment } from "./fulfillment";
 import { buyerOrderEvents } from "./order-events";
 import { prepareUnits } from "./unit-spec";
@@ -143,7 +144,7 @@ function serializeOrder(row: OrderSnapshot, lines = linesForOrder(row.id)): Orde
         kind: "product", slug: line.product_slug, size: line.size, visitId: line.visit_id ?? undefined,
         ...(line.constructor_design_id && { constructorDesignId: line.constructor_design_id }),
         ...(line.sample && {sample:true}),
-        ...(line.design_fields && {customization:{color:line.color,lettering:[],fields:JSON.parse(line.design_fields)}}),
+        ...(line.design_fields && { customization: { color: line.color, lettering: [], ...unpackFields(JSON.parse(line.design_fields)) } }),
         ...(line.fit && { fit: JSON.parse(line.fit) as PurchaseFit }),
         ...(line.lettering && { customization: { color: line.color, lettering: JSON.parse(line.lettering) as Lettering[] } }),
       } : {
@@ -242,6 +243,24 @@ export function getCustomerOrder(id: string, ownerId: string): CustomerOrder {
   return order;
 }
 
+// Grandfather a saved design only for its owner. New buyer-created or modified
+// catalog layers cannot be smuggled through checkout or a wardrobe save.
+function ownsLegacyLettering(ownerId: string | undefined, selection: Extract<PurchaseSelection, { kind: "product" }>) {
+  if (!ownerId || !selection.customization?.lettering.length) return false;
+  const signature = (lettering: Lettering[]) => JSON.stringify(
+    lettering.map(({ text, font, color, x, y, scale }) => [text, font, color, x, y, scale]),
+  );
+  const target = signature(selection.customization.lettering);
+  const rows = database().prepare(`SELECT selection FROM customer_configurations
+    WHERE owner_id=? AND json_extract(selection, '$.kind')='product' AND json_extract(selection, '$.slug')=?`)
+    .all(ownerId, selection.slug) as { selection: string }[];
+  return rows.some(({ selection: saved }) => {
+    const config = JSON.parse(saved) as Extract<PurchaseSelection, { kind: "product" }>;
+    return config.customization?.color === selection.customization!.color
+      && Array.isArray(config.customization.lettering) && signature(config.customization.lettering) === target;
+  });
+}
+
 function orderLine({ selection, quantity }: OrderInput["items"][number], shopper?: string, buyerPartnerId?:string, retain=false) {
   if (selection.kind === "custom") {
     const design = selection.design;
@@ -262,16 +281,18 @@ function orderLine({ selection, quantity }: OrderInput["items"][number], shopper
     throw new RequestError("Партнёр обновил вещь. Откройте её заново и обновите корзину.", 409);
   }
   const customization = selection.customization;
-  const lettering = customization?.lettering ?? product.lettering;
+  const lettering = customization?.lettering.length ? customization.lettering : product.lettering;
   if (customization && !(getModel(product.modelId)?.colors ?? [product.color]).includes(customization.color)) {
     throw new RequestError("Выбранный цвет недоступен для этой вещи.");
   }
 
-  if ((product.source==="partner" && (customization?.lettering.length || customization && customization.color!==product.color)) ||
-      (!product.constructorDesignId && customization?.fields && Object.keys(customization.fields).length))
+  if ((product.source === "partner" && (customization?.lettering.length || customization && customization.color !== product.color)) ||
+      (!product.constructorDesignId && (Object.keys(customization?.fields ?? {}).length || Object.keys(customization?.fieldStyles ?? {}).length)) ||
+      (product.source !== "partner" && customization?.lettering.length && !ownsLegacyLettering(buyerPartnerId, selection))) {
     throw new RequestError("Изменить можно только поля, которые открыл автор.");
+  }
   const render = product.constructorDesignId
-    ? prepareRender(product,selection.size,customization?.fields,Boolean(sample),retain,selection.fit) : undefined;
+    ? prepareRender(product,selection.size,customization?.fields,Boolean(sample),retain,selection.fit,customization?.fieldStyles) : undefined;
   const fit = sample && product.constructorDesignId
     ? designDocument(product.constructorDesignId).customization.fit : selection.fit;
   const item = product.source === "partner" && !sample ? findPublishedItem(product.slug)! : null;
@@ -286,7 +307,7 @@ function orderLine({ selection, quantity }: OrderInput["items"][number], shopper
 
   return {
     ...emptyUtm, ...visit,
-    sample, fields:render ? JSON.stringify(render.fields) : null,
+    sample, fields:render ? JSON.stringify(render.storedFields) : null,
     productSlug: product.slug, constructorDesignId: product.constructorDesignId ?? null,
     name:(sample ? "Образец · " : "")+product.name,
     image:render ? render[product.coverSide ?? "front"] : product.image, price: sample?.samplePrice ?? product.price,
@@ -298,8 +319,8 @@ function orderLine({ selection, quantity }: OrderInput["items"][number], shopper
   };
 }
 
-export function customerConfigurationDisplay(selection: PurchaseSelection): CartDisplay {
-  const { name, image, price, color, inscription } = orderLine({ selection, quantity: 1 },undefined,undefined,true);
+export function customerConfigurationDisplay(selection: PurchaseSelection, ownerId?: string): CartDisplay {
+  const { name, image, price, color, inscription } = orderLine({ selection, quantity: 1 }, undefined, ownerId, true);
   return { name, image, price, color, inscription };
 }
 

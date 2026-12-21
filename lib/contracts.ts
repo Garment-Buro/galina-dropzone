@@ -26,10 +26,16 @@ export interface Lettering {
   scale: number;
 }
 
+export const fieldFontIds = ["manrope", "inter", "mono", "serif"] as const;
+export type FieldStyles = Record<string, { fontId: (typeof fieldFontIds)[number]; color: string }>;
+export type FieldBox = { x: number; y: number; width: number; height: number; rotation: number };
+export type ProductTextField = { id: string; side: "front" | "back"; example: string; maxLength: number; box: FieldBox } & FieldStyles[string];
+
 export interface ProductCustomization {
   color: GarmentColor;
   lettering: Lettering[];
   fields?: Record<string, string>;
+  fieldStyles?: FieldStyles;
 }
 
 export interface GarmentModel {
@@ -66,7 +72,7 @@ export interface Product {
   source: "catalog" | "partner";
   constructorDesignId?: string;
   coverSide?: "front" | "back";
-  textFields?: { id: string; side: "front" | "back"; example: string; maxLength: number }[];
+  textFields?: ProductTextField[];
   name: string;
   description: string;
   image: string;

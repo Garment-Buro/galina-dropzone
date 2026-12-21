@@ -50,7 +50,7 @@ export function FieldTools({ fields, values, fieldStyles, index, input, edit, on
   if (!field) return (
     <div className={styles.chips} data-product-tools>
       {fields.map(({ id, example, side }, i) => (
-        <button key={id} type="button" onClick={() => edit(i)}>
+        <button key={id} type="button" data-field-chip={i} onClick={() => edit(i)}>
           <Type size={14} aria-hidden />
           <span>{values[id]?.trim() || example || `Надпись ${i+1}`}</span>
           <small>{side === "front" ? "Спереди" : "Сзади"}</small>

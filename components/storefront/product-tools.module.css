@@ -72,3 +72,7 @@
   .fonts span { min-height: 29px; }
   .inks .swatch { height: 32px; }
 }
+
+
+.controls { display: grid; min-width: 0; gap: 6px; }
+.controls > p { font-size: .75rem; color: #575757; }

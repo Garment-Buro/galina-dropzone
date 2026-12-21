@@ -7,14 +7,27 @@ type Frame = Point & { scale: number };
 const original: Frame = { x: 0, y: 0, scale: 1 };
 
 function center(pointers: Map<number, Point>) {
-  const [a, b = a] = pointers.values();
+  const [a, b] = pointers.values();
+  if (!a) return { x: 0, y: 0, distance: 0 };
+  if (!b) return { ...a, distance: 0 };
   return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, distance: Math.hypot(b.x - a.x, b.y - a.y) };
+}
+
+function anchoredFrame(from: Point & { frame: Frame }, to: Point, scale: number, rect: DOMRect): Frame {
+  const offset = (axis: "x" | "y", length: number) => {
+    const midpoint = rect[axis] + length / 2;
+    const limit = length * (scale - 1) / 2;
+    const value = to[axis] - midpoint - (from[axis] - midpoint - from.frame[axis]) * scale / from.frame.scale;
+    return Math.max(-limit, Math.min(limit, value));
+  };
+  return { scale, x: offset("x", rect.width), y: offset("y", rect.height) };
 }
 
 // The stage stays put. Transforming the whole artwork keeps its text layers
 // in the same percentage coordinates at every magnification.
 export function useProductZoom() {
   const [frame, setFrame] = useState(original);
+  const stage = useRef<HTMLDivElement>(null);
   const pointers = useRef(new Map<number, Point>());
   const current = useRef(original);
   const start = useRef({ frame: original, x: 0, y: 0, distance: 0 });
@@ -31,10 +44,33 @@ export function useProductZoom() {
     apply(original);
   }
 
+  useEffect(() => {
+    const element = stage.current;
+    if (!element) return;
+    const wheel = (event: WheelEvent) => {
+      if (!event.cancelable || event.ctrlKey || event.metaKey || event.deltaY === 0 || Math.abs(event.deltaX) > Math.abs(event.deltaY)
+        || pointers.current.size) return;
+      const before = current.current;
+      const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? element.clientHeight : 1;
+      const scale = Math.min(4, Math.max(1, before.scale * Math.exp(-event.deltaY * unit * 0.002)));
+      // At the minimum, scrolling down over the artwork can still scroll the page.
+      if (scale === before.scale) return;
+      event.preventDefault();
+      const point = { x: event.clientX, y: event.clientY };
+      const next = anchoredFrame({ ...point, frame: before }, point, scale, element.getBoundingClientRect());
+      current.current = next;
+      setFrame(next);
+    };
+    element.addEventListener("wheel", wheel, { passive: false });
+    return () => element.removeEventListener("wheel", wheel);
+  }, []);
+
   function begin(event: PointerEvent<HTMLDivElement>) {
     if (event.button !== 0 || pointers.current.size >= 2) return;
     const target = (event.target as Element).closest("button");
-    if (target && !target.hasAttribute("data-layer-drag")) return;
+    // Let clicks/double clicks on a text field reach the field; a second
+    // touch on the same stage may still start a pinch.
+    if (target && event.pointerType !== "touch") return;
     const active = pointers.current;
     active.set(event.pointerId, { x: event.clientX, y: event.clientY });
     start.current = { ...center(active), frame: current.current };
@@ -48,21 +84,15 @@ export function useProductZoom() {
 
   function move(event: PointerEvent<HTMLDivElement>) {
     const active = pointers.current;
-    if (!active.has(event.pointerId) || !event.currentTarget.hasPointerCapture(event.pointerId)) return;
+    if (!active.has(event.pointerId)) return;
     active.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
     const from = start.current;
     const to = center(active);
     const scale = Math.min(4, Math.max(1, from.frame.scale * (from.distance ? to.distance / from.distance : 1)));
     if (scale === 1 && current.current.scale === 1) return;
-    const rect = event.currentTarget.getBoundingClientRect();
-    const offset = (axis: "x" | "y", length: number) => {
-      const midpoint = rect[axis] + length / 2;
-      const limit = length * (scale - 1) / 2;
-      // Anchor the zoom to the point under the pinch, even when panning.
-      const value = to[axis] - midpoint - (from[axis] - midpoint - from.frame[axis]) * scale / from.frame.scale;
-      return Math.max(-limit, Math.min(limit, value));
-    };
-    apply({ scale, x: offset("x", rect.width), y: offset("y", rect.height) });
+    // Keep the artwork under the pinch midpoint, including after a pinch becomes a pan.
+    apply(anchoredFrame(from, to, scale, event.currentTarget.getBoundingClientRect()));
   }
 
   function finish(event: PointerEvent<HTMLDivElement>) {
@@ -72,9 +102,8 @@ export function useProductZoom() {
   }
 
   return {
+    stage,
     reset,
-    zoomed: frame.scale > 1,
-    toggle: () => frame.scale > 1 ? reset() : apply({ ...original, scale: 2 }),
     style: { transform: `translate(${frame.x}px, ${frame.y}px) scale(${frame.scale})` },
     events: {
       "data-zoomed": frame.scale > 1,
@@ -83,55 +112,10 @@ export function useProductZoom() {
       onPointerMoveCapture: move,
       onPointerUpCapture: finish,
       onPointerCancelCapture: finish,
-    },
-  };
-}
-
-export function usePurchaseSheet(buy: () => void) {
-  const [raised, setRaised] = useState(false);
-  const drag = useRef<{ id: number; x: number; y: number; moved: boolean } | null>(null);
-
-  function begin(event: PointerEvent<HTMLDivElement>) {
-    if (!event.isPrimary || event.button !== 0) return;
-    drag.current = null;
-    if (!window.matchMedia("(max-width: 767px), (pointer: coarse) and (max-height: 500px)").matches) return;
-    const control = (event.target as Element).closest("a, button");
-    drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false };
-    (control ?? event.currentTarget).setPointerCapture(event.pointerId);
-  }
-
-  function track(event: PointerEvent<HTMLDivElement>) {
-    const start = drag.current;
-    if (start?.id !== event.pointerId) return;
-    const dx = event.clientX - start.x;
-    const dy = event.clientY - start.y;
-    if (Math.hypot(dx, dy) >= 10) start.moved = true;
-    const bar = event.currentTarget;
-    if (event.type === "pointermove") {
-      if (start.moved) {
-        bar.dataset.dragging = "true";
-        bar.style.setProperty("--drag-y", Math.max(-96, Math.min(dy, raised ? 96 : 12)) + "px");
-      }
-      return;
-    }
-    bar.style.removeProperty("--drag-y");
-    delete bar.dataset.dragging;
-    // Keep 'moved' through the compatibility click after pointerup.
-    start.id = -1;
-    if (event.type !== "pointerup" || Math.abs(dy) < 34 || Math.abs(dy) <= Math.abs(dx)) return;
-    if (dy < 0 && raised) buy();
-    else setRaised(dy < 0);
-  }
-
-  return {
-    raised, setRaised,
-    events: {
-      onPointerDown: begin, onPointerMove: track, onPointerUp: track, onPointerCancel: track,
-      onClickCapture(event: React.MouseEvent<HTMLDivElement>) {
-        if (event.detail && drag.current?.moved) {
-          event.preventDefault();
-          event.stopPropagation();
-        }
+      onLostPointerCapture(event: PointerEvent<HTMLDivElement>) {
+        // A text field may lose its implicit capture when the stage takes
+        // ownership of the pinch; that is not the end of the pointer.
+        if (event.target === event.currentTarget) finish(event);
       },
     },
   };
