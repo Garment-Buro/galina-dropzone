@@ -9,12 +9,12 @@
         align-items: center;
         justify-content: center;
         background: transparent;
-        padding-block: max(5px, var(--safe-top)) max(5px, var(--constructor-bottom-inset));
+        padding-block: max(5px, var(--constructor-top-inset)) max(5px, var(--constructor-bottom-inset));
         padding-inline: max(5px, var(--page-left-inset)) max(5px, var(--page-right-inset));
     }
 
     .overlay::backdrop {
-        background-color: rgb(0 0 0 / 45%);
+        background-color: transparent;
         bottom: calc(-1 * var(--constructor-extension, 0px));
     }
 

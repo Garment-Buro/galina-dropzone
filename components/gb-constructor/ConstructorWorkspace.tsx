@@ -92,6 +92,28 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
     const tourTarget = isInstructionMounted ? (product ? steps[tourIndex].target : "base") : null;
     const overlay = isExitPopupOpen ? "exit" : isSizeModalOpen ? "size" : controller.editingText ? "text"
         : controller.signInOpen ? "login" : isInstructionMounted ? "guide" : undefined;
+    const themeColor = useRef<HTMLMetaElement>(null);
+    useLayoutEffect(() => {
+        // Keep one theme throughout the editor. Removing it between dialogs
+        // lets the browser fall back to the texture behind the white header.
+        const theme = document.createElement("meta");
+        theme.name = "theme-color";
+        themeColor.current = theme;
+        document.head.append(theme);
+        return () => {
+            theme.remove();
+            themeColor.current = null;
+        };
+    }, []);
+    useLayoutEffect(() => {
+        const dim = overlay ? parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--top-dim")) || 0 : 0;
+        const channel = Math.round(255 * (1 - dim / 100));
+        themeColor.current!.content = `rgb(${channel}, ${channel}, ${channel})`;
+    }, [overlay]);
+    const [settlingBase, setSettlingBase] = useState(false);
+    useLayoutEffect(() => {
+        if (isPanelExpanded) setSettlingBase(false);
+    }, [isPanelExpanded]);
     useLayoutEffect(() => {
         if (overlay || publication) return;
         // Focusing a dialog field can scroll the document into the extra
@@ -152,9 +174,11 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
             inert={saving || controller.renderingText}
             data-gb-constructor
             data-overlay={overlay}
+            data-settling-base={settlingBase && !isPanelExpanded || undefined}
             data-side-panel={controller.sidePanel || undefined}
             className={styles.workspace}
         >
+            <div className={styles.topSurface} data-slot="constructor-top-surface" aria-hidden="true" />
             <div className={`${styles.screen} constructorVisibleViewport`}>
 
                 <div inert={publication}>
@@ -280,6 +304,9 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
                             <PublicationPanel controller={controller} saveTrigger={saveTrigger} />
                         </div>
                     ) : <div
+                        onTransitionEnd={event => {
+                            if (event.target === event.currentTarget && event.propertyName === "height") setSettlingBase(false);
+                        }}
                         data-tour-rail
                         data-models={choosingModel || undefined}
                         data-print-panel={expandableCards || undefined}
@@ -306,7 +333,10 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
 
                         {choosingModel ? (
                             <ModelPickerPanel catalog={controller.catalog} currentId={product?.id}
-                                onSelect={controller.selectBase} close={() => setIsPanelExpanded(false)} />
+                                onSelect={id => {
+                                    setSettlingBase(true);
+                                    controller.selectBase(id);
+                                }} close={() => setIsPanelExpanded(false)} />
                         ) : <div className={styles.panelContent} data-panel-content data-expanded={isPanelExpanded || undefined}>
                         <div ref={categories} className={`${styles.categories} scrollbar-hide`}>
                             <div className={styles.categoryList}>

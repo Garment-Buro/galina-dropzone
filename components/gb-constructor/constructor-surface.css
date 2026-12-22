@@ -1,6 +1,7 @@
 @import "./text-fonts.css";
 
 html:has([data-gb-constructor]) {
+    --constructor-top-inset: max(var(--safe-top), var(--page-top-inset));
     --page-surface: #fff;
     --constructor-extension: max(160px, 100lvh - 100dvh);
     --constructor-bottom-inset: env(safe-area-inset-bottom, 0px);
@@ -12,7 +13,16 @@ html:has([data-gb-constructor]) {
 body:has([data-gb-constructor]) {
     /* The texture spans the full width. Only the controls need side insets. */
     padding-inline: 0;
+    padding-block-start: 0;
 }
+
+/* The guide and size picker paint their own top edge. Other overlays
+   cover the solid white surface with their existing backdrop. */
+html:has([data-gb-constructor][data-overlay="guide"]) { --top-dim: 54%; }
+html:has([data-gb-constructor][data-overlay="size"]) { --top-dim: 45%; }
+html:has([data-gb-constructor][data-overlay="text"]) { --top-dim: 30%; }
+html:has([data-gb-constructor][data-overlay="exit"]) { --top-dim: 50%; }
+html:has([data-gb-constructor][data-overlay="login"]) { --top-dim: 60%; }
 
 /* Let Safari show the workspace texture below the controls. */
 body:has([data-gb-constructor]) > [data-slot="page-bottom-surface"] {

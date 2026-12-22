@@ -1,8 +1,8 @@
 .overlay {
     position: fixed;
-    inset: var(--safe-top) 0 auto;
+    inset: var(--constructor-top-inset) 0 auto;
     width: 100%;
-    height: calc(100dvh - var(--safe-top) - var(--constructor-bottom-inset));
+    height: calc(100dvh - var(--constructor-top-inset) - var(--constructor-bottom-inset));
     max-width: none;
     max-height: none;
     overflow: hidden;

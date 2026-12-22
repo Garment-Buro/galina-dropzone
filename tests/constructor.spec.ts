@@ -177,6 +177,32 @@ test("Пример посадки и просмотр спинки работа�
   await expect(gallery.getByAltText("Вид спереди")).toBeInViewport({ ratio: 0.9 });
 });
 
+test("После выбора основы панель плавно опускается до компактной высоты", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/constructor?mode=partner");
+  await page.getByRole("button", { name: /^Выберите основу/ }).click();
+  const panel = page.locator("[data-tour-rail]");
+  await expect(panel).toHaveCSS("height", "500px");
+  await panel.getByText("Прямое худи на молнии").click();
+  const motion = await panel.evaluate(async element => {
+    const transition = element.getAnimations().find(a => a instanceof CSSTransition && a.transitionProperty === "height");
+    if (!transition) return null;
+    const duration = Number(transition.effect!.getTiming().duration);
+    transition.pause();
+    const heights = [0, .25, .5, .75, 1].map(t => {
+      transition.currentTime = duration * t;
+      return element.getBoundingClientRect().height;
+    });
+    transition.play();
+    return { duration, heights };
+  });
+  expect(motion?.duration).toBeGreaterThanOrEqual(700);
+  const heights = motion!.heights;
+  expect(heights[1]).toBeGreaterThan(400);
+  expect(heights.every((h, i) => !i || h < heights[i - 1])).toBe(true);
+  await expect(panel).toHaveCSS("height", "202px");
+});
+
 test("Основа применяется сразу, после сворачивания видны прежние кнопки и выбранная модель", async ({ page }) => {
   await page.goto("/constructor?mode=partner");
   await page.getByRole("button", { name: /^Выберите основу/ }).click();

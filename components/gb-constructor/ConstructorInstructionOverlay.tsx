@@ -67,7 +67,7 @@ export function ConstructorInstructionOverlay({ steps, empty, onChooseBase, inde
             const y1 = areaTop + top;
             const y2 = areaTop + bottom;
             const r = Math.max(0, Math.min(12, (right - left) / 2, (y2 - y1) / 2));
-            const outer = `M0 0 H${window.innerWidth} V${document.documentElement.scrollHeight} H0 Z`;
+            const outer = `M0 ${areaTop} H${window.innerWidth} V${areaTop + height} H0 Z`;
             const hole = `M${left + r} ${y1} H${right - r} q${r} 0 ${r} ${r} V${y2 - r} q0 ${r} -${r} ${r} H${left + r} q-${r} 0 -${r} -${r} V${y1 + r} q0 -${r} ${r} -${r} Z`;
             area.style.setProperty("--spotlight", `path(evenodd, "${outer} ${hole}")`);
             const beside = Math.max(left, width - right) >= 268 && Math.max(top, height - bottom) < 225;
