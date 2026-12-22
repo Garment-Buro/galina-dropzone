@@ -43,7 +43,7 @@ function sizeCatalog(product: Product, colors: readonly ColorOption[], remaining
   };
 }
 
-export function ProductFitDialog({ open, onClose, onSave, trigger, product, previewImage, colors, size, color, fit, originalColor, remaining }: {
+export function ProductFitDialog({ sizeConfirmed, open, onClose, onSave, trigger, product, previewImage, colors, size, color, fit, originalColor, remaining }: {
   open: boolean;
   onClose: () => void;
   onSave: (size: Size, color: GarmentColor, fit?: PurchaseFit) => void;
@@ -52,6 +52,7 @@ export function ProductFitDialog({ open, onClose, onSave, trigger, product, prev
   previewImage?: string;
   colors: readonly ColorOption[];
   size: Size;
+  sizeConfirmed: boolean;
   color: GarmentColor;
   fit: PurchaseFit | undefined;
   originalColor: GarmentColor;
@@ -73,6 +74,7 @@ export function ProductFitDialog({ open, onClose, onSave, trigger, product, prev
               hideSleeves={hideSleeves}
               product={catalog}
               productImageSrc={previewImage ?? product.image}
+              sizeConfirmed={sizeConfirmed}
               selectedSize={size}
               selectedColor={colorName}
               selectedFit={initialFit ?? null}

@@ -1,3 +1,4 @@
+import { chooseSize } from "./choose-size";
 import { expect, test, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import sharp from "sharp";
@@ -13,49 +14,42 @@ test.use({
   viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: "reduce",
 });
 
-async function swipeBar(page: Page, up = true) {
-  const box = await page.locator("[data-cart-drag-handle]").boundingBox();
-  if (!box) throw new Error("Панель покупки не видна");
-  const x = box.x + box.width / 2;
-  const y = box.y + box.height / 2;
-  await page.mouse.move(x, y);
-  await page.mouse.down();
-  await page.mouse.move(x, y + (up ? -66 : 66), { steps: 6 });
-  await page.mouse.up();
-}
-
-test("Управление вещью и текстом помещается на экране, свайп открывает детали, затем корзину", async ({ page }) => {
+test("Без поля автора доступен только цвет ткани, панель закреплена при свайпе", async ({ page }) => {
   await page.goto(product);
+  await chooseSize(page);
   const edit = page.getByRole("button", { name: "Добавить надпись" });
   const buy = page.getByRole("button", { name: "Купить" });
   for (const [width, height] of [[320, 568], [568, 320], [844, 390], [390, 844]]) {
     await page.setViewportSize({ width, height });
-    await expect(edit).toBeInViewport({ ratio: 1 });
-    await edit.click({ trial: true });
+    await expect(edit).toHaveCount(0);
+    await expect(page.getByRole("group", { name: "Цвет ткани" })).toBeInViewport({ ratio: .99 });
     await expect(buy).toBeInViewport({ ratio: 1 });
     expect(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight)).toBe(true);
   }
-  await edit.click();
-  const text = page.getByLabel("Текст надписи");
-  await text.fill("Казань");
-  await expect(buy).toBeHidden();
-  await page.setViewportSize({ width: 390, height: 320 });
-  await expect(text).toBeInViewport({ ratio: .99 });
-  await page.getByRole("button", { name: "Готово" }).click();
-  await page.setViewportSize({ width: 390, height: 844 });
-  await swipeBar(page);
-  await expect(page.getByRole("button", { name: "Свернуть сведения о вещи" })).toHaveAttribute("aria-expanded", "true");
-  await expect(page.getByText("Выбери размер, цвет и добавь надпись на груди.")).toBeVisible();
-  expect(await page.evaluate(() => localStorage.getItem("galina-dropzone-cart"))).toBeNull();
-  await swipeBar(page, false);
-  await expect(page.getByRole("button", { name: "Изменить надпись" })).toBeVisible();
-  await swipeBar(page);
-  await swipeBar(page);
+  await page.locator("label").filter({has:page.getByRole("radio",{name:"Молочный"})}).click();
+  await expect(page.getByRole("radio",{name:"Молочный"})).toBeChecked();
+  const details = page.locator("#product-description");
+  const bar = page.locator("[data-purchase-bar]");
+  const handle = bar.locator("[aria-controls=product-description]");
+  const box = (await handle.boundingBox())!;
+  const initial = await bar.boundingBox();
+  await page.mouse.move(box.x+20, box.y+10);
+  await page.mouse.down();
+  await page.mouse.move(box.x+20, box.y-58, { steps: 6 });
+  expect(await bar.boundingBox()).toEqual(initial);
+  await page.mouse.up();
+  await expect(details).toBeHidden();
+  await handle.click();
+  await expect(details).toBeVisible();
+  expect(await bar.boundingBox()).toEqual(initial);
+  await handle.click();
+  await expect(details).toBeHidden();
+  await buy.click();
   await expect(page).toHaveURL(/\/cart/);
   const cart = await page.evaluate(() => JSON.parse(localStorage.getItem("galina-dropzone-cart") ?? "[]"));
   expect(cart).toHaveLength(1);
   expect(cart[0].quantity).toBe(1);
-  expect(cart[0].selection.customization.lettering[0].text).toBe("Казань");
+  expect(cart[0].selection.customization).toMatchObject({ color:"milk", lettering:[] });
 });
 
 test("Щипок приближает превью, один палец перемещает, сброс возвращает его на место", async ({ page, browserName }) => {
@@ -78,27 +72,74 @@ test("Щипок приближает превью, один палец пере
   await touch("touchMove", [170]);
   await touch("touchEnd", []);
   expect((await image.boundingBox())!.x).toBeGreaterThan(zoomed.x + 45);
-  await page.getByRole("button", { name: "Сбросить масштаб" }).click();
+  await touch("touchStart", [65, 315]);
+  await touch("touchMove", [170, 210]);
+  await touch("touchEnd", []);
+  await expect(stage).toHaveAttribute("data-zoomed", "false");
   expect((await image.boundingBox())!.width).toBeCloseTo(original.width, 1);
 });
 
-test("Посадка худи и джинсов сохраняет рост и ширину в корзине", async ({ page }) => {
+test.describe("Десктоп", () => {
+  test.use({ isMobile: false, hasTouch: false });
+  test("Колесо меняет масштаб без лупы и шапки", async ({ page }) => {
+    await page.setViewportSize({width:1400,height:890});
+    await page.goto(product);
+    await expect(page.getByRole("banner")).toHaveCount(0);
+    await expect(page.getByRole("button", {name:/масштаб|приблизить/i})).toHaveCount(0);
+    const stage = page.locator("[data-zoomed]");
+    await stage.hover();
+    await page.mouse.wheel(0,-350);
+    await expect(stage).toHaveAttribute("data-zoomed","true");
+    await page.mouse.wheel(0,600);
+    await expect(stage).toHaveAttribute("data-zoomed","false");
+  });
+
+});
+
+test.describe("Переход между панелями", () => {
+  test.use({ reducedMotion: "no-preference" });
+  test("Корзина открывается от края закреплённой панели", async ({page}) => {
+    await page.goto(product, {waitUntil:"networkidle"});
+    await chooseSize(page);
+    const handle = page.locator("[aria-controls=product-description]");
+    await handle.click();
+    await expect(handle).toHaveAttribute("aria-expanded", "true");
+    await page.locator("#product-description").evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)));
+    const box = (await handle.boundingBox())!;
+    await page.mouse.move(box.x + 26, box.y + 10);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 26, box.y - 60, { steps: 6 });
+    const edge = (await handle.boundingBox())!.y;
+    expect(edge).toBe(box.y);
+    await page.mouse.up();
+    await expect(handle).toHaveAttribute("aria-expanded", "true");
+    await page.getByRole("button", { name: "Купить" }).click();
+    const cart = page.locator("[data-cart-from-product]");
+    await expect(cart).toBeVisible();
+    const origin = await cart.evaluate(el => innerHeight - parseFloat(getComputedStyle(el).getPropertyValue("--checkout-origin")));
+    expect(Math.abs(origin - edge)).toBeLessThan(2);
+  });
+});
+
+test("Посадка худи и джинсов сохраняет длину, рост и ширину в корзине", async ({ page }) => {
   for (const slug of ["atelier-collaba", "rhinestone-denim"]) {
     await page.goto("/product/" + slug);
     await page.getByRole("button", { name: /Размер:/ }).click();
     const modal = page.getByRole("dialog", { name: "Настройка посадки" });
-    await expect(modal.getByRole("slider")).toHaveCount(2);
+    await expect(modal.getByRole("slider")).toHaveCount(0);
     if (slug === "rhinestone-denim") await expect(modal.getByText("Рукава", { exact: true })).toHaveCount(0);
     await modal.getByRole("button", { name: "L", exact: true }).click();
-    const height = modal.getByRole("slider", { name: "Рост, см" });
-    await height.press("ArrowRight");
-    const lengthCm = Number(await height.inputValue());
+    await expect(modal.getByRole("slider")).toHaveCount(2);
+    const length = modal.getByRole("slider", { name: "Длина" });
+    await length.press("ArrowRight");
+    await expect(length).toHaveValue("81");
+    await expect(length).toHaveAttribute("aria-valuetext", /росту 184 см/);
     await modal.getByRole("button", { name: "СОХРАНИТЬ" }).click();
     await expect(page.getByRole("button", { name: "Размер: L" })).toBeVisible();
     await page.getByRole("button", { name: "Купить" }).click();
     await expect(page).toHaveURL(/\/cart/);
     const cart = await page.evaluate(() => JSON.parse(localStorage.getItem("galina-dropzone-cart") ?? "[]"));
-    expect(cart.at(-1).selection).toMatchObject({ size: "L", fit: { lengthCm, widthCm: expect.any(Number) } });
+    expect(cart.at(-1).selection).toMatchObject({ size: "L", fit: { garmentLengthCm: 81, lengthCm: 184, widthCm: expect.any(Number) } });
   }
 });
 
@@ -122,6 +163,7 @@ test("Гостю открывается вход по почте, после с�
     return route.fulfill({ json: { ok: true } });
   });
   await page.goto(product);
+  await chooseSize(page);
   const save = page.getByRole("button", { name: "Сохранить в мой шкаф" });
   await save.click();
   const login = page.getByRole("dialog", { name: "Вход по почте" });
@@ -202,18 +244,6 @@ test("Обложка со спины и персонализация партн�
   const revision = randomUUID();
   const slug = "item-" + revision;
   try {
-    await page.goto("/partner/register?from=profile");
-    const email = page.getByText("Почта подтверждена", { exact: false });
-    await expect(email).toBeVisible();
-    await expect(email).toHaveCSS("white-space", "nowrap");
-    await page.getByRole("radio", { name: "ИП", exact: true }).check();
-    await page.getByRole("button", { name: "Продолжить", exact: true }).click();
-    await page.getByRole("button", { name: "Другой способ подтверждения" }).click();
-    const method = page.getByRole("dialog", { name: "Способ подтверждения" });
-    await expect(method).toBeVisible();
-    await expect(method.locator("[data-slot=drawer-close]")).toHaveCount(0);
-    await page.keyboard.press("Escape");
-
     // Published before this test begins. Only the single field on the back is editable.
     const modelImages = { front: "/gb-constructor/models/oversize-front.jpeg", back: "/gb-constructor/models/oversize-back.jpeg" };
     const draft = {
@@ -236,18 +266,22 @@ test("Обложка со спины и персонализация партн�
       VALUES(?,?,6,?,3980,'M','black','published',1,?,?)`).run(revision, revision, JSON.stringify(draft), front, back);
 
     await page.goto("/product/" + slug + "?focus=inscription");
+    await chooseSize(page);
     const photo = page.locator("main img[aria-busy=false]").first();
     await expect(photo).toHaveAttribute("src", /\/back$/);
     await expect(page.getByRole("button", { name: "Добавить надпись" })).toHaveCount(0);
     const example = await photo.getAttribute("src");
-    await page.getByRole("button", { name: "Спереди" }).click();
-    await page.getByRole("button", { name: /Анна/ }).click();
+    const target = page.getByRole("button", {name:"Изменить надпись «Анна»"});
+    await target.dblclick();
+    await expect(page.getByRole("button",{name:/Дублировать|Удалить надпись/})).toHaveCount(0);
     const input = page.getByLabel("Текст надписи 1");
     await expect(input).toHaveAttribute("maxlength", "12");
     // A successful POST alone must not enable an order if the JPEG/WebP
     // render itself fails. Retry the same text without re-entering it.
     await page.route("**/api/design/render/*/back", route => route.fulfill({ status: 503, body: "" }), { times: 1 });
     await input.fill("Ильина");
+    await page.getByText("Inter", {exact:true}).click();
+    await page.getByLabel("Свой цвет надписи").fill("#ec3737");
     await page.getByRole("button", { name: "Готово" }).click();
     const failed = page.getByRole("alert").filter({ hasText: "Не удалось загрузить изображение вещи" });
     await expect(failed).toBeVisible();
@@ -269,13 +303,13 @@ test("Обложка со спины и персонализация партн�
     await page.getByRole("button", { name: "Открыть мой шкаф" }).click();
     await page.getByRole("link", { name: /Худи с фамилией на спине/ }).click();
     await expect(page.getByRole("button", { name: "Убрать из моего шкафа" })).toBeVisible();
-    await expect(page.getByRole("button", { name: /Ильина/ })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Изменить надпись «Ильина»" })).toBeVisible();
     await expect(photo).toHaveAttribute("src", finalImage);
     await page.getByRole("button", { name: "Купить" }).click();
     await expect(page).toHaveURL(/\/cart/);
     const cart = await page.evaluate(() => JSON.parse(localStorage.getItem("galina-dropzone-cart") ?? "[]"));
     expect(cart[0].image).toBe(finalImage);
-    expect(cart[0].selection.customization).toEqual({ color: "black", lettering: [], fields: { item_1: "Ильина" } });
+    expect(cart[0].selection.customization).toEqual({ color: "black", lettering: [], fields: { item_1: "Ильина" }, fieldStyles: { item_1: {fontId:"inter",color:"#ec3737"} } });
   } finally {
     db.prepare("DELETE FROM design_renders WHERE revision=?").run(revision);
     db.prepare("DELETE FROM partner_constructor_designs WHERE id=?").run(revision);

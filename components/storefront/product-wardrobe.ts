@@ -30,7 +30,7 @@ function fingerprint(product: Product, { slug, size, fit, customization, constru
     changedFieldStyles(product, customization?.fieldStyles)]);
 }
 
-export function useProductWardrobe(product: Product, selection: Selection, savedId: string | undefined,
+export function useProductWardrobe(product: Product, selection: Selection | undefined, savedId: string | undefined,
   restore: (configuration: CustomerConfiguration) => void, setError: (message: string) => void) {
   const [restoring, setRestoring] = useState(Boolean(savedId));
   const [restoreError, setRestoreError] = useState("");
@@ -46,7 +46,7 @@ export function useProductWardrobe(product: Product, selection: Selection, saved
   const guest = useRef(false);
   const generation = useRef(0);
 
-  const key = fingerprint(product, selection);
+  const key = selection ? fingerprint(product, selection) : "";
   const matching = entries.find(entry => entry.key === key);
   const feedback = matching && flash?.key === key ? flash.phase : undefined;
   const shortcut = feedback === "wardrobe";
@@ -136,6 +136,7 @@ export function useProductWardrobe(product: Product, selection: Selection, saved
   }
 
   async function toggle(authenticated = false) {
+    if (!selection) return;
     if (busy || restoring || restoreError) return;
     if (!authenticated && askGuestToSignIn()) return;
     operation.current?.abort();

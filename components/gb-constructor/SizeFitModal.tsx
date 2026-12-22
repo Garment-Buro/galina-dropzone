@@ -29,6 +29,7 @@ import styles from './SizeFitModal.module.css';
 type SizeFitModalProps = {
     product: ConstructorProduct | null;
     selectedSize: string;
+    sizeConfirmed: boolean;
     selectedColor: string | null;
     selectedFit: GarmentFit | null;
     productImageSrc: string | null;
@@ -42,6 +43,7 @@ type SizeFitModalProps = {
 export function SizeFitModal({
     product,
     selectedSize,
+    sizeConfirmed,
     selectedColor,
     selectedFit,
     productImageSrc,
@@ -67,7 +69,8 @@ export function SizeFitModal({
             ? restoreLength(selectedFit, lengthScale(initialSize, product?.fitGuide))
             : createProductFit(product, initialSize, selectedColor)
     ));
-    const selectionAvailable = constructorSelectionStock(product, { size: draftFit.selectedSize, color: draftColor }) > 0;
+    const [chosen, setChosen] = useState(sizeConfirmed);
+    const selectionAvailable = chosen && constructorSelectionStock(product, { size: draftFit.selectedSize, color: draftColor }) > 0;
     const imageSrc = versionConstructorMedia(constructorVariantImages(product, { size: draftFit.selectedSize, color: draftColor })[0]) || productImageSrc
         || versionConstructorMedia(getProductImageList(product)[0])
         || "/mock/hoodie.webp";
@@ -77,6 +80,7 @@ export function SizeFitModal({
     const standardDimensions = getProductDimensions(product, photoSize, draftColor);
 
     const handleSelectSize = (size: string) => {
+        setChosen(true);
         if (size === draftFit.selectedSize) return;
         const nextFit = createProductFit(product, size, draftColor);
         setDraftFit({ ...nextFit, sleeveMode: draftFit.sleeveMode });
@@ -150,7 +154,7 @@ export function SizeFitModal({
             <div className={styles.sizes} role="group" aria-label="Размер товара">
                 {sizeOptions.map(({ size }) => {
                     const stock = constructorSelectionStock(product, { size, color: draftColor });
-                    const isActive = draftFit.selectedSize === size;
+                    const isActive = chosen && draftFit.selectedSize === size;
                     return (
                         <button
                             key={size}
@@ -172,7 +176,7 @@ export function SizeFitModal({
 
             {!selectionAvailable && <p role="status" className={styles.selectionHint}>Выберите доступный размер для этого цвета.</p>}
 
-            {!hideSleeves && (
+            {chosen && !hideSleeves && (
                 <div className={styles.sleeveField}>
                     <span className={styles.fieldLabel}>Рукава</span>
                     <div className={styles.sleeveRow}>
@@ -202,7 +206,7 @@ export function SizeFitModal({
 
             )}
 
-            <div className={styles.fitSliders}>
+            {chosen && <div className={styles.fitSliders}>
                 <FitSlider
                     label="Длина"
                     value={draftFit.garmentLengthCm ?? scale.defaultValue}
@@ -215,11 +219,12 @@ export function SizeFitModal({
                     range={getFitRangeForSize(draftFit.selectedSize).width}
                     onChange={(value) => setDraftFit((current) => ({ ...current, widthCm: value }))}
                 />
-            </div>
+            </div>}
 
             <div className={styles.actions}>
                 <button
                     type="button"
+                    disabled={!chosen}
                     onClick={handleReset}
                     className={styles.resetButton}
                 >

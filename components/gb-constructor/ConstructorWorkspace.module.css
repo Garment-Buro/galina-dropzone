@@ -665,7 +665,20 @@
 }
 .panel[data-expanded-decorations] {
     --print-target: 1;
-    &:not([data-dragging]) .printScroller { scroll-snap-type: x mandatory; }
+    &[data-variants]:not([data-dragging]) .printScroller { scroll-snap-type: x mandatory; }
+    &:not([data-variants]) .printScroller {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        --decoration-size: var(--square);
+        gap: 10px var(--decoration-gap);
+        padding-right: var(--decoration-gap);
+        max-height: calc(2 * var(--row-height) + 10px);
+        overflow: hidden auto;
+        touch-action: pan-y;
+        overscroll-behavior-y: contain;
+        justify-items: center;
+        .printPage { display: contents; }
+    }
 }
 
 @media (prefers-reduced-motion: reduce) {

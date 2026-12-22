@@ -19,6 +19,8 @@ export function useConstructorProduct(catalog: ConstructorCatalog, initialId: nu
         const { size, color } = initialConstructorSelection(product);
         const saved = draft?.customization;
         return {
+            // A preview needs real dimensions even before a size is chosen.
+            sizeConfirmed: saved?.selectedSize != null,
             size: saved?.selectedSize ?? size,
             color: saved?.selectedColor ?? color,
             materialId: saved?.selectedMaterialId,
@@ -37,19 +39,23 @@ export function useConstructorProduct(catalog: ConstructorCatalog, initialId: nu
             ? restoreLength(selection.fit, lengthScale(size, model.fitGuide))
             : createProductFit(model, size, color);
         setProductId(id);
-        setSelection({ size, color, fit, materialId: undefined });
+        setSelection({ sizeConfirmed: false, size, color, fit, materialId: undefined });
     }
 
-    function handleSaveFit(fit: GarmentFit, color: string | null) {
+    function handleSaveFit(fit: GarmentFit, color: string | null, confirmSize: boolean) {
         if (!constructorSelectionStock(product, { size: fit.selectedSize, color })) return;
-        setSelection({ size: fit.selectedSize, color, fit, materialId: color === selection.color ? selection.materialId : undefined });
+        setSelection({
+            sizeConfirmed: confirmSize || (selection.sizeConfirmed && selection.size === fit.selectedSize),
+            size: fit.selectedSize, color, fit,
+            materialId: color === selection.color ? selection.materialId : undefined,
+        });
         setIsSizeModalOpen(false);
     }
 
     return {
         product, selectModel, materials, selectedMaterial,
         selectMaterial: (materialId: number) => setSelection(previous => ({ ...previous, materialId })),
-        selectedSize: selection.size, selectedColor: selection.color, selectedFit: selection.fit,
+        sizeConfirmed: selection.sizeConfirmed, selectedSize: selection.size, selectedColor: selection.color, selectedFit: selection.fit,
         selectionAvailable, isSizeModalOpen, setIsSizeModalOpen, handleSaveFit,
     };
 }

@@ -70,11 +70,11 @@ function BaseVariants({ controller }: { controller: ConstructorPageController })
         if (!size) return;
         const fit = size === selectedSize && controller.selectedFit
             ? controller.selectedFit : createProductFit(product, size, color);
-        controller.handleSaveFit(fit, color);
+        controller.changeColor(fit, color);
     }
     const options = chooseColor ? colors.map(option => (
                 <Option key={option.color} name={option.color} caption={caption} selected={selectedColor === option.color}
-                    description={!option.size ? "Нет в наличии" : option.size !== selectedSize ? `Размер → ${option.size}` : undefined}
+                    description={!option.size ? "Нет в наличии" : controller.sizeConfirmed && option.size !== selectedSize ? "Выбери размер заново" : undefined}
                     disabled={!option.size}
                     swatch={<span className={styles.sample} style={{ backgroundColor: option.hex ?? undefined }}/>}
                     onSelect={() => choose(option.color, option.size)} />

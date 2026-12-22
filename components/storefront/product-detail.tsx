@@ -42,14 +42,14 @@ export type LinkTracking = Omit<VisitInput, "slug" | "viewId">;
 const ProductFitDialog = dynamic(() => import("./product-fit-dialog").then(module => module.ProductFitDialog), { ssr: false });
 
 function SizePicker({ size, onOpen, disabled }: {
-  size: Size;
+  size?: Size;
   onOpen: (trigger: HTMLButtonElement) => void;
   disabled?: boolean;
 }) {
   return (
     <button className={styles.sizePicker} type="button" aria-haspopup="dialog"
       disabled={disabled} onClick={event => onOpen(event.currentTarget)}>
-      <span>Размер: {size}</span>
+      <span>Размер: {size ?? "—"}</span>
       <AppIcon name="size-filter" width={15} height={11} />
     </button>
   );
@@ -85,6 +85,7 @@ export function ProductDetail({ product, batch, tracking, savedId }: {
     (authored ? [product.color] : model?.colors ?? [product.color]).map(id => garmentColors.find(option => option.id === id)!)
   ), [authored, model, product.color]);
   const isAtelier = product.modelId === "atelier-collaba";
+  const [sizeConfirmed, setSizeConfirmed] = useState(false);
   const [size, setSize] = useState<Size>(() => {
     const initial=product.defaultSize ?? (product.sizes.includes("M") ? "M" : product.sizes[0]);
     return product.stockBySize?.[initial]===0 ? product.sizes.find(s=>product.stockBySize?.[s]) ?? initial : initial;
@@ -129,6 +130,7 @@ export function ProductDetail({ product, batch, tracking, savedId }: {
   const page = useProductViewport(editing);
 
   const restore = useCallback(({ selection, color }: CustomerConfiguration) => {
+    setSizeConfirmed(true);
     if (selection.kind === "custom") {
       const { size, color, inscription } = selection.design;
       setSize(size);
@@ -150,7 +152,7 @@ export function ProductDetail({ product, batch, tracking, savedId }: {
     if (product.source === "catalog") setSavedLettering(selection.customization?.lettering);
   }, [product]);
 
-  const selection = currentSelection();
+  const selection = sizeConfirmed ? currentSelection() : undefined;
   const wardrobe = useProductWardrobe(product, selection, savedId, restore, setError);
   const { restoring, restoreError, restoreNeedsLogin } = wardrobe;
   const editingLocked = restoring || Boolean(restoreError) || adding || navigating;
@@ -219,6 +221,7 @@ export function ProductDetail({ product, batch, tracking, savedId }: {
   }
 
   function saveFit(size: Size, color: GarmentColor, fit?: PurchaseFit) {
+    setSizeConfirmed(true);
     setSize(size);
     setColor(color);
     setFit(fit);
@@ -226,7 +229,7 @@ export function ProductDetail({ product, batch, tracking, savedId }: {
   }
 
   async function buy() {
-    if (saving.current || buyDisabled) return;
+    if (!selection || saving.current || buyDisabled) return;
     if (missingField !== -1) return editField(missingField);
     saving.current = true;
     setAdding(true);
@@ -279,7 +282,7 @@ export function ProductDetail({ product, batch, tracking, savedId }: {
           <StorefrontIcon name="back" />
           <span aria-hidden>Назад</span>
         </Link>
-        <SizePicker size={size} onOpen={openFit} disabled={editingLocked} />
+        <SizePicker size={sizeConfirmed ? size : undefined} onOpen={openFit} disabled={editingLocked} />
 
         <div className={styles.preview} data-two-sided={Boolean(product.constructorDesignId)} inert={editingLocked}>
           <div className={styles.stage} ref={zoom.stage} {...zoom.events}>
@@ -322,7 +325,7 @@ export function ProductDetail({ product, batch, tracking, savedId }: {
               <div id="product-description" className={styles.details}>
                 <div data-scrollable>
                   <p>{product.description}</p>
-                  <span>{colors.find(option => option.id === color)?.name} · {size}</span>
+                  <span>{colors.find(option => option.id === color)?.name}{sizeConfirmed && ` · ${size}`}</span>
                 </div>
               </div>
             </div>
@@ -337,7 +340,7 @@ export function ProductDetail({ product, batch, tracking, savedId }: {
                   setColor(value);
                 }} />}
                 {batch && !editing && <span className={styles.batch}>
-                  {leftForSize === undefined || !batch.remaining ? batchLabel(batch)
+                  {!sizeConfirmed || leftForSize === undefined || !batch.remaining ? batchLabel(batch)
                     : leftForSize ? `${size} · осталось ${Math.min(leftForSize, batch.remaining)} шт.` : size + " · распродан"}
                 </span>}
               </div>
@@ -367,12 +370,12 @@ export function ProductDetail({ product, batch, tracking, savedId }: {
                     <Button variant="ghost" size="icon" aria-label="Увеличить количество" disabled={quantity >= quantityLimit || editingLocked} onClick={() => setQuantity(quantity + 1)}><StorefrontIcon name="plus" className="size-3.5 opacity-100" /></Button>
                   </div>}
                   <div className={styles.purchaseActions}>
-                    <Button className={styles.buy} loading={adding || navigating} disabled={buyDisabled} onClick={buy} aria-haspopup="dialog" data-cart-entry>
+                    <Button className={styles.buy} loading={adding || navigating} disabled={buyDisabled} onClick={event => sizeConfirmed ? buy() : openFit(event.currentTarget)} aria-haspopup="dialog" data-cart-entry>
                       <StorefrontIcon name="bag" className="size-5 opacity-100" />
-                      {!quantityLimit ? (batch?.remaining ? "Размер распродан" : "Партия распродана") : missingField === -1 ? "Купить" : "Ввести текст"}
+                      {!quantityLimit ? (batch?.remaining ? "Размер распродан" : "Партия распродана") : !sizeConfirmed ? "Выбрать размер" : missingField === -1 ? "Купить" : "Ввести текст"}
                     </Button>
                     <WardrobeButton ref={saveTrigger} wardrobe={wardrobe}
-                      disabled={editingLocked || (previewPending && !wardrobe.saved)}
+                      disabled={!sizeConfirmed || editingLocked || (previewPending && !wardrobe.saved)}
                       onIncomplete={missingField === -1 ? undefined : () => editField(missingField)} />
                   </div>
                 </div>
@@ -383,7 +386,7 @@ export function ProductDetail({ product, batch, tracking, savedId }: {
       </article>
       <div aria-hidden="true" data-slot="product-bottom-surface" />
       {fitOpen !== undefined && (
-        <ProductFitDialog open={fitOpen} onClose={() => setFitOpen(false)} onSave={saveFit} trigger={fitTrigger}
+        <ProductFitDialog sizeConfirmed={sizeConfirmed} open={fitOpen} onClose={() => setFitOpen(false)} onSave={saveFit} trigger={fitTrigger}
           product={product} previewImage={preview.image} colors={colors} size={size} color={color} fit={fit}
           originalColor={model?.defaultColor ?? product.color} remaining={batch?.remaining ?? orderQuantityLimit} />
       )}

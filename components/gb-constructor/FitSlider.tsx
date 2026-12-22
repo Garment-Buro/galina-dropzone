@@ -61,7 +61,7 @@ export function FitSlider({ label, value, range, onChange }: FitSliderProps) {
                     aria-valuetext={scale ? `${cm(value)} см, соответствует росту ${caption(value)} см` : `${value} см`}
                 />
                 <div className={styles.tickLabels} aria-hidden="true">
-                    {labels.sort((a, b) => a - b).map(tick => (
+                    {labels.filter(tick => scale || tick !== value).sort((a, b) => a - b).map(tick => (
                         <span key={tick} data-active={tick === value} style={position(tick)}>{cm(caption(tick))}</span>
                     ))}
                 </div>

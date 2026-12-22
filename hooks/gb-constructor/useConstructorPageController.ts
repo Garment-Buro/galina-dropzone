@@ -119,7 +119,7 @@ export const useConstructorPageController = ({ catalog, restored, guestDraft, gu
     const readingImages = useRef(false);
     const [uploadingPhotos, setUploadingPhotos] = useState(false);
     const {
-        product, selectedSize, selectedColor, selectionAvailable, selectedFit,
+        product, selectedSize, sizeConfirmed, selectedColor, selectionAvailable, selectedFit,
         isSizeModalOpen, setIsSizeModalOpen, handleSaveFit: saveProductFit,
         selectModel, materials, selectedMaterial, selectMaterial,
     } = useConstructorProduct(catalog, productId, initialDraft);
@@ -128,6 +128,7 @@ export const useConstructorPageController = ({ catalog, restored, guestDraft, gu
             : choosingBase ? () => setIsPanelExpanded(false) : undefined, item?.id,
     );
     const selectBase = (id: number) => {
+        setIsPanelExpanded(false);
         if (id !== product?.id) {
             selectModel(id);
             setRestoredDraftModelImages(null);
@@ -143,16 +144,16 @@ export const useConstructorPageController = ({ catalog, restored, guestDraft, gu
         product?.id, selectedMaterial?.id, selectedSize, selectedColor, selectedFit?.sleeveMode, selectedFit?.lengthCm, selectedFit?.garmentLengthCm, selectedFit?.widthCm, placedItemsByView,
     ]), [product, selectedMaterial, selectedSize, selectedColor, selectedFit, placedItemsByView]);
     const [savedDesign, setSavedDesign] = useState(restored ? designKey : undefined);
-    const saved = savedDesign === designKey;
+    const saved = sizeConfirmed && savedDesign === designKey;
 
     useEffect(() => { setSaveNotice(null); }, [designKey]);
 
-    const handleSaveFit = (fit: NonNullable<typeof selectedFit>, color: string | null) => {
+    const applyFit = (fit: NonNullable<typeof selectedFit>, color: string | null, confirmed: boolean) => {
         if (constructorSelectionStock(product, { size: fit.selectedSize, color }) <= 0) return;
         if (fit.selectedSize !== selectedSize || color !== selectedColor) {
             setRestoredDraftModelImages(null);
         }
-        saveProductFit(fit, color);
+        saveProductFit(fit, color, confirmed);
     };
 
     useEffect(() => {
@@ -574,7 +575,7 @@ export const useConstructorPageController = ({ catalog, restored, guestDraft, gu
     };
 
     const handleSaveDraft = async () => {
-        if (!selectedModel || !product || !selectionAvailable || savePending.current || loginDraft || uploadingPhotos) return;
+        if (!selectedModel || !product || !sizeConfirmed || !selectionAvailable || savePending.current || loginDraft || uploadingPhotos) return;
         const customization = getConstructorCustomization();
         if (!customization) return;
         const payload = {
@@ -624,6 +625,7 @@ export const useConstructorPageController = ({ catalog, restored, guestDraft, gu
     };
 
     const handlePanelPrimaryAction = async () => {
+        if (!sizeConfirmed || !selectionAvailable) return;
         if (!toHome) {
             if (guest || await handleSaveDraft()) {
                 setIsPanelExpanded(false);
@@ -677,7 +679,9 @@ export const useConstructorPageController = ({ catalog, restored, guestDraft, gu
         setIsSizeModalOpen,
         selectedFit,
         isSizeModalOpen,
-        handleSaveFit,
+        sizeConfirmed,
+        handleSaveFit: (fit: NonNullable<typeof selectedFit>, color: string | null) => applyFit(fit, color, true),
+        changeColor: (fit: NonNullable<typeof selectedFit>, color: string | null) => applyFit(fit, color, false),
         isInstructionMounted,
         setIsInstructionMounted,
         isExitPopupOpen,

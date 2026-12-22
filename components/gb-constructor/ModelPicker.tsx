@@ -157,7 +157,7 @@ function ModelOption({ model, group, checked, onSelect }: {
   return (
     <div className={styles.model}>
       <input id={id} type="radio" name={group} value={model.id} checked={checked} disabled={!model.stock_quantity}
-        aria-labelledby={id + "-caption"} onChange={onSelect} />
+        aria-labelledby={id + "-caption"} onChange={onSelect} onClick={checked ? onSelect : undefined} />
       <FitPreview model={model} inputId={id} />
       <GarmentSlider model={model} inputId={id} />
       <label id={id + "-caption"} htmlFor={id} className={styles.caption}>

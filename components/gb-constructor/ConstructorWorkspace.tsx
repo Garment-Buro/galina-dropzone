@@ -120,6 +120,7 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
     const details = gridVisible ? placedItemDetails.find(({ item }) => item.uid === selectedItemUid) : undefined;
     const notice = controller.uploadingPhotos ? "Загружаем фото…" : saving ? "Сохраняем черновик…" : saveNotice ?? (saved
         ? "Черновик сохранён."
+        : product && !controller.sizeConfirmed ? "Выберите размер"
         : product && !controller.selectionAvailable ? "Выберите доступную основу, ткань и размер."
         : item ? "Есть несохранённые изменения." : null);
     const activeText = showFonts && !tourTarget ? controller.selectedText : undefined;
@@ -159,7 +160,7 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
                 <div inert={publication}>
                 <ConstructorHeader
                     toHome={controller.toHome}
-                    sizeLabel={selectedSize ? `Размер: ${selectedSize}` : undefined}
+                    sizeLabel={product ? (controller.sizeConfirmed ? `Размер: ${selectedSize}` : "Размер: —") : undefined}
                     onHelpClick={() => {
                         setIsPanelExpanded(false);
                         setSelectedCategory("prints");
@@ -357,7 +358,7 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
                             >
                                 {pinnedAction}
                                 <div
-                                    key={activeText ? "text" : selectedCategory}
+                                    key={activeText ? "text" : selectedCategory + (expandedDecorations ? "-expanded" : "")}
                                     ref={decorationsScrollerRef}
                                     data-decoration-scroller
                                     className={`${activeText ? styles.decorationRow : styles.printScroller} scrollbar-hide`}
@@ -436,13 +437,13 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
 
                         <div className={styles.panelActions} data-tour="save">
                             <button ref={saveTrigger} type="button" onClick={() => void handleSaveDraft()}
-                                disabled={!product || saving || controller.uploadingPhotos || !controller.selectionAvailable} aria-haspopup={guest ? "dialog" : undefined}>
+                                disabled={!product || saving || controller.uploadingPhotos || !controller.sizeConfirmed || !controller.selectionAvailable} aria-haspopup={guest ? "dialog" : undefined}>
                                 СОХРАНИТЬ
                             </button>
                             {(!isPanelExpanded || !controller.toHome) && <>
                                 <span aria-hidden="true" className={styles.actionsDivider} />
                                 <button type="button" onClick={handlePanelPrimaryAction}
-                                    disabled={!product || saving || controller.uploadingPhotos || !controller.selectionAvailable}>
+                                    disabled={!product || saving || controller.uploadingPhotos || !controller.sizeConfirmed || !controller.selectionAvailable}>
                                     ДАЛЕЕ
                                 </button>
                             </>}
@@ -470,6 +471,7 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
                     ? createPortal(
                         <SizeFitModal
                             product={product}
+                            sizeConfirmed={controller.sizeConfirmed}
                             selectedSize={selectedSize}
                             selectedColor={controller.selectedColor}
                             selectedFit={selectedFit}
@@ -486,7 +488,11 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
                     isOpen={isExitPopupOpen}
                     onClose={() => setIsExitPopupOpen(false)}
                     onLeave={controller.leaveEditor}
-                    onSave={() => void handleSaveDraft()}
+                    onSave={() => {
+                        if (controller.sizeConfirmed) return void handleSaveDraft();
+                        setIsExitPopupOpen(false);
+                        setIsSizeModalOpen(true);
+                    }}
                 />
                 {controller.editingText && createPortal(
                     <TextDecorationEditor
