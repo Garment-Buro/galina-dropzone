@@ -323,8 +323,8 @@
         padding: 10px 0 0 25px;
         overflow: hidden;
         transition-property: max-height;
-        transition-duration: 500ms;
-        transition-timing-function: cubic-bezier(0, 0, 0.2, 1);
+        transition-duration: 700ms;
+        transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
     }
 
     .decorations[data-pinned] { gap: 15px; }

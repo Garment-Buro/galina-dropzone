@@ -83,7 +83,7 @@ test("Сантиметровая сетка следует за камерой, 
     await toggle.click();
     await expect(grid).toBeVisible();
     await expect(grid).toContainText("см");
-    await expect(page.getByRole("status")).toContainText(/см × .*см/);
+    await expect(page.getByRole("status", { name: "Размер выбранного элемента" })).toContainText(/см × .*см/);
     await page.mouse.click(74, 205);
     await expect(page.getByRole("button", { name: "Удалить украшение" })).toHaveCount(0);
     await expect(page.getByRole("status", { name: "Размер выбранного элемента" })).toHaveCount(0);
@@ -121,6 +121,21 @@ test("Сантиметровая сетка следует за камерой, 
     await expect.poll(async () => (await scene.boundingBox())!.width).toBeCloseTo(initialWidth, 1);
     await toggle.click();
     await expect(grid).toHaveCount(0);
+});
+
+test("Перетаскивание за свободную область сдвигает выбранный принт и оставляет камеру на месте", async ({ page }) => {
+    const scene = await open(page);
+    await page.getByRole("button", { name: /Принт 01/ }).click();
+    const item = scene.locator("[data-hardware-uid]");
+    const before = await center(item);
+    const camera = await scene.boundingBox();
+    await page.mouse.move(74, 205);
+    await page.mouse.down();
+    await page.mouse.move(104, 225, { steps: 4 });
+    await page.mouse.up();
+    await expect.poll(async () => (await center(item)).x).toBeCloseTo(before.x + 30, 0);
+    expect((await center(item)).y).toBeCloseTo(before.y + 20, 0);
+    expect(await scene.boundingBox()).toEqual(camera);
 });
 
 test("Масштабирование на принте не выделяет его и меняет только камеру до отдельного касания", async ({ page, browserName }) => {

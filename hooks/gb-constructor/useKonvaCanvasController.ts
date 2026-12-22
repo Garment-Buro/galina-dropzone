@@ -154,7 +154,7 @@ export function useKonvaCanvasController({
             drag.current = {
                 start: point, camera, target, selected, moved: false,
                 action: remove ? "delete" : node.closest("[data-rotate]") ? "rotate"
-                    : target && target === selected ? "move" : "pan",
+                    : selected ? "move" : "pan",
             };
             return;
         }
