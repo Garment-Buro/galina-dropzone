@@ -16,7 +16,8 @@ import { constructorPreview } from "@/lib/gb-constructor/snapshot";
 import { currentConstructorDesign } from "@/lib/server/partner-constructor";
 import { getPartnerMetrics } from "@/lib/server/partner-metrics";
 import { verifyPartnerPassword } from "@/lib/server/passwords";
-import { designCoverSide, designDocument, publicationSettings, itemLettering, type ItemRow } from "@/lib/server/products";
+import { activeOrder } from "./batches";
+import { designCoverSide, designDocument, itemRevision, publicationSettings, itemLettering, type ItemRow } from "@/lib/server/products";
 import { requireModel } from "@/lib/server/validation";
 
 export const sessionMaxAge = 60 * 60 * 24 * 30;
@@ -361,7 +362,7 @@ function serializeLink(row: LinkRow, slug: string): PartnerLink {
   return { ...utm, id: row.id, itemId: row.item_id, path: partnerLinkPath(slug, row.id, utm) };
 }
 
-function serializeItem(row: ItemRow, links: PartnerLink[]): PartnerItem {
+function serializeItem(row: ItemRow, links: PartnerLink[], samples?: Set<string>, photos?: Map<string,string>): PartnerItem {
   const design = currentConstructorDesign(row.id);
   const model = getModel(row.model_id);
   return {
@@ -369,6 +370,8 @@ function serializeItem(row: ItemRow, links: PartnerLink[]): PartnerItem {
     modelId: row.model_id, color: row.color, size: row.size, inscription: row.inscription,
     lettering: itemLettering(row),
     price: design ? publicationSettings(row.id, design.price)?.price ?? design.price : model?.price ?? 0,
+    ...(row.status === "draft" && samples?.has(itemRevision(row,design?.id)) && { hasSample: true }),
+    ...(design && photos?.has(design.id) && { cardImage: "/api/design/photo/" + photos.get(design.id) }),
     image: design ? constructorPreview(design.id, designCoverSide(designDocument(design.id))) : model?.image ?? "",
     links,
   };
@@ -445,6 +448,18 @@ export function getDashboard(partner: PartnerProfile): PartnerDashboard {
   const db = database();
   const items = db.prepare("SELECT * FROM partner_items WHERE partner_id = ? ORDER BY updated_at DESC, rowid DESC")
     .all(partner.identityId) as unknown as ItemRow[];
+  const samples = new Set(db.prepare(`
+    SELECT s.revision FROM sample_orders s JOIN partner_items i ON i.id=s.item_id
+    JOIN orders o ON o.id=s.order_id LEFT JOIN order_fulfillment f ON f.order_id=o.id
+    WHERE i.partner_id=? AND i.status='draft' AND ${activeOrder}
+  `).all(partner.identityId).map(row => String(row.revision)));
+  const photos = new Map(db.prepare(`
+    SELECT p.revision,p.id FROM card_photos p
+    JOIN partner_constructor_designs d ON d.id=p.revision AND d.current=1
+    JOIN partner_items i ON i.id=d.item_id
+    WHERE i.partner_id=? AND p.selected=1 AND p.image IS NOT NULL
+    ORDER BY p.side='front'
+  `).all(partner.identityId).map(row => [String(row.revision),String(row.id)]));
   const counts = db.prepare(`
     WITH paid AS (
       SELECT oi.order_id, oi.partner_item_id
@@ -463,7 +478,7 @@ export function getDashboard(partner: PartnerProfile): PartnerDashboard {
   };
 
   return {
-    partner, items: items.map((item) => serializeItem(item, itemLinks(item))), paidOrderCounts,
+    partner, items: items.map((item) => serializeItem(item, itemLinks(item), samples, photos)), paidOrderCounts,
     ...getPartnerMetrics(db, partner.identityId),
   };
 }

@@ -1,7 +1,6 @@
 import { photoStudio } from "./photo-store";
 import { publicationSchema } from "@/lib/gb-constructor/snapshot";
 import { sampleChangeTicket } from "./support";
-import { createHash } from "node:crypto";
 import { z } from "zod";
 import type { PartnerProfile, PurchaseSelection } from "@/lib/contracts";
 import { authorSamplePrice, type PartnerRelease } from "@/lib/partner-release";
@@ -10,7 +9,7 @@ import { checkoutStore } from "./checkout-store";
 import { activeOrder } from "./batches";
 import { database,transaction } from "./db";
 import { currentConstructorDesign } from "./partner-constructor";
-import { designDocument,partnerProduct,publicationSettings,type ItemRow } from "./products";
+import { designDocument,partnerProduct,publicationSettings,itemRevision,type ItemRow } from "./products";
 import { RequestError } from "./errors";
 import { validateFields } from "./design-render";
 
@@ -40,8 +39,7 @@ export function getRelease(owner:string,id:string,profileComplete:boolean):Partn
   const product = item && partnerProduct(item);
   if (!item || !product) throw new RequestError("Вещь не найдена в твоём кабинете.",404);
   const design = product.constructorDesignId;
-  // Legacy items have no design UUID. Fingerprint only production attributes, so renaming keeps approval.
-  const revision = design ?? createHash("sha256").update(JSON.stringify([id,item.model_id,item.size,item.color,item.inscription,item.lettering])).digest("hex");
+  const revision = itemRevision(item, design);
   const sample = db.prepare(`SELECT s.order_id AS orderId, s.decision, s.comment,
     COALESCE(f.stage,CASE WHEN o.status='paid' THEN 'confirmed' ELSE 'awaiting_payment' END) AS stage,
     CASE WHEN o.status='paid' THEN NULL

@@ -99,7 +99,10 @@ test("Черновик → образец → цех → СДЭК → согла
   });
   expect(incomplete.status()).toBe(400);
   const req=randomUUID();
+  const dashboardItem = async () => (await checked(await api.get("/api/partner/dashboard"))).items.find((item:{id:string})=>item.id===id);
+  expect((await dashboardItem()).hasSample).toBeFalsy();
   const {order:sample}=await checked(await order(api,view.sampleSelection,1,req));
+  expect((await dashboardItem()).hasSample).toBe(true);
   await page.goto("/checkout/"+sample.id);
   await expect(page.getByRole("link",{name:/Вернуться к вещи/})).toHaveAttribute("href","/partner/items/"+id);
   await expect(page.getByRole("link",{name:"Открыть заказ в кабинете"})).toHaveCount(0);
@@ -217,6 +220,7 @@ test("Черновик → образец → цех → СДЭК → согла
   await page.getByRole("button",{name:"Подтвердить публикацию"}).click();
   await expect(page).toHaveURL("/partner/items/"+id);
   expect((await release()).published).toBe(true);
+  expect((await dashboardItem()).hasSample).toBeFalsy();
   expect((await release()).product).toMatchObject({name:"Команда",price:7900,description:"Лимитированная серия"});
   expect((await checked(await post(api,endpoint,{action:"publish",revision}))).published).toBe(true);
   expect((await post(api,endpoint,{action:"rename",revision,name:"Изменено"})).status()).toBe(409);

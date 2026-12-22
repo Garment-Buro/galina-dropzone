@@ -4,12 +4,15 @@ import { Check, Copy } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { Drawer } from "@/components/ui/drawer";
+import { SettingsPanel, SettingsPopup } from "@/components/customer/settings-popup";
+import storefrontStyles from "@/components/storefront/storefront.module.css";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
 import {
-  routes, type PartnerDashboard,
+  garmentColors, routes, type PartnerDashboard,
   type LegacyIdentityId, type PartnerCredentials, type PartnerItem, type PartnerLink, type PartnerProfile, type Utm,
 } from "@/lib/contracts";
 import { formatPartnerAge, partnerPasswordMaxLength } from "@/lib/partner-account";
@@ -27,7 +30,7 @@ import { PartnerFinance } from "./finance-view";
 import { PartnerProducts, ProductActions } from "./products-view";
 import { PartnerProfileView, ProfileSkeleton } from "./profile-view";
 import { PartnerOffer } from "./partner-offer";
-import { AccountField, Option, PartnerSheet, PrimaryAction } from "./partner-ui";
+import { AccountField, Option, PrimaryAction } from "./partner-ui";
 import styles from "./partner.module.css";
 
 const emptyUtm: Utm = { utm_source: "", utm_medium: "", utm_campaign: "" };
@@ -98,6 +101,8 @@ function PartnerProductsContent({ data, loadError, onLinkCreated }: {
   loadError: string;
   onLinkCreated: (itemId: string, link: PartnerLink) => void;
 }) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
   const [itemSheet, setItemSheet] = useState<{ id: string; kind: "manage" | "link" } | null>(null);
   const [sheetError, setSheetError] = useState("");
   const [pending, setPending] = useState(false);
@@ -171,47 +176,59 @@ function PartnerProductsContent({ data, loadError, onLinkCreated }: {
   return (
     <>
       <PartnerProducts
-        data={data} loadError={loadError} onManage={(item) => setItemSheet({ id: item.id, kind: "manage" })}
+        data={data} loadError={loadError} onManage={(item, button) => {
+          trigger.current = button;
+          setItemSheet({ id: item.id, kind: "manage" });
+        }}
       />
       <div className="sr-only" role="status">{copiedLink && "Ссылка скопирована"}</div>
-      <PartnerSheet title={sheetItem ? (itemSheet.kind === "link" ? "Создать UTM-ссылку" : sheetItem.name) : null} onClose={closeSheet}>
-        {sheetItem && itemSheet.kind === "manage" && (
-          <ProductActions item={sheetItem} onCreateLink={openLinks} copyButton={copyButton} copyFallbackField={copyFallbackField} />
-        )}
-        {sheetItem && itemSheet.kind === "link" && (
-          <>
-            <p>Вещь <b>{sheetItem.name}</b></p>
-            <form className={styles.utmForm} onSubmit={(event) => void createLink(event, sheetItem.id)}>
-              {utmFields.map(({ key, label, placeholder }) => (
-                <label key={key} className={styles.utmInput}>
-                  <span>{label} <code>{key}</code></span>
-                  <Input
-                    name={key}
-                    value={utm[key]}
-                    maxLength={80}
-                    onChange={(event) => setUtm((values) => ({ ...values, [key]: event.target.value }))}
-                    placeholder={placeholder}
-                  />
-                </label>
-              ))}
-              <PrimaryAction type="submit" disabled={pending || !Object.values(utm).some((value) => value.trim())}>
-                Создать ссылку
-              </PrimaryAction>
-            </form>
-            {createdLink && (
-              <div className={styles.createdLink}>
-                <p>Ссылка создана</p>
-                <Input aria-label="UTM-ссылка" readOnly value={absoluteLink(createdLink)} onFocus={(event) => event.target.select()} />
-                {copyButton(createdLink)}
-              </div>
-            )}
-            <Button type="button" variant="outline" onClick={() => setItemSheet({ id: sheetItem.id, kind: "manage" })} disabled={pending}>
-              К управлению товаром
-            </Button>
-          </>
-        )}
-        {sheetError && <p className={styles.error} role="alert">{sheetError}</p>}
-      </PartnerSheet>
+      <Drawer open={Boolean(sheetItem)} onOpenChange={(open, details) => {
+        if (pending) details.cancel();
+        else if (!open) closeSheet();
+      }}>
+        <SettingsPopup initialFocus={heading} finalFocus={trigger}>
+          <SettingsPanel heading={heading} title={itemSheet?.kind === "link" ? "Создать UTM-ссылку" : "Изменить товар"}
+            description={sheetItem && [sheetItem.name, garmentColors.find(color => color.id === sheetItem.color)?.name, sheetItem.size].filter(Boolean).join(" · ")}>
+            <div className={storefrontStyles.aboutAuthForm}>
+              {sheetItem && itemSheet.kind === "manage" && (
+                <ProductActions item={sheetItem} onCreateLink={openLinks} copyButton={copyButton} copyFallbackField={copyFallbackField} />
+              )}
+              {sheetItem && itemSheet.kind === "link" && (
+                <>
+                  <form className={styles.utmForm} onSubmit={(event) => void createLink(event, sheetItem.id)}>
+                    {utmFields.map(({ key, label, placeholder }) => (
+                      <label key={key} className={styles.utmInput}>
+                        <span>{label} <code>{key}</code></span>
+                        <Input
+                          name={key}
+                          value={utm[key]}
+                          maxLength={80}
+                          onChange={(event) => setUtm((values) => ({ ...values, [key]: event.target.value }))}
+                          placeholder={placeholder}
+                        />
+                      </label>
+                    ))}
+                    <PrimaryAction type="submit" disabled={pending || !Object.values(utm).some((value) => value.trim())}>
+                      Создать ссылку
+                    </PrimaryAction>
+                  </form>
+                  {createdLink && (
+                    <div className={styles.createdLink}>
+                      <p>Ссылка создана</p>
+                      <Input aria-label="UTM-ссылка" readOnly value={absoluteLink(createdLink)} onFocus={(event) => event.target.select()} />
+                      {copyButton(createdLink)}
+                    </div>
+                  )}
+                  <Button type="button" variant="outline" onClick={() => setItemSheet({ id: sheetItem.id, kind: "manage" })} disabled={pending}>
+                    {createdLink ? "Готово" : "Отмена"}
+                  </Button>
+                </>
+              )}
+              {sheetError && <p className={styles.error} role="alert">{sheetError}</p>}
+            </div>
+          </SettingsPanel>
+        </SettingsPopup>
+      </Drawer>
     </>
   );
 }

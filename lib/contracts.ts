@@ -242,6 +242,8 @@ export interface PartnerItem extends PartnerGarmentDesign {
   status: "draft" | "published";
   price: number;
   image: string;
+  hasSample?: boolean;
+  cardImage?: string;
   links: PartnerLink[];
 }
 

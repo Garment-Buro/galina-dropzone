@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { availableStock,sizeStock } from "./batches";
 import { textFields } from "./design-render";
 import { getCatalogProduct, getModel } from "@/lib/catalog";
@@ -30,6 +31,13 @@ export interface ItemRow {
   inscription: string;
   lettering: string | null;
   status: "draft" | "published";
+}
+
+// A rename does not change the production revision of a legacy item.
+export function itemRevision(item: ItemRow, designId?: string) {
+  return designId ?? createHash("sha256").update(JSON.stringify([
+    item.id, item.model_id, item.size, item.color, item.inscription, item.lettering,
+  ])).digest("hex");
 }
 
 export function findPublishedItem(slug: string) {

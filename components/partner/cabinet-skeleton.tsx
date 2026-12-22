@@ -50,10 +50,7 @@ function ProductsSkeleton() {
               <Skeleton className={cn(styles.tileLabel, "w-2/5")} />
               <Skeleton className={cn(styles.tileLabel, "w-1/4")} />
             </div>
-            <div className={layout.tileMetrics}>
-              <Skeleton className="my-[.175em] h-[.8em] w-[5.75em]" />
-              <Skeleton className="my-[.175em] h-[.8em] w-[4em]" />
-            </div>
+            <Skeleton className="mx-2 mb-2 h-6 w-24 rounded-full" />
           </div>
         ))}
       </div>
