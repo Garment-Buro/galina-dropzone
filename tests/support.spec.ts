@@ -39,14 +39,17 @@ test("Тикет из заказа доступен в кабинете и то�
     } finally { another.dispose(); await foreign.close(); }
     await conversation.getByLabel("Сообщение", { exact: true }).fill("Хочу уточнить длину рукава.");
     await conversation.getByRole("button", { name: "Отправить сообщение" }).click();
-    await expect(conversation.getByText("Хочу уточнить длину рукава.")).toBeVisible();
+    await expect(conversation.getByRole("list").getByText("Хочу уточнить длину рукава.")).toBeVisible();
     const stale = await page.request.post(path + "/messages", { data: {
       message: "Устаревшая версия", expected_version: list.items[0].version,
     } });
     expect(stale.status()).toBe(409);
     await page.reload();
+    await expect(page.getByRole("button", { name: /Продолжить переписку по заказу/ })).toBeVisible();
+    await page.goto("/account/support");
+    await expect(page.getByRole("button", { name: /Примерка/ })).toContainText("Хочу уточнить длину рукава.");
     await page.getByRole("button", { name: /Примерка/ }).click();
-    await expect(conversation.getByText("Хочу уточнить длину рукава.")).toBeVisible();
+    await expect(conversation.getByRole("list").getByText("Хочу уточнить длину рукава.")).toBeVisible();
   } finally { buyer.dispose(); }
 });
 
@@ -84,18 +87,46 @@ test("Внутренние заметки и вложения остаются �
     const file = note.messages[0].attachments[0].id;
     expect((await page.request.get(buyerPath + "/files/" + file)).status()).toBe(404);
     expect((await request.get(adminPath + "/files/" + file, { headers })).status()).toBe(200);
+    const waiting = async () => (await (await request.get("/api/production/admin/support?queue=waiting", { headers })).json())
+      .items.map((entry: { id: number }) => entry.id);
+    expect(await waiting()).toContain(ticket.id);
+    expect(JSON.stringify(await (await page.request.get("/api/support")).json())).not.toContain("Служебное уточнение");
     const staff = await page.context().browser()!.newContext({ baseURL, viewport: { width: 1366, height: 900 } });
     try {
       await staff.addCookies([{ name: "dz_workshop", value: token, url: baseURL }]);
       const terminal = await staff.newPage();
       await terminal.goto("/production");
       await terminal.getByRole("button", { name: "Поддержка", exact: true }).click();
+      await terminal.getByRole("button", { name: "Ждут ответа" }).click();
+      await expect(terminal.getByRole("row").filter({ hasText: "Замена цвета" })).toContainText("Ждёт ответа");
       await terminal.getByRole("row").filter({ hasText: "Замена цвета" }).getByRole("button", { name: "Открыть" }).first().click();
       const thread = terminal.getByRole("region", { name: /Переписка по тикету/ });
       await expect(thread.getByText("Служебное уточнение")).toBeVisible();
+      const dialog = terminal.getByRole("dialog");
+      await expect(dialog.getByText("Хочу заменить цвет")).toHaveCount(1);
+      await dialog.getByRole("button", { name: "Взять в работу" }).click();
+      await expect(dialog.getByLabel("Ответственный")).toHaveValue(String(staffId));
+      const mine = await request.get("/api/production/admin/support?queue=mine", { headers });
+      expect((await mine.json()).items.map((entry: { id: number }) => entry.id)).toContain(ticket.id);
+      await thread.getByRole("button", { name: "Заметка" }).click();
+      await thread.getByLabel("Внутренняя заметка").fill("Только для команды");
+      await thread.locator("input[type=file]").setInputFiles("public/storefront/bag.png");
+      await thread.getByRole("button", { name: "Ответ клиенту" }).click();
+      await expect(thread.getByLabel("Сообщение", { exact: true })).toHaveValue("");
+      await expect(thread.getByText("bag.png")).toHaveCount(0);
+      await dialog.getByLabel("Приоритет").selectOption("high");
       await thread.getByLabel("Сообщение", { exact: true }).fill("Заменили цвет");
       await thread.getByRole("button", { name: "Отправить сообщение" }).click();
-      await expect(thread.getByText("Заменили цвет")).toBeVisible();
+      await expect(thread.getByRole("list").getByText("Заменили цвет")).toBeVisible();
+      await expect(dialog.getByLabel("Приоритет")).toHaveValue("high");
+      expect(await waiting()).not.toContain(ticket.id);
+      const searched = await request.get("/api/production/admin/support?q=ЗАМЕНИЛИ", { headers });
+      expect((await searched.json()).items.map((entry: { id: number }) => entry.id)).toContain(ticket.id);
+      await thread.getByRole("button", { name: "Заметка" }).click();
+      await expect(thread.getByLabel("Внутренняя заметка")).toHaveValue("Только для команды");
+      await expect(thread.getByText("bag.png")).toBeVisible();
+      await terminal.keyboard.press("Escape");
+      await expect(dialog).toHaveCount(0);
     } finally { await staff.close(); }
     const responsePublic = await request.get(adminPath, { headers });
     const closed = await request.patch(adminPath, { headers, data: {
@@ -135,10 +166,28 @@ test("Внутренние заметки и вложения остаются �
     } });
     expect(invalid.status()).toBe(409);
     expect(db.prepare("SELECT issue FROM work_units WHERE id=?").get(unit)?.issue).toBe("Проверить шов");
-    const resolved = await request.post(issuePath + "/route", { headers, data: {
-      expected_version: 1, target: "cut", comment: "Повторить раскрой",
+    const bypass = await request.patch(issuePath, { headers, data: {
+      expected_version: 1, status: "resolved", priority: "normal", assigned_to_user_id: null, admin_note: null,
     } });
-    expect((await resolved.json()).status).toBe("resolved");
+    expect(bypass.status()).toBe(409);
+    const workshop = await page.context().browser()!.newContext({ baseURL, viewport: { width: 375, height: 812 } });
+    try {
+      await workshop.addCookies([{ name: "dz_workshop", value: token, url: baseURL }]);
+      const terminal = await workshop.newPage();
+      await terminal.goto("/production");
+      await terminal.getByRole("button", { name: "Проблемы", exact: true }).click();
+      await terminal.locator("tr").filter({ hasText: "Проверить шов" }).getByRole("button", { name: "Открыть" }).click();
+      const dialog = terminal.getByRole("dialog");
+      await expect(dialog.getByLabel("Статус").locator("option")).toHaveCount(2);
+      await expect(dialog.getByRole("button", { name: "Ответ клиенту" })).toHaveCount(0);
+      await dialog.getByText("Решить и передать изделие").click();
+      await dialog.getByLabel("Куда передать изделие").selectOption("cut");
+      await dialog.getByLabel("Решение для журнала производства").fill("Повторить раскрой");
+      expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+      await dialog.getByRole("button", { name: "Передать изделие" }).click();
+      await expect(dialog.getByLabel("Статус")).toHaveValue("resolved");
+      await expect(dialog.getByText(/Статус изменён.*Повторить раскрой/)).toBeVisible();
+    } finally { await workshop.close(); }
     expect(db.prepare("SELECT lane,issue FROM work_units WHERE id=?").get(unit)).toMatchObject({ lane: "cut", issue: null });
     expect(db.prepare("SELECT action FROM work_events WHERE unit_id=?").get(unit)?.action).toBe("ticket_routed");
   } finally {
@@ -159,4 +208,66 @@ test("Внутренние заметки и вложения остаются �
     }
     buyer.dispose();
   }
+});
+
+test("Переписка длиннее страницы сохраняет историю после ответа и обновления", async ({ page }) => {
+  const db = openTestDb();
+  const buyer = await fixture(db, page.context());
+  try {
+    const created = await page.request.post("/api/support", { data: {
+      subject: "Длинная переписка", message: "Первое сообщение",
+    } });
+    const ticket = await created.json();
+    const insert = db.prepare(`INSERT INTO support_messages(ticket_id,author_role,visibility,body,created_at)
+      VALUES(?,'admin','public',?,CURRENT_TIMESTAMP)`);
+    for (let n = 1; n <= 55; n++) insert.run(ticket.id, "Ответ " + n);
+    await page.goto("/account/support");
+    await page.getByRole("button", { name: /Длинная переписка/ }).click();
+    const history = page.getByRole("list", { name: "История сообщений" });
+    await expect(history.getByRole("listitem")).toHaveCount(56);
+    await expect(history.getByText("Ответ 55")).toBeInViewport();
+    await page.getByLabel("Сообщение", { exact: true }).fill("Ещё один вопрос");
+    await page.getByRole("button", { name: "Отправить сообщение" }).click();
+    await expect(history.getByText("Ещё один вопрос")).toBeInViewport();
+    await expect(page.getByText("На связи")).toBeVisible();
+    await expect(page.getByRole("button", { name: /Обновить переписку/ })).toHaveCount(0);
+    const field = page.getByLabel("Сообщение", { exact: true });
+    const send = page.getByRole("button", { name: "Отправить сообщение" });
+    await expect(field).toHaveCSS("resize", "none");
+    const start = (await send.boundingBox())!;
+    expect(start.y + start.height).toBeGreaterThan(810);
+    await field.fill("Строка\n".repeat(12));
+    const grown = (await field.boundingBox())!;
+    expect(grown.height).toBeGreaterThan(60);
+    expect(grown.height).toBeLessThanOrEqual(132);
+    await field.fill("Строка\n".repeat(70));
+    expect((await field.boundingBox())!.height).toBe(grown.height);
+    expect((await send.boundingBox())!.y).toBe(start.y);
+    await expect(page.getByText(/До 3 файлов/)).toHaveCount(0);
+    const file = page.getByRole("region", { name: /Переписка/ }).locator("input[type=file]");
+    await file.setInputFiles({ name: "note.txt", mimeType: "text/plain", buffer: Buffer.from("test") });
+    await expect(page.getByRole("region", { name: /Переписка/ }).getByRole("alert")).toContainText("До 3 файлов");
+    await field.fill("Черновик");
+    insert.run(ticket.id, "Новый ответ");
+    db.prepare("UPDATE support_tickets SET version=version+1 WHERE id=?").run(ticket.id);
+    await expect(history.getByText("Новый ответ")).toBeInViewport({ timeout: 8000 });
+    await expect(field).toHaveValue("Черновик");
+    await expect(history.getByRole("listitem")).toHaveCount(58);
+  } finally { buyer.dispose(); }
+});
+
+test("Обращение без темы и заказа можно открыть повторно из списка", async ({ page }) => {
+  const buyer = await fixture(openTestDb(), page.context());
+  try {
+    await page.goto("/account/support");
+    await page.getByRole("button", { name: "Создать обращение" }).click();
+    await page.getByLabel("Что произошло").fill("Как сохранить вещь в шкаф?");
+    await page.getByRole("button", { name: "Отправить обращение" }).click();
+    await expect(page.getByRole("heading", { name: "Как сохранить вещь в шкаф?" })).toBeVisible();
+    await page.getByRole("button", { name: "Все обращения" }).click();
+    await page.getByRole("button", { name: /Как сохранить вещь/ }).click();
+    const history = page.getByRole("list", { name: "История сообщений" });
+    await expect(history.getByText("Как сохранить вещь в шкаф?")).toBeVisible();
+    expect((await (await page.request.get("/api/support")).json()).items[0].order_id).toBeNull();
+  } finally { buyer.dispose(); }
 });

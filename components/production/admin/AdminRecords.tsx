@@ -142,6 +142,8 @@ export function AdminRecords({
     initialQuery?: string;
     onClient: (client: AdminOrder | AdminClient) => void;
 }) {
+    const isInbox = section === 'problems' || section === 'support';
+    const [queue, setQueue] = useState('');
     const [search, setSearch] = useState(initialQuery);
     const [query, setQuery] = useState(initialQuery);
     const [status, setStatus] = useState('');
@@ -149,7 +151,7 @@ export function AdminRecords({
     const [availability, setAvailability] = useState('');
     const [station, setStation] = useState('');
     const defaultSorting =
-        section === 'clients' ? 'last_order_at:desc' : 'created_at:desc';
+        section === 'clients' ? 'last_order_at:desc' : isInbox ? 'updated_at:desc' : 'created_at:desc';
     const [sorting, setSorting] = useState(defaultSorting);
     const [clientKind, setClientKind] = useState('');
     const [offset, setOffset] = useState(0);
@@ -166,14 +168,16 @@ export function AdminRecords({
     const [actionError, setActionError] = useState('');
     const [codeBusyId, setCodeBusyId] = useState<number | null>(null);
     const run = useProductionAuthStore((state) => state.runAuthenticated);
-    const isInbox = section === 'problems' || section === 'support';
     const params = new URLSearchParams({
         q: query,
         status,
         offset: String(offset),
         limit: '30',
     });
-    if (isInbox) params.set('priority', priority);
+    if (isInbox) {
+        params.set('priority', priority);
+        params.set('queue', queue);
+    }
     if (section === 'employees') {
         params.set('availability', availability);
         params.set('station', station);
@@ -316,6 +320,7 @@ export function AdminRecords({
                         defaults={filterDefaults}
                         onApply={(next) => {
                             setStatus(next.status);
+                            if (next.status === 'resolved' || next.status === 'closed') setQueue('');
                             setPriority(next.priority);
                             setAvailability(next.availability);
                             setStation(next.station);
@@ -338,17 +343,25 @@ export function AdminRecords({
                     подпись в Точке выполняются отдельно.
                 </p>
             )}
-            {section === 'support' && (
-                <p className={styles.muted}>
-                    Сообщения пользователей о заказах, оплате и работе сайта.
-                    Ответы и сообщения клиентам сохраняются в личном кабинете.
-                </p>
-            )}
-            {section === 'problems' && (
-                <p className={styles.muted}>
-                    Сбои и препятствия на производстве с привязкой к участку,
-                    проекту или единице изделия.
-                </p>
+            {isInbox && (
+                <div className={styles.inboxQueues} role="group" aria-label="Очередь">
+                    {[
+                        ['', 'Все'],
+                        ['active', 'Открытые'],
+                        ...(section === 'support' ? [['waiting', 'Ждут ответа']] : []),
+                        ['mine', 'Мои открытые'],
+                        ['unassigned', 'Без ответственного'],
+                    ].map(([value, label]) => (
+                        <button key={value} type="button" aria-pressed={queue === value}
+                            onClick={() => {
+                                setQueue(value);
+                                setStatus('');
+                                setOffset(0);
+                            }}>
+                            {label}
+                        </button>
+                    ))}
+                </div>
             )}
             {notice && <p role="status">{notice}</p>}
             {error && (
@@ -504,6 +517,7 @@ export function AdminRecords({
             )}
             {inboxId !== null && (isInbox || section === 'clients') && (
                 <AdminInboxDetails
+                    key={inboxId}
                     section={section === 'clients' ? 'support' : section}
                     id={inboxId}
                     onClose={() => setInboxId(null)}

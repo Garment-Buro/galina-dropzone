@@ -3,6 +3,8 @@ import { requestJson } from "./http";
 export type TicketMode = "customer" | "admin" | "production";
 export type TicketFile = { id: number; name: string; size: number };
 export type TicketSummary = {
+  preview?: string;
+  preview_author?: string;
   id: number;
   kind: "support" | "production_problem";
   subject: string;
@@ -66,7 +68,7 @@ export function createTicketApi(mode: TicketMode, authorize: TicketAuthorizer) {
         { cache: "no-store", signal: options.signal, headers },
       )),
     reply: (id: number, action: "messages" | "route", body: unknown, files?: File[]) => authorize((headers) =>
-      requestJson(`${root}/${id}/${action}`, post(headers, body, files))),
+      requestJson<TicketDetail>(`${root}/${id}/${action}`, post(headers, body, files))),
     create: (body: unknown, files?: File[]) => authorize((headers) =>
       requestJson<TicketSummary>(root, post(headers, body, files))),
   };

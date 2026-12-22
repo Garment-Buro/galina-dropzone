@@ -191,6 +191,8 @@ export interface AdminPayout {
 export type AdminInboxStatus = 'new' | 'in_progress' | 'resolved' | 'closed';
 export type AdminInboxPriority = 'low' | 'normal' | 'high' | 'critical';
 export interface AdminInboxItem {
+    preview?: string;
+    preview_author?: string;
     id: number;
     kind: 'support' | 'production_problem';
     status: AdminInboxStatus;

@@ -342,7 +342,7 @@ export function AdminRecordsTable({
                             </th>
                             <th>Приоритет</th>
                             <th>Статус</th>
-                            <th>Создано</th>
+                            <th>Обновлено</th>
                             <th>Управление</th>
                         </tr>
                     </thead>
@@ -350,8 +350,12 @@ export function AdminRecordsTable({
                         {(items as AdminInboxItem[]).map((row) => (
                             <tr key={row.id}>
                                 <td data-label="Обращение" data-primary="true">
-                                    <strong>{row.subject}</strong>
-                                    <small>№{row.id}</small>
+                                    <small>№{row.id}
+                                        {row.preview_author === 'customer' && (row.status === 'new' || row.status === 'in_progress') &&
+                                            <b className={styles.waiting}> · Ждёт ответа</b>}
+                                    </small>
+                                    <strong className={styles.inboxSubject}>{row.subject}</strong>
+                                    {row.preview !== row.subject && <small className={styles.inboxPreview}>{row.preview_author === 'admin' && 'Поддержка · '}{row.preview}</small>}
                                 </td>
                                 <td
                                     data-wide="true"
@@ -398,8 +402,8 @@ export function AdminRecordsTable({
                                             : 'Без ответственного'}
                                     </small>
                                 </td>
-                                <td data-label="Создано" data-tail="true">
-                                    {date(row.created_at)}
+                                <td data-label="Обновлено" data-tail="true">
+                                    {date(row.updated_at)}
                                 </td>
                                 <td data-label="Управление" data-action="true">
                                     <button onClick={() => onInbox(row)}>

@@ -65,7 +65,7 @@ export function AdminClientDetails({
             icon: PiChatCircle,
         },
         ...(canCreateTicket
-            ? [{ id: 'create' as const, label: 'Новый тикет', icon: PiPlusCircle }]
+            ? [{ id: 'create' as const, label: 'Написать клиенту', icon: PiPlusCircle }]
             : []),
     ];
 
@@ -317,7 +317,7 @@ export function AdminClientDetails({
                             <div className={styles.orderSectionHeading}>
                                 <PiPlusCircle aria-hidden />
                                 <div>
-                                    <h3>Новый тикет</h3>
+                                    <h3>Новое обращение</h3>
                                     <small>
                                         Сообщение появится в личном кабинете клиента
                                     </small>
@@ -328,7 +328,6 @@ export function AdminClientDetails({
                             <CreateTicket
                                 admin
                                 defaultOpen
-                                embedded
                                 showToggle={false}
                                 customerUserId={client.user_id ?? undefined}
                                 orderOptions={orders.items.map((order) => ({
