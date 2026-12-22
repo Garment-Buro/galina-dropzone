@@ -1,10 +1,10 @@
 "use client";
 
 import { ArrowRight, ArrowUpRight, ChevronDown, ChevronRight } from "lucide-react";
-import Link from "next/link";
+import { ProductLink } from "@/components/storefront/product-link";
 import { useId, useState, type CSSProperties } from "react";
 import { Button } from "@/components/ui/button";
-import { routes, type AnalyticsRow, type PartnerDashboard, type Utm } from "@/lib/contracts";
+import { routes, type AnalyticsRow, type PartnerDashboard, type PartnerItem, type Utm } from "@/lib/contracts";
 import { formatMoney } from "@/lib/utils";
 import { CabinetIcon, CabinetPanel, CabinetSectionHeading, CabinetStat, type CabinetAsset } from "./cabinet-shell";
 import { count, insidePeriod, periods, percent, summarizeDays, trendBuckets, type CabinetPeriod } from "./cabinet-metrics";
@@ -59,7 +59,7 @@ const chartOptions = [
 ] as const;
 type ChartMetric = (typeof chartOptions)[number]["value"];
 
-function SalesChart({ points }: { points: ReturnType<typeof trendBuckets> }) {
+function SalesChart({ points, period }: { period: CabinetPeriod; points: ReturnType<typeof trendBuckets> }) {
   const name = useId();
   const [metric, setMetric] = useState<ChartMetric>("paidOrders");
   const peak = Math.max(1, ...points.map((point) => point[metric]));
@@ -81,12 +81,12 @@ function SalesChart({ points }: { points: ReturnType<typeof trendBuckets> }) {
           </fieldset>
         }
       />
-      <ol className={styles.bars} aria-labelledby="cabinet-chart-title">
+      <ol key={metric + period} className={styles.bars} aria-labelledby="cabinet-chart-title">
         {points.map((point, index) => {
           const value = point[metric];
           return (
             <li key={point.date} data-latest={index === latest || undefined} aria-label={point.title + " · " + count.format(value)}>
-              <div className={styles.barTrack}>
+              <div className={styles.barTrack} style={{ "--bar-delay": index * 24 + "ms" } as CSSProperties}>
                 <span className={styles.barValue} aria-hidden="true">
                   {index === latest && count.format(value) + (metric === "paidOrders" ? " шт." : "")}
                 </span>
@@ -136,6 +136,22 @@ function TrafficSources({ rows }: { rows: AnalyticsRow[] }) {
   );
 }
 
+function ReportProduct({ item }: { item: PartnerItem }) {
+  const published = item.status === "published";
+  return (
+    <ProductLink className={styles.reportProduct} href={published ? routes.product(item.slug) : routes.partnerItem(item.id)}>
+      <CabinetProductImage item={item} />
+      <div>
+        <h2 title={item.name}>{item.name}</h2>
+        <p>{published ? "В продаже" : "Черновик"} · {formatMoney(item.price)}</p>
+      </div>
+      <span className={styles.reportLink}>
+        {published ? <>Открыть вещь <ArrowUpRight aria-hidden="true" /></> : <>К черновику <ArrowRight aria-hidden="true" /></>}
+      </span>
+    </ProductLink>
+  );
+}
+
 export function PartnerAnalytics({ data, itemId, period = "week", loadError, onRetry }: {
   data: PartnerDashboard;
   itemId?: string;
@@ -157,7 +173,7 @@ export function PartnerAnalytics({ data, itemId, period = "week", loadError, onR
     ? null
     : (totals.commission - previous.commission) / previous.commission;
   const conversion = totals.visits > 0 ? percent.format(totals.convertedVisits / totals.visits) : "—";
-  const rankedItems = data.items.map((item) => ({
+  const rankedItems = selectedItem ? [] : data.items.map((item) => ({
     item,
     totals: summarizeDays(insidePeriod(activity.days.byItem[item.id] ?? [], activity.asOf, period)),
   })).sort((left, right) =>
@@ -204,6 +220,7 @@ export function PartnerAnalytics({ data, itemId, period = "week", loadError, onR
         </div>
       )}
       {itemId && !selectedItem && <p role="status" className={styles.emptyCopy}>Этого товара нет в кабинете. Показаны все товары.</p>}
+      {selectedItem && <ReportProduct item={selectedItem} />}
       <CabinetPanel tone="dark" className={styles.earnings}>
         <div><p>Твой заработок</p><strong>{formatMoney(totals.commission)}</strong></div>
         {growth !== null && (
@@ -219,22 +236,16 @@ export function PartnerAnalytics({ data, itemId, period = "week", loadError, onR
         <CabinetStat label="Конверсия" value={conversion} icon="conversion" />
       </dl>
       <div className={styles.analyticsPanels}>
-        <SalesChart points={trendBuckets(dayMetrics, activity.asOf, period)} />
+        <SalesChart period={period} points={trendBuckets(dayMetrics, activity.asOf, period)} />
         <TrafficSources rows={rows} />
       </div>
-      <CabinetPanel className={styles.analyticsProducts}>
+      {!selectedItem && <CabinetPanel className={styles.analyticsProducts}>
         <CabinetSectionHeading
-          title={selectedItem?.name ?? "Твои товары"}
+          title="Твои товары"
           id="cabinet-rank-title"
           action={<CabinetLink className={styles.smallLink} href={routes.partner}>Все товары <ArrowRight aria-hidden="true" /></CabinetLink>}
         />
-        {selectedItem ? (
-          <div className={styles.reportActions}>
-            {selectedItem.status === "published"
-              ? <Button variant="outline" render={<Link href={routes.product(selectedItem.slug)} />}>Открыть вещь <ArrowUpRight aria-hidden="true" /></Button>
-              : <p className={styles.emptyCopy}>Опубликуй товар, чтобы получать переходы и заказы.</p>}
-          </div>
-        ) : rankedItems.length > 0 ? (
+        {rankedItems.length > 0 ? (
           <ul className={styles.rankedItems} aria-labelledby="cabinet-rank-title">
             {rankedItems.map(({ item, totals: metrics }) => (
               <li key={item.id}>
@@ -247,7 +258,7 @@ export function PartnerAnalytics({ data, itemId, period = "week", loadError, onR
             ))}
           </ul>
         ) : <p className={styles.emptyCopy}>Добавь первый товар, чтобы видеть его результаты.</p>}
-      </CabinetPanel>
+      </CabinetPanel>}
       <details className={styles.attribution}>
         <summary>Переходы и заказы по ссылкам</summary>
         {rows.length > 0 ? <AnalyticsTable rows={rows} singleItem={filtered} /> : <p className={styles.emptyCopy}>В этом периоде пока нет данных по ссылкам.</p>}

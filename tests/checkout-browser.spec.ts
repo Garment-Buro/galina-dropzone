@@ -72,7 +72,9 @@ test("Покупатель выбирает ПВЗ на карте и в спи�
   await page.getByRole("button", { name: "Войти по почте" }).click();
   await page.getByLabel("Электронная почта").fill(partner.email!);
   await page.getByRole("button", { name: "Получить код" }).click();
-  await page.getByLabel("Код из письма", { exact: true }).fill("120314");
+  const code = page.getByLabel("Код из письма", { exact: true });
+  await expect(code).toHaveAttribute("autocomplete", "one-time-code");
+  await code.fill("001234");
   await expect(page.getByText(/Почта подтверждена/)).toBeVisible();
   await page.getByText("Выберите город", { exact: true }).click();
   await page.getByRole("searchbox", { name: "Город" }).fill("Мос");

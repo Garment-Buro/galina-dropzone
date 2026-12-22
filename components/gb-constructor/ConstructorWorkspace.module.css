@@ -33,11 +33,11 @@
 @layer components {
     .workspace {
         isolation: isolate;
+        --panel-motion: 260ms cubic-bezier(.22, .72, .24, 1);
         --constructor-panel-bottom: max(5px, var(--constructor-bottom-inset));
-        --screen-height: calc(100dvh - var(--page-top-inset));
         /* Safari can show document content beyond 100dvh, but clips fixed
            backgrounds there. Keep the extra texture out of the editor layout. */
-        height: calc(var(--screen-height) + max(160px, 100lvh - 100dvh));
+        height: calc(100dvh + var(--constructor-extension));
         background: #e6e7e7 url("/gb-constructor/constructor_bg.webp") center / cover no-repeat;
         position: relative;
         width: 100%;
@@ -45,48 +45,8 @@
         overflow: hidden;
     }
 
-    /* A persistent solid edge also works when Safari reports a zero top inset. */
-    .topSurface {
-        position: fixed;
-        inset: 0 0 auto;
-        --edge-height: max(5px, var(--page-top-inset));
-        height: var(--edge-height);
-        z-index: 103;
-        background-color: white;
-        pointer-events: none;
-    }
-
-    /* Re-sample after the modal's top layer is gone. The extra pixel stays
-       inside the white header, including when motion is reduced. */
-    .workspace:not([data-overlay]) .topSurface {
-        animation: refreshTopSurface 120ms step-end;
-    }
-
-    @keyframes refreshTopSurface {
-        from { height: calc(var(--edge-height) + 1px); }
-        to { height: var(--edge-height); }
-    }
-
-    .workspace:is([data-overlay="guide"], [data-overlay="size"]) .topSurface {
-        background-color: color-mix(in srgb, black var(--top-dim), white);
-    }
-
-    /* The guide shades the header itself and stops at the device inset. */
-    .workspace[data-overlay="guide"] .topSurface { height: var(--page-top-inset); }
-
-    /* Paint the size shade in the document, including the texture behind the
-       bottom toolbar. The native dialog still owns focus and outside clicks. */
-    .workspace[data-overlay="size"]::after {
-        content: "";
-        position: absolute;
-        inset: 0;
-        z-index: 102;
-        pointer-events: none;
-        background-color: rgb(0 0 0 / var(--top-dim));
-    }
-
     .screen {
-        height: var(--screen-height);
+        height: 100dvh;
         position: relative;
         display: flex;
         flex-direction: column;
@@ -140,9 +100,7 @@
         display: flex;
         align-items: center;
         justify-content: space-between;
-        transition-property: opacity;
-        transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-        transition-duration: 200ms;
+        transition: bottom var(--panel-motion), opacity 200ms ease;
     }
 
     @media (width >= 48rem) {
@@ -206,23 +164,29 @@
     .panel {
         position: absolute;
         inset: auto 0 0;
+        height: var(--panel-height, auto);
         max-height: 100%;
         pointer-events: auto;
         overflow: hidden;
         border-radius: 15px;
         background-color: #fff;
-        transition-property: height;
-        transition-duration: 500ms;
-        transition-timing-function: cubic-bezier(0, 0, 0.2, 1);
+        transition: height var(--panel-motion);
     }
 
-    .panelHandle {
-        margin-inline: auto;
-        margin-top: 5px;
+    .panel[data-models] {
+        /* Matches the background of the three fit videos. */
+        background-color: #f2f2f2;
         display: flex;
-        height: 14px;
-        width: 54px;
-        cursor: row-resize;
+        flex-direction: column;
+    }
+
+    .panel[data-models] .panelHandle { flex: none; height: 19px; }
+
+    .panelHandle {
+        display: flex;
+        height: 24px;
+        width: 100%;
+        cursor: ns-resize;
         touch-action: none;
         align-items: center;
         justify-content: center;
@@ -237,7 +201,7 @@
     }
 
     .categories {
-        margin-top: 5px;
+        touch-action: pan-x;
         overflow-x: auto;
         padding-inline: 25px;
     }
@@ -297,51 +261,35 @@
     }
 
     .decorations {
+        display: flex;
+        align-items: flex-start;
+        padding: 10px 0 0 25px;
         overflow: hidden;
         transition-property: max-height;
         transition-duration: 500ms;
         transition-timing-function: cubic-bezier(0, 0, 0.2, 1);
     }
 
+    .decorations[data-pinned] { gap: 15px; }
     .decorationRow {
-        margin-top: 10px;
+        flex: 1;
+        min-width: 0;
+        overscroll-behavior-x: contain;
+    }
+
+    .decorationRow {
+        touch-action: pan-x;
         display: flex;
         gap: 15px;
         overflow-x: auto;
-        padding-inline: 25px;
-    }
-
-    .decorationPager {
-        margin-top: 10px;
-        scroll-snap-type: x mandatory;
-        overflow-x: auto;
-    }
-
-    .decorationPages {
-        display: flex;
-    }
-
-    .decorationPage {
-        min-width: 100%;
-        flex-shrink: 0;
-        scroll-snap-align: start;
-        padding-inline: 20px;
-    }
-
-    .decorationGrid {
-        display: grid;
-        grid-template-columns: repeat(5, minmax(0, 1fr));
-        justify-items: center;
-        row-gap: 10px;
+        padding-right: 25px;
     }
 
     .details {
-        position: absolute;
-        right: 40px;
-        bottom: 75px;
-        left: 40px;
-        height: 190px;
         overflow: hidden;
+        flex: 1 0 calc(136px * var(--large));
+        margin: calc(12px * var(--large)) clamp(20px, 8cqw, 40px) 0;
+        opacity: var(--large);
     }
 
     .detailsSheet {
@@ -353,17 +301,6 @@
         font-size: 12px;
         font-weight: 500;
         color: #2D2D2D;
-        transition-property: transform, translate, scale, rotate;
-        transition-duration: 500ms;
-        transition-timing-function: cubic-bezier(0, 0, 0.2, 1);
-    }
-
-    .detailsShown {
-        translate: 0 0;
-    }
-
-    .detailsHidden {
-        translate: 0 100%;
     }
 
     .detailsScroll {
@@ -565,19 +502,11 @@
 .workspace[data-side-panel] .tools { right: calc(var(--rail-width) + 10px); }
 
 @container (width < 340px) {
-    .details { left: 20px; right: 20px; }
     .panelActions { font-size: 12px; }
 }
 
-@container (height < 500px) {
-    .details { bottom: 48px; }
-    .decorationPager { max-height: calc(100% - 294px); }
-}
 
 @container (height < 380px) {
-    .panel:has(.decorationPager) { overflow-y: auto; }
-    .decorationPager { max-height: 84px; }
-    .details:has(.detailsShown) { position: static; margin: 12px 25px; }
     .detailsScrollSpaced { padding-top: 6px; }
     .detailsScroll { flex: 0 1 auto; }
     .customizationList { overscroll-behavior-y: auto; }
@@ -588,13 +517,162 @@
 
 
 @media (prefers-reduced-motion: reduce) {
-    .panel, .decorations, .detailsSheet { transition-duration: 0s; }
+    .panel, .decorations, .detailsSheet, .rotateControls { transition-duration: 0s; }
 }
 
 .category:disabled { opacity: .48; }
-@container (height < 380px) { .panel:has(.detailsShown) { overflow-y: auto; } }
+
 
 .panel[data-publication] { display: block; transition: none; }
 .exitButton[hidden] { display: none; }
 
-.partnerNotice[data-grid] { font-size: clamp(11px, 3.35vw, 14px); }
+/* Measurements sit between the back and grid controls without resizing the camera. */
+.dimensions {
+    position: absolute;
+    top: 29px;
+    inset-inline: 54px;
+    width: fit-content;
+    margin-inline: auto;
+    translate: 0 -50%;
+    max-width: calc(100% - 108px);
+    pointer-events: none;
+    user-select: none;
+    padding: 6px 10px;
+    background: white;
+    border: 1px solid #e1e1e1;
+    border-radius: 8px;
+    font: 500 clamp(11px, 3.1vw, 13px)/1.35 var(--font-ibm-plex-mono);
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+    color: #242424;
+}
+
+.stage:has(.editText) .dimensions {
+    right: 98px;
+    max-width: calc(100% - 152px);
+}
+
+.workspace[data-side-panel] .dimensions {
+    font-size: 11px;
+    padding-inline: 6px;
+}
+
+
+@media (pointer: coarse) {
+    .tools .editText { display: none; }
+    .stage:has(.editText) .dimensions { right: 54px; max-width: calc(100% - 108px); }
+}
+@container (width < 340px) {
+    .decorations { padding-left: 10px; }
+    .decorations[data-pinned] { gap: 8px; }
+}
+
+/* Resolve the open height once against the panel section, including short screens. */
+@property --decoration-panel-height {
+    syntax: "<length>";
+    inherits: false;
+    initial-value: 500px;
+}
+
+@property --print-progress {
+    syntax: "<number>";
+    inherits: true;
+    initial-value: 0;
+}
+
+/* Keep the handle outside the fade. All other controls share one timeline
+   so the layout switches only when the entire sheet is transparent. */
+.panel:has(> .panelContent) {
+    display: flex;
+    flex-direction: column;
+    scrollbar-width: none;
+    overscroll-behavior-y: contain;
+    .panelHandle { flex: none; }
+    &:has(> [data-expanded]):not([data-dragging]) { overflow-y: auto; }
+}
+.panelContent {
+    display: flex;
+    flex-direction: column;
+    flex: 1 0 auto;
+    --print-progress: round(nearest, var(--print-target, 0), 1);
+    --large: round(nearest, var(--print-progress), 1);
+    transition: --print-progress 260ms linear;
+    opacity: clamp(0, (max(var(--print-progress), 1 - var(--print-progress)) - .54) * 3, 1);
+    & > :not(.details) { flex-shrink: 0; }
+    .detailsScrollSpaced { padding-top: 12px; }
+    .panelActions { position: sticky; bottom: 0; }
+}
+.panel:not([data-print-panel]) .panelContent[data-expanded] { --print-target: 1; }
+
+.panel[data-print-panel] {
+    --print-target: 0;
+    /* Two full columns and half of the next, with one leading and two inner gaps. */
+    --decoration-gap: clamp(8px, 3cqw, 16px);
+    --square: calc((100cqw - 3 * var(--decoration-gap)) / 2.5);
+    --decoration-panel-height: min(100cqh, max(500px, calc(330px + 2 * var(--square))));
+    --compact-inset: 25px;
+    --pinned-width: 65px;
+    .decorations {
+        padding-left: calc(var(--compact-inset) + (var(--decoration-gap) - var(--compact-inset)) * var(--large));
+        gap: 0;
+    }
+}
+
+@container (width < 340px) {
+    .panel[data-print-panel] { --compact-inset: 10px; --pinned-width: 58px; }
+}
+
+/* Reserve the pinned back button and allow two lines for material names. */
+.panel[data-variants] {
+    --square: calc((100cqw - var(--compact-inset) - 3 * var(--decoration-gap)) / 3.5);
+    --caption-height: 42px;
+    --decoration-panel-height: min(100cqh, max(500px, calc(360px + 2 * var(--square))));
+    .printPage:only-child:not(:has(> :nth-child(3))) { height: var(--row-height); }
+    .decorations {
+        --decoration-size: calc(50px + (var(--square) - 50px) * var(--large));
+        --compact-gap: calc(var(--pinned-width) - 50px);
+        gap: calc(var(--compact-gap) + (var(--decoration-gap) - var(--compact-gap)) * var(--large));
+        padding-left: var(--compact-inset);
+    }
+}
+
+.uploadSlot {
+    flex: 0 0 calc(var(--pinned-width) * (1 - var(--large)));
+    min-width: 0;
+    overflow: hidden;
+}
+
+.printScroller {
+    --decoration-size: calc(50px + (var(--square) - 50px) * var(--large));
+    --gap: calc(15px + (var(--decoration-gap) - 15px) * var(--large));
+    --row-height: calc(var(--decoration-size) + var(--caption-height, 27px));
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    column-gap: var(--gap);
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    touch-action: pan-x;
+}
+.printPage {
+    display: grid;
+    flex: none;
+    grid-template-columns: repeat(calc(4 - 2 * var(--large)), var(--decoration-size));
+    grid-auto-rows: var(--row-height);
+    gap: 10px var(--gap);
+    scroll-snap-align: start;
+}
+.panel[data-expanded-decorations] {
+    --print-target: 1;
+    &:not([data-dragging]) .printScroller { scroll-snap-type: x mandatory; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .panelContent { transition: none; }
+}
+.panel[data-dragging] {
+    transition: none;
+    overflow-y: hidden;
+    user-select: none;
+}

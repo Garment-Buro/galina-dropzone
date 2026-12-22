@@ -1,18 +1,33 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api, ApiRequestError } from "@/lib/api";
-import type { CustomerConfiguration, Product, PurchaseSelection } from "@/lib/contracts";
-import { defaultLettering, orderedLettering } from "@/lib/lettering-options";
+import type { CustomerConfiguration, FieldStyles, Product, PurchaseSelection } from "@/lib/contracts";
+import { orderedLettering } from "@/lib/lettering-options";
 import { onExternalStorefrontSessionChange } from "@/lib/storefront-profile-cache";
 
 type Selection = Extract<PurchaseSelection, { kind: "product" }>;
 
+// Returning to the author's ink and font must restore the existing bookmark.
+// Keep the same field order even if the customer edits the back first.
+export function changedFieldStyles(product: Product, styles?: FieldStyles): FieldStyles {
+  const changes: FieldStyles = Object.create(null);
+  for (const field of product.textFields ?? []) {
+    if (!styles || !Object.hasOwn(styles, field.id)) continue;
+    const { color, fontId } = styles[field.id];
+    if (fontId !== field.fontId || color.toLowerCase() !== field.color.toLowerCase()) {
+      changes[field.id] = { fontId, color: color.toLowerCase() };
+    }
+  }
+  return changes;
+}
+
 // Compare the actual design, not visit metadata or JSON property order.
-function fingerprint({ slug, size, fit, customization, constructorDesignId }: Selection) {
-  return JSON.stringify([slug, size, constructorDesignId, fit && [fit.lengthCm, fit.widthCm, fit.sleeveMode],
+function fingerprint(product: Product, { slug, size, fit, customization, constructorDesignId }: Selection) {
+  return JSON.stringify([slug, size, constructorDesignId, fit && [fit.garmentLengthCm, fit.lengthCm, fit.widthCm, fit.sleeveMode],
     customization?.color, orderedLettering(customization?.lettering ?? []),
-    Object.entries(customization?.fields ?? {}).sort(([a], [b]) => a.localeCompare(b))]);
+    Object.entries(customization?.fields ?? {}).sort(([a], [b]) => a.localeCompare(b)),
+    changedFieldStyles(product, customization?.fieldStyles)]);
 }
 
 export function useProductWardrobe(product: Product, selection: Selection, savedId: string | undefined,
@@ -22,26 +37,40 @@ export function useProductWardrobe(product: Product, selection: Selection, saved
   const [restoreNeedsLogin, setRestoreNeedsLogin] = useState(false);
   const [retry, setRetry] = useState(0);
   const [entries, setEntries] = useState<{ id: string; key: string }[]>([]);
-  const [flash, setFlash] = useState<"added" | "wardrobe">();
+  const [flash, setFlash] = useState<{ key: string; phase: "added" | "wardrobe" }>();
   const [busy, setBusy] = useState(false);
   const [loginOpen, setLoginOpen] = useState(false);
   const operation = useRef<AbortController | null>(null);
   const editingId = useRef(savedId);
+  const restoredId = useRef<string | undefined>(undefined);
   const guest = useRef(false);
   const generation = useRef(0);
 
-  const key = fingerprint(selection);
+  const key = fingerprint(product, selection);
   const matching = entries.find(entry => entry.key === key);
-  const shortcut = Boolean(matching && flash === "wardrobe");
+  const feedback = matching && flash?.key === key ? flash.phase : undefined;
+  const shortcut = feedback === "wardrobe";
+  const nextIconIn = feedback === "added" ? 640 : shortcut ? 2300 : undefined;
+  const currentKey = useRef(key);
+
+  useLayoutEffect(() => {
+    currentKey.current = key;
+    // A legacy entry may have no fit. Match the actual restored selection,
+    // including defaults filled in by the product page.
+    if (!restoring && restoredId.current) {
+      setEntries([{ id: restoredId.current, key }]);
+      restoredId.current = undefined;
+    }
+  }, [key, restoring]);
 
   useEffect(() => {
     if (!flash) return;
-    if (!matching) { setFlash(undefined); return; }
-    // Give visible feedback before briefly offering a shortcut to the closet.
-    const timer = window.setTimeout(() => setFlash(flash === "added" ? "wardrobe" : undefined),
-      flash === "added" ? 350 : 2200);
+    if (!nextIconIn) { setFlash(undefined); return; }
+    const timer = window.setTimeout(() => {
+      setFlash(flash.phase === "added" ? { key, phase: "wardrobe" } : undefined);
+    }, nextIconIn);
     return () => window.clearTimeout(timer);
-  }, [flash, matching]);
+  }, [flash, key, nextIconIn]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -58,7 +87,7 @@ export function useProductWardrobe(product: Product, selection: Selection, saved
         const { configurations } = await api.customerConfigurations(signal);
         if (!signal.aborted) setEntries(configurations.flatMap(({ id, selection, price }) =>
           selection.kind === "product" && selection.slug === product.slug && price === product.price
-            ? [{ id, key: fingerprint(selection) }] : []));
+            ? [{ id, key: fingerprint(product, selection) }] : []));
         return;
       }
       const { configuration } = await api.customerConfiguration(id, signal);
@@ -66,7 +95,7 @@ export function useProductWardrobe(product: Product, selection: Selection, saved
       const saved = configuration.selection;
       const stale = saved.kind === "product"
         ? saved.slug !== product.slug || saved.constructorDesignId !== product.constructorDesignId || !product.sizes.includes(saved.size)
-        : saved.design.modelId !== product.modelId || Boolean(product.constructorDesignId);
+        : product.source !== "catalog" || saved.design.modelId !== product.modelId || !product.sizes.includes(saved.design.size);
       if (stale || configuration.price !== product.price) {
         setRestoreError("Вещь или её цена изменились. Открой актуальную версию.");
         return;
@@ -74,15 +103,7 @@ export function useProductWardrobe(product: Product, selection: Selection, saved
       setRestoreError("");
       setRestoreNeedsLogin(false);
       restore(configuration);
-      // Older configurations stored one inscription under a different key.
-      const normalized: Selection = saved.kind === "product" ? saved : {
-        kind: "product", slug: product.slug, size: saved.design.size,
-        customization: saved.design.inscription || saved.design.color !== product.color ? {
-          color: saved.design.color,
-          lettering: saved.design.inscription ? [defaultLettering(product.modelId, saved.design.inscription, saved.design.color)] : [],
-        } : undefined,
-      };
-      setEntries([{ id, key: fingerprint(normalized) }]);
+      restoredId.current = id;
     }
 
     void read().catch((reason: unknown) => {
@@ -99,12 +120,14 @@ export function useProductWardrobe(product: Product, selection: Selection, saved
       controller.abort();
       generation.current++;
       setBusy(false);
+      setFlash(undefined);
+      restoredId.current = undefined;
       setEntries([]);
       guest.current = false;
       if (editingId.current) setRestoring(true);
       setRetry(count => count + 1);
     });
-    return () => { controller.abort(); unsubscribe(); };
+    return () => { controller.abort(); unsubscribe(); generation.current++; };
   }, [product, restore, retry]);
 
   function askGuestToSignIn() {
@@ -118,28 +141,30 @@ export function useProductWardrobe(product: Product, selection: Selection, saved
     operation.current?.abort();
     const session = generation.current;
     setBusy(true);
+    setFlash(undefined);
     setError("");
     try {
       if (matching) {
         await api.deleteCustomerConfiguration(matching.id);
         if (generation.current !== session) return;
-        setFlash(undefined);
         setEntries(current => current.filter(entry => entry.id !== matching.id));
         if (editingId.current === matching.id) {
           editingId.current = undefined;
           // Keep the current artwork editable without a stale link on reload.
           const url = new URL(location.href);
           url.searchParams.delete("saved");
-          window.history.replaceState(null, "", url);
+          window.history.replaceState(window.history.state, "", url);
         }
       } else {
         const { configuration } = await api.saveCustomerConfiguration(selection, editingId.current);
         if (generation.current !== session) return;
         setEntries(current => [{ id: configuration.id, key }, ...current.filter(entry => entry.id !== configuration.id)]);
-        setFlash("added");
+        // The user can change options while the request is in flight.
+        // Store the successful result but never animate another version.
+        if (currentKey.current === key) setFlash({ key, phase: "added" });
       }
     } catch (reason) {
-      if (generation.current !== session) return;
+      if (generation.current !== session || currentKey.current !== key) return;
       if (reason instanceof ApiRequestError && reason.status === 401) {
         guest.current = true;
         setLoginOpen(true);
@@ -164,7 +189,7 @@ export function useProductWardrobe(product: Product, selection: Selection, saved
 
   return {
     restoring, restoreError, restoreNeedsLogin, loginOpen, setLoginOpen, onAuthenticated,
-    busy, shortcut, saved: Boolean(matching), toggle, askGuestToSignIn,
+    busy, shortcut, nextIconIn, saved: Boolean(matching), toggle, askGuestToSignIn,
     label: shortcut ? "Открыть мой шкаф" : matching ? "Убрать из моего шкафа" : "Сохранить в мой шкаф",
   };
 }

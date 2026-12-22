@@ -1,6 +1,6 @@
 import type {
   CustomerAccount, CustomerAddressInput, CustomerConfiguration, CustomerOrder, CustomerPaymentChange, CustomerPreferences, CustomerSettings,
-  Order, OrderInput, PartnerActivation, PartnerDashboard, PartnerDetailsUpdate, PartnerItem, PartnerItemInput, PartnerLink,
+  Order, OrderInput, PartnerActivation, PartnerAgreement, PartnerTaxIdentity, PartnerDashboard, PartnerDetailsUpdate, PartnerItem, PartnerItemInput, PartnerLink,
   PartnerProfile, PartnerCredentials, PartnerPayoutAccount, PartnerPayoutChange, LegacyIdentityId, legacyIdentities, PurchaseSelection, StorefrontProfile, Utm, VisitInput,
 } from "@/lib/contracts";
 import type { ConstructorSave, SavedConstructor } from "@/lib/gb-constructor/snapshot";
@@ -107,6 +107,10 @@ export const api = {
     request<{ ok: true }>(`customer/configurations/${encodeURIComponent(id)}`, undefined, "DELETE"),
   session: (signal?: AbortSignal) => request<{ partner: PartnerProfile | null }>("partner/session", undefined, "GET", signal),
   me,
+  verifyPartnerTax: (input: PartnerTaxIdentity) =>
+    request<{ proof: string; npd: boolean }>("partner/check-tax", input),
+  requestSigningCode: (input: PartnerAgreement) =>
+    request<{ challengeId: string; resendAt: string }>("partner/signing-code", input),
   activate: (input: PartnerActivation) => request<{ partner: PartnerProfile }>("partner/activate", input).then(refreshProfile),
   updatePartnerDetails: (input: PartnerDetailsUpdate) =>
     request<{ partner: PartnerProfile }>("partner/details", input).then(refreshProfile),
@@ -140,7 +144,7 @@ export const api = {
   saveItem: (input: PartnerItemInput) => request<{ item: PartnerItem }>("partner/items", input),
   createLink: (itemId: string, utm: Utm) => request<{ link: PartnerLink }>("partner/links", { itemId, ...utm }),
   recordVisit: (input: VisitInput) => request<{ visitId: string }>("visits", input),
-  createOrder: (input: OrderInput) => request<{ order: Order }>("orders", input).then(afterOrder),
+  createOrder: (input: OrderInput & { expectedEmail: string }) => request<{ order: Order }>("orders", input).then(afterOrder),
   getOrder: (id: string) => request<{ order: Order }>(`orders/${encodeURIComponent(id)}`),
   payOrder: (id: string) => request<{ order: Order }>(`orders/${encodeURIComponent(id)}/pay`, {}).then(afterOrder),
 };

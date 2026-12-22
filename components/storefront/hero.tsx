@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import hoodieClosed from "@/assets/hoodie-opening/closed.webp";
+import hoodieDesktop from "@/assets/hoodie-opening/desktop.webp";
 import { routes } from "@/lib/contracts";
 import { partnerEmailDestination } from "@/lib/partner-email-route";
 import { AboutDrawer } from "./about-drawer";
@@ -17,7 +18,6 @@ const partnerPlaybackGrace = 1300;
 const partnerOpeningTimeout = 3600;
 const staticOpeningDuration = 220;
 const aboutEntry = "dropzoneAbout";
-const photoSizes = "(width < 640px) 100vw, (width < 768px) 445px, 371px";
 const actions = [
   { href: routes.chooseModel, direction: "left", label: ["Создать", "вещь"] },
   { href: routes.about, direction: "right", label: ["Стать", "партнёром"] },
@@ -79,7 +79,7 @@ export function StorefrontHero() {
   }, []);
 
   useEffect(() => {
-    router.prefetch(routes.partnerIntro);
+    router.prefetch(routes.partner);
   }, [router]);
 
   useEffect(() => {
@@ -216,7 +216,10 @@ export function StorefrontHero() {
       <div className={`dz-grid ${styles.heroStudio}`}>
         <div className={styles.heroPhoto}>
           <div className={styles.heroPhotograph} data-opening={opening || undefined}>
-            <Image src={hoodieClosed} alt="Графитовое худи на молнии" fill sizes={photoSizes} fetchPriority="high" loading="eager" unoptimized />
+            <picture>
+              <source media="(min-width: 600px)" srcSet={hoodieDesktop.src} />
+              <Image src={hoodieClosed} alt="Графитовое худи на молнии" fill fetchPriority="high" loading="eager" unoptimized />
+            </picture>
             {actions.map(({ direction }) => (
               <video
                 key={direction}
@@ -255,13 +258,11 @@ export function StorefrontHero() {
           ))}
         </div>
       </div>
-      <div className={styles.heroCopy}>
-        <h1 id="home-title" className={styles.heroTitle} aria-label="Ателье Коллаба">
-          <span>АТЕЛЬЕ</span>{" "}
-          <span className={styles.heroTitleBar} aria-hidden="true" />
-          <span className={styles.heroTitleEnd}>КОЛЛАБА</span>
-        </h1>
-      </div>
+      <h1 id="home-title" className={styles.heroTitle} aria-label="Ателье Коллаба">
+        <span>АТЕЛЬЕ</span>{" "}
+        <span className={styles.heroTitleBar} aria-hidden="true" />
+        <span className={styles.heroTitleEnd}>КОЛЛАБА</span>
+      </h1>
       <AboutDrawer
         open={aboutOpen}
         onClose={closeAbout}

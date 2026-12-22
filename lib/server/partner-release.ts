@@ -1,3 +1,4 @@
+import { photoStudio } from "./photo-store";
 import { publicationSchema } from "@/lib/gb-constructor/snapshot";
 import { sampleChangeTicket } from "./support";
 import { createHash } from "node:crypto";
@@ -5,6 +6,7 @@ import { z } from "zod";
 import type { PartnerProfile, PurchaseSelection } from "@/lib/contracts";
 import { authorSamplePrice, type PartnerRelease } from "@/lib/partner-release";
 import { printQuality } from "./design-layout";
+import { checkoutStore } from "./checkout-store";
 import { activeOrder } from "./batches";
 import { database,transaction } from "./db";
 import { currentConstructorDesign } from "./partner-constructor";
@@ -33,7 +35,7 @@ function quality(revision:string,productId:number) {
 }
 
 export function getRelease(owner:string,id:string,profileComplete:boolean):PartnerRelease {
-  const db = database();
+  const db = checkoutStore();
   const item = db.prepare("SELECT * FROM partner_items WHERE id=? AND partner_id=?").get(id,owner) as ItemRow|undefined;
   const product = item && partnerProduct(item);
   if (!item || !product) throw new RequestError("Вещь не найдена в твоём кабинете.",404);
@@ -42,14 +44,22 @@ export function getRelease(owner:string,id:string,profileComplete:boolean):Partn
   const revision = design ?? createHash("sha256").update(JSON.stringify([id,item.model_id,item.size,item.color,item.inscription,item.lettering])).digest("hex");
   const sample = db.prepare(`SELECT s.order_id AS orderId, s.decision, s.comment,
     COALESCE(f.stage,CASE WHEN o.status='paid' THEN 'confirmed' ELSE 'awaiting_payment' END) AS stage,
+    CASE WHEN o.status='paid' THEN NULL
+      WHEN cp.status IN ('capturing','releasing') THEN cp.status
+      WHEN cp.status='held' AND h.action='cancel' THEN 'releasing'
+      WHEN cp.status='held' AND h.action='capture' THEN 'capturing'
+      WHEN cp.status='held' AND h.expires_at>? THEN 'held'
+      WHEN cp.status IN ('held','attention') THEN 'attention' END AS paymentState,
     f.tracking_number AS trackingNumber, f.planned_ship_at AS plannedShipAt
     FROM sample_orders s JOIN orders o ON o.id=s.order_id LEFT JOIN order_fulfillment f ON f.order_id=o.id
-    WHERE s.item_id=? AND s.revision=? AND ${activeOrder} ORDER BY o.rowid DESC LIMIT 1`).get(id,revision) as PartnerRelease["sample"];
+    LEFT JOIN checkout_payments cp ON cp.order_id=o.id LEFT JOIN checkout_holds h ON h.order_id=o.id
+    WHERE s.item_id=? AND s.revision=? AND ${activeOrder} ORDER BY o.rowid DESC LIMIT 1`).get(Date.now(),id,revision) as PartnerRelease["sample"];
   const earlier = db.prepare(`SELECT s.order_id FROM sample_orders s JOIN orders o ON o.id=s.order_id
     WHERE s.item_id=? AND s.revision<>? ORDER BY o.rowid DESC LIMIT 1`).get(id,revision);
   const cost = currentConstructorDesign(id)?.price;
   const settings = cost !== undefined ? publicationSettings(id, cost) : undefined;
   return {id,product,revision,cost,
+    studio: design && /^garment-buro-[678]$/.test(product.modelId) ? photoStudio(design) : undefined,
     settings: settings && { name: item.name, ...settings },
     samplePrice: settings && cost !== undefined ? authorSamplePrice(cost) : product.price,
     published:item.status==="published",profileComplete,sample,

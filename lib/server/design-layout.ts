@@ -16,7 +16,8 @@ export function layoutForFit(draft:ConstructorDraftState,size:Size,fit?:Purchase
   const sameSize=author.selectedSize===size;
   const garment={...(sameSize ? author.garment : DEFAULT_SIZE_DIMENSIONS[size])};
   if (fit) garment.widthCm=fit.widthCm;
-  const edge=sameSize && (!fit || fit.widthCm===author.garment.widthCm) ? sourceEdge :
+  if (fit?.garmentLengthCm !== undefined) garment.heightCm=fit.garmentLengthCm;
+  const edge=sameSize && garment.widthCm===author.garment.widthCm && garment.heightCm===author.garment.heightCm ? sourceEdge :
     Math.min(garment.heightCm,garment.widthCm,80)*10;
   const factor=edge/sourceEdge;
   const next={x:400-edge/2,y:400-edge/2,width:edge,height:edge};

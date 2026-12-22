@@ -1,15 +1,14 @@
 "use client";
 
 import { Dialog } from "@base-ui/react/dialog";
-import { ChevronRight, List, Map as MapIcon, MapPin, X } from "lucide-react";
-import { useEffect, useMemo, useState, type RefObject } from "react";
+import { ChevronLeft, ChevronRight, House, List, Map as MapIcon, MapPin, Package, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { checkoutRequest } from "@/lib/api";
 import type { CartEntry } from "@/lib/cart";
 import { formatDeliveryTime, type CheckoutMode, type City, type DeliveryMethod, type DeliveryQuote, type DeliveryTarget, type PickupPoint } from "@/lib/checkout";
 import type { CustomerAddress } from "@/lib/contracts";
-import { formatMoney } from "@/lib/utils";
 import { PickupMap } from "./pickup-map";
 import styles from "./checkout.module.css";
 import pickup from "./pickup.module.css";
@@ -30,56 +29,70 @@ function useDirectory<T>(path: string, delay = 0) {
   return { ...(path && data?.path === path ? data : {}), retry: () => { setData(undefined); retry(n => n + 1); } };
 }
 
+function searchKey(value: string) {
+  return value.toLowerCase().replaceAll("ё", "е").replace(/[^а-яa-z0-9]+/g, " ").trim();
+}
+
 function PickupPicker({ city, current, onChoose }: {
   city: City; current?: string; onChoose: (point: PickupPoint) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const [list, setList] = useState(false);
+  const [list, setList] = useState<boolean | PickupPoint>(false);
   const [query, setQuery] = useState("");
   const [choice, setChoice] = useState<PickupPoint>();
   const [limit, setLimit] = useState(40);
   const points = useDirectory<{ points: PickupPoint[] }>(open ? "delivery/points?city=" + city.code : "");
   const filtered = useMemo(() => {
-    const term = query.trim().toLocaleLowerCase("ru");
-    return points.value?.points.filter(item => !term || (item.address + " " + item.code).toLocaleLowerCase("ru").includes(term)) ?? [];
+    const terms = searchKey(query).split(" ");
+    return points.value?.points.filter(item => {
+      const key = searchKey(item.address + " " + item.code);
+      return terms.every(term => key.includes(term));
+    }) ?? [];
   }, [points.value, query]);
-  const selected = filtered.find(item => item.code === (choice?.code ?? current));
+  const shown = typeof list === "object"
+    ? filtered.filter(item => item.lat === list.lat && item.lng === list.lng)
+    : filtered;
+  const selected = shown.find(item => item.code === (choice?.code ?? current));
   return <Dialog.Root open={open} onOpenChange={visible => {
     setOpen(visible);
-    if (visible) { setChoice(undefined); setQuery(""); setLimit(40); }
+    if (visible) { setChoice(undefined); setQuery(""); setLimit(40); setList(false); }
   }}>
     <Dialog.Trigger type="button" className={pickup.trigger}>
       <MapIcon size={16} aria-hidden /> {current ? "Изменить пункт выдачи" : "Выбрать пункт выдачи"}
     </Dialog.Trigger>
     <Dialog.Portal>
-      <Dialog.Backdrop className={pickup.backdrop} />
-      <Dialog.Popup className={pickup.popup}>
+      <Dialog.Backdrop data-overlay="viewer" className={pickup.backdrop} />
+      <Dialog.Popup data-cart-pickup="" className={pickup.popup} initialFocus={false}>
         <header>
-          <Dialog.Title>СДЭК · {city.city}</Dialog.Title>
+          <Dialog.Title>СДЭК · {city.city}{points.value && <span aria-live="polite">Пунктов выдачи · {shown.length}</span>}</Dialog.Title>
           <Dialog.Close aria-label="Закрыть выбор пункта"><X size={20} /></Dialog.Close>
         </header>
         <div className={pickup.search}>
-          <Input aria-label="Поиск по адресу или коду" placeholder="Улица или код пункта" value={query} type="search"
-            onChange={event => { setQuery(event.target.value); setLimit(40); }} />
-          <button type="button" onClick={() => setList(!list)}>
+          <Input aria-label="Поиск по адресу или коду" placeholder="Улица или код пункта" value={query} type="search" maxLength={120}
+            onChange={event => { setQuery(event.target.value); setLimit(40); if (list) setList(true); }} />
+          <button type="button" onClick={() => {
+            if (!list && selected) setLimit(Math.max(limit, filtered.indexOf(selected) + 1));
+            setList(!list);
+          }}>
             {list ? <MapIcon size={17} /> : <List size={17} />} {list ? "Карта" : "Список"}
           </button>
         </div>
         {points.failure ? <div className={pickup.center} role="alert">{points.failure}
           <Button type="button" onClick={points.retry}>Повторить</Button>
-        </div> : !points.value || !filtered.length ? <div className={pickup.center} role="status">
-          {!points.value ? "Ищем пункты выдачи…" : "Пункты не найдены"}
+        </div> : !points.value || !shown.length ? <div className={pickup.center} role="status">
+          {!points.value ? "Ищем пункты выдачи…" : query.trim() ? "По этому запросу ничего не найдено" : "В этом городе нет доступных пунктов. Попробуйте доставку курьером."}
         </div> : list ? (
-          <div className={pickup.options} role="group" aria-label="Пункты выдачи">
-            {filtered.slice(0, limit).map(item => <button key={item.code} type="button" aria-pressed={selected === item}
+          <div key={query} className={pickup.options} role="group" aria-label="Пункты выдачи">
+            {shown.slice(0, limit).map(item => <button key={item.code} type="button" aria-pressed={selected === item}
               onClick={() => setChoice(item)}>{item.address}<small>{[item.code, item.hours].filter(Boolean).join(" · ")}</small></button>)}
-            {limit < filtered.length && <Button type="button" variant="outline" onClick={() => setLimit(limit + 40)}>Показать ещё</Button>}
+            {limit < shown.length && <Button type="button" variant="outline" onClick={() => setLimit(limit + 40)}>Показать ещё</Button>}
+            {typeof list === "object" && <Button type="button" variant="outline" onClick={() => setList(true)}>Все пункты</Button>}
           </div>
-        ) : <PickupMap points={filtered} onSelect={setChoice} selected={selected} />}
+        ) : <PickupMap points={filtered} onSelect={setChoice} onLocation={setList} selected={selected} />}
         <footer>
           {selected ? <><div><b>{selected.address}</b><small>{[selected.code, selected.hours].filter(Boolean).join(" · ")}</small></div>
             <Button type="button" className="w-full" onClick={() => { onChoose(selected); setOpen(false); }}>Получить здесь</Button>
-          </> : <p>{list ? "Выберите пункт выдачи из списка" : "Нажмите на точку, чтобы узнать часы работы"}</p>}
+          </> : shown.length > 0 && <p>{list ? "Выберите пункт выдачи из списка" : "Нажмите на точку, чтобы узнать часы работы"}</p>}
         </footer>
       </Dialog.Popup>
     </Dialog.Portal>
@@ -130,13 +143,71 @@ export function useDelivery(items: CartEntry[], signedIn?: boolean) {
 }
 
 function date(days: number) {
-  return new Date(Date.now() + days * 86_400_000).toLocaleDateString("ru-RU", { day: "numeric", month: "short" });
+  return new Date(Date.now() + days * 86_400_000).toLocaleDateString("ru-RU", { day: "numeric", month: "short", timeZone: "Europe/Moscow" });
+}
+
+function SavedAddresses({ saved, form, onSelect }: {
+  saved: CustomerAddress[]; form: Form; onSelect: (entry: CustomerAddress) => void;
+}) {
+  const rail = useRef<HTMLDivElement>(null);
+  const [edges, setEdges] = useState({ start: true, end: false });
+  function updateEdges() {
+    const list = rail.current;
+    if (!list) return;
+    const start = list.scrollLeft <= 1;
+    const end = list.scrollLeft + list.clientWidth >= list.scrollWidth - 1;
+    setEdges(old => old.start === start && old.end === end ? old : { start, end });
+  }
+  useEffect(() => {
+    const list = rail.current;
+    if (!list) return;
+    const observer = new ResizeObserver(updateEdges);
+    observer.observe(list);
+    return () => observer.disconnect();
+  }, [saved]);
+
+  function scroll(direction: number) {
+    const list = rail.current;
+    if (!list || list.children.length < 2) return;
+    const distance = list.children[1].getBoundingClientRect().left - list.children[0].getBoundingClientRect().left;
+    list.scrollBy({ left: direction * distance });
+  }
+
+  return (
+    <div className={styles.addressPicker}>
+      {saved.length > 2 && <button type="button" className={styles.addressStep} aria-label="Предыдущий адрес"
+        disabled={edges.start} onClick={() => scroll(-1)}><ChevronLeft size={16} aria-hidden /></button>}
+      <div className={styles.savedAddresses} role="group" aria-label="Сохранённые адреса" ref={rail} onScroll={updateEdges}>
+        {saved.map(item => {
+          const { destination, address } = item;
+          const code = destination?.pointCode;
+          const cityPrefix = destination ? destination.city.city + ", " : "";
+          const Icon = code ? Package : House;
+          const active = destination?.city.code === form.city?.code && (code
+            ? form.method === "pickup" && code === form.point?.code
+            : form.method === "courier" && form.address.trim() === (destination?.street || address));
+          return (
+            <button type="button" key={item.id} className={styles.savedAddress} aria-pressed={active}
+              onClick={() => onSelect(item)} title={address}>
+              <span className={styles.settingIcon}><Icon size={16} aria-hidden /></span>
+              <span className={styles.settingCopy}>
+                <b>{item.label}</b>
+                <small>{cityPrefix && address.startsWith(cityPrefix) ? address.slice(cityPrefix.length) : address}</small>
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      {saved.length > 2 && <button type="button" className={styles.addressStep} aria-label="Следующий адрес"
+        disabled={edges.end} onClick={() => scroll(1)}><ChevronRight size={16} aria-hidden /></button>}
+    </div>
+  );
 }
 
 export function DeliveryFields({ data, details, saved, onChange }: {
   data: ReturnType<typeof useDelivery>; details: RefObject<HTMLDetailsElement | null>; saved: CustomerAddress[]; onChange: () => void;
 }) {
-  const { form, mode, quote, error, pending } = data;
+  const { form, quote, error, pending } = data;
   const { method, query, city, point, address } = form;
   const matches = useDirectory<{ cities: City[] }>(!city && query.trim().length >= 2
     ? "delivery/cities?q=" + encodeURIComponent(query.trim()) : "", 300);
@@ -173,16 +244,11 @@ export function DeliveryFields({ data, details, saved, onChange }: {
         <ChevronRight className={styles.settingChevron} size={15} aria-hidden />
       </summary>
       <div className={styles.fields}>
-        {saved.length > 0 && <div className={styles.savedAddresses} role="group" aria-label="Сохранённые адреса">
-          {saved.map(item => <Button key={item.id} type="button" variant="outline" onClick={() => selectAddress(item)}>
-            {item.label} · {item.address}
-          </Button>)}
-        </div>}
+        {saved.length > 0 && <SavedAddresses saved={saved} form={form} onSelect={selectAddress} />}
         <label>Город
           <Input value={query} type="search" autoComplete="off" maxLength={100} placeholder="Начните вводить город"
             onChange={event => choose({ query: event.target.value, city: undefined, point: undefined })} />
         </label>
-        {mode === "demo" && <p className={styles.hint}>Демо · Москва и Санкт-Петербург, пункты и тарифы условные</p>}
         {matches.failure ? <p className={styles.hint} role="alert">{matches.failure}
           <button type="button" className="ml-1 underline" onClick={matches.retry}>Повторить</button></p> :
           matches.value ? <div className={styles.cityOptions}>
@@ -192,7 +258,7 @@ export function DeliveryFields({ data, details, saved, onChange }: {
               {item.city}{item.region ? " · " + item.region : ""}
             </button>)}
           </div> : !city && query.trim().length >= 2 && <p className={styles.hint}>Ищем город…</p>}
-        {method === "pickup" ? city && <PickupPicker city={city} current={point?.code} onChoose={item => choose({ point: item })} />
+        {method === "pickup" ? city && <PickupPicker key={city.code} city={city} current={point?.code} onChoose={item => choose({ point: item })} />
           : <label>Адрес курьерской доставки
             <Input value={address} maxLength={200} autoComplete="street-address"
               placeholder="Улица, дом, квартира" onChange={event => choose({ address: event.target.value })} />
@@ -205,8 +271,6 @@ export function DeliveryFields({ data, details, saved, onChange }: {
     {quote && <div className={styles.timing} role="status">
       <p>Плановая готовность <b>{date(quote.productionDays)}</b></p>
       <p>Доставка после отправки <b>{formatDeliveryTime(quote)}</b></p>
-      <p>Тариф до {new Date(quote.expiresAt).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })}
-        <b>{quote.price ? formatMoney(quote.price) : "Бесплатно"}</b></p>
     </div>}
   </section>;
 }

@@ -12,7 +12,7 @@ export function updateFulfillment(db: DatabaseSync, orderId: string, stage: Stag
 } = {}) {
   const order = db.prepare(`SELECT o.status, f.stage, f.planned_ship_at, f.tracking_number,
       CASE WHEN json_valid(o.checkout) THEN json_extract(o.checkout,'$.productionDays') END AS days,
-      COALESCE(o.paid_at, CURRENT_TIMESTAMP) AS paid_at
+      o.created_at
     FROM orders o LEFT JOIN order_fulfillment f ON o.id=f.order_id WHERE o.id=?`).get(orderId);
   if (!order) throw new RequestError("Заказ не найден.",404);
   if (stage !== "cancelled" && order.status !== "paid") throw new RequestError("Сначала оплатите заказ.",409);
@@ -25,7 +25,7 @@ export function updateFulfillment(db: DatabaseSync, orderId: string, stage: Stag
   if (!planned && !old && stage === "confirmed" && Number.isSafeInteger(order.days) && Number(order.days)>0) {
     // Freeze the estimate displayed at checkout. An operator can then
     // reschedule it; missed dates remain detectable without manual input.
-    const date = db.prepare("SELECT date(?, '+3 hours', ?) AS day").get(order.paid_at, "+" + order.days + " days");
+    const date = db.prepare("SELECT date(?, '+3 hours', ?) AS day").get(order.created_at, "+" + order.days + " days");
     if (date?.day) planned = date.day + "T12:00:00.000Z";
   }
   const tracking = details.trackingNumber ?? (order.tracking_number ? String(order.tracking_number) : undefined);

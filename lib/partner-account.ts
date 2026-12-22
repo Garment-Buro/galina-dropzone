@@ -1,9 +1,8 @@
 import { z } from "zod";
-import type { PartnerProfile } from "@/lib/contracts";
+import { registrationTaxStatuses, type PartnerProfile } from "@/lib/contracts";
 
 export const partnerPasswordMinLength = 12;
 export const partnerPasswordMaxLength = 128;
-export const demoSigningCode = "246810";
 
 const localDate = new Intl.DateTimeFormat("sv-SE", {
   timeZone: "Europe/Minsk", year: "numeric", month: "2-digit", day: "2-digit",
@@ -47,15 +46,28 @@ export const partnerDetailsSchema = credentialsSchema.extend({
     .max(partnerPasswordMaxLength, `В пароле должно быть не больше ${partnerPasswordMaxLength} символов.`),
 });
 
+const dateError = "Проверь дату рождения. Нужна дата в формате ДД.ММ.ГГГГ.";
+export const taxIdentitySchema = z.strictObject({
+  birthDate: z.iso.date({ error: dateError })
+    .refine(date => date <= partnerToday() && date >= "1900-01-01", dateError),
+  name: z.string().trim().max(100).regex(/^\p{L}[\p{L}’' -]* +\p{L}[\p{L}’' -]*$/u,
+    "Укажи фамилию и имя. Отчество можно пропустить."),
+  inn: z.string().regex(/^(?!([0-9])\1+$)\d{12}$/, "Проверь 12 цифр ИНН."),
+  ogrnip: z.string().regex(/^(?!([0-9])\1+$)\d{15}$/, "Проверь 15 цифр ОГРНИП.").optional(),
+  taxStatus: z.enum(registrationTaxStatuses),
+}).refine(data => (data.taxStatus === "ip") === Boolean(data.ogrnip), {
+  path: ["ogrnip"], message: "Проверь 15 цифр ОГРНИП.",
+});
+
 export const payoutDetailsSchema = z.strictObject({
-  bankBik: z.string().regex(/^[0-9]{9}$/, "БИК банка должен содержать 9 цифр."),
-  accountNumber: z.string().regex(/^[0-9]{20}$/, "Номер счёта должен содержать 20 цифр."),
+  bankBik: z.string().regex(/^[0-9]{9}$/, "Проверь 9 цифр БИК банка."),
+  accountNumber: z.string().regex(/^[0-9]{20}$/, "Введи 20 цифр номера счёта. Номер карты не подходит."),
 });
 
 export function getPayoutRegistrationIdentity(partner: PartnerProfile) {
   const { email, name, birthDate, taxStatus, verificationMethod, offerAcceptedAt, parentConsent, selfEmployedVerified } = partner;
   if (!partner.profileComplete || !partner.verifiedEmail || !offerAcceptedAt
-    || !email || !name || !birthDate || !taxStatus || !verificationMethod
+    || !email || !name || !birthDate || !taxStatus || taxStatus === "person" || !verificationMethod
     || (taxStatus === "self" && !selfEmployedVerified)) return;
 
   return { email, name, birthDate, taxStatus, verificationMethod, offerAcceptedAt, parentConsent, selfEmployedVerified, payoutLast4: partner.payoutLast4 };

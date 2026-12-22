@@ -68,6 +68,9 @@ test("История заказа, перенос и пропуск даты, о
     expect(messages[0].email).toBe("owner@example.test");
     expect(messages[0].text).toContain("/account/orders/" + orderId);
     expect(messages[0].text).not.toContain("Другой получатель");
+    expect(messages[0].html).toContain('href="https://shop.example.test/account/orders/' + orderId + '"');
+    expect(messages[0].html).toContain("Заказ подтверждён");
+    expect(messages[0].html).not.toContain("Другой получатель");
     const moved = new Date(Date.parse(first.plannedShipAt!) + 3 * 86_400_000).toISOString();
     plan(moved);
     plan(moved);
@@ -85,6 +88,7 @@ test("История заказа, перенос и пропуск даты, о
     expect((await processOrderMail(capture)).sent).toBe(1);
     expect(messages.at(-1)?.messageId).toBe(messages.at(-2)?.messageId);
     expect(messages.at(-1)?.subject).toContain("Перенесли");
+    expect(messages.at(-1)?.html).toContain("вместо");
     const lastMinute = new Date(moved);
     lastMinute.setUTCHours(20, 59, 59);
     expect(recordOverdueOrders(db, lastMinute.getTime())).toBe(0);
@@ -135,6 +139,7 @@ test("История заказа, перенос и пропуск даты, о
     dispatch();
     expect((await processOrderMail(capture)).sent).toBe(1);
     expect(messages.at(-1)?.text).toContain("12345");
+    expect(messages.at(-1)?.html).toContain("Трек СДЭК 12345");
     transaction(connection => updateFulfillment(connection, orderId, "shipped", {
       trackingNumber: "12345", carrierStatus: "Ожидает в пункте выдачи",
     }));

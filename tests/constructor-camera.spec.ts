@@ -36,6 +36,42 @@ async function center(locator: Locator) {
     return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 }
 
+for (const [width, height] of [[320, 640], [390, 844], [844, 390], [1280, 850]]) {
+    test(`Сетка и размер выделения не сдвигают изделие при ${width} × ${height}`, async ({ page }) => {
+        await page.setViewportSize({ width, height });
+        const scene = await open(page);
+        const image = scene.locator(":scope > img");
+        const toggle = page.getByRole("button", { name: "Сетка", exact: true });
+        const grid = page.locator("[data-canvas-grid]");
+        const size = page.getByRole("status", { name: "Размер выбранного элемента" });
+        const before = await image.boundingBox();
+        await toggle.click();
+        await expect(grid).toBeVisible();
+        await expect(page.getByText("Сетка в сантиметрах от центра", { exact: true })).toHaveCount(0);
+        await expect(size).toHaveCount(0);
+        await expect(grid.locator("svg:first-child path").last()).toHaveAttribute("d", /M/);
+        const spacing = await grid.locator("svg:first-child path").evaluateAll(paths => {
+            const lines = paths.map(p => p.getAttribute("d")).join(" ");
+            return [/M([.0-9]+) 0v/g, /M0 ([.0-9]+)h/g].map(axis => {
+                const offsets = Array.from(lines.matchAll(axis), m => Number(m[1])).sort((a, b) => a - b);
+                return offsets.length < 2 ? 0 : Math.min(...offsets.slice(1).map((value, i) => value - offsets[i]));
+            });
+        });
+        expect(Math.min(...spacing)).toBeGreaterThanOrEqual(11.99);
+        expect(await image.boundingBox()).toEqual(before);
+        await page.getByRole("button", { name: /Принт 01/ }).click();
+        await expect(size).toContainText(/см × .*см/);
+        const selected = await image.boundingBox();
+        await toggle.click();
+        await expect(size).toHaveCount(0);
+        await expect(grid).toHaveCount(0);
+        expect(await image.boundingBox()).toEqual(selected);
+        await toggle.click();
+        await expect(size).toBeVisible();
+        expect(await image.boundingBox()).toEqual(selected);
+    });
+}
+
 test("Сантиметровая сетка следует за камерой, модель и украшение остаются в координатах макета", async ({ page }) => {
     const scene = await open(page);
     const image = scene.locator(":scope > img");
@@ -50,6 +86,7 @@ test("Сантиметровая сетка следует за камерой, 
     await expect(page.getByRole("status")).toContainText(/см × .*см/);
     await page.mouse.click(74, 205);
     await expect(page.getByRole("button", { name: "Удалить украшение" })).toHaveCount(0);
+    await expect(page.getByRole("status", { name: "Размер выбранного элемента" })).toHaveCount(0);
     const initial = await layout();
     const initialWidth = (await scene.boundingBox())!.width;
 

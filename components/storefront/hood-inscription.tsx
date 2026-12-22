@@ -16,7 +16,7 @@ const inscriptionExamples = [addTextLabel, "Мой почерк", "В своём
 
 function InscriptionExamples({ editing }: { editing: boolean }) {
   const [text, setText] = useState(addTextLabel);
-  const [initialDelay] = useState(editing ? 100 : 2000);
+  const [initialDelay] = useState(editing ? 100 : 1000);
 
   useEffect(() => {
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");

@@ -1,12 +1,16 @@
 import { sampleForOrder } from "./partner-release";
+import { checkFitLength } from "./fit-guide";
+import { isDeepStrictEqual } from "node:util";
+import { unpackFields } from "./design-render";
 import { prepareRender } from "./design-previews";
 import { updateFulfillment } from "./fulfillment";
 import { buyerOrderEvents } from "./order-events";
-import { prepareUnits } from "./unit-spec";
+import { checkProductionFiles, prepareUnits } from "./unit-spec";
 import { currentConstructorDesign } from "./partner-constructor";
 import { designDocument, publicationSettings } from "./products";
 import { createHash, randomUUID } from "node:crypto";
 import { getModel } from "@/lib/catalog";
+import { defaultLettering } from "@/lib/lettering-options";
 import { confirmDelivery } from "@/lib/server/cdek";
 import { checkoutStore } from "@/lib/server/checkout-store";
 import { rememberCheckout } from "@/lib/server/customer";
@@ -49,6 +53,7 @@ interface CustomerOrderRow extends OrderSnapshot {
   carrierStatus: string | null;
   refunded: number | null;
   refundPending: number | null;
+  paymentHeld: number;
   paymentReview: number | null;
   reservationExpired: number;
   trackingUrl: string | null;
@@ -143,7 +148,7 @@ function serializeOrder(row: OrderSnapshot, lines = linesForOrder(row.id)): Orde
         kind: "product", slug: line.product_slug, size: line.size, visitId: line.visit_id ?? undefined,
         ...(line.constructor_design_id && { constructorDesignId: line.constructor_design_id }),
         ...(line.sample && {sample:true}),
-        ...(line.design_fields && {customization:{color:line.color,lettering:[],fields:JSON.parse(line.design_fields)}}),
+        ...(line.design_fields && {customization:{color:line.color,lettering:[],...unpackFields(JSON.parse(line.design_fields))}}),
         ...(line.fit && { fit: JSON.parse(line.fit) as PurchaseFit }),
         ...(line.lettering && { customization: { color: line.color, lettering: JSON.parse(line.lettering) as Lettering[] } }),
       } : {
@@ -177,6 +182,7 @@ const customerOrderSelect = `
     c.message AS carrierStatus,
     (SELECT SUM(r.amount) FROM checkout_refunds r WHERE r.order_id=o.id AND r.status='succeeded') AS refunded,
     (SELECT SUM(r.amount) FROM checkout_refunds r WHERE r.order_id=o.id AND r.status='pending') AS refundPending,
+    EXISTS(SELECT 1 FROM checkout_holds h WHERE h.order_id=o.id) AS paymentHeld,
     (p.status='attention') AS paymentReview,
     (o.status='pending' AND o.created_at <= datetime('now','-${reservationMinutes} minutes')) AS reservationExpired,
     strftime('%Y-%m-%dT%H:%M:%fZ', f.delivered_at) AS deliveredAt
@@ -211,7 +217,8 @@ function serializeCustomerOrder(row: CustomerOrderRow, lines?: LineRow[]): Custo
       refunded: row.refunded ?? undefined,
       refundPending: row.refundPending ?? undefined,
       paymentReview: Boolean(row.paymentReview),
-      reservationExpired: Boolean(row.reservationExpired),
+      paymentHeld: Boolean(row.paymentHeld),
+      reservationExpired: !row.paymentHeld && Boolean(row.reservationExpired),
       trackingUrl: safeTrackingUrl(row.trackingUrl),
       deliveredAt: row.deliveredAt ?? undefined,
     },
@@ -242,6 +249,24 @@ export function getCustomerOrder(id: string, ownerId: string): CustomerOrder {
   return order;
 }
 
+// Before the editable-field model, a customer could add lettering directly
+// to a catalog item. Allow their own existing wardrobe entries unchanged.
+function savedLettering(owner: string | undefined, slug: string, lettering: Lettering[]) {
+  if (!owner) return false;
+  const stored = database().prepare(`SELECT selection FROM customer_configurations WHERE owner_id=?
+    AND (json_extract(selection, '$.slug')=? OR json_extract(selection, '$.design.modelId')=?)`).iterate(owner, slug, slug);
+  for (const row of stored) {
+    const saved: PurchaseSelection = JSON.parse(String(row.selection));
+    // Older standalone designs stored a single string. Match the exact layer
+    // that the product page reconstructs from that string and original fabric.
+    const layers = saved.kind === "custom"
+      ? [defaultLettering(saved.design.modelId, saved.design.inscription, saved.design.color)]
+      : saved.customization?.lettering;
+    if (isDeepStrictEqual(layers, lettering)) return true;
+  }
+  return false;
+}
+
 function orderLine({ selection, quantity }: OrderInput["items"][number], shopper?: string, buyerPartnerId?:string, retain=false) {
   if (selection.kind === "custom") {
     const design = selection.design;
@@ -261,17 +286,21 @@ function orderLine({ selection, quantity }: OrderInput["items"][number], shopper
   if (selection.constructorDesignId !== product.constructorDesignId) {
     throw new RequestError("Партнёр обновил вещь. Откройте её заново и обновите корзину.", 409);
   }
+  checkFitLength(selection.size, selection.fit, product.fitGuide);
   const customization = selection.customization;
-  const lettering = customization?.lettering ?? product.lettering;
+  const lettering = customization?.lettering.length ? customization.lettering : product.lettering;
   if (customization && !(getModel(product.modelId)?.colors ?? [product.color]).includes(customization.color)) {
     throw new RequestError("Выбранный цвет недоступен для этой вещи.");
   }
 
-  if ((product.source==="partner" && (customization?.lettering.length || customization && customization.color!==product.color)) ||
-      (!product.constructorDesignId && customization?.fields && Object.keys(customization.fields).length))
+  if ((product.source === "partner" && customization && customization.color !== product.color)
+      || (customization?.lettering.length && (product.source !== "catalog"
+          || !savedLettering(buyerPartnerId, product.slug, customization.lettering)))
+      || (!product.constructorDesignId && (Object.keys(customization?.fields ?? {}).length
+          || Object.keys(customization?.fieldStyles ?? {}).length)))
     throw new RequestError("Изменить можно только поля, которые открыл автор.");
   const render = product.constructorDesignId
-    ? prepareRender(product,selection.size,customization?.fields,Boolean(sample),retain,selection.fit) : undefined;
+    ? prepareRender(product,selection.size,customization?.fields,Boolean(sample),retain,selection.fit,customization?.fieldStyles) : undefined;
   const fit = sample && product.constructorDesignId
     ? designDocument(product.constructorDesignId).customization.fit : selection.fit;
   const item = product.source === "partner" && !sample ? findPublishedItem(product.slug)! : null;
@@ -291,15 +320,15 @@ function orderLine({ selection, quantity }: OrderInput["items"][number], shopper
     name:(sample ? "Образец · " : "")+product.name,
     image:render ? render[product.coverSide ?? "front"] : product.image, price: sample?.samplePrice ?? product.price,
     modelId: product.modelId, size: selection.size, color: customization?.color ?? product.color,
-    inscription: render ? Object.values(render.fields).join(" · ") : lettering ? lettering.map(({ text }) => text).join(" · ") : product.inscription,
+    inscription: render ? Object.values(unpackFields(render.fields).fields).join(" · ") : lettering ? lettering.map(({ text }) => text).join(" · ") : product.inscription,
     lettering: lettering?.length && !render ? JSON.stringify(lettering) : null, fit: fit ? JSON.stringify(fit) : null, quantity,
     partnerId: item?.partner_id ?? null, itemId: item?.id ?? null, visitId: visit?.id ?? null,
     linkId: visit?.link_id ?? null, commission: item ? Math.round((margin ?? product.price * demoCommissionRate) * quantity) : 0,
   };
 }
 
-export function customerConfigurationDisplay(selection: PurchaseSelection): CartDisplay {
-  const { name, image, price, color, inscription } = orderLine({ selection, quantity: 1 },undefined,undefined,true);
+export function customerConfigurationDisplay(selection: PurchaseSelection, owner?: string): CartDisplay {
+  const { name, image, price, color, inscription } = orderLine({ selection, quantity: 1 },undefined,owner,true);
   return { name, image, price, color, inscription };
 }
 
@@ -362,6 +391,7 @@ export function createOrder(input: OrderInput, shopper?: string, buyerPartnerId?
         .run(id,line.sample.id,line.sample.revision);
     }
 
+    if (checkout?.mode === "live") checkProductionFiles(db, id);
     if (checkout && buyerPartnerId) rememberCheckout(db, buyerPartnerId, checkout);
     return { order: getOrder(id, shopperId, buyerPartnerId), shopper: shopperId };
   });
@@ -391,7 +421,9 @@ export function payOrder(id: string, shopper?: string, buyerPartnerId?: string, 
       GROUP BY order_id, partner_id HAVING SUM(commission) > 0
     `).run(id);
     updateFulfillment(db,id,"confirmed",{actor:"payment"});
-    prepareUnits(db,id);
+    if (db.prepare("DELETE FROM checkout_holds WHERE order_id=? AND action='capture'").run(id).changes) {
+      db.prepare("UPDATE checkout_payments SET status='paid',detail=NULL,checked_at=? WHERE order_id=?").run(Date.now(), id);
+    } else prepareUnits(db,id);
     return serializeOrder({ ...row, status: "paid" }, lines);
   });
 }

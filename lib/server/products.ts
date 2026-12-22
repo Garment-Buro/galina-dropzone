@@ -2,6 +2,7 @@ import { availableStock,sizeStock } from "./batches";
 import { textFields } from "./design-render";
 import { getCatalogProduct, getModel } from "@/lib/catalog";
 import { sizes, type GarmentColor, type Lettering, type Product, type Size } from "@/lib/contracts";
+import { guideForModel } from "./fit-guide";
 import { constructorProduct } from "@/lib/gb-constructor/catalog";
 import { constructorPreview } from "@/lib/gb-constructor/snapshot";
 import { currentConstructorDesign } from "@/lib/server/partner-constructor";
@@ -42,7 +43,7 @@ export function itemLettering(item: ItemRow): Lettering[] | undefined {
 
 export function getPublicProduct(slug: string): Product | null {
   const catalogProduct = getCatalogProduct(slug);
-  if (catalogProduct) return catalogProduct;
+  if (catalogProduct) return { ...catalogProduct, fitGuide: guideForModel(catalogProduct.modelId) };
 
   const item = findPublishedItem(slug);
   return item ? partnerProduct(item) : null;
@@ -63,6 +64,9 @@ export function partnerProduct(item: ItemRow): Product | null {
     const draft = designDocument(design.id);
     const coverSide = designCoverSide(draft);
     const settings = publicationSettings(item.id, design.price);
+    const photos = item.status === "published" ? database().prepare(
+      "SELECT id,side FROM card_photos WHERE revision=? AND selected=1 AND image IS NOT NULL"
+    ).all(design.id) : [];
     const stockBySize:Partial<Record<Size,number>> = {};
     const availableSizes = sizes.filter(size => {
       const opening = sizeStock(design.product_id, size, design.color);
@@ -73,13 +77,14 @@ export function partnerProduct(item: ItemRow): Product | null {
     const defaultSize=design.size;
     const fit=draft.customization.fit;
     const defaultFit=fit?.selectedSize===defaultSize ? {
-      sleeveMode:fit.sleeveMode,lengthCm:fit.lengthCm,widthCm:fit.widthCm,
+      sleeveMode:fit.sleeveMode,lengthCm:fit.lengthCm,widthCm:fit.widthCm,garmentLengthCm:fit.garmentLengthCm,
     } : undefined;
     return {
       slug: item.slug, source: "partner", name: item.name, description: settings?.description || product?.title || item.name,
-      modelId: item.model_id, image: constructorPreview(design.id,coverSide), coverSide, price: settings?.price ?? design.price,
+      modelId: item.model_id, fitGuide: guideForModel(item.model_id), image: constructorPreview(design.id,coverSide), coverSide, price: settings?.price ?? design.price,
       sizes: availableSizes, stockBySize, defaultSize, defaultFit, color: design.color, inscription: "",
       constructorDesignId: design.id,
+      ...(photos.length && { cardPhotos: Object.fromEntries(photos.map(row => [row.side, "/api/design/photo/" + row.id])) }),
       textFields: textFields(draft),
     };
   }
@@ -93,7 +98,7 @@ export function partnerProduct(item: ItemRow): Product | null {
     description: model.description,
     image: model.image,
     price: model.price,
-    modelId: model.id,
+    modelId: model.id, fitGuide: guideForModel(model.id),
     sizes: model.sizes,
     defaultSize: item.size,
     color: item.color,

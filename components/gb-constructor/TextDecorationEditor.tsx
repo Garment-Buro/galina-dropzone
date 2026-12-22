@@ -20,6 +20,9 @@ export function TextDecorationEditor({ initialValue, onClose, onSave }: Props) {
     useLayoutEffect(() => {
         const dialog = dialogRef.current!;
         dialog.showModal();
+        const field = dialog.querySelector<HTMLInputElement | HTMLTextAreaElement>('input[type=text], textarea');
+        field?.focus({ preventScroll: true });
+        field?.select();
         return () => dialog.close();
     }, []);
 
@@ -45,7 +48,7 @@ export function TextDecorationEditor({ initialValue, onClose, onSave }: Props) {
                 </header>
                 {value.editable ? (
                     <>
-                        <p className={styles.note}>Покупатель заменит пример своей надписью в одну строку. Шрифт, цвет и положение задаёте вы.</p>
+                        <p className={styles.note}>Покупатель сможет ввести свою надпись в одну строку, выбрать шрифт и цвет. Размер поля и его положение задаёте вы.</p>
                         <div className={styles.fields}>
                             <label>Пример надписи<input autoFocus type="text" maxLength={48} value={value.content}
                                 onChange={event => setValue({ ...value, content: event.target.value })} required /></label>
@@ -54,14 +57,6 @@ export function TextDecorationEditor({ initialValue, onClose, onSave }: Props) {
                         </div>
                     </>
                 ) : <label>Текст<textarea autoFocus maxLength={200} rows={3} value={value.content} onChange={(event) => setValue({ ...value, content: event.target.value })} placeholder="Ваша надпись" required /></label>}
-                <div className={styles.controls}>
-                    <label>Цвет<input type="color" value={value.color} onInput={(event) => setValue({ ...value, color: event.currentTarget.value })} onChange={(event) => setValue({ ...value, color: event.target.value })} /></label>
-                    <div className={styles.swatches} aria-label="Цвет надписи">
-                        {[['#ff792e', 'Оранжевый'], ['#181818', 'Чёрный'], ['#ffffff', 'Белый'], ['#b62929', 'Красный'], ['#033d64', 'Синий']].map(([color, name]) => (
-                            <button key={color} type="button" aria-label={name} aria-pressed={value.color === color} onClick={() => setValue({ ...value, color })} style={{ background: color }} />
-                        ))}
-                    </div>
-                </div>
                 <p className={styles.note}>{value.editable ? 'До 48 знаков. ' : 'До 6 строк. '}Выделите надпись на вещи, чтобы изменить её размер или повернуть двумя пальцами.</p>
                 {error && <p role="alert">{error}</p>}
                 <button className={styles.save} type="submit" disabled={busy || !value.content.trim()}>{busy ? 'Сохраняем…' : 'Сохранить'}</button>

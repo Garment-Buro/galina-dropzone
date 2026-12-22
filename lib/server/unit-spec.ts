@@ -1,3 +1,4 @@
+import { productionReferences } from "./production/assortment";
 import { database } from "./db";
 import { RequestError } from "./errors";
 import { layoutForFit } from "./design-layout";
@@ -5,7 +6,7 @@ import type { DatabaseSync } from "node:sqlite";
 import type { GarmentColor, Lettering, PurchaseFit, Size } from "@/lib/contracts";
 import { DEFAULT_SIZE_DIMENSIONS } from "@/lib/gb-constructor/constants";
 import type { ConstructorDecoration, ModelView } from "@/lib/gb-constructor/types";
-import { layerDrawing, placedDrawing, type Fields } from "./design-render";
+import { layerDrawing, placedDrawing, textForLayer, type Fields } from "./design-render";
 import { designDocument } from "./products";
 
 type Line = {
@@ -36,17 +37,29 @@ function freezeLine(db:DatabaseSync,line:Line) {
       centerOffsetCm:cm((layer.x-bounds.x-bounds.width/2)/10),
       centerOffsetYCm:cm((layer.y-bounds.y-bounds.height/2)/10),
       originalId:layer.originalId,original,
-      text:layer.text && {...layer.text,content:layer.text.editable ? fields[layer.uid] ?? layer.text.content : layer.text.content},
+      text:textForLayer(layer,fields),
     };
   });
   return {version:2 as const,lineId:line.id,revision,modelId:line.model_id,name:line.name,size:line.size,color:line.color,
     material:draft?.customization.material,
     sample:Boolean(line.sample),image:line.image,fields,layers,inscription:line.inscription,
     lettering:(line.lettering ? JSON.parse(line.lettering) : []) as Lettering[],
-    heightCm:fit?.lengthCm ?? (draft?.customization.fit?.selectedSize===line.size ? draft.customization.fit.lengthCm : null),garmentLengthCm:garment?.heightCm ?? null,
+    heightCm:fit?.lengthCm ?? (draft?.customization.fit?.selectedSize===line.size ? draft.customization.fit.lengthCm : null),garmentLengthCm:fit?.garmentLengthCm ?? garment?.heightCm ?? null,
     widthCm:fit?.widthCm ?? garment?.widthCm ?? null,
     sleeveMode:line.model_id==="rhinestone-denim" ? null : fit?.sleeveMode ?? (draft?.customization.fit?.selectedSize===line.size ? draft.customization.fit.sleeveMode : undefined) ?? "standard",
     comment:draft?.customization.comment ?? ""};
+}
+
+// Fail before reserving money for a size the workshop cannot approve.
+export function checkProductionFiles(db: DatabaseSync, orderId: string) {
+  const lines = db.prepare("SELECT * FROM order_items WHERE order_id=?").all(orderId) as unknown as Line[];
+  for (const line of lines) {
+    const frozen = db.prepare("SELECT specification FROM order_artwork WHERE line_id=?").get(line.id);
+    const job: Job = frozen ? JSON.parse(String(frozen.specification)) : freezeLine(db, line);
+    const refs = productionReferences(job.modelId, job.size, job);
+    if (!refs.cards.length || refs.patternWarning || refs.files.length !== 1)
+      throw new RequestError(`«${line.name}», размер ${line.size}, пока недоступен для пошива с выбранными мерками. Деньги не заблокированы.`, 409);
+  }
 }
 
 export function prepareUnits(db:DatabaseSync,orderId:string) {

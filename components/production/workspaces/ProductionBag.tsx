@@ -53,7 +53,7 @@ export function ProductionBag({
         requestedUnit ??
             (project.units.length === 1 ? project.units[0]?.id : null),
     );
-    const blocked = orderBlocked(project);
+    const blocked = orderBlocked(project, station);
     const wide =
         station === 'tech' || station === 'dtf' || station === 'packing';
     const localStations = canAct(employee.stations, station) ? [station] : [];
@@ -67,6 +67,10 @@ export function ProductionBag({
                         Заказ №{project.order_id} ·{' '}
                         {thingsCount(project.units_count)}
                     </p>
+                    {project.payment_status === 'held' && <p>Сумма зарезервирована до согласования заказа.</p>}
+                    {project.payment_status === 'capturing' && <p>Ждём подтверждения списания от ЮKassa.</p>}
+                    {project.payment_status === 'releasing' && <p>ЮKassa снимает резерв суммы.</p>}
+                    {project.payment_status === 'attention' && <p>Нужна сверка платежа в админке.</p>}
                     <div className={styles.meta}>
                         <span>
                             Статус

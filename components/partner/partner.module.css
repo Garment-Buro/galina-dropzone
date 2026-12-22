@@ -342,7 +342,7 @@
 
 @media (min-width: 800px) {
   :global([data-slot="drawer-backdrop"]):has(+ :global([data-slot="drawer-viewport"]) .centeredSheet) {
-    background: #17171766;
+    --drawer-shade: #17171766;
     backdrop-filter: none;
   }
 

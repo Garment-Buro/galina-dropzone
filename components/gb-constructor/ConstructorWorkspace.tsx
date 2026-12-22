@@ -1,17 +1,18 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState } from "react";
+import { type CSSProperties, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { CustomerSignIn } from "@/components/customer/sign-in";
 import { ConstructorExitPopup } from "@/components/gb-constructor/ConstructorFlowPopup";
 import { Grid3x3, Pencil } from "lucide-react";
-import { BaseCards, BasePicker, EmptyStage, type BaseDialog } from "./BaseOptions";
+import { BaseOptions, EmptyStage } from "./BaseOptions";
+import { ModelPickerPanel } from "./ModelPicker";
 import { PublicationPanel } from "./PublicationPanel";
 import { ConstructorHeader } from "./ConstructorHeader";
 import { formatMoney } from "@/lib/utils";
-import { ConstructorInstructionOverlay, constructorSteps } from "./ConstructorInstructionOverlay";
+import { ConstructorInstructionOverlay, constructorSteps, storefrontSteps } from "./ConstructorInstructionOverlay";
 import { KonvaCanvas } from "@/components/gb-constructor/KonvaCanvas";
-import { DecorationOptionCard, TextOptionCards, UploadDecorationCard } from "@/components/gb-constructor/DecorationOptionCard";
+import { DecorationOptionCard, FontCards, TextActions, TextColorCard, UploadDecorationCard } from "@/components/gb-constructor/DecorationOptionCard";
 import { RotateModelIcon } from "@/components/gb-constructor/RotateModelIcon";
 import { SizeFitModal } from "@/components/gb-constructor/SizeFitModal";
 import { TextDecorationEditor } from "@/components/gb-constructor/TextDecorationEditor";
@@ -44,7 +45,7 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
         placedItems,
         hardwareMap,
         selectedItemUid,
-        setSelectedItemUid,
+        selectHardware,
         handleUpdateItem,
         handleRemoveHardware,
         handleCanvasInteraction,
@@ -58,8 +59,7 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
         panelRef,
         handlePanelSwipePointerDown,
         panelHeight,
-        handlePanelHandlePointerDown,
-        setAreDecorationCaptionsVisible,
+        handlePanelClickCapture,
         setIsCustomizationDetailsOpen,
         selectedCategory,
         setSelectedCategory,
@@ -67,7 +67,7 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
         handleUploadDecoration,
         decorationViewportHeight,
         decorationsScrollerRef,
-        revealDecorationCaptionsFromScroll,
+        captionEvents,
         canUploadCustomDecoration,
         areDecorationCaptionsVisible,
         currentVariants,
@@ -83,31 +83,15 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
         handleSaveDraft,
         item, saving, guest, saveNotice, saved, publication,
     } = controller;
-    const [picker, setPicker] = useState<BaseDialog>();
+    const { rail, choosingBase, openBasePicker } = controller;
+    const choosingModel = rail === "model";
     const [measure, setMeasure] = useState(false);
     const [tourIndex, setTourIndex] = useState(0);
     const categories = useRef<HTMLDivElement>(null);
-    const tourTarget = isInstructionMounted ? (product ? constructorSteps[tourIndex].target : "base") : null;
-    const overlay = picker ? "picker" : isExitPopupOpen ? "exit" : isSizeModalOpen ? "size" : controller.editingText ? "text"
+    const steps = controller.toHome ? storefrontSteps : constructorSteps;
+    const tourTarget = isInstructionMounted ? (product ? steps[tourIndex].target : "base") : null;
+    const overlay = isExitPopupOpen ? "exit" : isSizeModalOpen ? "size" : controller.editingText ? "text"
         : controller.signInOpen ? "login" : isInstructionMounted ? "guide" : undefined;
-    const themeColor = useRef<HTMLMetaElement>(null);
-    useLayoutEffect(() => {
-        // Keep one theme throughout the editor. Removing it between dialogs
-        // lets the browser fall back to the texture behind the white header.
-        const theme = document.createElement("meta");
-        theme.name = "theme-color";
-        themeColor.current = theme;
-        document.head.append(theme);
-        return () => {
-            theme.remove();
-            themeColor.current = null;
-        };
-    }, []);
-    useLayoutEffect(() => {
-        const dim = overlay ? parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--top-dim")) || 0 : 0;
-        const channel = Math.round(255 * (1 - dim / 100));
-        themeColor.current!.content = `rgb(${channel}, ${channel}, ${channel})`;
-    }, [overlay]);
     useLayoutEffect(() => {
         if (overlay) return;
         // Focusing a dialog field can scroll the document into the extra
@@ -122,21 +106,39 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
         viewport?.addEventListener("resize", restore);
         return () => viewport?.removeEventListener("resize", restore);
     }, [overlay]);
-    const showFonts = tourTarget ? ["fonts", "customer"].includes(tourTarget) : controller.rail === "text";
-    const showBase = tourTarget ? tourTarget === "base" : controller.rail === "base";
-    const details = measure ? placedItemDetails.find(({ item }) => item.uid === selectedItemUid) : undefined;
-    const dimensions = details && `${formatCm(details.widthCm)} × ${formatCm(details.heightCm)}`;
-    const notice = controller.uploadingPhotos ? "Загружаем фото…" : saving ? "Сохраняем черновик…" : saveNotice ?? (saved
-        ? dimensions ? `Сохранено · ${dimensions}` : "Черновик сохранён."
-        : dimensions ?? (product && !controller.selectionAvailable ? "Выберите доступную основу, ткань и размер."
-            : measure ? "Сетка в сантиметрах от центра" : item ? "Есть несохранённые изменения." : null));
-    const fontCards = <TextOptionCards
-        variant={isPanelExpanded ? "grid" : "rail"}
-        captionsVisible={areDecorationCaptionsVisible}
-        onAdd={controller.insertText}
-    />;
     useLayoutEffect(() => {
-        if (tourTarget && categories.current) categories.current.scrollLeft = 0;
+        if (!choosingBase || overlay) return;
+        function onKey(event: KeyboardEvent) {
+            if (event.key === "Escape" && !event.defaultPrevented) setIsPanelExpanded(false);
+        }
+        window.addEventListener("keydown", onKey);
+        return () => window.removeEventListener("keydown", onKey);
+    }, [choosingBase, overlay, setIsPanelExpanded]);
+    const showFonts = tourTarget ? ["fonts", "customer"].includes(tourTarget) : controller.rail === "text";
+    const showBase = tourTarget ? tourTarget === "base" : rail === "base" || choosingBase;
+    const gridVisible = measure && !publication && !isPanelExpanded;
+    const details = gridVisible ? placedItemDetails.find(({ item }) => item.uid === selectedItemUid) : undefined;
+    const notice = controller.uploadingPhotos ? "Загружаем фото…" : saving ? "Сохраняем черновик…" : saveNotice ?? (saved
+        ? "Черновик сохранён."
+        : product && !controller.selectionAvailable ? "Выберите доступную основу, ткань и размер."
+        : item ? "Есть несохранённые изменения." : null);
+    const activeText = showFonts && !tourTarget ? controller.selectedText : undefined;
+    const showDecorations = !showBase && !showFonts;
+    const showVariants = showBase && (rail === "material" || rail === "color");
+    const expandableCards = showDecorations || showVariants;
+    const expandedDecorations = isPanelExpanded && expandableCards;
+    const captionsVisible = isPanelExpanded || areDecorationCaptionsVisible;
+    const pinnedAction = activeText ? (
+        <TextColorCard color={activeText.color} captionsVisible={captionsVisible}
+            onChange={color => controller.styleText({ color })} />
+    ) : showDecorations && canUploadCustomDecoration ? (
+        <div className={styles.uploadSlot} inert={expandedDecorations} aria-hidden={expandedDecorations}>
+            <UploadDecorationCard
+                captionsVisible={captionsVisible} onUpload={() => uploadInputRef.current?.click()} />
+        </div>
+    ) : null;
+    useLayoutEffect(() => {
+        if ((tourTarget || showFonts) && categories.current) categories.current.scrollLeft = 0;
         if (decorationsScrollerRef.current) decorationsScrollerRef.current.scrollLeft = 0;
     }, [decorationsScrollerRef, showFonts, tourTarget]);
 
@@ -152,7 +154,6 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
             data-side-panel={controller.sidePanel || undefined}
             className={styles.workspace}
         >
-            <div className={styles.topSurface} data-slot="constructor-top-surface" aria-hidden="true" />
             <div className={`${styles.screen} constructorVisibleViewport`}>
 
                 <div inert={publication}>
@@ -176,7 +177,7 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
                 />
 
                 </div>
-                <div className={styles.partnerNotice} data-grid={measure || undefined} role="status" hidden={publication && !saveNotice && !saving}>
+                <div className={styles.partnerNotice} role="status" hidden={publication && !saveNotice && !saving}>
                     {notice}
                     {saved && !saving && !saveNotice && !publication && (
                         <button type="button" onClick={controller.openSavedItem}>К карточке</button>
@@ -188,7 +189,7 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
                     onPointerDownCapture={handleMainPointerDownCapture}
                 >
                 <div className={styles.canvasLayer} inert={publication}>
-                    {!product ? <EmptyStage open={setPicker} /> : <KonvaCanvas
+                    {!product ? !choosingModel && <EmptyStage open={openBasePicker} /> : <KonvaCanvas
                         key={publication ? "preview" : "edit"}
                         selectedModel={selectedModel}
                         activeImageSrc={displayActiveImageSrc || undefined}
@@ -198,13 +199,19 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
                         placedItems={placedItems}
                         hardwareMap={hardwareMap}
                         selectedHardwareUid={publication ? null : selectedItemUid}
-                        onSelectHardware={setSelectedItemUid}
+                        onSelectHardware={selectHardware}
+                        onEditText={controller.openTextEditor}
                         onUpdateItem={handleUpdateItem}
                         onRemoveHardware={handleRemoveHardware}
                         onCanvasInteraction={handleCanvasInteraction}
-                        gridSettings={measure && !publication && !isPanelExpanded ? { pixelsPerCm: controller.pixelsPerCm, bottom: rotateBottom } : undefined}
+                        gridSettings={gridVisible ? { pixelsPerCm: controller.pixelsPerCm, bottom: rotateBottom } : undefined}
                         getHardwareScaleLimits={getHardwareScaleLimits}
                     />}
+                    {details && (
+                        <div className={styles.dimensions} role="status" aria-label="Размер выбранного элемента">
+                            {formatCm(details.widthCm)} × {formatCm(details.heightCm)}
+                        </div>
+                    )}
                     <div className={styles.tourCanvas} style={{ bottom: `calc(${rotateBottom} + 52px)` }}>
                         <div data-tour="canvas" />
                     </div>
@@ -223,7 +230,7 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
                 {product && !publication && !isPanelExpanded && <div className={styles.tools}>
                     {controller.selectedTextItem && (
                         <button type="button" onClick={() => controller.openTextEditor(controller.selectedTextItem!.uid)}
-                            aria-label="Изменить текст" title="Изменить текст" className={styles.canvasButton}>
+                            aria-label="Изменить текст" title="Изменить текст" className={`${styles.canvasButton} ${styles.editText}`}>
                             <Pencil size={17} />
                         </button>
                     )}
@@ -273,28 +280,33 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
                         </div>
                     ) : <div
                         data-tour-rail
+                        data-models={choosingModel || undefined}
+                        data-print-panel={expandableCards || undefined}
+                        data-variants={showVariants || undefined}
+                        data-expanded-decorations={expandedDecorations || undefined}
                         ref={panelRef}
-                        onPointerDownCapture={product ? handlePanelSwipePointerDown : undefined}
+                        onPointerDownCapture={handlePanelSwipePointerDown}
+                        onClickCapture={handlePanelClickCapture}
                         className={styles.panel}
-                        style={{ height: panelHeight }}
+                        style={{ "--panel-height": expandedDecorations ? "var(--decoration-panel-height)" : panelHeight + "px" } as CSSProperties}
                     >
                         <button
                             type="button"
                             data-panel-handle
-                            disabled={!product}
+                            disabled={!product && !choosingModel}
                             aria-expanded={isPanelExpanded}
-                            aria-label={isPanelExpanded ? "Свернуть панель украшений" : "Развернуть панель украшений"}
-                            onPointerDown={handlePanelHandlePointerDown}
-                            onClick={() => {
-                                setIsPanelExpanded((value) => !value);
-                                setAreDecorationCaptionsVisible(true);
-                                if (isPanelExpanded) setIsCustomizationDetailsOpen(false);
-                            }}
+                            aria-label={choosingModel ? "Свернуть панель основ"
+                                : isPanelExpanded ? "Свернуть панель украшений" : "Развернуть панель украшений"}
+                            onClick={controller.togglePanel}
                             className={styles.panelHandle}
                         >
                             <span className={styles.panelHandleBar} />
                         </button>
 
+                        {choosingModel ? (
+                            <ModelPickerPanel catalog={controller.catalog} currentId={product?.id}
+                                onSelect={controller.selectBase} close={() => setIsPanelExpanded(false)} />
+                        ) : <div className={styles.panelContent} data-panel-content data-expanded={isPanelExpanded || undefined}>
                         <div ref={categories} className={`${styles.categories} scrollbar-hide`}>
                             <div className={styles.categoryList}>
                                 <button type="button" aria-pressed={showBase} onClick={() => controller.setRail("base")}
@@ -334,72 +346,33 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
                             className={styles.fileInput}
                         />
 
-                        {showBase ? <BaseCards controller={controller} open={setPicker} /> : !isPanelExpanded ? (
+                        {showBase ? <BaseOptions controller={controller} /> : showFonts && !activeText ? (
+                            <TextActions allowCustomerField={!controller.toHome} onAdd={controller.insertText} />
+                        ) : (
                             <div
-                                data-tour={showFonts ? "fonts" : "prints"}
+                                data-tour={showDecorations ? "prints" : undefined}
                                 className={styles.decorations}
-                                style={{ maxHeight: decorationViewportHeight }}
+                                data-pinned={pinnedAction ? true : undefined}
+                                style={{ maxHeight: showFonts ? decorationViewportHeight : undefined }}
                             >
+                                {pinnedAction}
                                 <div
-                                    key={showFonts ? "text" : selectedCategory}
+                                    key={activeText ? "text" : selectedCategory}
                                     ref={decorationsScrollerRef}
                                     data-decoration-scroller
-                                    className={`${styles.decorationRow} scrollbar-hide`}
-                                    onScroll={revealDecorationCaptionsFromScroll}
-                                    onPointerMove={event => {
-                                        // Short rows can fit without scrolling. A swipe still reveals their captions.
-                                        const row = event.currentTarget;
-                                        if (event.buttons && row.scrollWidth <= row.clientWidth) revealDecorationCaptionsFromScroll();
-                                    }}
+                                    className={`${activeText ? styles.decorationRow : styles.printScroller} scrollbar-hide`}
+                                    {...captionEvents}
                                 >
-                                    {showFonts && fontCards}
-                                    {!showFonts && canUploadCustomDecoration && (
-                                        <UploadDecorationCard
-                                            variant="rail"
-                                            captionsVisible={areDecorationCaptionsVisible}
-                                            onUpload={() => uploadInputRef.current?.click()}
-                                        />
-                                    )}
-
-                                    {!showFonts && currentVariants.map((variant) => (
-                                        <DecorationOptionCard
-                                            key={variant.id}
-                                            decoration={variant}
-                                            priceLabel={getDecorationPanelPrice(variant)}
-                                            variant="rail"
-                                            captionsVisible={areDecorationCaptionsVisible}
-                                            onSelect={handleAddHardware}
-                                        />
-                                    ))}
-                                </div>
-                            </div>
-                        ) : (
-                            <div ref={decorationsScrollerRef} data-decoration-scroller className={`${styles.decorationPager} scrollbar-hide`}>
-                                <div className={styles.decorationPages}>
-                                    {(showFonts ? [[]] : decorationPages).map((page, pageIndex) => (
-                                        <div
-                                            key={pageIndex}
-                                            className={styles.decorationPage}
-                                        >
-                                            <div className={styles.decorationGrid}>
-                                                {showFonts && fontCards}
-                                                {!showFonts && pageIndex === 0 && canUploadCustomDecoration && (
-                                                    <UploadDecorationCard
-                                                        variant="grid"
-                                                        onUpload={() => uploadInputRef.current?.click()}
-                                                    />
-                                                )}
-
-                                                {page.map((variant) => (
-                                                    <DecorationOptionCard
-                                                        key={variant.id}
-                                                        decoration={variant}
-                                                        priceLabel={getDecorationPanelPrice(variant)}
-                                                        variant="grid"
-                                                        onSelect={handleAddHardware}
-                                                    />
-                                                ))}
-                                            </div>
+                                    {activeText ? (
+                                        <FontCards fontId={activeText.fontId} captionsVisible={captionsVisible}
+                                            onSelect={fontId => controller.styleText({ fontId })} />
+                                    ) : decorationPages.map((page, index) => (
+                                        <div key={index} className={styles.printPage}>
+                                            {page.map(variant => (
+                                                <DecorationOptionCard key={variant.id} decoration={variant}
+                                                    priceLabel={getDecorationPanelPrice(variant)}
+                                                    captionsVisible={captionsVisible} onSelect={handleAddHardware} />
+                                            ))}
                                         </div>
                                     ))}
                                 </div>
@@ -407,7 +380,7 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
                         )}
 
                         <div className={styles.details} aria-hidden={!isPanelExpanded} inert={!isPanelExpanded}>
-                            <div className={`${styles.detailsSheet} ${isPanelExpanded ? styles.detailsShown : styles.detailsHidden}`}>
+                            <div className={styles.detailsSheet}>
                                 <div className={`${styles.detailsScroll} scrollbar-hide ${showDetails ? styles.detailsScrollCompact : styles.detailsScrollSpaced}`}>
                                     <div className={styles.detailLine}>
                                         <span className={styles.detailName} title={selectedModel?.name}>{selectedModel?.name || "Основа"}</span>
@@ -474,16 +447,17 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
                                 </button>
                             </>}
                         </div>
+                        </div>}
                     </div>}
                 </section>
 
                 </main>
 
-                {picker && <BasePicker dialog={picker} controller={controller} close={() => setPicker(undefined)} />}
                 {isInstructionMounted && !isSizeModalOpen && !isExitPopupOpen && instructionPortalTarget && createPortal(
                     <ConstructorInstructionOverlay
+                        steps={steps}
                         empty={!product}
-                        onChooseBase={() => { setIsInstructionMounted(false); setPicker("model"); }}
+                        onChooseBase={() => { setIsInstructionMounted(false); openBasePicker("model"); }}
                         index={tourIndex}
                         onChange={setTourIndex}
                         onDismiss={() => setIsInstructionMounted(false)}
@@ -518,7 +492,7 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
                     <TextDecorationEditor
                         initialValue={controller.editingText}
                         onClose={controller.closeTextEditor}
-                        onSave={controller.saveTextDecoration}
+                        onSave={controller.saveEditedText}
                     />,
                     document.body,
                 )}

@@ -92,7 +92,7 @@ function CheckoutItem({ item, onQuantityChange, onRestore }: {
           )}
         </div>
       </div>}
-      {pending ? (
+      {pending && (
         <div className={styles.itemUndo}>
           <p className="sr-only" role="status">Удаление можно отменить в течение пяти секунд</p>
           <Button
@@ -105,7 +105,8 @@ function CheckoutItem({ item, onQuantityChange, onRestore }: {
             <Undo2 aria-hidden size={15} /> Отменить
           </Button>
         </div>
-      ) : (lettering.length > 0 || inscription || modifiedColor) && (
+      )}
+      {(lettering.length > 0 || inscription || modifiedColor) && (
         <details className={styles.itemDetails}>
           <summary>Дополнительные детали <ChevronRight className={styles.itemChevron} size={12} aria-hidden /></summary>
           <ul className={styles.itemDetailsContent}>

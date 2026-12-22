@@ -3,17 +3,18 @@
 import { CreditCard, PencilLine, Plus, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
-import { Button, type ButtonProps } from "@/components/ui/button";
+import { Button, buttonVariants, type ButtonProps } from "@/components/ui/button";
 import { SettingsPanel, SettingsPopup } from "@/components/customer/settings-popup";
 import storefrontStyles from "@/components/storefront/storefront.module.css";
 import { Drawer, DrawerTrigger } from "@/components/ui/drawer";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
-import skeletonStyles from "@/components/ui/skeleton.module.css";
 import { api } from "@/lib/api";
-import { routes, type PartnerPayoutAccount, type PartnerPayoutChange, type PartnerProfile } from "@/lib/contracts";
+import { payoutAccountLimit, routes, type PartnerPayoutAccount, type PartnerPayoutChange, type PartnerProfile } from "@/lib/contracts";
 import { payoutDetailsSchema } from "@/lib/partner-account";
 import { partnerEmailHref } from "@/lib/partner-email-route";
+import { cn } from "@/lib/utils";
+import cabinetStyles from "./cabinet.module.css";
 import styles from "./partner.module.css";
 
 export function PayoutDetailsAction({ partner, from, onSaved, children, className, variant, disabled, descriptionId }: {
@@ -47,6 +48,42 @@ export function PayoutDetailsAction({ partner, from, onSaved, children, classNam
 type AccountEditor =
   | { kind: "add"; id: string }
   | { kind: "edit" | "delete"; account: PartnerPayoutAccount };
+
+const accountRow = "grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-xl bg-muted p-3 @max-[19rem]:grid-cols-[minmax(0,1fr)_auto]";
+const primaryAction = "-ms-1.5 h-auto min-h-8 whitespace-normal text-start @max-[19rem]:ms-0 @max-[19rem]:px-0";
+const primaryLabel = "Сделать основным";
+
+function PayoutSkeleton({ count, canEdit }: { count: number; canEdit: boolean }) {
+  // Both labels can wrap on narrow screens and at larger system font sizes.
+  return (
+    <>
+      <p className="sr-only" role="status">Загружаем реквизиты…</p>
+      <ul className="grid gap-2" aria-hidden="true" inert>
+        {Array.from({ length: Math.min(count, 16) }, (_, index) => (
+          <li key={index} className={accountRow}>
+            <Skeleton className="size-10 @max-[19rem]:hidden!" />
+            <div className="min-w-0">
+              <strong className="relative block tabular-nums">
+                <span className="invisible">Счёт •• 0000</span>
+                <Skeleton className="absolute top-1/2 h-3.5 w-26 max-w-full -translate-y-1/2" />
+              </strong>
+              {index === 0 ? (
+                <div className={cn(styles.muted, "grid h-[1lh] items-center")}><Skeleton className="h-3 w-16" /></div>
+              ) : canEdit && (
+                <span className={cn(buttonVariants({ variant: "link", className: primaryAction }))}>
+                  <span className="invisible">{primaryLabel}</span>
+                  <Skeleton className="absolute inset-x-3 h-3" />
+                </span>
+              )}
+            </div>
+            {canEdit && <div className="flex w-20 justify-around sm:w-18"><Skeleton className="size-5" /><Skeleton className="size-5" /></div>}
+          </li>
+        ))}
+      </ul>
+      <Skeleton className={storefrontStyles.aboutAuthSubmit} />
+    </>
+  );
+}
 
 function PayoutAccounts({ partner, from, heading, saving, onSaved }: {
   partner: PartnerProfile;
@@ -142,22 +179,22 @@ function PayoutAccounts({ partner, from, heading, saving, onSaved }: {
   return (
     <SettingsPanel title={title} heading={heading} description={
       deleting ? <>Счёт •• {editor.account.last4}.{replacement && ` Основным станет счёт •• ${replacement.last4}.`}</>
-        : editor?.kind === "edit" ? `Замена счёта •• ${editor.account.last4}. Используй вымышленные реквизиты.`
-        : editor ? "Используй вымышленные реквизиты." : undefined
+        : editor?.kind === "edit" ? `Замена счёта •• ${editor.account.last4}.`
+        : editor ? "Укажи счёт на своё имя." : undefined
     }>
       <div className={storefrontStyles.aboutAuthForm}>
         {editor ? (
           <form className="grid gap-3" onSubmit={submit}>
             {!deleting && <fieldset className="grid gap-3" disabled={pending}>
               <label className="grid gap-1">
-                Тестовый БИК банка
+                БИК банка
                 <Input nativeInput size="lg" name="bankBik" inputMode="numeric" autoComplete="off"
                   placeholder="9 цифр" maxLength={14} required />
               </label>
               <label className="grid gap-1">
-                Номер тестового счёта
+                Номер счёта
                 <Input nativeInput size="lg" name="accountNumber" inputMode="numeric" autoComplete="off"
-                  placeholder="20 цифр" maxLength={28} required />
+                  placeholder="20 цифр, не номер карты" maxLength={28} required />
               </label>
             </fieldset>}
             {error && <p className={styles.error} role="alert">{error}</p>}
@@ -172,14 +209,14 @@ function PayoutAccounts({ partner, from, heading, saving, onSaved }: {
             {accounts && accounts.length > 0 && (
               <ul className="grid gap-2">
                 {accounts.map((account) => (
-                  <li key={account.id} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-xl bg-muted p-3">
-                    <span className="grid size-10 place-items-center rounded-lg bg-popover"><CreditCard aria-hidden="true" className="size-5" /></span>
+                  <li key={account.id} className={accountRow}>
+                    <span className="grid size-10 place-items-center rounded-lg bg-popover @max-[19rem]:hidden"><CreditCard aria-hidden="true" className="size-5" /></span>
                     <div className="min-w-0">
-                      <strong>Счёт •• {account.last4}</strong>
+                      <strong className="block tabular-nums">Счёт •• {account.last4}</strong>
                       {account.primary ? <p className={styles.muted}>Основной</p> : canEdit && (
-                        <Button type="button" variant="link" className="-ms-1.5 h-auto min-h-8 whitespace-normal text-start" disabled={pending}
+                        <Button type="button" variant="link" className={primaryAction} disabled={pending}
                           onClick={() => void save({ action: "primary", id: account.id })}>
-                          Сделать основным
+                          {primaryLabel}
                         </Button>
                       )}
                     </div>
@@ -200,18 +237,18 @@ function PayoutAccounts({ partner, from, heading, saving, onSaved }: {
             {!accounts && (error ? (
               <Button variant="outline" onClick={() => { setError(""); setAttempt((value) => value + 1); }}>Повторить</Button>
             ) : (
-              <>
-                <p className="sr-only" role="status">Загружаем реквизиты…</p>
-                <div className={skeletonStyles.delayed} aria-hidden="true"><Skeleton className="h-14 w-full rounded-xl" /></div>
-              </>
+              <PayoutSkeleton count={partner.payoutAccountCount ?? 1} canEdit={canEdit} />
             ))}
             {accounts && (canEdit ? (
-              <Button type="button" className={storefrontStyles.aboutAuthSubmit} disabled={pending}
+              <Button type="button" className={storefrontStyles.aboutAuthSubmit} disabled={pending || accounts.length >= payoutAccountLimit}
                 onClick={() => showEditor({ kind: "add", id: crypto.randomUUID() })}>
-                <Plus aria-hidden="true" /> Добавить счёт
+                {accounts.length >= payoutAccountLimit
+                  ? `Лимит счетов — ${payoutAccountLimit}`
+                  : <><Plus aria-hidden="true" /> Добавить счёт</>}
               </Button>
             ) : (
-              <Button className={storefrontStyles.aboutAuthSubmit} render={<Link href={partner.verifiedEmail ? `${routes.register}?from=${from}` : partnerEmailHref("profile")} />}>
+              <Button className={cn(storefrontStyles.aboutAuthSubmit, partner.verifiedEmail && cabinetStyles.orangeAction)}
+                render={<Link href={partner.verifiedEmail ? `${routes.register}?from=${from}` : partnerEmailHref("profile")} />}>
                 <Plus aria-hidden="true" /> {partner.verifiedEmail ? "Заполнить данные партнёра" : "Подтвердить почту"}
               </Button>
             ))}

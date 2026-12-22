@@ -164,6 +164,7 @@ export function AboutEmailSignIn({ open, heading, onBack, onAuthenticated, retur
   const status = error?.cause instanceof ApiRequestError ? error.cause.status : undefined;
   const invalidCode = error?.kind === "verify" && status === 400;
   const retryVerification = error?.kind === "verify" && (status === undefined || status >= 500 || (status === 409 && passwordLoginInNewTab));
+  const suggestGmail = !codeStep && /^[^@\s]+@gmail\.ru$/i.test(email.trim());
   const step = codeStep ? "code" : "email";
   const inputId = `${fieldId}-${step}`;
   const inputDescription = [codeStep && descriptionId, error && errorId].filter(Boolean).join(" ") || undefined;
@@ -234,6 +235,16 @@ export function AboutEmailSignIn({ open, heading, onBack, onAuthenticated, retur
               </div>
             )}
           </div>
+          {suggestGmail && (
+            <div className={styles.aboutAuthActions}>
+              <p role="status">Для почты Google обычно используют @gmail.com. Проверьте адрес.</p>
+              <Button type="button" variant="link" onClick={() => {
+                setEmail(email.trim().replace(/@gmail\.ru$/i, "@gmail.com"));
+                setError(null);
+                input.current?.focus();
+              }}>Заменить на @gmail.com</Button>
+            </div>
+          )}
           {error && (
             <div className={styles.aboutAuthActions}>
               <p id={errorId} className={styles.aboutAuthError} role="alert">{error.cause.message}</p>

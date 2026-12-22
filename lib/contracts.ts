@@ -26,10 +26,24 @@ export interface Lettering {
   scale: number;
 }
 
+export type FieldStyle = Pick<import("./gb-constructor/types").TextDecoration, "fontId" | "color">;
+export type FieldStyles = Record<string, FieldStyle>;
+
+/** Centre and dimensions, in percentages of the flat photograph. */
+export type FieldBox = { x: number; y: number; width: number; height: number; rotation: number };
+export type ProductTextField = FieldStyle & {
+  id: string;
+  side: "front" | "back";
+  example: string;
+  maxLength: number;
+  box: FieldBox;
+};
+
 export interface ProductCustomization {
   color: GarmentColor;
   lettering: Lettering[];
   fields?: Record<string, string>;
+  fieldStyles?: FieldStyles;
 }
 
 export interface GarmentModel {
@@ -56,17 +70,21 @@ export interface ProductBatch {
 }
 
 export interface PurchaseFit {
+  /** Physical length. Older configurations only have lengthCm, the wearer’s height. */
+  garmentLengthCm?: number;
   sleeveMode: "standard" | "height";
   lengthCm: number;
   widthCm: number;
 }
 
 export interface Product {
+  fitGuide?: import("./gb-constructor/fit-guide").FitGuide;
   slug: string;
   source: "catalog" | "partner";
   constructorDesignId?: string;
   coverSide?: "front" | "back";
-  textFields?: { id: string; side: "front" | "back"; example: string; maxLength: number }[];
+  cardPhotos?: Partial<Record<"front" | "back", string>>;
+  textFields?: ProductTextField[];
   name: string;
   description: string;
   image: string;
@@ -86,9 +104,12 @@ export const legacyIdentities = [
   { id: "minor", name: "Алекс Смирнов", age: 16 },
 ] as const;
 export type LegacyIdentityId = (typeof legacyIdentities)[number]["id"];
-export type VerificationMethod = "bank" | "gosuslugi" | "support";
+export type VerificationMethod = "fns" | "bank" | "gosuslugi" | "support";
 export const taxStatuses = { person: "Физлицо", self: "Самозанятый", ip: "ИП" } as const;
 export type TaxStatus = keyof typeof taxStatuses;
+// Previously signed profiles can still have "person" as their stored status.
+export const registrationTaxStatuses = ["self", "ip"] as const satisfies readonly TaxStatus[];
+export type RegistrationTaxStatus = (typeof registrationTaxStatuses)[number];
 export interface PartnerProfile extends ProfileAppearance {
   identityId: string;
   name: string | null;
@@ -104,6 +125,7 @@ export interface PartnerProfile extends ProfileAppearance {
   parentConsent: boolean;
   selfEmployedVerified: boolean;
   payoutLast4: string | null;
+  payoutAccountCount?: number;
 }
 
 export interface StorefrontProfile extends ProfileAppearance {
@@ -134,6 +156,7 @@ export interface CustomerPreferences {
 export interface CustomerSettings extends CustomerPreferences {
   addresses: CustomerAddress[];
   savedPaymentMethods: PaymentMethod[];
+  paymentWidget?: boolean;
   contact?: { name: string; phone: string };
 }
 
@@ -151,6 +174,8 @@ export interface PartnerDetails extends PartnerCredentials {
   birthDate: string;
 }
 
+export const payoutAccountLimit = 3;
+
 export interface PartnerPayoutDetails {
   bankBik: string;
   accountNumber: string;
@@ -166,20 +191,32 @@ export type PartnerPayoutChange =
   | ({ action: "add" | "edit"; id: string } & PartnerPayoutDetails)
   | { action: "primary" | "delete"; id: string };
 
-export interface PartnerActivation extends Omit<PartnerDetails, "password"> {
-  password?: string;
-  verificationMethod: VerificationMethod;
-  taxStatus: TaxStatus;
-  offerConsent: boolean;
-  dataConsent: boolean;
-  parentConsent: boolean;
-  selfEmployedVerified: boolean;
-  payoutDetails?: PartnerPayoutDetails;
+export interface PartnerTaxIdentity {
+  name: string;
+  birthDate: string;
+  inn: string;
+  ogrnip?: string;
+  taxStatus: RegistrationTaxStatus;
 }
 
-export interface PartnerDetailsUpdate extends Omit<PartnerActivation, "password"> {
-  expectedOfferAcceptedAt: string;
+export interface PartnerAgreement extends PartnerTaxIdentity {
+  signingPhone: string;
+  email: string;
+  proof: string;
+  offerConsent: boolean;
+  signingConsent: boolean;
+  dataConsent: boolean;
+  payoutDetails?: PartnerPayoutDetails;
+  expectedOfferAcceptedAt?: string;
+}
+
+export interface PartnerActivation extends PartnerAgreement {
+  challengeId: string;
   signingCode: string;
+}
+
+export interface PartnerDetailsUpdate extends PartnerActivation {
+  expectedOfferAcceptedAt: string;
 }
 
 export interface Utm {
@@ -307,6 +344,7 @@ export interface OrderFulfillment {
   carrierStatus?: string;
   refunded?: number;
   refundPending?: number;
+  paymentHeld?: boolean;
   paymentReview?: boolean;
   reservationExpired?: boolean;
   stage: FulfillmentStage;
@@ -342,13 +380,13 @@ export const routes = {
   catalog: "/",
   about: "/?about=1",
   register: "/partner/register",
+  partnerRegistrationSupport: "mailto:tverfactoryhelp@gmail.com?subject=" + encodeURIComponent("Регистрация партнёра — Ателье Коллаба"),
   partnerGuestRegistration: "/partner/register?from=cabinet",
   partnerAnalyticsRegistration: "/partner/register?from=analytics",
   partnerFinanceRegistration: "/partner/register?from=finance",
   partnerDraftRegistration: "/partner/register?from=constructor",
   partner: "/partner",
   partnerItem: (id: string) => `/partner/items/${encodeURIComponent(id)}`,
-  partnerIntro: "/partner?intro=1",
   partnerLogin: "/partner?login=1",
   partnerDraftLogin: "/partner?login=1&save=draft",
   partnerSaveDraft: "/partner?save=draft",

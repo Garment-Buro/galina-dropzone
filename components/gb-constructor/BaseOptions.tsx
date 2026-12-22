@@ -1,15 +1,16 @@
 "use client";
 
-import { Check, Layers, Palette, Shirt, X } from "lucide-react";
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { ChevronLeft, Layers, Palette, Shirt } from "lucide-react";
+import { Children, type ReactNode } from "react";
 import type { ConstructorPageController } from "@/hooks/gb-constructor/useConstructorPageController";
 import { constructorSelectionStock, constructorVariant } from "@/lib/gb-constructor/selection";
-import { createDefaultFit, getProductDimensions } from "@/lib/gb-constructor/utils/constructor";
-import { ModelPickerDialog } from "./ModelPicker";
+import card from "./DecorationOptionCard.module.css";
+import { getCaptionTransition } from "./DecorationOptionCard";
+import panel from "./ConstructorWorkspace.module.css";
+import { chunkArray, createProductFit } from "@/lib/gb-constructor/utils/constructor";
 import styles from "./BaseOptions.module.css";
 
-export type BaseDialog = "model" | "material" | "color";
-type Open = (dialog: BaseDialog) => void;
+type Open = ConstructorPageController["openBasePicker"];
 
 export function EmptyStage({ open }: { open: Open }) {
     return <div className={styles.empty}>
@@ -21,49 +22,42 @@ export function EmptyStage({ open }: { open: Open }) {
     </div>;
 }
 
-export function BaseCards({ controller, open }: { controller: ConstructorPageController; open: Open }) {
+export function BaseOptions({ controller }: { controller: ConstructorPageController }) {
+    if (controller.rail === "color" || controller.rail === "material") return <BaseVariants controller={controller} />;
+    const open = controller.openBasePicker;
     const { product, selectedMaterial, selectedColor, selectedSize, catalog } = controller;
     const hex = constructorVariant(product, { size: selectedSize, color: selectedColor })?.color_hex;
     const cut = catalog.products.find(model => model.id === product?.id)?.cut;
     return <div className={styles.options} data-tour="base">
-        <button type="button" aria-haspopup="dialog" onClick={() => open("model")}>
+        <button type="button" onClick={() => open("model")}>
             <Shirt/><strong>Основа</strong><small>{cut || product?.title || "Выбрать"}</small>
         </button>
-        <button type="button" aria-haspopup="dialog" onClick={() => open("material")} disabled={!product}>
+        <button type="button" onClick={() => open("material")} disabled={!product}>
             <Layers/><strong>Материал</strong><small>{selectedMaterial?.name || "—"}</small>
         </button>
-        <button type="button" aria-haspopup="dialog" onClick={() => open("color")} disabled={!product}>
+        <button type="button" onClick={() => open("color")} disabled={!product}>
             {hex ? <span className={styles.sample} style={{ backgroundColor: hex }} /> : <Palette/>}
             <strong>Цвет</strong><small>{selectedColor || "—"}</small>
         </button>
     </div>;
 }
 
-function Option({ name, description, selected, disabled, swatch, onSelect }: {
-    name: string; description?: string; selected: boolean; disabled?: boolean; swatch?: ReactNode; onSelect: () => void;
+function Option({ name, description, selected, disabled, swatch, onSelect, caption }: {
+    caption: string;
+    name: string; description?: string; selected: boolean; disabled?: boolean; swatch: ReactNode; onSelect: () => void;
 }) {
-    return <button type="button" className={styles.option} onClick={onSelect} disabled={disabled} aria-pressed={selected}>
-        {swatch}<span>{name}{description && <small>{description}</small>}</span>
-        {selected && <Check size={18}/>}
+    return <button type="button" className={card.card} onClick={onSelect} disabled={disabled}
+        aria-pressed={selected} title={description ? name + " · " + description : name}>
+        <span className={`${card.preview} ${styles.preview}`}>{swatch}</span>
+        <span className={`${card.name} ${styles.name} ${caption}`}>{name}</span>
+        {description && <small className={`${card.price} ${styles.description} ${caption}`}>{description}</small>}
     </button>;
 }
 
-export function BasePicker({ dialog, controller, close }: {
-    dialog: BaseDialog; controller: ConstructorPageController; close: () => void;
-}) {
-    const { product, selectedColor, selectedSize, selectedMaterial, materials, catalog } = controller;
-    const [color, setColor] = useState(selectedColor);
-    const [material, setMaterial] = useState(selectedMaterial?.id);
-    const ref = useRef<HTMLDialogElement>(null);
-    useLayoutEffect(() => {
-        const node = ref.current;
-        if (!node) return;
-        node.showModal();
-        return () => node.close();
-    }, []);
-    if (dialog === "model") return <ModelPickerDialog catalog={catalog} currentId={product?.id} close={close}
-        onSelect={id => { controller.selectBase(id); close(); }} />;
-    const chooseColor = dialog === "color";
+function BaseVariants({ controller }: { controller: ConstructorPageController }) {
+    const { product, selectedColor, selectedSize, selectedMaterial, materials, isPanelExpanded } = controller;
+    const chooseColor = controller.rail === "color";
+    const caption = getCaptionTransition(isPanelExpanded || controller.areDecorationCaptionsVisible);
     const variants = product?.variants ?? [];
     const colors = [...new Set(variants.map(variant => variant.color ?? ""))].map(color => {
         // A colour may only be stocked in other sizes. Make the change explicit before applying it.
@@ -72,32 +66,35 @@ export function BasePicker({ dialog, controller, close }: {
         const size = inSize ? selectedSize : available?.size;
         return { color, size, hex: (available ?? variants.find(variant => variant.color === color))?.color_hex };
     });
-    const targetSize = colors.find(option => option.color === color)?.size;
-    const valid = chooseColor ? Boolean(targetSize) : material !== undefined;
-    function apply() {
-        if (chooseColor && targetSize) {
-            const fit = targetSize === selectedSize && controller.selectedFit
-                ? controller.selectedFit : createDefaultFit(targetSize, getProductDimensions(product, targetSize, color));
-            controller.handleSaveFit(fit, color);
-        } else if (material !== undefined) controller.selectMaterial(material);
-        close();
+    function choose(color: string, size?: string | null) {
+        if (!size) return;
+        const fit = size === selectedSize && controller.selectedFit
+            ? controller.selectedFit : createProductFit(product, size, color);
+        controller.handleSaveFit(fit, color);
     }
-    return <dialog ref={ref} aria-labelledby="base-picker-title" className={styles.dialog} onCancel={close}>
-        <div className={styles.heading}>
-            <h2 id="base-picker-title">{chooseColor ? "Выбор цвета" : "Выбор материала"}</h2>
-            <button type="button" aria-label="Закрыть" onClick={close}><X size={20}/></button>
+    const options = chooseColor ? colors.map(option => (
+                <Option key={option.color} name={option.color} caption={caption} selected={selectedColor === option.color}
+                    description={!option.size ? "Нет в наличии" : option.size !== selectedSize ? `Размер → ${option.size}` : undefined}
+                    disabled={!option.size}
+                    swatch={<span className={styles.sample} style={{ backgroundColor: option.hex ?? undefined }}/>}
+                    onSelect={() => choose(option.color, option.size)} />
+            )) : materials.length ? materials.map(option => (
+                <Option key={option.id} name={option.name} description={option.description} caption={caption}
+                    selected={option.id === selectedMaterial?.id} swatch={<Layers size={24} strokeWidth={1.4}/>}
+                    onSelect={() => controller.selectMaterial(option.id)} />
+            )) : <p>Для этой основы нет доступных материалов.</p>;
+    return <div className={panel.decorations} role="group" data-pinned
+        aria-label={chooseColor ? "Выбор цвета" : "Выбор материала"}>
+        <button type="button" className={card.card} aria-label="К параметрам заготовки"
+            onClick={() => controller.setIsPanelExpanded(false)}>
+            <span className={`${card.preview} ${styles.preview} ${styles.back}`}><ChevronLeft size={18}/></span>
+            <span className={`${card.name} ${caption}`}>Назад</span>
+        </button>
+        <div className={`${panel.printScroller} scrollbar-hide`} data-decoration-scroller
+            {...controller.captionEvents} onClickCapture={() => controller.setAreDecorationCaptionsVisible(true)}>
+            {chunkArray(Children.toArray(options), 4).map((page, index) => (
+                <div className={panel.printPage} key={index}>{page}</div>
+            ))}
         </div>
-        <p>{product?.title} · {chooseColor ? selectedSize : selectedColor}</p>
-        {chooseColor ? colors.map(option => {
-            return <Option key={option.color} name={option.color} selected={color === option.color}
-                description={!option.size ? "Нет в наличии" : option.size !== selectedSize ? `Размер изменится на ${option.size}` : undefined}
-                disabled={!option.size}
-                swatch={<span className={styles.sample} style={{ backgroundColor: option.hex ?? undefined }}/>}
-                onSelect={() => setColor(option.color)} />;
-        }) : materials.length ? materials.map(option => (
-            <Option key={option.id} name={option.name} description={option.description}
-                selected={option.id === material} onSelect={() => setMaterial(option.id)} />
-        )) : <p>Для этой основы нет доступных материалов.</p>}
-        <button type="button" className={styles.apply} disabled={!valid} onClick={apply}>Применить</button>
-    </dialog>;
+    </div>;
 }

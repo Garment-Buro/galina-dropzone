@@ -1,11 +1,13 @@
 "use client";
 
+import { TextColor } from "@/components/gb-constructor/TextColor";
+
 import { Check, Copy, Trash2 } from "lucide-react";
 import { useRef, type PointerEvent, type RefObject } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { inscriptionLimit, type Lettering } from "@/lib/contracts";
-import { letteringFontOptions, letteringInkOptions } from "@/lib/lettering-options";
+import { letteringFontOptions } from "@/lib/lettering-options";
 import inputStyles from "./lettering-input.module.css";
 import styles from "./product-detail.module.css";
 
@@ -167,15 +169,7 @@ export function LetteringEditor({ layer, input, onChange, onDone }: {
       <fieldset>
         <legend>Цвет надписи</legend>
         <div className={styles.inkPalette}>
-          {letteringInkOptions.map(({ value, label }) => (
-            <label key={value} className={styles.swatchOption}>
-              <input className="sr-only" type="radio" name="lettering-color" value={value} aria-label={label} checked={layer.color === value} onChange={() => onChange({ color: value })} />
-              <span className={styles.swatch} style={{ backgroundColor: value }} />
-            </label>
-          ))}
-          <label className={styles.customInk}>
-            <input type="color" aria-label="Свой цвет надписи" value={layer.color} onChange={(event) => onChange({ color: event.target.value })} />
-          </label>
+          <TextColor label="Свой цвет надписи" color={layer.color} onChange={color => onChange({ color })} />
         </div>
       </fieldset>
     </div>

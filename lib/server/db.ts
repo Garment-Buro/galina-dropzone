@@ -43,6 +43,12 @@ export function database() {
         password_hash TEXT NOT NULL
       ) STRICT;
 
+      CREATE TABLE IF NOT EXISTS partner_tax_details (
+        partner_id TEXT PRIMARY KEY REFERENCES partners(identity_id) ON DELETE CASCADE,
+        inn TEXT NOT NULL,
+        ogrnip TEXT
+      ) STRICT;
+
       CREATE TABLE IF NOT EXISTS partner_payout_accounts (
         id TEXT PRIMARY KEY,
         partner_id TEXT NOT NULL REFERENCES partners(identity_id),
@@ -57,6 +63,28 @@ export function database() {
         partner_id TEXT NOT NULL REFERENCES partners(identity_id),
         expires_at INTEGER NOT NULL
       ) STRICT;
+
+      CREATE TABLE IF NOT EXISTS partner_signatures (
+        challenge_id TEXT PRIMARY KEY,
+        partner_id TEXT NOT NULL REFERENCES partners(identity_id) ON DELETE CASCADE,
+        phone TEXT NOT NULL,
+        accepted_at TEXT NOT NULL
+      ) STRICT;
+      CREATE INDEX IF NOT EXISTS signatures_by_partner ON partner_signatures(partner_id, accepted_at);
+
+      CREATE TABLE IF NOT EXISTS partner_signature_records (
+        challenge_id TEXT PRIMARY KEY REFERENCES partner_signatures(challenge_id) ON DELETE CASCADE,
+        checked_at INTEGER NOT NULL,
+        tax_status TEXT NOT NULL,
+        npd INTEGER NOT NULL,
+        documents TEXT NOT NULL,
+        agreement_digest TEXT NOT NULL
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS partner_tax_attempts (
+        partner_id TEXT NOT NULL REFERENCES partners(identity_id) ON DELETE CASCADE,
+        requested_at INTEGER NOT NULL
+      ) STRICT;
+      CREATE INDEX IF NOT EXISTS tax_attempt_time ON partner_tax_attempts(requested_at);
 
       CREATE TABLE IF NOT EXISTS partner_email_codes (
         id TEXT PRIMARY KEY,
@@ -250,6 +278,9 @@ export function database() {
       const emailCodeColumns = db.prepare("PRAGMA table_info(partner_email_codes)").all();
       if (!emailCodeColumns.some(({ name }) => name === "delivery_failed")) {
         db.exec("ALTER TABLE partner_email_codes ADD COLUMN delivery_failed INTEGER NOT NULL DEFAULT 0 CHECK (delivery_failed IN (0, 1))");
+      }
+      if (!emailCodeColumns.some(({ name }) => name === "sms_key")) {
+        db.exec("ALTER TABLE partner_email_codes ADD COLUMN sms_key TEXT");
       }
       const itemColumns = db.prepare("PRAGMA table_info(partner_items)").all();
       if (!itemColumns.some(({ name }) => name === "lettering")) {

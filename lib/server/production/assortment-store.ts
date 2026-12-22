@@ -78,6 +78,33 @@ function installConstructorCategories() {
 }
 
 export function initAssortment() {
+  initDirectory();
+  if (process.env.DROPZONE_CDEK_PILOT_BOX !== "1" || (process.env.DROPZONE_CHECKOUT_MODE ?? "demo") !== "demo") return;
+  const db = database();
+  const installed = db.prepare("SELECT last_id FROM production_reference_sequence WHERE kind='cdek-pilot-box'");
+  if (installed.get()) return;
+  const installBox = () => {
+    if (installed.get()) return;
+    const box = list("boxes").find(row => row.code === "CDEK-PILOT") ?? put("boxes", {
+      id: nextId("boxes"), version: 1, code: "CDEK-PILOT", name: "СДЭК · одно изделие (пробная)",
+      inner_length_cm: "39", inner_width_cm: "29", inner_height_cm: "11", max_items: 1,
+      cdek_parcel: { length: 40, width: 30, height: 12, weight: 1000 },
+      unit_cost: "0", currency: "RUB", stock_quantity: 0, minimum_stock_quantity: 0,
+      photo_media_object_id: null, is_active: true,
+    }, 0);
+    const rules = list("packaging-rules");
+    for (const model of constructorCatalog) {
+      if (rules.some(rule => rule.garment_model_id === model.id)) continue;
+      put("packaging-rules", { id: nextId("packaging-rules"), version: 1, garment_model_id: model.id,
+        box_id: box.id, max_items: 1, priority: 99 }, 0);
+    }
+    db.prepare("INSERT INTO production_reference_sequence VALUES ('cdek-pilot-box',?)").run(box.id);
+  };
+  if (db.isTransaction) installBox();
+  else transaction(installBox);
+}
+
+function initDirectory() {
   const db = database();
   if (db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='production_reference_sequence'").get() &&
     db.prepare("SELECT 1 FROM production_reference_sequence WHERE kind='seed' AND last_id>=3").get()) return;

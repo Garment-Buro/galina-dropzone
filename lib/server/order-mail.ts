@@ -1,12 +1,11 @@
 import { randomUUID } from "node:crypto";
 import type { OrderEvent } from "@/lib/contracts";
-import { routes } from "@/lib/contracts";
-import { customerOrderEvent, customerOrderShortNumber } from "@/lib/customer-orders";
+import { orderEmail, type EmailContent } from "./email-templates";
 import { publicOrderEvent } from "./order-events";
 import { database } from "./db";
 import { createPartnerEmailTransport } from "./partner-email";
 
-type Message = { email: string; subject: string; text: string; messageId: string };
+type Message = EmailContent & { email: string; messageId: string };
 type Sender = (message: Message) => Promise<void>;
 type Claim = { event_id: number; lease: string; attempts: number };
 type Delivery = Parameters<typeof publicOrderEvent>[0] & {
@@ -62,15 +61,9 @@ function readDelivery(claim: Claim) {
 function messageFor(row: Delivery, event: OrderEvent): Message {
   const origin = new URL(process.env.DROPZONE_PUBLIC_ORIGIN ?? "");
   if (origin.protocol !== "https:" || origin.username || origin.password) throw new Error("Missing public HTTPS origin");
-  const { title, detail } = customerOrderEvent(event);
-  const number = customerOrderShortNumber(row.order_id);
-  const message = [
-    "Заказ №" + number + " · " + title, detail,
-    "Открыть заказ в кабинете\n" + origin.origin + routes.customerOrder(row.order_id),
-    "Настроить уведомления\n" + origin.origin + routes.customerProfile("notifications"),
-  ].filter(Boolean).join("\n\n");
   return {
-    email: row.verified_email, subject: title + " · №" + number, text: message,
+    ...orderEmail(origin, row.order_id, event),
+    email: row.verified_email,
     messageId: "<order." + row.order_id + "." + event.id + "@" + origin.hostname + ">",
   };
 }

@@ -353,13 +353,14 @@ test("Далее открывает настройки с реальной це�
   try { await account(db, page.context()); } finally { db.close(); }
   await page.goto("/constructor?mode=partner");
   await page.getByRole("button", { name: /^Основа/ }).click();
-  await page.getByRole("radio", { name: /Приталенное/ }).check();
-  await page.getByRole("button", { name: "Далее", exact: true }).click();
+  await page.getByText("Приталенное худи на молнии", { exact: true }).click();
+  await page.getByRole("button", { name: "Свернуть выбор основы" }).click();
   await page.getByRole("button", { name: /^Материал/ }).click();
-  await page.getByRole("button", { name: "Применить" }).click();
+  await page.getByRole("group", { name: "Выбор материала" }).getByRole("button", { pressed: true }).click();
+  await page.getByRole("button", { name: "К параметрам заготовки" }).click();
   await page.getByRole("button", { name: /^Цвет/ }).click();
-  await expect(page.getByRole("dialog", { name: "Выбор цвета" })).toContainText("Черный");
-  await page.getByRole("button", { name: "Применить" }).click();
+  await page.getByRole("group", { name: "Выбор цвета" }).getByRole("button", { name: /Черный/ }).click();
+  await page.getByRole("button", { name: "К параметрам заготовки" }).click();
   await page.getByRole("button", {name: "ДАЛЕЕ", exact: true}).click();
   const panel = page.locator("[data-publication]");
   await panel.getByRole("button", {name:/^Название/}).click();

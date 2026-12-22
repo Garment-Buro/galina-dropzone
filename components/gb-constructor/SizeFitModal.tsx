@@ -10,13 +10,14 @@ import { FitSlider } from "@/components/gb-constructor/FitSlider";
 import { CONSTRUCTOR_OVERLAY_VIEWPORT_STYLE } from "@/lib/gb-constructor/constants";
 import type { GarmentFit, SleeveMode } from "@/lib/gb-constructor/types";
 import {
-    createDefaultFit,
+    createProductFit,
     getFitRangeForSize,
     getProductDimensions,
     getProductSizeOptions,
     getProductImageList,
     versionConstructorMedia,
 } from "@/lib/gb-constructor/utils/constructor";
+import { lengthScale, restoreLength, withLength } from "@/lib/gb-constructor/fit-guide";
 import type { ConstructorProduct } from "@/lib/gb-constructor/product";
 import { constructorSelectionStock, constructorVariantImages } from '@/lib/gb-constructor/selection';
 import "swiper/css";
@@ -63,23 +64,26 @@ export function SizeFitModal({
     const draftColor = selectedColor;
     const [draftFit, setDraftFit] = useState<GarmentFit>(() => (
         selectedFit?.selectedSize === initialSize
-            ? selectedFit
-            : createDefaultFit(initialSize, getProductDimensions(product, initialSize, selectedColor))
+            ? restoreLength(selectedFit, lengthScale(initialSize, product?.fitGuide))
+            : createProductFit(product, initialSize, selectedColor)
     ));
     const selectionAvailable = constructorSelectionStock(product, { size: draftFit.selectedSize, color: draftColor }) > 0;
     const imageSrc = versionConstructorMedia(constructorVariantImages(product, { size: draftFit.selectedSize, color: draftColor })[0]) || productImageSrc
         || versionConstructorMedia(getProductImageList(product)[0])
         || "/mock/hoodie.webp";
-    const standardDimensions = getProductDimensions(product, draftFit.selectedSize, draftColor);
+    const scale = lengthScale(draftFit.selectedSize, product?.fitGuide);
+    const photo = product?.fitGuide?.photo;
+    const photoSize = photo?.size ?? (sizeOptions.some(option => option.size === "M") ? "M" : initialSize);
+    const standardDimensions = getProductDimensions(product, photoSize, draftColor);
 
     const handleSelectSize = (size: string) => {
         if (size === draftFit.selectedSize) return;
-        const nextFit = createDefaultFit(size, getProductDimensions(product, size, draftColor));
+        const nextFit = createProductFit(product, size, draftColor);
         setDraftFit({ ...nextFit, sleeveMode: draftFit.sleeveMode });
     };
 
     const handleReset = () => {
-        setDraftFit(createDefaultFit(draftFit.selectedSize, getProductDimensions(product, draftFit.selectedSize, draftColor)));
+        setDraftFit(createProductFit(product, draftFit.selectedSize, draftColor));
     };
 
     const content = (
@@ -110,7 +114,8 @@ export function SizeFitModal({
                         <span className={styles.visuallyHidden}>Фото товара</span>
                         <div className={styles.slide}>
                             <div className={styles.sizeCaption}>
-                                <p>Размер {draftFit.selectedSize || 'Единый'}</p>
+                                <p>{photo?.name ? `${photo.name} · размер` : "На фото размер"} {photoSize || "Единый"}</p>
+                                {photo?.height && <p>Рост {photo.height} см</p>}
                             </div>
                             <div className={styles.photo}>
                                 {renderPreview ? renderPreview(draftColor, imageSrc) : <Image
@@ -122,18 +127,14 @@ export function SizeFitModal({
                                     className={styles.galleryImage}
                                 />}
                             </div>
-                            {!hideSleeves && <div className={styles.dimensions}>
-                                <div className={styles.dimensionList}>
-                                    <span>Длина изделия {standardDimensions.heightCm} см</span>
-                                    <span>Ширина изделия {standardDimensions.widthCm} см</span>
-                                </div>
-                                <p className={styles.sleeves}>
-                                    Рукава<br />
-                                    {draftFit.sleeveMode === "standard"
-                                        ? `стандартные ${draftFit.selectedSize || 'Единый'}`
-                                        : `под рост ${draftFit.lengthCm} см`}
-                                </p>
-                            </div>}
+                            <div className={styles.dimensions}>
+                                <div>Длина: {photo?.length ?? standardDimensions.heightCm}</div>
+                                <div>Ширина: {photo?.width ?? standardDimensions.widthCm}</div>
+                                {!hideSleeves && <p className={styles.sleeves}>
+                                    Рукава:<br />
+                                    стандартные {photoSize || "Единый"}{photo?.height ? ` (${photo.height})` : ""}
+                                </p>}
+                            </div>
                         </div>
                     </SwiperSlide>
 
@@ -195,7 +196,7 @@ export function SizeFitModal({
                     <p className={styles.sleeveHint} aria-live="polite">
                         {draftFit.sleeveMode === "standard"
                             ? `Соответствуют размеру ${draftFit.selectedSize || 'Единый'}`
-                            : "Пожелание по рукавам для выбранного роста"}
+                            : `Соответствуют росту ${draftFit.lengthCm} см`}
                     </p>
                 </div>
 
@@ -203,17 +204,15 @@ export function SizeFitModal({
 
             <div className={styles.fitSliders}>
                 <FitSlider
-                    label="Рост, см"
-                    value={draftFit.lengthCm}
-                    range={getFitRangeForSize(draftFit.selectedSize).length}
-                    tickStep={4}
-                    onChange={(value) => setDraftFit((current) => ({ ...current, lengthCm: value }))}
+                    label="Длина"
+                    value={draftFit.garmentLengthCm ?? scale.defaultValue}
+                    range={scale}
+                    onChange={value => setDraftFit(current => withLength(current, scale, value))}
                 />
                 <FitSlider
                     label="Ширина"
                     value={draftFit.widthCm}
                     range={getFitRangeForSize(draftFit.selectedSize).width}
-                    tickStep={2}
                     onChange={(value) => setDraftFit((current) => ({ ...current, widthCm: value }))}
                 />
             </div>

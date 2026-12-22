@@ -7,15 +7,15 @@ export const documents = {
   },
   signing: {
     title: "Условия электронного подписания",
-    text: "В рабочей версии подтверждённая личность будет связана с принятием конкретной версии оферты и способом электронной подписи.",
+    text: "Для подтверждения договора введи одноразовый код из СМС на указанный номер телефона. Код связан с указанными данными и реквизитами. Не сообщай его другим людям.",
   },
   data: {
     title: "Согласие на обработку данных",
-    text: "Имя, дата рождения и email используются для создания профиля партнёра и привязки согласий к этому профилю. Email также используется для входа в кабинет.",
+    text: "ФИО, дата рождения, ИНН, ОГРНИП для ИП, номер телефона и email используются для оформления партнёрства и привязки согласий к профилю. Email используется для входа в кабинет, телефон — для отправки кода подписи.",
   },
   privacy: {
     title: "Политика конфиденциальности",
-    text: "В локальной базе пилота сохраняются имя, дата рождения, email, хеш пароля, согласия, созданные вещи, переходы по ссылкам и тестовые заказы. Если партнёр вводит тестовые банковские реквизиты, в базе остаются только последние четыре цифры номера счёта. Сеанс браузера используется для входа и привязки заказа к покупателю. Подтверждение личности, оплата и выплаты моделируются в приложении.",
+    text: "Для проверки налогового статуса передаём ИНН в ФНС. В профиле сохраняем ФИО, дату рождения, email, ИНН, ОГРНИП для ИП, результат проверки и согласия. Вместе с подтверждением договора сохраняем номер телефона для подписи. Из банковских реквизитов сохраняем только последние четыре цифры номера счёта. Сеанс браузера используется для входа и привязки заказа к покупателю.",
   },
   cookies: {
     title: "Политика использования cookie",
@@ -28,7 +28,18 @@ export const documents = {
 } as const;
 
 export type DocumentId = keyof typeof documents;
-export type ProfileDocument = { id: DocumentId; acceptedAt?: string };
+export type ProfileDocument = { id: DocumentId; createdAt: string; acceptedAt?: string };
+
+// Dates of the current demo policy revisions, independent of the partner's account.
+const policies: ProfileDocument[] = [
+  { id: "privacy", createdAt: "2026-12-18" },
+  { id: "cookies", createdAt: "2026-12-10" },
+];
+
+function signedCopy(id: DocumentId, acceptedAt: string): ProfileDocument {
+  // Signing (including re-signing) creates the partner's current copy.
+  return { id, createdAt: acceptedAt, acceptedAt };
+}
 
 export function getDocumentText(id: DocumentId, legacy = false) {
   if (legacy && id === "data") {
@@ -40,19 +51,19 @@ export function getDocumentText(id: DocumentId, legacy = false) {
 export function getProfileDocuments(partner: PartnerProfile): ProfileDocument[] {
   const accepted: ProfileDocument[] = [];
   if (partner.offerAcceptedAt) {
-    accepted.push({ id: "offer", acceptedAt: partner.offerAcceptedAt }, { id: "signing", acceptedAt: partner.offerAcceptedAt });
+    accepted.push(signedCopy("offer", partner.offerAcceptedAt), signedCopy("signing", partner.offerAcceptedAt));
   }
   if (partner.dataAcceptedAt) {
-    accepted.push({ id: "data", acceptedAt: partner.dataAcceptedAt });
-    if (partner.parentConsent) accepted.push({ id: "parentalConsent", acceptedAt: partner.dataAcceptedAt });
+    accepted.push(signedCopy("data", partner.dataAcceptedAt));
+    if (partner.parentConsent) accepted.push(signedCopy("parentalConsent", partner.dataAcceptedAt));
   }
-  return [...accepted, { id: "privacy" }, { id: "cookies" }];
+  return [...accepted, ...policies];
 }
 
 const documentDate = new Intl.DateTimeFormat("ru-RU", { dateStyle: "long", timeZone: "Europe/Minsk" });
 
-export function formatDocumentDate(acceptedAt: string) {
-  return documentDate.format(new Date(acceptedAt));
+export function formatDocumentDate(date: string) {
+  return documentDate.format(new Date(date));
 }
 
 export function partnerDocumentPdfPath(id: DocumentId) {

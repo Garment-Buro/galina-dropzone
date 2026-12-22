@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 import { z } from "zod";
-import { acceptLatePayment, checkoutOrder, paymentInfo, refreshPayment, refundPayment } from "../checkout-payment";
+import { acceptLatePayment, cancelAuthorization, checkoutOrder, paymentInfo, refreshPayment, refundPayment } from "../checkout-payment";
 import { checkoutMode, checkoutStore } from "../checkout-store";
 import { payOrder } from "../commerce";
 import { transaction } from "../db";
@@ -44,6 +44,7 @@ function snapshot(orderId: string) {
     remaining: refundable ? order.total - payment.refunded : 0,
     canCancel: !["shipped", "delivered", "cancelled"].includes(order.fulfillment.stage)
       && (!shipment || shipment.demo || shipment.status === "cancelled") && !pending.length
+      && !["capturing","releasing"].includes(payment.status)
       && !(payment.status === "attention" && !payment.providerId),
   };
 }
@@ -80,7 +81,9 @@ async function perform(orderId: string, actor: string, input: Command) {
     case "cancel":
       if (stage === "cancelled") return;
       if (!state.canCancel || input.amount !== remaining) throw new RequestError("Обновите данные заказа и проверьте отправление.", 409);
-      if (remaining > 0) {
+      if (payment.status === "held") {
+        await cancelAuthorization(orderId);
+      } else if (remaining > 0) {
         await refundPayment(orderId, input.operationId, remaining, actor);
       } else {
         transaction(db => updateFulfillment(db, orderId, "cancelled", { actor }));

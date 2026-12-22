@@ -18,6 +18,7 @@ function sizeCatalog(product: Product, colors: readonly ColorOption[], remaining
 
   return {
     schema_version: 1,
+    fitGuide: product.fitGuide,
     id: model?.id ?? 1,
     title: product.name,
     price: product.price,
@@ -42,12 +43,13 @@ function sizeCatalog(product: Product, colors: readonly ColorOption[], remaining
   };
 }
 
-export function ProductFitDialog({ open, onClose, onSave, trigger, product, colors, size, color, fit, originalColor, remaining }: {
+export function ProductFitDialog({ open, onClose, onSave, trigger, product, previewImage, colors, size, color, fit, originalColor, remaining }: {
   open: boolean;
   onClose: () => void;
   onSave: (size: Size, color: GarmentColor, fit?: PurchaseFit) => void;
   trigger: RefObject<HTMLButtonElement | null>;
   product: Product;
+  previewImage?: string;
   colors: readonly ColorOption[];
   size: Size;
   color: GarmentColor;
@@ -70,7 +72,7 @@ export function ProductFitDialog({ open, onClose, onSave, trigger, product, colo
               embedded
               hideSleeves={hideSleeves}
               product={catalog}
-              productImageSrc={product.image}
+              productImageSrc={previewImage ?? product.image}
               selectedSize={size}
               selectedColor={colorName}
               selectedFit={initialFit ?? null}
@@ -79,11 +81,11 @@ export function ProductFitDialog({ open, onClose, onSave, trigger, product, colo
                   originalColor={originalColor} className={styles.fitPhoto} />
               )}
               onClose={onClose}
-              onSave={({ selectedSize, sleeveMode, lengthCm, widthCm }, selectedColor) => {
+              onSave={({ selectedSize, sleeveMode, lengthCm, garmentLengthCm, widthCm }, selectedColor) => {
                 const garmentColor = colors.find(option => option.name === selectedColor);
                 const garmentSize = product.sizes.find(option => option === selectedSize);
                 if (garmentSize && garmentColor) {
-                  onSave(garmentSize, garmentColor.id, { sleeveMode: hideSleeves ? "standard" : sleeveMode, lengthCm, widthCm });
+                  onSave(garmentSize, garmentColor.id, { sleeveMode: hideSleeves ? "standard" : sleeveMode, lengthCm, garmentLengthCm, widthCm });
                 }
               }}
             />

@@ -1,4 +1,5 @@
 import { command } from "@/lib/server/production/commands";
+import { captureApprovedOrder } from "@/lib/server/checkout-payment";
 import { jobFile,productionFile,storeFile } from "@/lib/server/production/files";
 import { findWork } from "@/lib/server/production/projects";
 import { downloadWaybill } from "@/lib/server/shipping";
@@ -64,8 +65,19 @@ async function dispatch(request:NextRequest,path:string[]):Promise<Response> {
   if (section==="projects" && method==="GET") {
     return json(resource ? project(Number(resource),staff,station) : productionQueue(Number(params.get("cursor") || 0)));
   }
-  if (section==="projects" && part==="commands" && method==="POST")
-    return json(command(staff,station,Number(resource),request.headers.get("idempotency-key"),await request.json()));
+  if (section==="projects" && part==="commands" && method==="POST") {
+    const body=await request.json();
+    const result=command(staff,station,Number(resource),request.headers.get("idempotency-key"),body);
+    if (body.action.trim()==="approve_order") {
+      // Approval has committed. An ambiguous provider response is reconciled by the payment worker.
+      try {
+        await captureApprovedOrder(findWork(Number(resource)).order_id);
+      } catch {
+        console.warn("Production approval saved. Payment reconciliation pending.",Number(resource));
+      }
+    }
+    return json(result);
+  }
   if (section==="projects" && part==="cdek-waybill" && method==="POST" && station==="packing") {
     const file=await downloadWaybill(findWork(Number(resource)).order_id);
     return new Response(new Uint8Array(file),{headers:{"Content-Type":"application/pdf"}});

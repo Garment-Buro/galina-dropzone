@@ -1,6 +1,7 @@
 "use client";
 
 import { ArrowRight, ArrowUpRight, ChartNoAxesColumnIncreasing, Ellipsis, PenLine, Plus } from "lucide-react";
+import { ProductLink } from "@/components/storefront/product-link";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { ModelPicker, ModelPickerLink } from "@/components/gb-constructor/ModelPicker";
@@ -57,7 +58,7 @@ export function ProductActions({ item, onCreateLink, copyButton, copyFallbackFie
         <div className={styles.tileActions}>
           <Button variant="outline" render={<Link href={routes.partnerItem(item.id)} />}><PenLine aria-hidden="true" /> {published ? "Ссылки и статистика" : "Карточка и образец"}</Button>
           <Button variant="outline" render={<CabinetLink href={routes.partnerItemAnalytics(item.id)} />}><ChartNoAxesColumnIncreasing aria-hidden="true" /> Аналитика</Button>
-          {published && <Button variant="outline" render={<Link href={routes.product(item.slug)} />}>Открыть вещь <ArrowUpRight aria-hidden="true" /></Button>}
+          {published && <Button variant="outline" render={<ProductLink href={routes.product(item.slug)} />}>Открыть вещь <ArrowUpRight aria-hidden="true" /></Button>}
           {published && <Button onClick={() => onCreateLink(item)}>Создать UTM-ссылку</Button>}
         </div>
         {item.links.length > 0 && (

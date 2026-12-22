@@ -1,6 +1,7 @@
 "use client";
 
 import { ArrowRight, CaseSensitive, ExternalLink, Plus, Shirt } from "lucide-react";
+import { ProductLink } from "@/components/storefront/product-link";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
@@ -447,9 +448,9 @@ export function Constructor({ itemId, focusInscription, resumeDraft }: {
                     <Link href={routes.partner}>В кабинет</Link>
                     {item.status === "draft" && notice && <Link href={routes.partnerItem(item.id)}>К карточке</Link>}
                     {item.status === "published" && (
-                      <Link href={routes.product(item.slug)} className="inline-flex items-center gap-1.5">
+                      <ProductLink href={routes.product(item.slug)} className="inline-flex items-center gap-1.5">
                         Открыть страницу вещи <ExternalLink size={14} aria-hidden="true" />
-                      </Link>
+                      </ProductLink>
                     )}
                   </div>
                 )}

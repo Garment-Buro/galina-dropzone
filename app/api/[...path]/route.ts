@@ -13,18 +13,20 @@ import {
 } from "@/lib/server/customer";
 import { loadPartnerConstructor, partnerConstructorPreview, savePartnerConstructor } from "@/lib/server/partner-constructor";
 import { RequestError } from "@/lib/server/errors";
-import { checkoutMode, checkoutStore } from "@/lib/server/checkout-store";
+import { cdekMode, checkoutMode, checkoutStore } from "@/lib/server/checkout-store";
 import { recheckDelivery } from "@/lib/server/cdek";
 import { checkPaymentSettings } from "@/lib/server/checkout-payment";
 import { quoteOrderLines } from "@/lib/server/commerce";
-import { requestPartnerEmailCode, verifyPartnerEmailCode } from "@/lib/server/partner-email-code";
+import { taxIdentitySchema } from "@/lib/partner-account";
+import { signingScope, verifyTaxStatus } from "@/lib/server/partner-tax";
+import { requestPartnerEmailCode, requestSigningSms, verifyPartnerEmailCode, verifySigningCode } from "@/lib/server/partner-email-code";
 import { getCustomerAccount, getStorefrontProfile } from "@/lib/server/storefront-profile";
 import {
   activatePartner, createPartnerLink, getDashboard, getLegacyProfiles, getPartner, getPartnerPayoutAccounts, loginLegacyPartner, loginPartner, logoutPartner,
   connectPayout, partnerSessionCookie, requirePartner, savePartnerItem, sessionMaxAge, updatePartnerDetails, updatePartnerPayoutAccounts, updateProfileAppearance,
 } from "@/lib/server/partners";
 import {
-  activationSchema, customerAddressSchema, customerConfigurationSchema, customerPaymentChangeSchema, customerPreferencesSchema, emailCodeRequestSchema,
+  activationSchema, agreementSchema, customerAddressSchema, customerConfigurationSchema, customerPaymentChangeSchema, customerPreferencesSchema, emailCodeRequestSchema,
   emailCodeVerifySchema, itemSchema, linkSchema, loginSchema, orderSchema,
   partnerDetailsUpdateSchema, partnerPayoutChangeSchema, profileUpdateSchema, uuidSchema, visitSchema,
 } from "@/lib/server/validation";
@@ -123,12 +125,22 @@ async function handle(request: NextRequest, context: RouteContext) {
         return json({ profile: getStorefrontProfile(getPartner(token)) });
       case "GET partner/legacy":
         return json({ profiles: getLegacyProfiles() });
-      case "POST partner/activate": {
-        const partner = activatePartner(await read(request, activationSchema), token);
-        return json({ partner }, 201);
+      case "POST partner/check-tax":
+        return json(await verifyTaxStatus(requirePartner(token), await read(request, taxIdentitySchema)));
+      case "POST partner/signing-code": {
+        const input = await read(request, agreementSchema);
+        const scope = signingScope(requirePartner(token), input);
+        return json(await requestSigningSms(input.email, publicOrigin ? request.headers.get("x-real-ip") : null, scope, input.signingPhone));
       }
-      case "POST partner/details":
-        return json({ partner: updatePartnerDetails(await read(request, partnerDetailsUpdateSchema), token) });
+      case "POST partner/activate":
+      case "POST partner/details": {
+        const input = key === "POST partner/details"
+          ? await read(request, partnerDetailsUpdateSchema) : await read(request, activationSchema);
+        const scope = signingScope(requirePartner(token), input);
+        verifySigningCode(input.challengeId, input.signingCode, publicOrigin ? request.headers.get("x-real-ip") : null, scope, input.email);
+        if (input.expectedOfferAcceptedAt !== undefined) return json({ partner: updatePartnerDetails(input, token) });
+        return json({ partner: activatePartner(input, token) }, 201);
+      }
       case "POST partner/profile-appearance":
         return json({ partner: updateProfileAppearance(await read(request, profileAppearanceUpdateSchema), token) });
       case "POST partner/email-code/request": {
@@ -206,9 +218,11 @@ async function handle(request: NextRequest, context: RouteContext) {
       }
       case "POST orders": {
         const owner = requireCustomerId(token);
-        const input = await read(request, orderSchema);
+        const { expectedEmail, ...input } = await read(request, orderSchema);
+        if (expectedEmail && getPartner(token)?.email !== expectedEmail)
+          throw new RequestError("Аккаунт изменился. Проверьте данные заказа.", 401);
         if (!input.checkout) throw new RequestError("Выберите доставку и получателя.");
-        if (checkoutMode() !== "demo" && !checkoutStore().prepare("SELECT 1 FROM orders WHERE request_id=? AND buyer_partner_id=?")
+        if (cdekMode() !== "demo" && !checkoutStore().prepare("SELECT 1 FROM orders WHERE request_id=? AND buyer_partner_id=?")
           .get(input.requestId, owner)) {
           checkPaymentSettings();
           await recheckDelivery(input.checkout, quoteOrderLines(input.items, shopperId, owner));

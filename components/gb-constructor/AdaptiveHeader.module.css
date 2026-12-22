@@ -13,7 +13,8 @@
 
 
 .constructor {
-    min-height: clamp(54px, 14.6vw, 88px);
+    min-height: calc(clamp(54px, 14.6vw, 88px) + var(--safe-top));
+    padding-top: var(--safe-top);
     padding-inline: calc(15px + var(--page-left-inset)) calc(15px + var(--page-right-inset));
     border-radius: 0 0 var(--header-radius) var(--header-radius);
     background: #FFF;

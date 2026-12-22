@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { PartnerRegistration } from "@/components/partner/registration";
+import { PartnerRegistration, RegistrationPreview } from "@/components/partner/registration";
 import { routes } from "@/lib/contracts";
 import { getPayoutRegistrationIdentity } from "@/lib/partner-account";
 import { partnerEmailHref } from "@/lib/partner-email-route";
-import { getPartner, partnerSessionCookie } from "@/lib/server/partners";
+import { getPartner, partnerSessionCookie, partnerTaxDetails } from "@/lib/server/partners";
 
 export const metadata: Metadata = { title: "Данные партнёра" };
 
@@ -25,6 +25,14 @@ export default async function PartnerRegisterPage({ searchParams }: {
   const cabinetOrigin = origin === "profile" || origin === "finance";
   const payoutRequested = cabinetOrigin && payout === "1" && edit !== "1";
   const editing = cabinetOrigin && (edit === "1" || payoutRequested);
+  if (process.env.NODE_ENV === "development" && process.env.TEST === "true"
+    && from !== "constructor" && from !== "customer") {
+    const host = (await headers()).get("host") ?? "";
+    if (/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(host)) {
+      return <RegistrationPreview />;
+    }
+  }
+
   const session = getPartner((await cookies()).get(partnerSessionCookie)?.value);
 
   if (from === "constructor") redirect(session ? routes.partnerSaveDraft : partnerEmailHref("draft"));
@@ -37,7 +45,7 @@ export default async function PartnerRegisterPage({ searchParams }: {
   const setupPayout = payoutRequested ? getPayoutRegistrationIdentity(session) : undefined;
   const editProfile = !setupPayout && editing && session.profileComplete && session.offerAcceptedAt ? {
     name: session.name, birthDate: session.birthDate, taxStatus: session.taxStatus,
-    verificationMethod: session.verificationMethod, offerAcceptedAt: session.offerAcceptedAt,
+    ...partnerTaxDetails(session.identityId), offerAcceptedAt: session.offerAcceptedAt,
     payoutLast4: session.payoutLast4,
   } : undefined;
 

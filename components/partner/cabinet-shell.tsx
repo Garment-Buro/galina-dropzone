@@ -1,10 +1,10 @@
 "use client";
 
-import { ChevronLeft, UserRound } from "lucide-react";
+import { ArrowUp, ChevronLeft, UserRound } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { Button } from "@/components/ui/button";
 import { Drawer, DrawerDescription, DrawerHeader, DrawerPanel, DrawerPopup, DrawerTitle, DrawerTrigger } from "@/components/ui/drawer";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -54,11 +54,36 @@ export type CabinetTab = { section: string; label: string; href: string; icon: R
 const partnerNavigation = partnerTabs.map((tab) => ({ ...tab, icon: <CabinetIcon name={tab.section} /> }));
 
 type CabinetLinkComponent = typeof Link | typeof CabinetLink;
+type CabinetContentWidth = "orders" | "settings" | "documents";
 
-function CabinetBottomNav({ active, tabs, useCabinetHistory }: {
+function BackToTop({ heading }: { heading: RefObject<HTMLHeadingElement | null> }) {
+  const [visible, setVisible] = useState(false);
+
+  useEffect(() => {
+    const update = () => setVisible(window.scrollY > 48);
+    update();
+    window.addEventListener("scroll", update, { passive: true });
+    return () => window.removeEventListener("scroll", update);
+  }, []);
+
+  if (!visible) return null;
+
+  return (
+    <Button className={styles.backToTop} size="icon-xl" aria-label="Наверх" title="Наверх" onClick={() => {
+      const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      heading.current?.focus({ preventScroll: true });
+      window.scrollTo({ top: 0, behavior: reducedMotion ? "instant" : "smooth" });
+    }}>
+      <ArrowUp aria-hidden="true" />
+    </Button>
+  );
+}
+
+function CabinetBottomNav({ active, tabs, useCabinetHistory, children }: {
   active?: string;
   tabs: readonly CabinetTab[];
   useCabinetHistory?: boolean;
+  children?: ReactNode;
 }) {
   const router = useRouter();
   const TabLink = useCabinetHistory ? CabinetLink : Link;
@@ -71,6 +96,7 @@ function CabinetBottomNav({ active, tabs, useCabinetHistory }: {
 
   return (
     <nav aria-label="Разделы кабинета" className={styles.nav}>
+      {children}
       <ul className={styles.navItems}
         data-dragging={dragging || undefined}
         data-highlight-visible={highlightedIndex >= 0 || undefined}
@@ -111,6 +137,7 @@ export function CabinetNotifications({ unreadCount = 0, children }: { unreadCoun
       </DrawerTrigger>
       <DrawerPopup aria-modal="true" variant="responsive" backdrop="dim" desktopFrom={800} showBar
         className={cn("mx-auto sm:max-w-[28rem]", partnerStyles.centeredSheet)}
+        data-cabinet-notifications=""
         initialFocus={heading} finalFocus={bell}
       >
         <DrawerHeader className="text-center">
@@ -158,7 +185,8 @@ function CabinetHeader({ back, backLink: BackLink = Link, actions, loading }: {
   );
 }
 
-export function CabinetShell({ title, hideTitle, back, profileCurrent, section, data, externalRoute = false, preview = false, loading, children }: {
+export function CabinetShell({ title, hideTitle, back, profileCurrent, section, data, externalRoute = false, preview = false,
+  loading, contentWidth, showBackToTop, children }: {
   title: string;
   hideTitle?: boolean;
   back?: CabinetBack;
@@ -167,6 +195,8 @@ export function CabinetShell({ title, hideTitle, back, profileCurrent, section, 
   data?: PartnerDashboard;
   preview?: boolean;
   externalRoute?: boolean;
+  contentWidth?: CabinetContentWidth;
+  showBackToTop?: boolean;
   loading?: "cabinet" | "standalone";
   children: ReactNode;
 }) {
@@ -185,6 +215,7 @@ export function CabinetShell({ title, hideTitle, back, profileCurrent, section, 
 
   return (
     <CabinetFrame title={title} hideTitle={hideTitle} back={back} actions={actions} section={section}
+      contentWidth={contentWidth} showBackToTop={showBackToTop}
       tabs={showNavigation ? partnerNavigation : undefined} loading={loading} useCabinetHistory={!externalRoute}>
       {children}
     </CabinetFrame>
@@ -207,7 +238,8 @@ export function CabinetHeaderLink({ href, label, current, useCabinetHistory, chi
   );
 }
 
-export function CabinetFrame({ title, hideTitle, back, actions, section, tabs, useCabinetHistory, kind, contentWidth, loading, children }: {
+export function CabinetFrame({ title, hideTitle, back, actions, section, tabs, useCabinetHistory, kind, contentWidth,
+  showBackToTop, loading, children }: {
   title: string;
   hideTitle?: boolean;
   back?: CabinetBack;
@@ -216,11 +248,13 @@ export function CabinetFrame({ title, hideTitle, back, actions, section, tabs, u
   tabs?: readonly CabinetTab[];
   useCabinetHistory?: boolean;
   kind?: "customer";
-  contentWidth?: "orders" | "settings";
+  contentWidth?: CabinetContentWidth;
+  showBackToTop?: boolean;
   loading?: "cabinet" | "standalone";
   children: ReactNode;
 }) {
   const backLink = useCabinetHistory && back?.href !== routes.home ? CabinetLink : Link;
+  const heading = useRef<HTMLHeadingElement>(null);
 
   return (
     <div className={styles.cabinet} data-page-surface="cabinet" data-cabinet-standalone={!tabs || undefined}
@@ -230,7 +264,7 @@ export function CabinetFrame({ title, hideTitle, back, actions, section, tabs, u
         <CabinetHeader back={back} backLink={backLink} actions={actions} loading={Boolean(loading)} />
         {loading && <span className="sr-only" role="status">Загружаем данные</span>}
         <main className={styles.main} data-content-width={contentWidth} aria-busy={loading ? true : undefined}>
-          <h1 className={hideTitle ? "sr-only" : styles.pageTitle} aria-live="polite">
+          <h1 ref={heading} tabIndex={showBackToTop ? -1 : undefined} className={hideTitle ? "sr-only" : styles.pageTitle} aria-live="polite">
             {loading && !hideTitle ? (
               <span className={cn(styles.loadingTitle, skeletonStyles.delayed)}>
                 <span className={styles.loadingTitleMeasure}>{title}</span>
@@ -241,7 +275,11 @@ export function CabinetFrame({ title, hideTitle, back, actions, section, tabs, u
           {loading ? <div className={skeletonStyles.delayed}>{children}</div> : children}
         </main>
       </div>
-      {tabs && <CabinetBottomNav active={section} tabs={tabs} useCabinetHistory={useCabinetHistory} />}
+      {tabs && (
+        <CabinetBottomNav active={section} tabs={tabs} useCabinetHistory={useCabinetHistory}>
+          {showBackToTop && <BackToTop heading={heading} />}
+        </CabinetBottomNav>
+      )}
     </div>
   );
 }

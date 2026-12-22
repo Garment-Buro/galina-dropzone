@@ -2,12 +2,13 @@ import { createHash, randomBytes, randomInt, randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import { getModel, partnerLinkPath } from "@/lib/catalog";
 import {
-  legacyIdentities,
+  legacyIdentities, payoutAccountLimit,
   type LegacyIdentityId, type PartnerActivation, type PartnerCredentials, type PartnerDashboard, type PartnerDetailsUpdate,
   type PartnerItem, type PartnerItemInput, type PartnerLink, type PartnerPayoutAccount, type PartnerPayoutChange, type PartnerProfile,
   type TaxStatus, type Utm, type VerificationMethod,
 } from "@/lib/contracts";
-import { demoSigningCode, partnerAge } from "@/lib/partner-account";
+import { requireTaxProof, signedDocuments, signingScope } from "./partner-tax";
+import { partnerAge } from "@/lib/partner-account";
 import { profileAvatars, profileAvatarSchema, type ProfileAppearanceUpdate } from "@/lib/profile-appearance";
 import { database, transaction } from "@/lib/server/db";
 import { RequestError } from "@/lib/server/errors";
@@ -38,6 +39,7 @@ interface PartnerRow {
   parent_consent: number;
   self_employed_verified: number;
   payout_last4: string | null;
+  payout_account_count: number;
 }
 
 interface LinkRow extends Utm {
@@ -67,6 +69,7 @@ function serializePartner(row: PartnerRow): PartnerProfile {
     parentConsent: Boolean(row.parent_consent),
     selfEmployedVerified: Boolean(row.self_employed_verified),
     payoutLast4: row.payout_last4,
+    payoutAccountCount: row.payout_account_count,
   };
 }
 
@@ -79,7 +82,9 @@ function defaultDisplayName(identityDigest: string) {
 }
 
 const partnerSelect = `
-  SELECT p.*, c.name, c.birth_date, COALESCE(p.verified_email, c.email) AS email FROM partners p
+  SELECT p.*, c.name, c.birth_date, COALESCE(p.verified_email, c.email) AS email,
+    (SELECT COUNT(*) FROM partner_payout_accounts a WHERE a.partner_id = p.identity_id) AS payout_account_count
+  FROM partners p
   LEFT JOIN partner_credentials c ON c.partner_id = p.identity_id
 `;
 
@@ -183,9 +188,9 @@ export function signInVerifiedPartner(db: DatabaseSync, email: string, previousT
   return login(partnerByIdentity(identityId)!, previousToken);
 }
 
-function checkTaxStatus(age: number, taxStatus: TaxStatus, selfEmployedVerified: boolean) {
-  if (taxStatus === "ip" && age < 18) throw new RequestError("До 18 лет в пилоте доступны физлицо или самозанятость.");
-  if (taxStatus === "self" && !selfEmployedVerified) throw new RequestError("Подтвердите самозанятость в демо.");
+export function partnerTaxDetails(partnerId: string) {
+  return database().prepare("SELECT inn, ogrnip FROM partner_tax_details WHERE partner_id = ?")
+    .get(partnerId) as { inn: string; ogrnip: string | null } | undefined;
 }
 
 function updatePrimaryPayoutSummary(db: DatabaseSync, partnerId: string) {
@@ -204,19 +209,30 @@ function savePrimaryPayout(db: DatabaseSync, partnerId: string, last4: string) {
   updatePrimaryPayoutSummary(db, partnerId);
 }
 
-function savePartnerAgreement(db: DatabaseSync, identityId: string, input: PartnerActivation, acceptedAt: string | null = null) {
-  const age = partnerAge(input.birthDate);
-  if (!input.offerConsent || !input.dataConsent) throw new RequestError("Подтвердите оба согласия.");
-  if (age < 18 && !input.parentConsent) throw new RequestError("Требуется согласие родителя для пилота.");
-  checkTaxStatus(age, input.taxStatus, input.selfEmployedVerified);
+function savePartnerAgreement(db: DatabaseSync, partner: PartnerProfile, input: PartnerActivation, acceptedAt: string | null = null) {
+  const identityId = partner.identityId;
+  const npd = requireTaxProof(partner, input);
+  if (!input.offerConsent || !input.signingConsent || !input.dataConsent) throw new RequestError("Подтверди согласия.");
+  db.prepare(`
+    INSERT INTO partner_tax_details (partner_id, inn, ogrnip) VALUES (?, ?, ?)
+    ON CONFLICT(partner_id) DO UPDATE SET inn = excluded.inn, ogrnip = excluded.ogrnip
+  `).run(identityId, input.inn, input.ogrnip ?? null);
   db.prepare(`
     UPDATE partners SET verification_method = ?, tax_status = ?, offer_accepted_at = COALESCE(?, CURRENT_TIMESTAMP),
       data_accepted_at = COALESCE(?, CURRENT_TIMESTAMP), parent_consent = ?, self_employed_verified = ?
     WHERE identity_id = ?
   `).run(
-    input.verificationMethod, input.taxStatus, acceptedAt, acceptedAt, Number(age < 18 && input.parentConsent),
-    Number(input.taxStatus === "self" && input.selfEmployedVerified), identityId,
+    "fns", input.taxStatus, acceptedAt, acceptedAt, 0, Number(npd), identityId,
   );
+  db.prepare(`
+    INSERT INTO partner_signatures (challenge_id, partner_id, phone, accepted_at)
+    SELECT ?, identity_id, ?, offer_accepted_at FROM partners WHERE identity_id = ?
+  `).run(input.challengeId, input.signingPhone, identityId);
+  db.prepare(`
+    INSERT INTO partner_signature_records (challenge_id, checked_at, tax_status, npd, documents, agreement_digest)
+    VALUES (?, ?, ?, ?, ?, ?)
+  `).run(input.challengeId, Number(input.proof.slice(0, 13)), input.taxStatus, Number(npd), signedDocuments,
+    createHash("sha256").update(signingScope(partner, input)).digest("hex"));
   if (input.payoutDetails) savePrimaryPayout(db, identityId, input.payoutDetails.accountNumber.slice(-4));
 }
 
@@ -228,7 +244,7 @@ export function activatePartner(input: PartnerActivation, previousToken?: string
     }
     if (partner.profileComplete) return partner;
 
-    savePartnerAgreement(db, partner.identityId, input);
+    savePartnerAgreement(db, partner, input);
     db.prepare(`
       INSERT INTO partner_credentials (partner_id, email, name, birth_date, password_hash) VALUES (?, ?, ?, ?, ?)
     `).run(partner.identityId, input.email, input.name, input.birthDate, disabledPassword);
@@ -248,12 +264,11 @@ export function updatePartnerDetails(input: PartnerDetailsUpdate, token?: string
     if (partner.offerAcceptedAt !== input.expectedOfferAcceptedAt) {
       throw new RequestError("Данные уже изменились. Откройте редактирование заново из профиля.", 409);
     }
-    if (input.signingCode !== demoSigningCode) throw new RequestError("Проверьте код подписи.");
 
     // Keep distinct revisions even when two agreements are signed in the same millisecond.
     const acceptedAt = new Date(Math.max(Date.now(), Date.parse(partner.offerAcceptedAt) + 1))
       .toISOString().slice(0, -1).replace("T", " ");
-    savePartnerAgreement(db, partner.identityId, input, acceptedAt);
+    savePartnerAgreement(db, partner, input, acceptedAt);
     const { changes } = db.prepare("UPDATE partner_credentials SET name = ?, birth_date = ? WHERE partner_id = ?")
       .run(input.name, input.birthDate, partner.identityId);
     if (changes !== 1) throw new RequestError("Не удалось обновить данные этого аккаунта.", 409);
@@ -290,12 +305,17 @@ export function getPartnerPayoutAccounts(partnerId: string): PartnerPayoutAccoun
 
 export function updatePartnerPayoutAccounts(change: PartnerPayoutChange, token?: string) {
   return transaction((db) => {
-    const { identityId, verifiedEmail, profileComplete } = requirePartner(token);
+    const { identityId, verifiedEmail, profileComplete, payoutAccountCount } = requirePartner(token);
     if (!verifiedEmail) throw new RequestError("Подтверди почту, чтобы изменить реквизиты.", 403);
     if (!profileComplete) throw new RequestError(profileRequired, 403);
 
     switch (change.action) {
       case "add": {
+        // Count and insert share BEGIN IMMEDIATE. Retrying an existing ID uses the same slot.
+        if ((payoutAccountCount ?? 0) >= payoutAccountLimit &&
+            !db.prepare("SELECT 1 FROM partner_payout_accounts WHERE partner_id = ? AND id = ?").get(identityId, change.id)) {
+          throw new RequestError(`Можно сохранить до ${payoutAccountLimit} счетов для выплат. Удали один из счетов, чтобы добавить новый.`, 409);
+        }
         const { changes } = db.prepare(`
           INSERT INTO partner_payout_accounts (id, partner_id, last4, is_primary)
           VALUES (?, ?, ?, NOT EXISTS (SELECT 1 FROM partner_payout_accounts WHERE partner_id = ? AND is_primary = 1))

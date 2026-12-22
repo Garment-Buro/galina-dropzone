@@ -1,0 +1,24 @@
+.target {
+  position: absolute;
+  min-width: 32px;
+  min-height: 32px;
+  padding: 0;
+  background: transparent;
+  cursor: text;
+  border: 1px dashed rgb(255 255 255 / 54%);
+  border-radius: 4px;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 14%);
+  transition: border-color 120ms, box-shadow 120ms;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.target:is(:focus-visible, :hover, [aria-pressed="true"]) {
+  border-style: solid;
+  border-color: rgb(255 255 255 / 92%);
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 40%);
+}
+
+.target:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}

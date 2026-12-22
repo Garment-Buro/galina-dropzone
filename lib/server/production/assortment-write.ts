@@ -12,6 +12,7 @@ import { patternSlot } from "@/lib/production/patternDirectory";
 import { validPatternGeometry } from "@/lib/production/patternEditor";
 import { database } from "../db";
 import { RequestError } from "../errors";
+import { parcelSchema } from "../cdek-parcels";
 import { list, record, nextId, put, type Records, type Kind, type Revision } from "./assortment-store";
 
 const id = z.int().positive().max(2147483647);
@@ -92,6 +93,15 @@ function modelSize(modelId: number, sizeId: number) {
   return size as typeof size & { id: number; version: number; is_active: boolean };
 }
 
+function checkActivePatterns(modelId: number, sizes: Records["models"]["sizes"]) {
+  for (const pattern of list("patterns").filter(row => row.garment_model_id === modelId && row.is_active)) {
+    const size = sizes.find(row => row.id === pattern.garment_size_id);
+    if (!size?.id || !size.is_active || !validPatternGeometry(pattern, {
+      ...size, id: size.id, version: size.version ?? 1, is_active: size.is_active,
+    })) conflict("Сначала обновите связанные лекала или снимите их с публикации.");
+  }
+}
+
 function saveModel(input: unknown, key: { id: number; version: number }, staff: number) {
   const data = parse(z.object({
     ...base, category_id: id.nullable(), description: text, base_size_code: text, fit_model_name: text,
@@ -104,9 +114,24 @@ function saveModel(input: unknown, key: { id: number; version: number }, staff: 
   const current = key.version > 1 ? record("models", key.id) : null;
   if (current && isPilotModel(key.id)) {
     const source = buildModelPayload(toModelEditor(current));
+    const ranges = data.sizes.map(({ min_length_cm, max_length_cm, min_height_cm, max_height_cm }) =>
+      ({ min_length_cm, max_length_cm, min_height_cm, max_height_cm }));
+    const expected = source.sizes.map((row, i) => ({ ...row, ...ranges[i] }));
     if (!data.is_active || data.name !== source.name || data.code !== source.code || data.base_size_code !== source.base_size_code ||
-      !isDeepStrictEqual(data.sizes, source.sizes)) throw new RequestError("Параметры базовой модели витрины защищены.", 409);
-    return put("models", { ...data, ...key, sizes: current.sizes }, staff);
+      !isDeepStrictEqual(data.sizes, expected)) throw new RequestError("Параметры базовой модели витрины защищены.", 409);
+    const sizes = current.sizes.map((row, i) => {
+      if (isDeepStrictEqual(source.sizes[i], expected[i])) return row;
+      const limits = ranges[i];
+      const min = Number(limits.min_length_cm), max = Number(limits.max_length_cm);
+      const from = Number(limits.min_height_cm), to = Number(limits.max_height_cm);
+      const base = Number(row.base_length_cm);
+      if (!(Number.isInteger(min) && Number.isInteger(max) && min > 0 && min < max && min <= base && base <= max && max <= 1000 &&
+            Number.isInteger(from) && Number.isInteger(to) && from > 0 && from < to && to <= 1000))
+        throw new RequestError(`${row.code} · укажите возрастающие диапазоны длины и роста в целых сантиметрах. Базовая длина должна входить в диапазон.`, 422);
+      return { ...row, ...limits, version: (row.version ?? 1) + 1 };
+    });
+    checkActivePatterns(key.id, sizes);
+    return put("models", { ...data, ...key, sizes }, staff);
   }
   const previous = current?.sizes ?? [];
   const seen = new Set<string>();
@@ -129,10 +154,7 @@ function saveModel(input: unknown, key: { id: number; version: number }, staff: 
   if (!data.base_size_code || !seen.has(data.base_size_code.toLowerCase())) throw new RequestError("Выберите базовый размер модели.");
   // Reordering a grid must preserve existing pattern and SKU links. A rename is
   // a replacement size, so reject it if a preset or active pattern still uses it.
-  for (const pattern of list("patterns").filter(row => row.garment_model_id === key.id && row.is_active)) {
-    const size = sizes.find(row => row.id === pattern.garment_size_id);
-    if (!size || !validPatternGeometry(pattern, size)) conflict("Сначала обновите связанные лекала или снимите их с публикации.");
-  }
+  checkActivePatterns(key.id, sizes);
   for (const product of list("products").filter(row => row.garment_model_id === key.id)) {
     if (product.variants.some(v => v.garment_size_id && !sizes.some(row => row.id === v.garment_size_id)))
       conflict("Размер ещё используется в пресете.");
@@ -299,7 +321,14 @@ export function saveRecord(kind: Kind, target: number | null, input: unknown, st
       return put(kind, { ...data, ...key }, staff);
     }
     case "boxes": {
-      const data = parse(z.object({ ...inventory, inner_length_cm: dimension, inner_width_cm: dimension, inner_height_cm: dimension, max_items: id }), input);
+      const data = parse(z.object({ ...inventory, inner_length_cm: dimension, inner_width_cm: dimension, inner_height_cm: dimension,
+        max_items: id, cdek_parcel: parcelSchema.nullish() }), input);
+      if (data.cdek_parcel === undefined && target) data.cdek_parcel = record("boxes", target).cdek_parcel;
+      const parcel = data.cdek_parcel;
+      if (parcel && (parcel.length < Number(data.inner_length_cm) || parcel.width < Number(data.inner_width_cm) ||
+        parcel.height < Number(data.inner_height_cm))) {
+        throw new RequestError("Наружные размеры отправления не могут быть меньше внутренних размеров коробки.", 422);
+      }
       checkMedia(data.photo_media_object_id);
       if (list("packaging-rules").some(r => r.box_id === target && r.max_items > data.max_items))
         conflict("Вместимость меньше действующего правила упаковки.");

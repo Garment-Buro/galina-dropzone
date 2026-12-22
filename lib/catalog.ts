@@ -4,7 +4,7 @@ export const models: readonly GarmentModel[] = [
   {
     id: "atelier-collaba",
     name: "Худи Atelier Collaba",
-    description: "Выбери размер, цвет и добавь надпись на груди.",
+    description: "Худи свободного кроя с капюшоном и карманом спереди.",
     image: "/storefront/product/atelier-source.png",
     price: 16750,
     sizes,

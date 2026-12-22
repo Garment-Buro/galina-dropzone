@@ -14,6 +14,7 @@ import {
 } from "@/lib/contracts";
 import { formatPartnerAge, partnerPasswordMaxLength } from "@/lib/partner-account";
 import { saveGuestPartnerDraft } from "@/lib/guest-partner-draft";
+import { documents, getProfileDocuments } from "@/lib/partner-documents";
 import { partnerEmailHref } from "@/lib/partner-email-route";
 import { PartnerAnalytics, utmFields } from "./analytics";
 import { navigateCabinet } from "./cabinet-link";
@@ -21,11 +22,11 @@ import { GuestAnalytics, GuestFinance } from "./cabinet-preview";
 import { CabinetShell, type CabinetSection } from "./cabinet-shell";
 import { CabinetContentSkeleton } from "./cabinet-skeleton";
 import { cabinetPageTitles, readCabinetView } from "./cabinet-routing";
-import { PartnerDocumentsView } from "./documents-view";
+import { PartnerDocumentReader, PartnerDocumentsView } from "./documents-view";
 import { PartnerFinance } from "./finance-view";
 import { PartnerProducts, ProductActions } from "./products-view";
 import { PartnerProfileView, ProfileSkeleton } from "./profile-view";
-import { PartnerOfferPreview } from "./partner-offer";
+import { PartnerOffer } from "./partner-offer";
 import { AccountField, Option, PartnerSheet, PrimaryAction } from "./partner-ui";
 import styles from "./partner.module.css";
 
@@ -215,21 +216,30 @@ function PartnerProductsContent({ data, loadError, onLinkCreated }: {
   );
 }
 
-function PendingPartnerDraft({ onSaved }: { onSaved: (item: PartnerItem | null) => void }) {
+function PendingPartnerDraft({ owner, onSaved }: {
+  owner: string;
+  onSaved: (owner: string, item: PartnerItem | null) => void;
+}) {
+  const [originalOwner] = useState(owner);
   const task = useRef<ReturnType<typeof saveGuestPartnerDraft> | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
+    // A session change must neither replay the save nor display the previous partner's item.
+    if (owner !== originalOwner) {
+      onSaved(originalOwner, null);
+      return;
+    }
     let active = true;
     task.current ??= saveGuestPartnerDraft();
     void task.current.then((item) => {
-      if (active) onSaved(item);
+      if (active) onSaved(originalOwner, item);
     }).catch(() => {
       if (active) setFailed(true);
     });
     return () => { active = false; };
-  }, [attempt, onSaved]);
+  }, [attempt, onSaved, originalOwner, owner]);
 
   if (!failed) return <p className={styles.muted} role="status">Сохраняем черновик…</p>;
 
@@ -245,15 +255,26 @@ function PendingPartnerDraft({ onSaved }: { onSaved: (item: PartnerItem | null) 
   );
 }
 
-export function PartnerCabinetLoading({ standalone = false }: { standalone?: boolean }) {
+function documentsBack(reader: boolean) {
+  return reader
+    ? { href: routes.partnerDocuments, label: "Назад к списку документов" }
+    : { href: routes.partnerProfile, label: "Назад в профиль" };
+}
+
+export function PartnerCabinetLoading({ standalone = false, readingDocument = false }: {
+  standalone?: boolean;
+  readingDocument?: boolean;
+}) {
   const view = readCabinetView(usePathname());
   const title = standalone ? "Войти в кабинет" : cabinetPageTitles[view.kind];
   const section = standalone || view.kind === "profile" || view.kind === "documents" ? undefined : view.kind;
+  const back = view.kind === "documents" ? documentsBack(readingDocument) : undefined;
 
   return (
     <CabinetShell title={title} loading={standalone ? "standalone" : "cabinet"} section={section}
       hideTitle={!standalone && view.kind === "products"}
-      back={standalone ? { href: routes.partner, label: "В кабинет" } : undefined}
+      contentWidth={view.kind === "documents" ? "documents" : undefined}
+      back={standalone ? { href: routes.partner, label: "В кабинет" } : back}
     >
       {standalone ? (
         <div className={styles.loginPage}>
@@ -261,7 +282,8 @@ export function PartnerCabinetLoading({ standalone = false }: { standalone?: boo
           <Skeleton className="h-11" />
         </div>
       ) : view.kind === "profile" ? <ProfileSkeleton /> : (
-        <CabinetContentSkeleton section={view.kind} itemAnalytics={view.kind === "analytics" && Boolean(view.itemId)} />
+        <CabinetContentSkeleton section={view.kind} itemAnalytics={view.kind === "analytics" && Boolean(view.itemId)}
+          readingDocument={readingDocument} />
       )}
     </CabinetShell>
   );
@@ -274,25 +296,24 @@ export function PartnerDashboardView() {
   const view = readCabinetView(pathname, query);
   const login = view.kind === "products" && query.get("login") === "1";
   const pendingDraft = view.kind === "products" && query.get("save") === "draft";
-  const offerOpen = view.kind === "products" && query.get("intro") === "1";
   const privateView = view.kind === "documents" || view.kind === "profile" || (view.kind === "analytics" && Boolean(view.itemId));
   const titleKey = view.kind === "analytics" && view.itemId ? "itemAnalytics" : view.kind;
-  const pageTitle = cabinetPageTitles[titleKey];
   const revision = useRef(0);
   const [data, setData] = useState<PartnerDashboard | null>(null);
   const [ready, setReady] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [savedDraft, setSavedDraft] = useState<{ name: string; owner: string }>();
+  const documentEntries = view.kind === "documents" && data ? getProfileDocuments(data.partner) : [];
+  const selectedDocument = view.kind === "documents" ? documentEntries.find(({ id }) => id === view.documentId) : undefined;
+  const pageTitle = selectedDocument ? documents[selectedDocument.id].title : cabinetPageTitles[titleKey];
   const refresh = useCallback(async (checkSession = false) => {
     const current = ++revision.current;
-    setLoadError("");
     try {
-      if (checkSession && !(await api.session()).partner) {
-        if (current === revision.current) setData(null);
-        return;
+      const dashboard = checkSession && !(await api.session()).partner ? null : await api.dashboard();
+      if (current === revision.current) {
+        setData(dashboard);
+        setLoadError("");
       }
-      const dashboard = await api.dashboard();
-      if (current === revision.current) setData(dashboard);
     } catch (reason) {
       if (current === revision.current) setLoadError((reason as Error).message);
     } finally {
@@ -324,16 +345,24 @@ export function PartnerDashboardView() {
     }
   }, [data, loadError, login, pendingDraft, privateView, ready, router, view.kind]);
 
-  const finishSaving = useCallback((item: PartnerItem | null) => {
-    if (item && data) setSavedDraft({ name: item.name, owner: data.partner.identityId });
+  const finishSaving = useCallback((owner: string, item: PartnerItem | null) => {
+    if (item) {
+      setSavedDraft({ name: item.name, owner });
+      // The first saved item must be visible before we leave the save route.
+      setData((previous) => previous?.partner.identityId === owner &&
+        !previous.items.some(({ id }) => id === item.id)
+        ? { ...previous, items: [item, ...previous.items] } : previous);
+    }
     navigateCabinet(routes.partner, { replace: true, scroll: false });
     if (item) void refresh();
-  }, [data, refresh]);
+  }, [refresh]);
 
-  if (!ready) return <PartnerCabinetLoading standalone={login || pendingDraft} />;
+  if (!ready) {
+    return <PartnerCabinetLoading standalone={login || pendingDraft} readingDocument={view.kind === "documents" && Boolean(view.documentId)} />;
+  }
 
-  const offerPreview = view.kind === "products" && (
-    <PartnerOfferPreview open={offerOpen} onClose={() => navigateCabinet(routes.partner, { replace: true, scroll: false })} />
+  const offer = view.kind === "products" && !login && !pendingDraft && !data?.items.length && (
+    <PartnerOffer key={data?.partner.identityId} choosingModel={query.get("create") === "1"} />
   );
 
   if (!data) {
@@ -341,7 +370,7 @@ export function PartnerDashboardView() {
       return (
         <CabinetShell title={pageTitle} back={privateView ? undefined : { href: routes.home, label: "На главную" }}>
           <p className={styles.error} role="alert">{loadError}</p>
-          <Button onClick={() => void refresh(true)}>Повторить</Button>
+          <Button onClick={() => { setReady(false); void refresh(true); }}>Повторить</Button>
         </CabinetShell>
       );
     }
@@ -365,7 +394,7 @@ export function PartnerDashboardView() {
           <>
             <PartnerProducts />
             <Link className={styles.textLink} href={routes.partnerLogin}>Уже есть аккаунт? Войти</Link>
-            {offerPreview}
+            {offer}
           </>
         )}
       </CabinetShell>
@@ -391,8 +420,10 @@ export function PartnerDashboardView() {
   let content: ReactNode;
   switch (view.kind) {
     case "documents":
-      title = cabinetPageTitles.documents;
-      content = <PartnerDocumentsView partner={data.partner} documentId={view.documentId} />;
+      title = pageTitle;
+      content = selectedDocument
+        ? <PartnerDocumentReader entry={selectedDocument} legacy={!data.partner.email} />
+        : <PartnerDocumentsView entries={documentEntries} />;
       break;
     case "profile":
       title = "Профиль";
@@ -421,15 +452,18 @@ export function PartnerDashboardView() {
     <CabinetShell
       title={title}
       hideTitle={view.kind === "products"}
+      contentWidth={view.kind === "documents" ? "documents" : undefined}
+      back={view.kind === "documents" ? documentsBack(Boolean(selectedDocument)) : undefined}
+      showBackToTop={view.kind === "documents"}
       profileCurrent={view.kind === "profile" ? "page" : view.kind === "documents" ? "location" : undefined}
       section={view.kind === "documents" || view.kind === "profile" ? undefined : view.kind}
       data={data}
     >
       {view.kind === "products" && savedDraft?.owner === data.partner.identityId &&
         <p className={styles.muted} role="status">Черновик «{savedDraft.name}» сохранён.</p>}
-      {pendingDraft && !login && <PendingPartnerDraft onSaved={finishSaving} />}
+      {pendingDraft && !login && <PendingPartnerDraft owner={data.partner.identityId} onSaved={finishSaving} />}
       {content}
-      {offerPreview}
+      {offer}
     </CabinetShell>
   );
 }

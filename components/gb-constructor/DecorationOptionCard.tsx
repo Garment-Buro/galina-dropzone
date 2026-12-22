@@ -1,42 +1,38 @@
 "use client";
 
+import { TextColor } from "@/components/gb-constructor/TextColor";
+
 import Image from "next/image";
+import { Plus } from "lucide-react";
 
 import { TEXT_FONTS } from "@/lib/gb-constructor/utils/textDecoration";
 import type { HardwareVariant, TextDecoration } from "@/lib/gb-constructor/types";
 
 import styles from './DecorationOptionCard.module.css';
 
-type DecorationCardVariant = "rail" | "grid";
-
 type DecorationOptionCardProps = {
     decoration: HardwareVariant;
     priceLabel: string;
-    variant: DecorationCardVariant;
     captionsVisible?: boolean;
     onSelect: (decorationId: string) => void;
 };
 
 type UploadDecorationCardProps = {
-    variant: DecorationCardVariant;
     captionsVisible?: boolean;
     onUpload: () => void;
 };
 
-const getCaptionTransition = (variant: DecorationCardVariant, captionsVisible: boolean) => (
-    variant === "grid"
-        ? ""
-        : `transition-all duration-500 ease-out ${captionsVisible ? styles.captionVisible : styles.captionHidden}`
+export const getCaptionTransition = (captionsVisible: boolean) => (
+    `transition-[opacity,translate] duration-500 ease-out motion-reduce:duration-0 ${captionsVisible ? styles.captionVisible : styles.captionHidden}`
 );
 
 export function DecorationOptionCard({
     decoration,
     priceLabel,
-    variant,
     captionsVisible = true,
     onSelect,
 }: DecorationOptionCardProps) {
-    const captionTransition = getCaptionTransition(variant, captionsVisible);
+    const captionTransition = getCaptionTransition(captionsVisible);
 
     return (
         <button
@@ -68,11 +64,10 @@ export function DecorationOptionCard({
 }
 
 export function UploadDecorationCard({
-    variant,
     captionsVisible = true,
     onUpload,
 }: UploadDecorationCardProps) {
-    const captionTransition = getCaptionTransition(variant, captionsVisible);
+    const captionTransition = getCaptionTransition(captionsVisible);
 
     return (
         <button
@@ -94,29 +89,40 @@ export function UploadDecorationCard({
     );
 }
 
-export function TextOptionCards({ variant, captionsVisible = true, onAdd }: {
-    variant: DecorationCardVariant;
-    captionsVisible?: boolean;
-    onAdd: (fontId: TextDecoration["fontId"], editable: boolean) => void;
+export function TextActions({ allowCustomerField, onAdd }: {
+    allowCustomerField: boolean;
+    onAdd: (editable: boolean) => void;
 }) {
-    const captionTransition = getCaptionTransition(variant, captionsVisible);
-    return <>
-        <button
-            type="button"
-            onClick={() => onAdd("manrope", true)}
-            className={styles.card}
-            aria-label="Добавить поле для текста покупателя"
-            data-tour="customer"
-        >
-            <span className={`${styles.uploadPlus} ${styles.customerPlus}`}>+</span>
-            <span className={`${styles.name} ${captionTransition}`}>Клиент</span>
+    return <div className={styles.actions} data-tour="fonts">
+        {allowCustomerField && <button type="button" className={`${styles.uploadPlus} ${styles.customerPlus}`} data-tour="customer"
+            onClick={() => onAdd(true)}>
+            <Plus aria-hidden />Поле для клиентов
+        </button>}
+        <button type="button" className={styles.uploadPlus} onClick={() => onAdd(false)}>
+            <Plus aria-hidden />Добавить текст
         </button>
-        {TEXT_FONTS.map(font => (
-            <button type="button" className={styles.card} key={font.id} onClick={() => onAdd(font.id, false)}
-                aria-label={`Добавить текст · ${font.label}`}>
-                <span className={styles.fontSample} style={{ fontFamily: font.family, fontWeight: font.weight }}>Аа</span>
-                <span className={`${styles.fontName} ${captionTransition}`}>{font.label}</span>
-            </button>
-        ))}
-    </>;
+    </div>;
+}
+
+export function TextColorCard({ color, captionsVisible, onChange }: {
+    color: string;
+    captionsVisible: boolean;
+    onChange: (color: string) => void;
+}) {
+    return <TextColor label="Изменить цвет текста" color={color} onChange={onChange}
+        captionClass={`${styles.name} ${getCaptionTransition(captionsVisible)}`} />;
+}
+
+export function FontCards({ fontId, captionsVisible, onSelect }: {
+    fontId: TextDecoration["fontId"];
+    captionsVisible: boolean;
+    onSelect: (id: TextDecoration["fontId"]) => void;
+}) {
+    return TEXT_FONTS.map(font => (
+        <button type="button" className={styles.card} key={font.id} onClick={() => onSelect(font.id)}
+            aria-label={font.label} aria-pressed={fontId === font.id}>
+            <span className={styles.fontSample} style={{ fontFamily: font.family, fontWeight: font.weight }}>Аа</span>
+            <span className={`${styles.fontName} ${getCaptionTransition(captionsVisible)}`}>{font.label}</span>
+        </button>
+    ));
 }

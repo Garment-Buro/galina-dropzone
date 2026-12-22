@@ -60,7 +60,8 @@
   background: var(--card);
 }
 
-.heroPhotograph {
+.heroPhotograph,
+.heroPhotograph picture {
   position: absolute;
   inset: 0;
 }
@@ -96,7 +97,7 @@
 .heroTitle {
   --wordmark-unit: var(--hero-unit);
   position: absolute;
-  inset: max(calc(47 * var(--wordmark-unit)), calc(env(safe-area-inset-top, 0px) + 8px)) 0 auto calc(5 * var(--wordmark-unit));
+  inset: max(calc(47 * var(--wordmark-unit)), calc(var(--safe-top) + 8px)) 0 auto calc(5 * var(--wordmark-unit));
   display: grid;
   grid-template-columns: calc(141.75 * var(--wordmark-unit)) calc(57.862 * var(--wordmark-unit)) minmax(0, 1fr);
   align-items: start;
@@ -278,7 +279,6 @@
 :global(html):has(.home) { overscroll-behavior-y: none; }
 
 .home {
-  --catalog-sticky-offset: env(safe-area-inset-top, 0px);
   padding-block-end: env(safe-area-inset-bottom, 0px);
   background: var(--page-surface);
 }
@@ -309,13 +309,15 @@
 }
 
 .catalog {
+  /* Clip the header extension at the start of the catalog, without a scroll container. */
+  overflow: clip;
   border-inline: 1px solid var(--border);
 }
 
 .catalogHeader {
   position: sticky;
   z-index: 20;
-  inset-block-start: var(--catalog-sticky-offset);
+  inset-block-start: var(--safe-top);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -325,21 +327,16 @@
   background: var(--page-surface);
 }
 
-@supports (-webkit-touch-callout: none) {
-  .home { --catalog-sticky-offset: max(12px, env(safe-area-inset-top, 0px)); }
-}
-
-.catalogTopSurface {
-  position: fixed;
-  z-index: 20;
-  inset: 0 0 auto;
-  height: var(--catalog-sticky-offset);
-  display: none;
-  background-color: var(--page-surface);
+/* The inset follows the sticky row in the same paint layer, even between
+   scroll events. data-pinned only changes the title. */
+.catalogHeader::before {
+  content: "";
+  position: absolute;
+  inset: auto 0 100%;
+  height: var(--safe-top);
+  background: inherit;
   pointer-events: none;
 }
-
-.home:has(.catalogHeader[data-pinned]) > .catalogTopSurface { display: block; }
 
 .catalogTitle {
   display: grid;
@@ -695,6 +692,8 @@
   line-height: 1.3;
 }
 
+.aboutAuthEmailInput input::placeholder { font-weight: 400; color: #858583; opacity: 1; }
+
 .aboutAuthCodeInput,
 .aboutAuthCodeInput input { position: absolute; inset: 0; width: 100%; height: 100%; }
 
@@ -863,86 +862,113 @@
   }
 }
 
-@media (min-width: 640px) {
-  .navLinks { font-size: .85rem; }
-
+@media (min-width: 600px) {
   .hero {
-    --hero-height: clamp(32rem, calc(100dvh - 8rem), 48rem);
-    --hero-unit: calc(var(--hero-height) / 678);
+    --hero-height: clamp(22rem, min(70vw, calc(100svh - 10.5rem)), 48rem);
     height: var(--hero-height);
     aspect-ratio: auto;
-    border-inline: 1px solid var(--border);
+    overflow: clip;
   }
 
+  .heroTitle {
+    --wordmark-unit: min(calc(100cqi / 450), calc(var(--hero-height) / 270));
+    inset: max(6%, calc(var(--safe-top) + 8px)) 0 auto;
+    width: min(94cqi, calc(var(--hero-height) * 1.53));
+    grid-template-columns: 1fr calc(57.862 * var(--wordmark-unit)) 1fr;
+  }
+
+  .heroTitleBar {
+    height: calc(10 * var(--wordmark-unit));
+    margin-block-start: calc(8 * var(--wordmark-unit));
+  }
+
+  .heroStudio {
+    background-image:
+      linear-gradient(to right, #dededb80, transparent 1px),
+      linear-gradient(to bottom, #dededb80, transparent 1px);
+    background-size: 32px 32px;
+    background-position: center;
+  }
+
+  /* Use the square photo as the coordinate system for the hood, zipper and actions.
+     The frame ends just below the chest in both portrait and landscape. */
   .heroPhoto {
-    inset: 0 auto 0 50%;
-    height: 100%;
-    aspect-ratio: 393 / 678;
+    --hero-unit: calc(100cqi / 850);
+    inset: 4.5% auto auto 50%;
+    width: calc(var(--hero-height) * 1.75);
+    aspect-ratio: 1;
+    background: transparent;
     transform: translateX(-50%);
+    container-type: inline-size;
   }
 
+  /* The opening footage is a close-up. Align its zipper with the full garment
+     and blend just the moving fabric into the chest, leaving both sleeves visible. */
+  .heroPhotograph video {
+    inset: 0 auto auto 50%;
+    transform: translateX(-50%);
+    width: 39.5%;
+    height: auto;
+    aspect-ratio: 394 / 726;
+    mask-image: radial-gradient(ellipse 52% 39% at 50% 63%, #000 62%, transparent 98%);
+  }
+
+  .hoodInscription {
+    --inscription-width: clamp(9rem, 21cqi, 17rem);
+    --inscription-height: clamp(2.25rem, 4cqi, 3.125rem);
+    inset-block-start: 17%;
+  }
+
+  .inscriptionCapsule { font-size: clamp(1rem, 1.4cqi, 1.125rem); }
+  .inscriptionPlus { inset-inline-start: -3cqi; }
+
+  /* Keep the focus targets within the visible part of the garment. */
+  .heroAction { inset-block-end: 45%; }
+
+  .heroAction[data-direction="left"] {
+    --hero-action-label-x: 66.667%;
+    inset-inline: 14% 50%;
+    clip-path: polygon(
+      100% 1%, 100% 100%, 0 100%, 21% 76%, 39% 62%, 50% 53%,
+      44% 44%, 44% 40%, 58% 22%, 76% 9%
+    );
+  }
+
+  .heroAction[data-direction="right"] {
+    --hero-action-label-x: 33.333%;
+    inset-inline: 50% 14%;
+    clip-path: polygon(
+      0 1%, 0 100%, 100% 100%, 79% 76%, 61% 62%, 50% 53%,
+      56% 44%, 56% 40%, 42% 22%, 24% 9%
+    );
+  }
+
+  .heroActionLabel {
+    inset-block-start: 79%;
+    transform: translate(-50%, -50%);
+    font-size: clamp(1.125rem, 2.45cqi, 2.125rem);
+  }
+}
+
+@media (min-width: 640px) {
+  .navLinks { font-size: .85rem; }
   .catalogGrid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .catalogTile { aspect-ratio: 1 / 1; }
 }
 
 @media (min-width: 768px) {
   .home {
-    width: var(--storefront-desktop-width);
-    padding-block: max(24px, 3.6dvh, env(safe-area-inset-top, 0px)) max(2rem, env(safe-area-inset-bottom, 0px));
+    width: 100%;
+    padding-block-end: max(2rem, env(safe-area-inset-bottom, 0px));
   }
 
   .hero {
-    --hero-height: clamp(22rem, calc(100dvh - 16rem), 40rem);
-    display: grid;
-    grid-template-areas: "copy studio";
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr);
-    gap: clamp(1.5rem, 4vw, 4rem);
-    height: auto;
-    overflow: visible;
-    border: 0;
-  }
-
-  .heroStudio {
-    position: relative;
-    inset: auto;
-    grid-area: studio;
-    display: grid;
-    min-width: 0;
-    min-height: var(--hero-height);
-    overflow: hidden;
-    place-items: center;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-xl);
-    background-size: 32px 32px;
-  }
-
-  .heroPhoto {
-    position: relative;
-    inset: auto;
-    width: min(100%, calc((var(--hero-height) - 2px) * 393 / 678));
-    height: auto;
-    transform: none;
-    container-type: inline-size;
-  }
-
-  .heroCopy {
-    grid-area: copy;
-    display: grid;
-    min-width: 0;
-    container-type: inline-size;
-    align-content: center;
-    justify-items: start;
-    padding-block: 1rem;
-  }
-
-  .heroTitle {
-    --wordmark-unit: calc(100cqi / 372);
-    position: static;
-    margin-inline: 0;
-    pointer-events: auto;
+    padding-inline: calc((100% - var(--storefront-desktop-width)) / 2);
   }
 
   .catalog {
+    width: var(--storefront-desktop-width);
+    margin-inline: auto;
     margin-block-start: clamp(1.75rem, 4.5dvh, 3.5rem);
     border-inline: 0;
   }
@@ -992,5 +1018,6 @@
 }
 
 @media (min-width: 1184px) {
+  .hoodInscription { --inscription-height: 2.25rem; }
   .catalogGrid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 }

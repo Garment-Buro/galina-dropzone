@@ -9,6 +9,7 @@ export type GarmentFit = {
     sleeveMode: SleeveMode;
     /** Human height in cm. Historical snapshot key retained for saved projects and orders. */
     lengthCm: number;
+    garmentLengthCm?: number;
     widthCm: number;
     lengthRange: { min: number; max: number };
     widthRange: { min: number; max: number };
@@ -21,7 +22,7 @@ export type ConstructorGeometrySnapshot = {
 };
 export type TextDecoration = {
     content: string;
-    /** Only the example string can be replaced at checkout, never its placement or style. */
+    /** Buyers can replace text, typeface and ink within the original print area. */
     editable?: boolean;
     maxLength?: number;
     fontId: 'manrope' | 'inter' | 'mono' | 'serif';
@@ -136,6 +137,7 @@ export interface KonvaCanvasProps {
     hardwareMap: Record<string, HardwareVariant>;
     selectedHardwareUid: string | null;
     onSelectHardware: (uid: string | null) => void;
+    onEditText?: (uid: string) => void;
     onUpdateItem: (uid: string, newAttrs: Partial<PlacedHardware>) => void;
     onRemoveHardware?: (uid: string) => void;
     getHardwareScaleLimits?: (item: PlacedHardware, hardware: HardwareVariant) => { min: number; max: number };

@@ -9,7 +9,33 @@ import { RequestError } from "./errors";
 import { readOriginal } from "./design-originals";
 import { photoMaxPixels } from "@/lib/gb-constructor/photos";
 
-export type Fields = Record<string,string>;
+import type { FieldBox, FieldStyle, FieldStyles, ProductTextField } from "@/lib/contracts";
+import { fieldStyleSchema } from "@/lib/lettering-schema";
+
+// Existing orders and designs store plain strings. Only a changed style needs
+// the extended value. Keep the rest of the checkout contract string-based.
+export type Fields = Record<string, string | (FieldStyle & { content: string })>;
+
+export function unpackFields(stored: Fields) {
+  const fields: Record<string, string> = Object.create(null);
+  const fieldStyles: FieldStyles = Object.create(null);
+  for (const [id, value] of Object.entries(stored)) {
+    if (typeof value === "string") {
+      fields[id] = value;
+    } else {
+      fields[id] = value.content;
+      fieldStyles[id] = { fontId: value.fontId, color: value.color };
+    }
+  }
+  return { fields, ...(Object.keys(fieldStyles).length ? { fieldStyles } : {}) };
+}
+
+export function textForLayer(layer: ConstructorDecoration, fields: Fields) {
+  if (!layer.text?.editable || !Object.hasOwn(fields, layer.uid)) return layer.text;
+  const value = fields[layer.uid];
+  return { ...layer.text, ...(typeof value === "string" ? { content: value } : value) };
+}
+
 const fonts = new Map<string,Font>();
 const presets = new Map(DEFAULT_DECORATION_CATALOG.map(p=>[p.id,p]));
 const asset = (path:string) => join(/* turbopackIgnore: true */process.cwd(),"public",path);
@@ -42,12 +68,27 @@ export function outline(text:TextDecoration, content:string) {
   return {width,height,paths:`<g fill="${text.color}">${paths}</g>`};
 }
 
-export function textFields(draft:ConstructorDraftState) {
-  return draft.customization.decorations.flatMap(layer=>layer.text?.editable ?
-    [{id:layer.uid,example:layer.text.content,maxLength:layer.text.maxLength!,side:layer.view}] : []);
+// A square flat photo is centred on the short side of the garment bounds.
+function fieldBox(bounds: ConstructorDraftState["modelBounds"], layer: ConstructorDecoration): FieldBox {
+  const scale = 100 / Math.min(bounds.width, bounds.height);
+  return {
+    x: 50 + (layer.x - bounds.x - bounds.width / 2) * scale,
+    y: 50 + (layer.y - bounds.y - bounds.height / 2) * scale,
+    width: (layer.originalWidth ?? 50) * layer.scale * scale,
+    height: (layer.originalHeight ?? layer.originalWidth ?? 50) * layer.scale * scale,
+    rotation: layer.rotation,
+  };
 }
 
-export function validateFields(draft:ConstructorDraftState,values:Fields={},allowExample=false) {
+export function textFields(draft: ConstructorDraftState): ProductTextField[] {
+  return draft.customization.decorations.flatMap(layer => layer.text?.editable ? [{
+    id: layer.uid, example: layer.text.content, maxLength: layer.text.maxLength!, side: layer.view,
+    fontId: layer.text.fontId, color: layer.text.color, box: fieldBox(draft.modelBounds, layer),
+  }] : []);
+}
+
+export function validateFields(draft: ConstructorDraftState, values: Record<string, string> = {},
+    allowExample = false, styles: FieldStyles = {}) {
   const fields:Fields = Object.create(null);
   for (const layer of draft.customization.decorations) {
     if (!layer.text?.editable) continue;
@@ -55,13 +96,17 @@ export function validateFields(draft:ConstructorDraftState,values:Fields={},allo
     if (!value || value.length > layer.text.maxLength! || /[\n\r]/.test(value)) {
       throw new RequestError(`Введите надпись в одну строку до ${layer.text.maxLength} символов.`);
     }
-    const drawing = outline(layer.text,value);
+    const ink = Object.hasOwn(styles, layer.uid) ? fieldStyleSchema.parse(styles[layer.uid]) : undefined;
+    const drawing = outline(ink ? { ...layer.text, ...ink } : layer.text, value);
     // Shrink longer phrases inside the fixed box. Extremely small lettering is illegible in print.
     const heightMm = Math.min(layer.widthCm/drawing.width,layer.heightCm/drawing.height)*layer.text.fontSize*10;
     if (heightMm < 3) throw new RequestError("Буквы меньше 3 мм. Сократите надпись или увеличьте поле.");
-    fields[layer.uid] = value;
+    fields[layer.uid] = ink && (ink.fontId !== layer.text.fontId || ink.color !== layer.text.color)
+      ? { content: value, fontId: ink.fontId, color: ink.color } : value;
   }
-  if (Object.keys(values).some(key=>!Object.hasOwn(fields,key))) throw new RequestError("Это поле закрыто автором.");
+  if ([...Object.keys(values), ...Object.keys(styles)].some(key => !Object.hasOwn(fields, key))) {
+    throw new RequestError("Это поле закрыто автором.");
+  }
   return fields;
 }
 
@@ -75,8 +120,9 @@ export async function layerBytes(layer:ConstructorDecoration) {
 
 // Use an embedded, orientation-corrected raster or vector curves, never a remote URL.
 export async function layerDrawing(layer:ConstructorDecoration, fields:Fields, preview:boolean, authorizedBytes?:Uint8Array) {
-  if (layer.text) {
-    const drawing = outline(layer.text,layer.text.editable ? fields[layer.uid] ?? layer.text.content : layer.text.content);
+  const text = textForLayer(layer, fields);
+  if (text) {
+    const drawing = outline(text, text.content);
     return {width:drawing.width,height:drawing.height,svg:drawing.paths};
   }
   const bytes = authorizedBytes ?? await layerBytes(layer);

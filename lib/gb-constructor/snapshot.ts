@@ -61,6 +61,7 @@ export const constructorDraftSchema = z.object({
             selectedSize: z.string().max(10),
             sleeveMode: z.enum(["standard", "height"]),
             lengthCm: centimeters,
+            garmentLengthCm: centimeters.optional(),
             widthCm: centimeters,
             lengthRange: range,
             widthRange: range,

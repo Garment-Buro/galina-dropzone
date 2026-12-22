@@ -7,13 +7,15 @@ import styles from "./CanvasGrid.module.css";
 
 type GridProps = NonNullable<KonvaCanvasProps["gridSettings"]> & { origin: Point; scale: number };
 
-function marks(origin: number, pixelsPerCm: number, length: number) {
-    // At normal zoom draw every centimetre. On small screens use a coarser
-    // subdivision, keeping numbered 1/2/5 × 10ⁿ intervals at least 34px apart.
-    const minCm = 34 / pixelsPerCm;
+function interval(minCm: number) {
     const power = 10 ** Math.max(0, Math.floor(Math.log10(minCm)));
-    const major = power * (minCm <= power ? 1 : minCm <= power * 2 ? 2 : minCm <= power * 5 ? 5 : 10);
-    const step = Math.max(1, major / 10);
+    return power * (minCm <= power ? 1 : minCm <= power * 2 ? 2 : minCm <= power * 5 ? 5 : 10);
+}
+
+function marks(origin: number, pixelsPerCm: number, length: number) {
+    // Adapt fine lines independently of labels so zooming in never coarsens the grid.
+    const step = interval(12 / pixelsPerCm);
+    const major = step * interval(34 / (step * pixelsPerCm));
     const first = Math.ceil(-origin / (pixelsPerCm * step));
     const last = Math.floor((length - origin) / (pixelsPerCm * step));
     return Array.from({ length: last - first + 1 }, (_, index) => {

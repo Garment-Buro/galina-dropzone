@@ -1,5 +1,5 @@
 import { ArrowRight, Bookmark, ChevronRight, History, Package, Shirt, ShoppingBag } from "lucide-react";
-import Link from "next/link";
+import { ProductLink } from "@/components/storefront/product-link";
 import { useId } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -33,7 +33,7 @@ export function CustomerEmpty({ variant, title, description, action }: {
       </div>
       {action && (
         <Button size="lg" variant={action.variant} className={cn(styles.emptyAction, secondary && styles.emptyActionSecondary)}
-          render={<Link href={action.href} />}
+          render={<ProductLink href={action.href} />}
         >
           {action.label} <ActionIcon aria-hidden="true" />
         </Button>

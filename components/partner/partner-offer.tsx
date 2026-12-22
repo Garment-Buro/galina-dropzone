@@ -3,12 +3,11 @@
 import { Dialog } from "@base-ui/react/dialog";
 import Image from "next/image";
 import Link from "next/link";
-import { useCallback, useId, useRef, useState, type CSSProperties, type FocusEvent as ReactFocusEvent, type RefObject } from "react";
+import { useCallback, useId, useRef, useState, type CSSProperties, type FocusEvent as ReactFocusEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { routes } from "@/lib/contracts";
 import { useSessionInscription } from "@/lib/session-inscription";
-import { cn, formatMoney } from "@/lib/utils";
-import { CabinetLink } from "./cabinet-link";
+import { formatMoney } from "@/lib/utils";
 import styles from "./partner-offer.module.css";
 
 const sampleInscription = "ATELIER";
@@ -154,35 +153,15 @@ function keepOfferInPlace(popup: HTMLDivElement, body: HTMLDivElement, field: HT
   };
 }
 
-export function PartnerOfferPreview({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const trigger = useRef<HTMLAnchorElement>(null);
-
-  return (
-    <>
-      <Button
-        variant="ghost"
-        className={cn(styles.previewLayout, styles.preview)}
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        render={<CabinetLink ref={trigger} href={routes.partnerIntro} scroll={false} />}
-      >
-        Предпросмотр «Твоя идея. Твоя цена»
-      </Button>
-      <PartnerOffer open={open} onClose={onClose} trigger={trigger} />
-    </>
-  );
-}
-
-function PartnerOffer({ open, onClose, trigger }: {
-  open: boolean;
-  onClose: () => void;
-  trigger: RefObject<HTMLAnchorElement | null>;
-}) {
+export function PartnerOffer({ choosingModel }: { choosingModel: boolean }) {
+  // A dismissal lasts for this visit to Products, including trips to the model picker.
+  const [open, setOpen] = useState(!choosingModel);
   const [sessionInscription, setSessionInscription] = useSessionInscription();
   const [edited, setEdited] = useState<string | null>(null);
   const [price, setPrice] = useState(7900);
   const [quantity, setQuantity] = useState(50);
   const [touchAdjusting, setTouchAdjusting] = useState(false);
+  const heading = useRef<HTMLHeadingElement>(null);
   const inscription = useRef<HTMLInputElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const trackEditor = useCallback((popup: HTMLDivElement | null) => {
@@ -201,22 +180,26 @@ function PartnerOffer({ open, onClose, trigger }: {
   const progress = (price - unitCost) / (maxPrice - unitCost);
   const endTouchAdjustment = () => setTouchAdjusting(false);
 
-  // Closing can unmount the range before the final pointer event arrives.
-  if (!open && touchAdjusting) setTouchAdjusting(false);
+  // Forward navigation can open the picker without activating the offer's link.
+  if (choosingModel) {
+    if (open) setOpen(false);
+    return null;
+  }
 
   return (
-    <Dialog.Root open={open} onOpenChange={(nextOpen) => { if (!nextOpen) onClose(); }}>
+    <Dialog.Root open={open} onOpenChange={setOpen}>
       <Dialog.Portal>
-        <Dialog.Backdrop className={styles.backdrop} />
+        <Dialog.Backdrop data-overlay="offer" className={styles.backdrop} />
         <Dialog.Viewport className={styles.viewport}>
-          <Dialog.Popup ref={trackEditor} aria-modal="true" className={styles.offer} finalFocus={trigger}>
+          <Dialog.Popup ref={trackEditor} aria-modal="true" className={styles.offer} initialFocus={heading}
+            finalFocus={() => document.getElementById("partner-create-item")}>
             <div className={styles.body} ref={body}>
               <div className={styles.header}>
+                <p className={styles.eyebrow}>Как это работает · на примере худи</p>
+                <Dialog.Title ref={heading} tabIndex={-1} className={styles.title}>Твоя идея. Твоя цена.</Dialog.Title>
                 <Dialog.Close aria-label="Закрыть" render={<Button variant="ghost" size="icon-sm" className={styles.close} />}>
                   <OfferIcon name="close" />
                 </Dialog.Close>
-                <p className={styles.eyebrow}>Как это работает · на примере худи</p>
-                <Dialog.Title className={styles.title}>Твоя идея. Твоя цена.</Dialog.Title>
                 <Dialog.Description className={styles.description}>Примерь своё название и назначь цену.</Dialog.Description>
               </div>
               <div className={styles.photo}>

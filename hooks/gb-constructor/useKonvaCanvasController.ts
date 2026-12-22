@@ -31,6 +31,7 @@ export function useKonvaCanvasController({
     hardwareMap,
     selectedHardwareUid,
     onSelectHardware,
+    onEditText,
     onUpdateItem,
     getHardwareScaleLimits,
     onCanvasInteraction,
@@ -40,6 +41,8 @@ export function useKonvaCanvasController({
     const pointers = useRef(new Map<number, Point>());
     const drag = useRef<Drag | null>(null);
     const cancelDelete = useRef(false);
+    const pendingTextEdit = useRef<string | null>(null);
+    const lastTap = useRef<{ uid: string; time: number; point: Point } | null>(null);
     const [viewport, setViewport] = useState({ width: 0, height: 0 });
     const [view, setView] = useState<Camera | null>(null);
     const screenCenter = {
@@ -53,6 +56,8 @@ export function useKonvaCanvasController({
 
     function cancelGesture() {
         pointers.current.clear();
+        pendingTextEdit.current = null;
+        lastTap.current = null;
         drag.current = null;
         cancelDelete.current = true;
     }
@@ -132,6 +137,7 @@ export function useKonvaCanvasController({
     }
 
     function handlePointerDown(event: PointerEvent<HTMLDivElement>) {
+        pendingTextEdit.current = null;
         if (!selectedModel || event.button !== 0) return;
         const node = event.target as Element;
         const remove = node.closest("[data-remove]");
@@ -206,6 +212,8 @@ export function useKonvaCanvasController({
         if (!pointers.current.delete(event.pointerId)) return;
         const gesture = drag.current;
         drag.current = null;
+        const previous = lastTap.current;
+        lastTap.current = null;
         if (event.type !== "pointerup") {
             cancelDelete.current = true;
             return;
@@ -214,11 +222,32 @@ export function useKonvaCanvasController({
         // with the remaining finger when a pinch ends.
         if (!gesture || gesture.pinch || gesture.moved || gesture.action === "delete") return;
         onSelectHardware(gesture.target?.uid ?? null);
-        if (!gesture.target) onCanvasInteraction?.();
+        if (!gesture.target) {
+            onCanvasInteraction?.();
+            return;
+        }
+        if (event.pointerType !== "touch" || gesture.action === "rotate" || !hardwareMap[gesture.target.variantId]?.text) return;
+        const { uid } = gesture.target;
+        const point = gesture.start;
+        if (previous?.uid === uid && selectedHardwareUid === uid && event.timeStamp - previous.time <= 350
+            && Math.hypot(point.x - previous.point.x, point.y - previous.point.y) <= 24) {
+            pendingTextEdit.current = uid;
+        } else {
+            lastTap.current = { uid, time: event.timeStamp, point };
+        }
+    }
+
+    // A touch produces a compatibility click after pointerup. Opening the
+    // dialog earlier lets that click land on the dialog and blur its input.
+    function handleClick() {
+        const uid = pendingTextEdit.current;
+        pendingTextEdit.current = null;
+        if (uid) onEditText?.(uid);
     }
 
     return {
         containerRef,
+        handleClick,
         stagePos,
         stageScale: camera.scale,
         gridOrigin: project(camera, screenCenter, fit.center),

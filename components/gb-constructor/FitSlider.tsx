@@ -1,102 +1,69 @@
 "use client";
 
-import { useState } from "react";
-
 import type { MeasurementRange } from "@/lib/gb-constructor/types";
-
-import styles from './FitSlider.module.css';
+import { heightForLength, nearestLength, type LengthScale } from "@/lib/gb-constructor/fit-guide";
+import styles from "./FitSlider.module.css";
 
 type FitSliderProps = {
     label: string;
-    helper?: string;
     value: number;
-    range: MeasurementRange;
-    tickStep: number;
+    range: MeasurementRange | LengthScale;
     onChange: (value: number) => void;
 };
 
-export function FitSlider({ label, helper, value, range, tickStep, onChange }: FitSliderProps) {
-    const tickValues = Array.from(
-        { length: Math.floor((range.max - range.min) / tickStep) + 1 },
-        (_, index) => range.min + index * tickStep,
-    ).filter((tick) => tick <= range.max);
-    const markValues = Array.from(new Set([...tickValues, range.max])).sort((a, b) => a - b);
-    const getPercent = (measurement: number) => (
-        ((measurement - range.min) / Math.max(1, range.max - range.min)) * 100
-    );
-    const valuePercent = getPercent(value);
-    const defaultPercent = getPercent(range.defaultValue);
-    const [isInteracting, setIsInteracting] = useState(false);
+const cm = (value: number) => String(value).replace(".", ",");
+
+export function FitSlider({ label, value, range, onChange }: FitSliderProps) {
+    const scale = "minHeight" in range ? range : undefined;
+    const max = scale ? nearestLength(scale, scale.max) : range.max;
+    const span = Math.round(max - range.min);
+    const percent = (measurement: number) => span ? (measurement - range.min) / span * 100 : 0;
+    const position = (measurement: number) => ({ left: `${percent(measurement)}%` });
+    const caption = (measurement: number) => scale ? heightForLength(scale, measurement) : measurement;
+    const { defaultValue: base } = range;
+    const count = Math.min(24, span);
+    const ticks = Array.from({ length: count + 1 }, (_, index) => range.min + span * index / (count || 1));
+    // Keep the selected height readable, including between the ordinary graduations.
+    const spacing = Math.max(1, Math.ceil(span / (scale ? 7 : 9)));
+    const labels = [value];
+    const addLabel = (tick: number) => {
+        if (labels.every(other => Math.abs(percent(other) - percent(tick)) >= (scale ? 12 : 10)
+            && caption(other) !== caption(tick))) labels.push(tick);
+    };
+    addLabel(base);
+    for (const dir of [-1, 1]) {
+        for (let tick = base + dir * spacing; tick > range.min && tick < max; tick += dir * spacing)
+            addLabel(tick);
+    }
+    addLabel(range.min);
+    addLabel(max);
+    const distance = Math.abs(percent(base) - percent(value));
+    const showBase = scale && distance >= (Number.isInteger(base) ? 7 : 21);
+    const near = distance < 10 ? (value > base ? "left" : "right") : undefined;
 
     return (
         <div className={styles.slider}>
             <div className={styles.labelColumn}>
                 <p className={styles.label}>{label}</p>
-                {helper ? (
-                    <p className={styles.helper}>{helper}</p>
-                ) : null}
+                {scale && <p className={styles.helper}>Соответствует росту:</p>}
             </div>
-            <div className={styles.labelColumn}>
-                <div className={styles.trackArea}>
-                    <div className={styles.track}>
-                        <div className={styles.trackLine} />
-                        {markValues.map((tick) => (
-                            <span
-                                key={`mark-${tick}`}
-                                className={styles.tick}
-                                style={{ left: `${getPercent(tick)}%` }}
-                            />
-                        ))}
-                        <span
-                            className={styles.defaultMark}
-                            style={{ left: `${defaultPercent}%` }}
-                            aria-hidden="true"
-                        >
-                            <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 12 12" fill="none">
-                                <ellipse cx="5.95041" cy="6" rx="5.95041" ry="6" fill="#D3D3D3" />
-                            </svg>
-                        </span>
-                        <span
-                            className={`${styles.thumb} ${isInteracting ? styles.thumbActive : styles.thumbIdle}`}
-                            style={{ left: `${valuePercent}%` }}
-                            aria-hidden="true"
-                        >
-                            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none">
-                                <ellipse cx="7.93257" cy="8" rx="7.93257" ry="8" fill="black" />
-                            </svg>
-                        </span>
-                        <span
-                            className={`${styles.valueLabel} ${isInteracting ? styles.thumbActive : styles.thumbIdle}`}
-                            style={{ left: `${valuePercent}%` }}
-                        >
-                            {value}
-                        </span>
-                        <input
-                            type="range"
-                            min={range.min}
-                            max={range.max}
-                            value={value}
-                            onChange={(event) => onChange(Number(event.target.value))}
-                            onPointerDown={() => setIsInteracting(true)}
-                            onPointerUp={() => setIsInteracting(false)}
-                            onPointerCancel={() => setIsInteracting(false)}
-                            onFocus={() => setIsInteracting(true)}
-                            onBlur={() => setIsInteracting(false)}
-                            className={styles.range}
-                            aria-label={label}
-                        />
-                    </div>
-                    <div className={styles.tickLabels}>
-                        {markValues.map((tick) => (
-                            <span
-                                key={`label-${tick}`}
-                                className={styles.tickLabel}
-                                style={{ left: `${getPercent(tick)}%` }}
-                            >
-                                {tick}
-                            </span>
-                        ))}
-                    </div>
+            <div className={styles.trackArea}>
+                <div className={styles.track} aria-hidden="true">
+                    {ticks.map((tick, index) => <span key={index} className={styles.tick} style={position(tick)} />)}
+                    <span className={styles.defaultMark} style={position(base)} />
+                    {showBase && <span className={styles.defaultValue} data-near={near} style={position(base)}>{cm(base)}</span>}
+                    <span className={styles.thumb} style={position(value)} />
+                    <span className={styles.valueLabel} style={position(value)}>{cm(value)}</span>
+                </div>
+                <input type="range" min={range.min} max={max} step={1} value={value} disabled={!span}
+                    onChange={event => onChange(event.target.valueAsNumber)}
+                    className={styles.range} aria-label={label}
+                    aria-valuetext={scale ? `${cm(value)} см, соответствует росту ${caption(value)} см` : `${value} см`}
+                />
+                <div className={styles.tickLabels} aria-hidden="true">
+                    {labels.sort((a, b) => a - b).map(tick => (
+                        <span key={tick} data-active={tick === value} style={position(tick)}>{cm(caption(tick))}</span>
+                    ))}
                 </div>
             </div>
         </div>

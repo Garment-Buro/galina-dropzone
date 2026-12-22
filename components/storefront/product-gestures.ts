@@ -31,6 +31,29 @@ export function useProductZoom() {
     apply(original);
   }
 
+  const stage = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const element = stage.current;
+    if (!element) return;
+    function wheel(event: WheelEvent) {
+      if (!element || !event.deltaY || event.metaKey || event.altKey) return;
+      const from = current.current;
+      if (event.deltaY > 0 && from.scale === 1 && !event.ctrlKey) return;
+      event.preventDefault();
+      const bounds = element.getBoundingClientRect();
+      const factor = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? bounds.height : 1;
+      const scale = Math.max(1, Math.min(4, from.scale * Math.exp(-event.deltaY * factor * (event.ctrlKey ? .009 : .002))));
+      const position = (offset: number, cursor: number, length: number) => {
+        const limit = length * (scale - 1) / 2;
+        return Math.max(-limit, Math.min(limit, cursor - (cursor - offset) * scale / from.scale));
+      };
+      apply({ scale, x: position(from.x, event.clientX - bounds.left - bounds.width / 2, bounds.width),
+        y: position(from.y, event.clientY - bounds.top - bounds.height / 2, bounds.height) });
+    }
+    element.addEventListener("wheel", wheel, { passive: false });
+    return () => element.removeEventListener("wheel", wheel);
+  }, []);
+
   function begin(event: PointerEvent<HTMLDivElement>) {
     if (event.button !== 0 || pointers.current.size >= 2) return;
     const target = (event.target as Element).closest("button");
@@ -74,7 +97,7 @@ export function useProductZoom() {
   return {
     reset,
     zoomed: frame.scale > 1,
-    toggle: () => frame.scale > 1 ? reset() : apply({ ...original, scale: 2 }),
+    stage,
     style: { transform: `translate(${frame.x}px, ${frame.y}px) scale(${frame.scale})` },
     events: {
       "data-zoomed": frame.scale > 1,
@@ -83,56 +106,6 @@ export function useProductZoom() {
       onPointerMoveCapture: move,
       onPointerUpCapture: finish,
       onPointerCancelCapture: finish,
-    },
-  };
-}
-
-export function usePurchaseSheet(buy: () => void) {
-  const [raised, setRaised] = useState(false);
-  const drag = useRef<{ id: number; x: number; y: number; moved: boolean } | null>(null);
-
-  function begin(event: PointerEvent<HTMLDivElement>) {
-    if (!event.isPrimary || event.button !== 0) return;
-    drag.current = null;
-    if (!window.matchMedia("(max-width: 767px), (pointer: coarse) and (max-height: 500px)").matches) return;
-    const control = (event.target as Element).closest("a, button");
-    drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false };
-    (control ?? event.currentTarget).setPointerCapture(event.pointerId);
-  }
-
-  function track(event: PointerEvent<HTMLDivElement>) {
-    const start = drag.current;
-    if (start?.id !== event.pointerId) return;
-    const dx = event.clientX - start.x;
-    const dy = event.clientY - start.y;
-    if (Math.hypot(dx, dy) >= 10) start.moved = true;
-    const bar = event.currentTarget;
-    if (event.type === "pointermove") {
-      if (start.moved) {
-        bar.dataset.dragging = "true";
-        bar.style.setProperty("--drag-y", Math.max(-96, Math.min(dy, raised ? 96 : 12)) + "px");
-      }
-      return;
-    }
-    bar.style.removeProperty("--drag-y");
-    delete bar.dataset.dragging;
-    // Keep 'moved' through the compatibility click after pointerup.
-    start.id = -1;
-    if (event.type !== "pointerup" || Math.abs(dy) < 34 || Math.abs(dy) <= Math.abs(dx)) return;
-    if (dy < 0 && raised) buy();
-    else setRaised(dy < 0);
-  }
-
-  return {
-    raised, setRaised,
-    events: {
-      onPointerDown: begin, onPointerMove: track, onPointerUp: track, onPointerCancel: track,
-      onClickCapture(event: React.MouseEvent<HTMLDivElement>) {
-        if (event.detail && drag.current?.moved) {
-          event.preventDefault();
-          event.stopPropagation();
-        }
-      },
     },
   };
 }

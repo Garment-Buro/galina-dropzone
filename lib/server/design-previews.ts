@@ -1,18 +1,21 @@
+import { checkFitLength } from "./fit-guide";
 import { freezePrintFiles } from "./unit-spec";
 import { createHash, randomUUID } from "node:crypto";
-import type { Product, PurchaseFit, Size } from "@/lib/contracts";
+import type { FieldStyles, Product, PurchaseFit, Size } from "@/lib/contracts";
 import { database } from "./db";
 import { designDocument } from "./products";
-import { renderSide, validateFields, type Fields } from "./design-render";
+import { renderSide, textFields, validateFields } from "./design-render";
 import { RequestError } from "./errors";
 import { layoutForFit,checkLayout } from "./design-layout";
 
 // The URL is an opaque capability. Names never enter access logs or query strings.
-export function prepareRender(product:Product,size:Size,values:Fields={},allowExample=false,retain=false,fit?:PurchaseFit) {
+export function prepareRender(product: Product, size: Size, values: Record<string, string> = {},
+    allowExample = false, retain = false, fit?: PurchaseFit, fieldStyles?: FieldStyles) {
   const revision = product.constructorDesignId!;
-  const shape=fit ? {widthCm:fit.widthCm,lengthCm:fit.lengthCm,sleeveMode:fit.sleeveMode} : undefined;
+  checkFitLength(size, fit, product.fitGuide);
+  const shape=fit ? {widthCm:fit.widthCm,garmentLengthCm:fit.garmentLengthCm,lengthCm:fit.lengthCm,sleeveMode:fit.sleeveMode} : undefined;
   const draft = layoutForFit(designDocument(revision),size,shape);
-  const fields = validateFields(draft,values,allowExample);
+  const fields = validateFields(draft, values, allowExample, fieldStyles);
   // Keep the images frozen for previous orders separate from new full-garment renders.
   const signature = createHash("sha256").update(JSON.stringify([2,revision,size,shape,fields])).digest("hex");
   const db = database();
@@ -24,7 +27,8 @@ export function prepareRender(product:Product,size:Size,values:Fields={},allowEx
       ON CONFLICT(signature) DO UPDATE SET touched=CURRENT_TIMESTAMP, retained=max(retained,excluded.retained)
       RETURNING id`).get(randomUUID(),signature,revision,JSON.stringify(fields),size,shape ? JSON.stringify(shape) : null,retain ? 1 : 0) as {id:string};
   const base = "/api/design/render/"+id;
-  return {fields,id,front:base+"/front",back:base+"/back"};
+  const boxes = Object.fromEntries(textFields(draft).map(field => [field.id, field.box]));
+  return {fields,boxes,id,front:base+"/front",back:base+"/back"};
 }
 
 type Render = {size:Size;fit:string|null;revision:string; fields:string; product_id:number; partner_id:string; status:string; retained:number; image:Uint8Array|null};

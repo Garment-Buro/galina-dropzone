@@ -1,6 +1,8 @@
 import { Client } from "minio";
 import { buffer } from "node:stream/consumers";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
+import type { PhotoSide, PhotoStudio } from "@/lib/partner-release";
+import { database, transaction } from "./db";
 import { RequestError } from "./errors";
 
 const bucket = process.env.DROPZONE_MINIO_BUCKET || "dropzone-artwork";
@@ -56,4 +58,64 @@ export function fetchPhoto(key: string, sha: string) {
 
 export function deletePhoto(key: string) {
   return withStore(client => client.removeObject(bucket, key));
+}
+
+// Generated card photos have their own lifecycle, independent of uploaded originals.
+export function photoStudio(revision:string):PhotoStudio {
+  const studio:PhotoStudio = {enabled:Boolean(process.env.NEXUSAPI_API_KEY?.trim()),latest:{},selected:{}};
+  const rows = database().prepare(`SELECT id,side,selected,created,failed,task,image IS NOT NULL AS ready
+    FROM card_photos WHERE revision=? ORDER BY rowid DESC`).all(revision);
+  for (const row of rows) {
+    const side = row.side as PhotoSide;
+    if (row.selected) studio.selected[side] = String(row.id);
+    const age = Date.now()-Number(row.created);
+    studio.latest[side] ??= {
+      id:String(row.id),selected:Boolean(row.selected),
+      state:row.ready ? "ready" : row.failed || age>3600000 ? "failed" :
+        !row.task && age>45000 ? "retry" : "pending",
+    };
+  }
+  return studio;
+}
+
+function limit(value:string|undefined,fallback:number) {
+  const count = Number(value);
+  return Number.isSafeInteger(count) && count>=0 ? count : fallback;
+}
+
+export function reservePhoto(owner:string,revision:string,side:PhotoSide,previous:string|null) {
+  return transaction(db=>{
+    const current = photoStudio(revision).latest[side];
+    if ((current?.id ?? null)!==previous || current?.state==="pending") return;
+    if (current?.state==="retry") return current.id;
+    const counts = db.prepare(`SELECT count(*) AS total,count(*) FILTER (WHERE owner=?) AS personal
+      FROM card_photos WHERE created>?`).get(owner,Date.now()-86400000)!;
+    if (Number(counts.personal)>=limit(process.env.NEXUS_PARTNER_DAILY_LIMIT,5) ||
+        Number(counts.total)>=limit(process.env.NEXUS_DAILY_LIMIT,50))
+      throw new RequestError("Достигнут лимит генераций за сутки. Попробуй позже.",429);
+    const id = randomUUID();
+    db.prepare("INSERT INTO card_photos(id,owner,revision,side,created) VALUES(?,?,?,?,?)")
+      .run(id,owner,revision,side,Date.now());
+    return id;
+  });
+}
+
+export function selectPhoto(revision:string,side:PhotoSide,id:string,select:boolean) {
+  transaction(db=>{
+    if (select) {
+      db.prepare("UPDATE card_photos SET selected=0 WHERE revision=? AND side=? AND selected=1").run(revision,side);
+    }
+    const result = db.prepare(`UPDATE card_photos SET selected=? WHERE revision=? AND side=? AND id=? AND image IS NOT NULL`)
+      .run(Number(select),revision,side,id);
+    if (!result.changes) throw new RequestError("Фото недоступно.",404);
+  });
+}
+
+export function photoImage(id:string,owner?:string) {
+  const row = database().prepare(`SELECT p.image FROM card_photos p
+    JOIN partner_constructor_designs d ON d.id=p.revision JOIN partner_items i ON i.id=d.item_id
+    WHERE p.id=? AND d.current=1 AND (i.partner_id=? OR (p.selected=1 AND i.status='published'))`)
+    .get(id,owner ?? null);
+  if (!row?.image) throw new RequestError("Фото недоступно.",404);
+  return new Uint8Array(row.image as Uint8Array);
 }

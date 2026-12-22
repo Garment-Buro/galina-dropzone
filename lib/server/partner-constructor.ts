@@ -1,4 +1,5 @@
 import { buyerColor } from "@/lib/gb-constructor/colors";
+import { checkFitLength, guideForModel } from "./fit-guide";
 import { getProductDimensions, getModelBounds, getFitRangeForSize } from "@/lib/gb-constructor/utils/constructor";
 import { claimOriginal, originalForSave } from "./design-originals";
 import { renderSide } from "./design-render";
@@ -105,9 +106,15 @@ export async function savePartnerConstructor(partner: PartnerProfile, input: Con
         const fit = customization.fit;
         const range = getFitRangeForSize(size);
         if (fit && (fit.selectedSize !== size || fit.widthCm<range.width.min || fit.widthCm>range.width.max ||
-            fit.lengthCm<range.length.min || fit.lengthCm>range.length.max)) throw new RequestError("Проверьте мерки в размерах.");
+            (fit.garmentLengthCm === undefined && (fit.lengthCm<range.length.min || fit.lengthCm>range.length.max)))) throw new RequestError("Проверьте мерки в размерах.");
         const garment = getProductDimensions(product,size,selection.color);
-        if (fit) garment.widthCm = fit.widthCm;
+        if (fit) {
+            garment.widthCm = fit.widthCm;
+            if (fit.garmentLengthCm !== undefined) {
+                checkFitLength(size, fit, guideForModel(`garment-buro-${productId}`));
+                garment.heightCm = fit.garmentLengthCm;
+            }
+        }
         const box = getModelBounds(garment);
         if (draft.canvasPixelSize.width!==800 || draft.canvasPixelSize.height!==800 ||
             Math.abs(draft.modelBounds.width-box.width)>1 || Math.abs(draft.modelBounds.height-box.height)>1)

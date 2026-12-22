@@ -51,6 +51,10 @@ export function command(staff:Staff,station:Station,number:number,requestId:stri
     if (!staff.stations.includes(station)) throw new RequestError("Нет доступа к участку.",403);
     if (input.expected_version!==job.version || job.order_status!=="processing" || job.project_status==="on_hold" || !units.length) throw conflict("Заказ изменился или закрыт.");
     const inbox=work.state==="inbox",released=work.state==="workshop";
+    // A card hold permits document review only. Never advance physical work on an authorization.
+    if (job.payment_status!=="paid" && !(job.payment_status==="held" && inbox && ["tech","dtf"].includes(station) &&
+      ["plan","confirm_documents","approve_order","report_issue"].includes(input.action)))
+      throw conflict("Для передачи в производство дождитесь списания оплаты.");
     const needs=(role:Station,lanes:string[])=>{
       if (role!==station || !current || current.issue || !lanes.includes(current.lane!)) throw conflict();
       return current;

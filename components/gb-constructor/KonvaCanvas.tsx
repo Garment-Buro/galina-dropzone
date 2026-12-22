@@ -29,6 +29,7 @@ export const KonvaCanvas: React.FC<KonvaCanvasProps> = (props) => {
         stageScale,
         gridOrigin,
         cancelDelete,
+        handleClick,
         handlePointerDown,
         handlePointerMove,
         finishPointer,
@@ -49,6 +50,7 @@ export const KonvaCanvas: React.FC<KonvaCanvasProps> = (props) => {
             onPointerUp={finishPointer}
             onPointerCancel={finishPointer}
             onLostPointerCapture={finishPointer}
+            onClick={handleClick}
             onDoubleClick={event => {
                 if (!(event.target as Element).closest("[data-hardware]")) resetCamera();
             }}

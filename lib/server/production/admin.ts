@@ -1,6 +1,6 @@
 import type { AdminClient, AdminClientDetail, AdminOrder, AdminOrderDetail, AdminStats } from "@/lib/production/adminTypes";
 import type { CheckoutDetails } from "@/lib/checkout";
-import { checkoutStore } from "../checkout-store";
+import { checkoutMode, checkoutStore } from "../checkout-store";
 import { RequestError } from "../errors";
 import { clientTicketCount,problemCount,supportCount,supportForClient } from "../support";
 import { supportDatabase } from "../support-db";
@@ -16,13 +16,15 @@ function orders():Order[] {
     (SELECT COALESCE(sum(r.amount),0) FROM checkout_refunds r WHERE r.order_id=o.id AND r.status='succeeded') AS refunded
     FROM orders o LEFT JOIN partners p ON o.buyer_partner_id=p.identity_id LEFT JOIN partner_credentials c ON c.partner_id=p.identity_id
     LEFT JOIN order_fulfillment f ON o.id=f.order_id LEFT JOIN work_projects w ON w.order_id=o.id
-    LEFT JOIN checkout_payments cp ON cp.order_id=o.id ORDER BY o.rowid DESC`).all();
+    LEFT JOIN checkout_payments cp ON cp.order_id=o.id
+    WHERE ?<>'live' OR json_extract(o.checkout,'$.mode')='live' ORDER BY o.rowid DESC`).all(checkoutMode());
   return rows.map(row=>{
     const checkout:CheckoutDetails|null=row.checkout ? JSON.parse(String(row.checkout)) : null;
     const id=Number(row.id),user_id=row.user_id ? Number(row.user_id) : null;
     const paid=row.status==="paid";
     const status=row.stage==="cancelled" ? "cancelled" : row.stage==="delivered" ? "completed" : row.stage==="shipped" ? "shipped"
-      : row.payment_status==="attention" ? "attention" : !paid ? "awaiting_payment" : row.stage==="in_production" ? "production" : "processing";
+      : row.payment_status==="attention" ? "attention" : row.payment_status==="capturing" ? "capture_pending"
+      : row.payment_status==="releasing" ? "cancel_pending" : row.payment_status==="held" ? "moderation" : !paid ? "awaiting_payment" : row.stage==="in_production" ? "production" : "processing";
     return {id,user_id,status,uuid:String(row.uuid),total:String(row.total),created_at:utc(String(row.created_at)),checkout,
       payment_status:paid ? "paid" : String(row.payment_status ?? "pending"),refunded:Number(row.refunded),
       workflow_state:["shipped","completed","cancelled","attention"].includes(status) ? null : row.state as string|null,productionId:row.state ? id : null,

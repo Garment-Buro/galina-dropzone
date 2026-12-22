@@ -206,6 +206,12 @@ function SettingsContent({ section, heading, saving, data, onSessionLost }: {
 
 function SettingsList({ section, settings, show }: { section: SettingsSection; settings: CustomerSettings; show: (step: Step) => void }) {
   const addresses = section === "addresses";
+  if (!addresses && settings.paymentWidget) return (
+    <div className={storefrontStyles.aboutAuthForm}>
+      <p>Сохранить карту можно в форме ЮKassa при оплате заказа. В следующий раз войдите по той же почте и выберите карту в форме оплаты.</p>
+      <p>Данные карты хранит ЮKassa. Удалить карту можно в той же форме.</p>
+    </div>
+  );
   const entries = addresses ? settings.addresses.map((address) => ({
     id: address.id, label: address.label, detail: address.address,
     edit: { kind: "address", address } as const, remove: { kind: "delete-address", address } as const,
