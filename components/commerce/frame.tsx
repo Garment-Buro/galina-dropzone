@@ -12,6 +12,7 @@ export function CommerceFrame({
   onExit,
   surface,
   narrow,
+  mainClassName,
   badge = "Демо",
   children,
 }: {
@@ -21,6 +22,7 @@ export function CommerceFrame({
   onExit?: () => void;
   surface?: "cabinet";
   narrow?: boolean;
+  mainClassName?: string;
   badge?: string;
   children: ReactNode;
 }) {
@@ -49,7 +51,7 @@ export function CommerceFrame({
           <span className="dz-label justify-self-end text-muted-foreground">{badge}</span>
         </div>
       </header>
-      <main className={cn("dz-page pb-12", narrow && "max-w-[47rem]")} data-page-surface={surface}>
+      <main className={cn("dz-page pb-12", narrow && "max-w-[47rem]", mainClassName)} data-page-surface={surface}>
         <h1 className="mb-7 text-[clamp(2rem,5vw,3.35rem)] leading-[1.04] font-extrabold tracking-[-0.065em]">
           {title}
         </h1>

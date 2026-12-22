@@ -7,7 +7,7 @@ export const cartChanged = "galina-cart-changed";
 export const cartRemovalDelay = 5_000;
 
 type CartPresentation = CartDisplay & { originalColor?: CartDisplay["color"] };
-export type CartEntry = CartItem & { originalColor?: CartDisplay["color"]; removeAt?: number };
+export type CartEntry = CartItem & { sampleItemId?: string; originalColor?: CartDisplay["color"]; removeAt?: number };
 
 let removalTimer: number | undefined;
 
@@ -25,7 +25,7 @@ function currentCart() {
   return sample ? {storage:sessionStorage,key:storageKey+"-sample-"+sample} : {storage:localStorage,key:storageKey};
 }
 
-export function startSample(selection:PurchaseSelection,display:CartPresentation) {
+export function startSample(selection:PurchaseSelection,display:CartPresentation & { sampleItemId: string }) {
   const id = crypto.randomUUID();
   sessionStorage.setItem(storageKey+"-sample-"+id,JSON.stringify([{id,selection,...display,quantity:1}]));
   return "/checkout?sample="+id;

@@ -86,7 +86,7 @@ export function PartnerItemRelease({id}:{id:string}) {
   const orderSample = ()=>{
     try {
       router.push(startSample(release.sampleSelection,{
-        name:"Образец · "+product.name,price:release.samplePrice ?? product.price,image:product.image,color:product.color,
+        sampleItemId:id, name:"Образец · "+product.name,price:release.samplePrice ?? product.price,image:product.image,color:product.color,
         inscription:product.textFields?.map(field=>field.example).join(" · ") || product.inscription,
       }));
     } catch { setError("Не удалось открыть корзину образца. Разреши хранение данных сайта."); }
@@ -103,7 +103,6 @@ export function PartnerItemRelease({id}:{id:string}) {
         Заполнить данные партнёра
       </Button>
     )}</li>
-    <li>{approved ? <Check/> : <Circle/>}Образец утверждён</li>
   </ul>;
   return <CabinetShell externalRoute title={product.name} hideTitle back={{href:routes.partner,label:"К товарам"}} section="products" data={data}>
     <div className={styles.layout}>
@@ -139,13 +138,17 @@ export function PartnerItemRelease({id}:{id:string}) {
             <Button variant="secondary" render={<ProductLink href={routes.product(product.slug)}/>}>Страница покупателя</Button>
           </div>
           <dl className={styles.row}><div><dt>Просмотры</dt><dd>{visits}</dd></div><div><dt>Продажи</dt><dd>{data.paidOrderCounts.byItem[id] ?? 0}</dd></div></dl>
+          {sample && <Button variant="outline" render={<Link href={routes.order(sample.orderId)}/>}>
+            {needsPayment ? "Оплатить образец" : "Заказ образца"}</Button>}
           <Button variant="outline" render={<Link href={routes.partnerItemAnalytics(id)}/>}>Подробная статистика</Button>
         </> : <>
-          {approved && checklist}
+          {checklist}
+          {!changes && <Button className={itemAction} disabled={busy || !profileComplete || Boolean(issue)}
+            onClick={()=>setSheet("publish")}>Опубликовать вещь</Button>}
           <div className={styles.card} data-tone={delivered && !changes ? "dark" : !sample ? "orange" : "muted"}>
             {!sample ? <>
-              <h3><Package/>Закажи образец</h3>
-              <p>Проверь посадку и качество нанесения до публикации. Доставка рассчитывается отдельно.</p>
+              <h3><Package/>Образец по желанию</h3>
+              <p>Можно сразу опубликовать вещь или сначала проверить посадку и качество печати. Доставка оплачивается отдельно.</p>
               {release.settings && <p>Цена образца со скидкой 10% · {formatMoney(release.samplePrice!)}</p>}
               {issue && <p role="alert">{issue}</p>}
               {release.notes.map((note,index)=><p key={index}>{note}</p>)}
@@ -153,11 +156,10 @@ export function PartnerItemRelease({id}:{id:string}) {
                 aria-busy={!issue && preview.busy} onClick={orderSample}>Заказать образец</Button>
             </> : changes ? <>
               <h3>Нужны правки</h3><p>{sample.comment}</p>
-              <p>Запрос передан в поддержку. Для публикации исправленного дизайна понадобится новый образец.</p>
+              <p>Запрос передан в поддержку. После исправления макета можно публиковать без повторного заказа.</p>
               <Button variant="outline" render={<Link href={routes.customerProfile("support")}/>}>Мои обращения</Button>
             </> : approved ? <>
               <h3><ClipboardCheck/>Образец утверждён</h3>
-              <Button className={itemAction} disabled={!profileComplete} onClick={()=>setSheet("publish")}>Опубликовать вещь</Button>
             </> : delivered ? <>
               <h3><Package/>Образец получен</h3><p>Проверь посадку, оттенок и расположение всех деталей.</p>
               <Button className={itemAction} disabled={busy} onClick={()=>submit({action:"approve",revision})}>Утвердить образец</Button>
@@ -167,13 +169,13 @@ export function PartnerItemRelease({id}:{id:string}) {
               {sample.paymentState && <p role="status">{paymentDescriptions[sample.paymentState]}</p>}
               {sample.trackingNumber && <p>Трек {sample.trackingNumber}</p>}
               {sample.plannedShipAt && !sample.trackingNumber && <p>Отправка {new Date(sample.plannedShipAt).toLocaleDateString("ru-RU")}</p>}
-              <Button variant="outline" render={<Link href={needsPayment?routes.order(sample.orderId):routes.customerOrder(sample.orderId)}/>}>{needsPayment?"Перейти к оплате":sample.paymentState?"Открыть заказ":"Отследить"}</Button>
+              <Button variant="outline" render={<Link href={routes.order(sample.orderId)}/>}>{needsPayment?"Перейти к оплате":sample.paymentState?"Открыть заказ":"Отследить"}</Button>
             </>}
           </div>
           {edit}
-          {sample && <small>После изменения макета понадобится новый образец. Текущий заказ останется в кабинете.</small>}
-          {release.earlier && <Link className={styles.history} href={routes.customerOrder(release.earlier)}>Образец прошлой версии</Link>}
-          {!approved && checklist}
+          {sample && <small>Образец относится к этой версии макета. Заказ сохранится и после изменений.</small>}
+          {release.earlier && <Link className={styles.history} href={routes.order(release.earlier)}>Образец прошлой версии</Link>}
+
           <p className={styles.lock}><LockKeyhole size={15}/>Публичная ссылка появится после публикации</p>
         </>}
         {error && !sheet && <p role="alert">{error}</p>}

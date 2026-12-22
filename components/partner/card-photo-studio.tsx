@@ -12,9 +12,12 @@ export function CardPhotoStudio({item,revision,side,initial,published,visible}:{
   item:string;revision:string;side:PhotoSide;initial:PhotoStudio;published:boolean;visible:boolean;
 }) {
   const [studio,setStudio] = useState(initial);
+  const [imageError,setImageError] = useState<string>();
   const [open,setOpen] = useState(false);
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState("");
+  useEffect(() => { setStudio(initial); }, [initial]);
+  useEffect(() => { setError(""); }, [side]);
   const latest = studio.latest[side];
   const selected = studio.selected[side];
   const pending = latest?.state==="pending";
@@ -35,16 +38,25 @@ export function CardPhotoStudio({item,revision,side,initial,published,visible}:{
     if (!pending || busy || error || !studio.enabled) return;
     const timer = setTimeout(()=>void run("check"),5000);
     return ()=>clearTimeout(timer);
-  },[pending,busy,error,studio.enabled,run]);
+  },[pending,busy,error,studio,run]);
 
   if (!visible || (!studio.enabled && !ready && !selected)) return null;
   return <>
-    <Button className="mt-2 w-full" variant="outline" onClick={()=>setOpen(true)}>
-      <Camera/>{pending && !error ? "Готовим фото…" : "Фото для карточки"}{selected && " · добавлено"}
+    <Button className="mt-2 h-auto min-h-12 w-full justify-start gap-3 py-2" variant="outline" onClick={()=>setOpen(true)}>
+      {ready && imageError !== ready ? <img className="h-14 w-11 rounded-md object-cover" alt=""
+        onError={() => setImageError(ready)} src={"/api/design/photo/"+ready}/> : <Camera/>}
+      <span className="grid gap-1 text-left whitespace-normal" aria-live="polite">
+        <b>{pending ? "Готовим фото…" : ready ? "Фото готово" : "Фото для карточки"}</b>
+        <span className="text-sm font-normal">{side === "front" ? "Спереди" : "Сзади"} · {ready
+          ? latest?.selected ? "Добавлено в карточку" : "Посмотреть и добавить"
+          : pending ? "Проверить статус" : "Открыть генератор"}</span>
+      </span>
     </Button>
     <PartnerSheet desktopCentered title={open ? title : null} onClose={()=>setOpen(false)}>
       {ready && <>
-        <img className="mx-auto max-h-[42dvh] rounded-xl object-contain" src={"/api/design/photo/"+ready} alt={title}/>
+        <img className="mx-auto max-h-[42dvh] rounded-xl object-contain" src={"/api/design/photo/"+ready} alt={title}
+          onLoad={() => setImageError(undefined)} onError={() => setImageError(ready)}/>
+        {imageError === ready && <p role="alert">Фото создано, но не загрузилось. Попробуйте скачать его или обновить страницу.</p>}
         <p>Проверь надписи и расположение украшений. ИИ может изменить детали.</p>
         <Button variant="outline" render={<a href={"/api/design/photo/"+ready} download={side+".webp"}/>}>
           <Download/>Скачать фото
@@ -61,8 +73,8 @@ export function CardPhotoStudio({item,revision,side,initial,published,visible}:{
       {error && <p role="alert">{error}</p>}
       {latest?.state==="failed" && <p role="alert">Не удалось создать фото. Попробуй позже.</p>}
       {latest?.state==="retry" && <p>Сервис не подтвердил запуск. Можно повторить запрос.</p>}
+      {pending && studio.enabled && <Button disabled={busy} variant="outline" onClick={()=>run("check")}>Проверить статус</Button>}
       {pending && !error && studio.enabled && <p role="status">Готовим снимок. Можно закрыть окно и вернуться позже.</p>}
-      {pending && error && <Button disabled={busy} onClick={()=>run("check")}>Проверить статус</Button>}
       {!pending && studio.enabled && <>
         <p>Отправим вид «На модели» в NexusAPI для генерации студийного фото. Покупатели увидят его только после добавления в карточку опубликованной вещи.</p>
         <Button className="w-full" variant={ready ? "outline" : "default"} disabled={busy} onClick={()=>run("generate")}>

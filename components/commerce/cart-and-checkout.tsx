@@ -17,7 +17,7 @@ import skeletonStyles from "@/components/ui/skeleton.module.css";
 import { DeliveryFields, useDelivery } from "./delivery";
 import { api, ApiRequestError } from "@/lib/api";
 import { cartChanged, cartRemovalDelay, getCart, saveCart, type CartEntry } from "@/lib/cart";
-import { checkoutPolicies, isCheckoutPhone, paymentMethodIds, paymentMethods, type CheckoutInput, type PaymentMethod } from "@/lib/checkout";
+import { checkoutPolicies, formatCheckoutPhone, isCheckoutPhone, isRecipientName, paymentMethodIds, paymentMethods, type CheckoutInput, type PaymentMethod } from "@/lib/checkout";
 import { orderQuantityLimit, routes, type CartItem, type CustomerSettings } from "@/lib/contracts";
 import { onExternalStorefrontSessionChange } from "@/lib/storefront-profile-cache";
 import { formatMoney } from "@/lib/utils";
@@ -217,6 +217,7 @@ function CheckoutForm({ overlay, expired, onExpired }: CartProps & { expired: bo
   const closeRef = useRef<HTMLButtonElement>(null);
   const emptyActionRef = useRef<HTMLAnchorElement>(null);
   const payRef = useRef<HTMLButtonElement>(null);
+  const [noPatronymic, setNoPatronymic] = useState(false);
   const [recipient, setRecipient] = useState({ name: "", phone: "" });
   const [buyer, setBuyer] = useState("");
   const [payment, setPayment] = useState<PaymentMethod>("card");
@@ -268,7 +269,7 @@ function CheckoutForm({ overlay, expired, onExpired }: CartProps & { expired: bo
     setSavedAddresses(settings.addresses);
     if (settings.contact) {
       const contact = settings.contact;
-      setRecipient(old => ({ name: old.name || contact.name, phone: old.phone || contact.phone }));
+      setRecipient(old => ({ name: old.name || contact.name, phone: old.phone || formatCheckoutPhone(contact.phone) }));
     }
     if (!paymentChosen.current) setPayment(settings.preferredPayment ?? "card");
   }
@@ -340,8 +341,9 @@ function CheckoutForm({ overlay, expired, onExpired }: CartProps & { expired: bo
 
     if (!hasCustomer) { setLoginOpen(true); return; }
     if (mixedSample) { setError("Образец оформляется отдельно, в одном экземпляре."); return; }
-    const name = recipient.name.trim();
-    const phone = recipient.phone.trim();
+    const name = recipient.name.trim().replace(/\s+/g, " ");
+    const validName = isRecipientName(name, noPatronymic);
+    const phone = recipient.phone.replace(/\s/g, "");
     if (!quote || quote.expiresAt <= Date.now()) {
       if (deliveryDetails.current) {
         deliveryDetails.current.open = true;
@@ -351,10 +353,10 @@ function CheckoutForm({ overlay, expired, onExpired }: CartProps & { expired: bo
       return;
     }
     if (priceChanged) { setError("Подтвердите обновлённую сумму заказа."); return; }
-    if (name.length < 2 || !isCheckoutPhone(phone)) {
+    if (!validName || !isCheckoutPhone(phone)) {
       if (recipientDetails.current) recipientDetails.current.open = true;
-      (name.length < 2 ? nameInput.current : phoneInput.current)?.focus();
-      setError(name.length < 2 ? "Укажите имя получателя." : "Проверьте номер телефона получателя.");
+      (!validName ? nameInput.current : phoneInput.current)?.focus();
+      setError(!validName ? (noPatronymic ? "Укажите фамилию и имя полностью." : "Укажите фамилию, имя и отчество полностью.") : "Проверьте номер телефона получателя.");
       return;
     }
     if (!offerAccepted || !privacyAccepted) {
@@ -365,7 +367,7 @@ function CheckoutForm({ overlay, expired, onExpired }: CartProps & { expired: bo
 
     const checkout: CheckoutInput = {
       delivery: delivery.delivery,
-      recipient: { name, phone },
+      recipient: { name, phone, ...(noPatronymic && { noPatronymic }) },
       payment, offerAccepted, privacyAccepted,
     };
     creating.current = true;
@@ -445,7 +447,8 @@ function CheckoutForm({ overlay, expired, onExpired }: CartProps & { expired: bo
   }
 
   const isEmpty = items?.length === 0 && !busy;
-  const titleText = isEmpty ? "Корзина" : "Оформление заказа";
+  const sampleItem = items?.[0]?.sampleItemId;
+  const titleText = isEmpty ? "Корзина" : sampleItem ? "Заказ образца" : "Оформление заказа";
   const titleClass = isEmpty ? `${styles.title} sr-only` : styles.title;
   const illustration = isEmpty && <StorefrontWave graphic="cart" className={styles.emptyWave} playing={!closing} />;
   const closeIcon = <X className={styles.closeIcon} size={17} strokeWidth={1.75} aria-hidden />;
@@ -456,8 +459,9 @@ function CheckoutForm({ overlay, expired, onExpired }: CartProps & { expired: bo
     </DrawerHeader>
   ) : (
     <header className={styles.header} data-empty={isEmpty || undefined}>
+      {sampleItem && <Link className={styles.sampleBack} href={routes.partnerItem(sampleItem)}>Бизнес-профиль · К карточке вещи</Link>}
       <h1 ref={titleRef} tabIndex={-1} className={titleClass}>{titleText}</h1>
-      <Button className={styles.close} variant="secondary" size="icon" render={<Link href={routes.catalog} aria-label="В каталог" />}>{closeIcon}</Button>
+      <Button className={styles.close} variant="secondary" size="icon" render={<Link href={sampleItem ? routes.partnerItem(sampleItem) : routes.catalog} aria-label={sampleItem ? "К карточке вещи" : "В каталог"} />}>{closeIcon}</Button>
     </header>
   );
 
@@ -484,11 +488,28 @@ function CheckoutForm({ overlay, expired, onExpired }: CartProps & { expired: bo
         <section className={`${styles.section} ${styles.recipient}`} aria-labelledby="cart-recipient-heading">
           <h2 id="cart-recipient-heading">Получатель</h2>
           <CheckoutSetting detailsRef={recipientDetails} icon={<UserRound size={16} />} title={recipient.name.trim() || "Укажите получателя"}
-            hint={recipient.phone.trim() || "Имя и телефон"}>
-            <label>Имя получателя<Input ref={nameInput} value={recipient.name} maxLength={100} autoComplete="name"
+            hint={recipient.phone.trim() || "ФИО и телефон"}>
+            <label>ФИО получателя<Input ref={nameInput} placeholder={noPatronymic ? "Фамилия Имя" : "Фамилия Имя Отчество"} value={recipient.name} maxLength={100} autoComplete="name"
               onChange={(event) => updateRecipient("name", event.target.value)} /></label>
-            <label>Телефон<Input ref={phoneInput} value={recipient.phone} type="tel" maxLength={32} autoComplete="tel"
-              placeholder="+7 900 000-00-00" onChange={(event) => updateRecipient("phone", event.target.value)} /></label>
+            <label className={styles.noPatronymic}><Checkbox checked={noPatronymic}
+              onCheckedChange={checked => { setNoPatronymic(checked); setError(""); }} />Нет отчества</label>
+            <label>Телефон<Input ref={phoneInput} inputMode="tel" value={recipient.phone} type="tel" maxLength={32} autoComplete="tel"
+              placeholder="+7 900 000 00 00" onChange={event => {
+                const input = event.currentTarget;
+                const end = input.selectionStart ?? input.value.length;
+                const formatted = formatCheckoutPhone(input.value);
+                const remaining = input.value.slice(end).replace(/\D/g, "").length;
+                updateRecipient("phone", formatted);
+                if (remaining) {
+                  let caret = formatted.length;
+                  for (let count = 0; caret && count < remaining;) {
+                    if (/\d/.test(formatted[--caret])) count++;
+                  }
+                  requestAnimationFrame(() => {
+                    if (input.value === formatted && document.activeElement === input) input.setSelectionRange(caret, caret);
+                  });
+                }
+              }} /></label>
           </CheckoutSetting>
         </section>
         <section className={`${styles.section} ${styles.payment}`} aria-labelledby="cart-payment-heading">

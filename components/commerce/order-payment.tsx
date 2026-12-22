@@ -2,6 +2,7 @@
 
 import { ArrowRight, Check } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import styles from "./checkout.module.css";
 import { CheckoutWidget } from "@/components/commerce/checkout-widget";
 import { ActionLink, CommerceError, CommerceFrame } from "@/components/commerce/frame";
 import { OrderLines, OrderLinesSkeleton } from "@/components/commerce/order-lines";
@@ -10,13 +11,13 @@ import { Skeleton } from "@/components/ui/skeleton";
 import skeletonStyles from "@/components/ui/skeleton.module.css";
 import { api, ApiRequestError, checkoutRequest } from "@/lib/api";
 import type { PaymentInfo } from "@/lib/server/checkout-payment";
-import { formatDeliveryTime, paymentMethods, pickupPoint } from "@/lib/checkout";
+import { formatCheckoutPhone, formatDeliveryTime, paymentMethods, pickupPoint } from "@/lib/checkout";
 import { routes, type CustomerOrder, type Order } from "@/lib/contracts";
 import { onExternalStorefrontSessionChange } from "@/lib/storefront-profile-cache";
 import { formatMoney } from "@/lib/utils";
 
 const orderLayout = "grid gap-5";
-const checkoutDetails = "dz-panel grid gap-3 p-4 text-sm sm:grid-cols-3";
+const checkoutDetails = "dz-panel grid gap-3 p-4 text-base sm:grid-cols-3";
 const orderTotal = "flex items-baseline justify-between gap-3";
 
 function OrderPaymentSkeleton() {
@@ -198,13 +199,19 @@ function OrderPaymentContent({ id, reservationMinutes }: PaymentProps) {
     }
   }
 
+  const sampleItem = order?.sampleItemId;
+  const returnHref = sampleItem ? routes.partnerItem(sampleItem) : routes.catalog;
   const title = cancelled ? "Заказ отменён" : paid ? "Заказ оплачен" : releasing ? "Отмена платежа" :
     held ? "Сумма зарезервирована" : test ? "Тестовая оплата" : "Оплата заказа";
 
   return (
-    <CommerceFrame badge={test ? "Демо" : ""} title={title} backHref={routes.catalog} backLabel="В каталог" narrow>
+    <CommerceFrame mainClassName={styles.paymentPage} badge={test ? "Демо" : ""} title={title} backHref={returnHref} backLabel={sampleItem ? "К карточке вещи" : "В каталог"} narrow>
+      {sampleItem && <p className="mb-4 text-sm font-semibold text-orange-900">Бизнес-профиль · Заказ образца</p>}
+      {sampleItem && customerOrder?.fulfillment.trackingNumber && <p className="mb-4">Трек СДЭК · {customerOrder.fulfillment.trackingUrl
+        ? <a className="underline" href={customerOrder.fulfillment.trackingUrl} target="_blank" rel="noreferrer">{customerOrder.fulfillment.trackingNumber}</a>
+        : customerOrder.fulfillment.trackingNumber}</p>}
       {paid && !cancelled && (
-        <div role="status" className="mb-6 flex items-center gap-3 rounded-lg border border-accent/25 bg-accent/5 p-4 text-sm font-bold">
+        <div role="status" className="mb-6 flex items-center gap-3 rounded-lg border border-accent/25 bg-accent/5 p-4 text-sm font-semibold">
           <Check className="shrink-0 text-accent" size={24} aria-hidden="true" />
           {test ? "Платёж подтверждён в демо." : "ЮKassa подтвердила оплату."}
         </div>
@@ -233,34 +240,34 @@ function OrderPaymentContent({ id, reservationMinutes }: PaymentProps) {
       ))}
       {order && (
         <div className={orderLayout}>
-          <p className="text-xs break-all text-muted-foreground">
+          <p className="text-sm break-all text-muted-foreground">
             Номер заказа <span className="font-mono">{order.id}</span>
           </p>
           <OrderLines items={order.items} />
           {order.checkout && (
             <dl className={checkoutDetails}>
               <div>
-                <dt className="font-bold">Доставка</dt>
+                <dt className="font-semibold">Доставка</dt>
                 <dd>{order.checkout.delivery.method === "pickup" ? `Пункт выдачи ${pickupPoint.name}` : "Курьер СДЭК"}</dd>
-                <dd className="break-words text-xs text-muted-foreground">{order.checkout.deliveryAddress}</dd>
-                {order.checkout.productionDays && <dd className="text-xs">Изготовление · {order.checkout.productionDays} дн.</dd>}
-                <dd className="text-xs">В пути · {formatDeliveryTime(order.checkout)}</dd>
-                <dd className="text-xs">{order.checkout.deliveryPrice ? formatMoney(order.checkout.deliveryPrice) : "Бесплатно"}</dd>
+                <dd className="break-words text-sm text-muted-foreground">{order.checkout.deliveryAddress}</dd>
+                {order.checkout.productionDays && <dd className="text-sm">Изготовление · {order.checkout.productionDays} дн.</dd>}
+                <dd className="text-sm">В пути · {formatDeliveryTime(order.checkout)}</dd>
+                <dd className="text-sm">{order.checkout.deliveryPrice ? formatMoney(order.checkout.deliveryPrice) : "Бесплатно"}</dd>
               </div>
               <div>
-                <dt className="font-bold">Получатель</dt>
+                <dt className="font-semibold">Получатель</dt>
                 <dd className="break-words">{order.checkout.recipient.name}</dd>
-                <dd className="text-xs text-muted-foreground">{order.checkout.recipient.phone}</dd>
+                <dd className="text-sm text-muted-foreground">{formatCheckoutPhone(order.checkout.recipient.phone)}</dd>
               </div>
               <div>
-                <dt className="font-bold">Способ оплаты</dt>
+                <dt className="font-semibold">Способ оплаты</dt>
                 <dd>{paymentMethods[order.checkout.payment]}</dd>
               </div>
             </dl>
           )}
           <div className={orderTotal}>
-            <span className="text-sm font-bold">{cancelled || releasing ? "Сумма заказа" : paid ? "Оплачено" : held ? "В резерве" : "К оплате"}</span>
-            <strong className="text-[1.65rem] font-extrabold tabular-nums">{formatMoney(order.total)}</strong>
+            <span className="text-base font-semibold">{cancelled || releasing ? "Сумма заказа" : paid ? "Оплачено" : held ? "В резерве" : "К оплате"}</span>
+            <strong className="text-[1.375rem] font-bold tabular-nums">{formatMoney(order.total)}</strong>
           </div>
           {refunded > 0 && <p>Возвращено {formatMoney(refunded)}</p>}
           {!resolved && (!checkFailed || token) && (
@@ -269,7 +276,7 @@ function OrderPaymentContent({ id, reservationMinutes }: PaymentProps) {
               !order.checkout?.mode || (!demo && !inCabinet) ? <p>По вопросам оплаты обратитесь в поддержку.</p> :
               pending && polling && !error ? <p role="status">Проверяем платёж в ЮKassa…</p> : <>
                 {payment?.status === "cancelled" && <p role="status">Платёж отменён. Попробуйте ещё раз.</p>}
-                <p className="text-xs leading-relaxed text-muted-foreground">
+                <p className="text-sm leading-relaxed text-muted-foreground">
                   {test ? "Деньги не списываются. Оплата тестовая." : order.checkout.payment === "sbp" ? "После подтверждения в банке деньги спишутся сразу." : "Банк зарезервирует сумму на карте. Спишем её после подтверждения производства."}
                   {deadline > 0 && " Время на оплату до " + new Date(deadline).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" }) + "."}
                 </p>
@@ -291,8 +298,8 @@ function OrderPaymentContent({ id, reservationMinutes }: PaymentProps) {
             </Button>
           )}
           {(inCabinet || resolved) && (
-            <ActionLink href={inCabinet ? routes.customerOrder(order.id) : routes.catalog}>
-              {inCabinet ? "Открыть заказ в кабинете" : "Вернуться в каталог"}
+            <ActionLink href={sampleItem ? returnHref : inCabinet ? routes.customerOrder(order.id) : routes.catalog}>
+              {sampleItem ? "Вернуться к вещи в бизнес-профиле" : inCabinet ? "Открыть заказ в кабинете" : "Вернуться в каталог"}
             </ActionLink>
           )}
         </div>

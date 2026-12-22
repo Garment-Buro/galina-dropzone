@@ -8,7 +8,7 @@ import { CabinetPanel } from "@/components/partner/cabinet-shell";
 import { Button } from "@/components/ui/button";
 import { useSegmentedNavigation } from "@/components/ui/use-segmented-navigation";
 import { models } from "@/lib/catalog";
-import { paymentMethods, pickupPoint } from "@/lib/checkout";
+import { formatCheckoutPhone, paymentMethods, pickupPoint } from "@/lib/checkout";
 import { garmentColors, routes, type CartDisplay, type CartItem, type CustomerOrder } from "@/lib/contracts";
 import {
   customerOrderShortNumber, customerOrderStatusLabels, customerOrderSteps,
@@ -235,7 +235,7 @@ export function CustomerOrderView({ order }: { order: CustomerOrder }) {
             <div><dt>Способ</dt><dd>{checkout.delivery.method === "pickup" ? `Пункт выдачи ${pickupPoint.name}` : "Курьер СДЭК"}</dd></div>
             <div><dt>Адрес</dt><dd>{checkout.deliveryAddress}</dd></div>
             <div><dt>Получатель</dt><dd>{checkout.recipient.name}</dd></div>
-            <div><dt>Телефон</dt><dd>{checkout.recipient.phone}</dd></div>
+            <div><dt>Телефон</dt><dd>{formatCheckoutPhone(checkout.recipient.phone)}</dd></div>
             <div><dt>Стоимость доставки</dt><dd>{checkout.deliveryPrice ? formatMoney(checkout.deliveryPrice) : "Бесплатно"}</dd></div>
           </>}
           {fulfillment.plannedShipAt && <div><dt>Плановая отправка</dt><dd><time dateTime={fulfillment.plannedShipAt}>{formatCustomerDate(fulfillment.plannedShipAt)}</time></dd></div>}

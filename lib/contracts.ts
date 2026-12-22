@@ -313,6 +313,7 @@ export interface OrderInput {
 }
 
 export interface Order {
+  sampleItemId?: string;
   id: string;
   status: "pending" | "paid";
   total: number;

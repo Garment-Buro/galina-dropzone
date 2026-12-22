@@ -23,8 +23,22 @@ function EditField({ field, settings, cost, close, save }: {
     const [value, setValue] = useState(field === "publish" ? "" : String(settings[field]));
     useLayoutEffect(() => {
         const node = ref.current!;
+        const viewport = window.visualViewport;
+        const center = () => {
+            if (!viewport || viewport.scale !== 1) return;
+            node.style.setProperty("--visible-height", viewport.height + "px");
+            node.style.setProperty("--visible-top", viewport.offsetTop + "px");
+        };
+        center();
         node.showModal();
-        return () => node.close();
+        node.querySelector<HTMLInputElement | HTMLTextAreaElement>("input,textarea")?.focus({ preventScroll: true });
+        viewport?.addEventListener("resize", center);
+        viewport?.addEventListener("scroll", center);
+        return () => {
+            viewport?.removeEventListener("resize", center);
+            viewport?.removeEventListener("scroll", center);
+            node.close();
+        };
     }, []);
     const number = field === "price" || field === "edition";
     const title = field === "publish" ? "Опубликовать вещь?" : labels[field];
@@ -38,9 +52,9 @@ function EditField({ field, settings, cost, close, save }: {
                 <h2>{title}</h2><button type="button" aria-label="Закрыть" onClick={close}><X size={18}/></button>
             </div>
             {field === "publish" ? <p>Покупатели смогут открыть вещь по ссылке. Изменить макет и условия продажи после публикации нельзя.</p>
-                : field === "description" ? <textarea autoFocus aria-label={title} value={value} rows={5} maxLength={1000}
+                : field === "description" ? <textarea aria-label={title} value={value} rows={6} placeholder="Расскажите о вещи, посадке и деталях" maxLength={1000}
                     onChange={event => setValue(event.target.value)} />
-                : <input autoFocus aria-label={title} type={number ? "number" : "text"} inputMode={number ? "numeric" : "text"}
+                : <input aria-label={title} type={number ? "number" : "text"} inputMode={number ? "numeric" : "text"}
                     value={value} onChange={event => setValue(event.target.value)} maxLength={80}
                     min={field === "price" ? cost : 1} max={field === "price" ? 1000000 : 10000} required />}
             {field === "price" && <p>Производство и сервис · {formatMoney(cost)}. Разница между ценой и этой суммой — ваш заработок.</p>}
@@ -68,7 +82,7 @@ export function PublicationPanel({ controller: c, saveTrigger }: {
     const [retry, setRetry] = useState(0);
     const cost = release?.cost ?? c.totalPrice;
     const sample = release?.sample;
-    const ready = sample?.decision === "approved" && sample.stage === "delivered" && release?.profileComplete && !release.issue;
+    const ready = sample?.decision !== "changes" && release?.profileComplete && !release.issue;
     const loading = Boolean(endpoint) && !release;
     const locked = busy || loading;
     const resumeAction = useRef<"save" | "order" | "back" | undefined>(undefined);
@@ -126,7 +140,7 @@ export function PublicationPanel({ controller: c, saveTrigger }: {
                 if (result.issue || result.sample) throw new Error(result.issue || "Образец уже заказан.");
                 const { product } = result;
                 c.goTo(startSample(result.sampleSelection, {
-                    name: "Образец · " + product.name, price: result.samplePrice!, image: product.image, color: product.color,
+                    sampleItemId: result.id, name: "Образец · " + product.name, price: result.samplePrice!, image: product.image, color: product.color,
                     inscription: product.textFields?.map(option => option.example).join(" · ") || product.inscription,
                 }));
             }
@@ -139,7 +153,7 @@ export function PublicationPanel({ controller: c, saveTrigger }: {
 
     function edit(key: Field) {
         const value = settings[key];
-        return <button type="button" aria-label={labels[key] + (value ? " · " + value : "")} className={styles.edit}
+        return <button type="button" aria-label={labels[key] + (value ? " · " + value : "")} className={styles.edit} data-field={key}
             onClick={() => setField(key)} disabled={locked}>
             <span>{labels[key]}</span>
             <strong>{key === "price" ? formatMoney(settings.price) : value || "Добавить описание"}</strong>
@@ -170,14 +184,16 @@ export function PublicationPanel({ controller: c, saveTrigger }: {
             </div> : <>
                 <div className={styles.row}>{edit("name")}{edit("edition")}</div>
                 {edit("description")}
+                {release && !release.profileComplete && <button className={styles.profileLink} disabled={locked}
+                    onClick={() => void apply(settings, "card")}>Для публикации заполните бизнес-профиль</button>}
                 {release?.issue && <p role="alert">{release.issue}</p>}
                 {!sample ? <button type="button" className={styles.sample} disabled={locked || Boolean(release?.issue)}
                     onClick={() => void apply(settings, "order")}>
-                    <span><b>Заказать образец</b>Проверьте качество до публикации. Скидка автора 10%.</span>
+                    <span><b>Заказать образец</b>Необязательно для публикации. Скидка автора 10%.</span>
                     <strong><s>{formatMoney(cost)}</s>{formatMoney(authorSamplePrice(cost))}</strong>
                 </button> : <button type="button" className={styles.sample} disabled={locked} onClick={() => void apply(settings, "card")}>
                     <span><b>{sample.decision === "approved" ? "Образец утверждён" : sample.decision === "changes" ? "Нужны правки" : sample.stage === "delivered" ? "Подтвердите образец" : "Образец заказан"}</b>
-                    {sample.decision === "approved" && !release.profileComplete ? "Заполните профиль партнёра в карточке вещи" : "Открыть карточку вещи"}</span>
+                    {!release.profileComplete ? "Заполните профиль партнёра в карточке вещи" : "Открыть карточку вещи"}</span>
                 </button>}
                 <div className={styles.row}>{edit("price")}
                     <div className={styles.earn}><span>Ваш заработок</span><strong>{formatMoney(settings.price - cost)}</strong></div>

@@ -36,7 +36,7 @@
   flex: 1;
   width: min(100%, 70rem);
   margin-inline: auto;
-  padding: calc(.5em + var(--safe-top)) var(--cabinet-gutter) 1.2em;
+  padding: calc(.5em + var(--safe-top, env(safe-area-inset-top, 0px))) var(--cabinet-gutter) 1.2em;
 }
 
 .cabinet[data-account-kind="customer"] .frame { width: min(100%, 58rem); }
@@ -458,7 +458,7 @@
   min-width: 0;
   background: var(--card);
   box-shadow: 0 0 0 1px #dcdcdc;
-  font-family: Arial, sans-serif;
+  font-family: inherit;
 }
 .createTile {
   min-height: 9.5625em;
@@ -472,46 +472,44 @@
 .createTile:hover { background: #f9f0e9; }
 .createTile:focus-visible { outline-offset: -2px; }
 .createTile svg { width: 3.9em; height: 3.9em; color: #ff873c; stroke-width: .8; }
-.createTile span { font-size: .66em; color: #333; }
+.createTile span { font-size: .9375rem; font-weight: 600; color: #333; }
 .productTile { position: relative; display: flex; flex-direction: column; padding: .3125em; }
 .productTile .productImage { aspect-ratio: 176 / 103; background: #f5f5f5; }
 .tileLink { display: block; min-width: 0; }
 .tileLink:hover h2 { text-decoration: underline; }
 .tileProductLine {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: .35em;
-  padding: .37em .23em;
-  line-height: 1.25;
+  display: grid;
+  gap: .25rem;
+  padding: .625rem .3rem;
+  line-height: 1.3;
 }
-.tileProductLine h2 { min-width: 0; font-size: .502em; font-weight: 700; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.tileProductLine strong { flex: none; font-size: .502em; font-weight: 700; }
+.tileProductLine h2 { font-size: .9375rem; font-weight: 600; overflow-wrap: anywhere; }
+.tileProductLine small { font-size: .875rem; }
+.tileProductLine strong { font-size: 1rem; font-weight: 700; }
 .tileMetrics {
-  display: flex;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: .15em .4em;
-  padding: .52em .48em .4em;
-  border-top: 1px solid #dcdcdc;
+  display: grid;
+  gap: .25rem;
+  margin-top: auto;
+  padding: .5rem .3rem .3rem;
+  border-top: 1px solid #e0e1e3;
   color: #555;
-  font-size: .476em;
-  line-height: 1.15;
+  font-size: .875rem;
+  line-height: 1.35;
 }
-.tileMetrics > div { display: flex; flex-wrap: wrap; gap: .25em; }
-.tileMetrics dd { color: inherit; }
+.tileMetrics > div { display: flex; justify-content: space-between; gap: .25rem; flex-wrap: wrap; }
+.tileMetrics dd { color: var(--foreground); font-weight: 600; }
 .tileMenu {
   position: absolute;
   top: .55em;
   right: .55em;
-  width: 1.6em;
-  height: 1.6em;
+  width: 2.25rem;
+  height: 2.25rem;
   border: 0;
   border-radius: 50%;
   background: var(--background);
   font-size: inherit;
 }
-.tileMenu svg { width: .95em; height: .95em; }
+.tileMenu svg { width: 1.25rem; height: 1.25rem; }
 .tileMenu:hover { background: #fff; }
 .tileActions { display: grid; grid-template-columns: minmax(0, 1fr); gap: .4rem; }
 .tileActions :is(a, button) { min-height: 2.75rem; white-space: normal; }
@@ -587,8 +585,7 @@
   .analyticsPanels { grid-template-columns: minmax(0, 1fr) minmax(0, .9fr); }
   .productGrid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .productTile { padding: .5em; }
-  .tileProductLine h2, .tileProductLine strong { font-size: .8em; }
-  .tileMetrics { font-size: .7em; }
+  .tileProductLine h2, .tileProductLine strong { font-size: 1rem; }
   .financeLayout { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: stretch; }
   .history { grid-column: 1 / -1; }
   .incomeTrend { height: 5.3em; }
@@ -605,4 +602,29 @@
   .salesBanner { grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 1.25em; }
   .salesBanner .orangeAction { padding-inline: 1.25em; }
   .financeLayout { gap: 1em; }
+}
+
+.accountLabel {
+  display: flex;
+  gap: .4rem;
+  align-items: center;
+  font-size: .875rem;
+  font-weight: 600;
+  color: #854010;
+}
+.accountLabel::before { content: ""; width: .5rem; height: .5rem; border-radius: 50%; background: var(--cabinet-orange); }
+.cabinet[data-account-kind="customer"] .accountLabel { color: #34566d; }
+.cabinet[data-account-kind="customer"] .accountLabel::before { background: #537f9e; }
+.cabinet[data-account-kind="customer"] { --cabinet-nav-active: #deedf7; }
+.nav a > span:last-child { font-size: .8125rem; }
+.products .salesSummary p, .products .emptyCopy, .products .orangeAction { font-size: .9375rem; }
+.products .salesSummary h2 { font-size: 1.125rem; }
+@media (max-width: 639px) {
+  .brand { font-size: 1.0625rem; }
+}
+@media (max-width: 359px) {
+  .brand { font-size: .9375rem; }
+  .header { gap: .1rem; }
+  .header .headerAction { width: 2.375rem; }
+  .accountLabel { font-size: .8125rem; }
 }

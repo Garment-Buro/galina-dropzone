@@ -389,7 +389,7 @@ function partnerItem(id: string, owner: string) {
 
 export function savePartnerItem(partner: PartnerProfile, input: PartnerItemInput) {
   requireModel(input);
-  if (input.status !== "draft") throw new RequestError("Сначала согласуй образец на странице вещи.",409);
+  if (input.status !== "draft") throw new RequestError("Опубликуйте вещь из настроек публикации или карточки товара.",409);
   const inscription = input.lettering ? input.lettering[0]?.text ?? "" : input.inscription;
   const lettering = input.lettering ? JSON.stringify(input.lettering) : null;
   return transaction((db) => {

@@ -1,7 +1,7 @@
 import { signingPhone } from "@/lib/signing-phone";
 import { z } from "zod";
 import { getModel } from "@/lib/catalog";
-import { isCheckoutPhone, paymentMethodIds } from "@/lib/checkout";
+import { isCheckoutPhone, isRecipientName, paymentMethodIds } from "@/lib/checkout";
 import { sizes, garmentColors, inscriptionLimit, orderQuantityLimit, type GarmentDesign } from "@/lib/contracts";
 import { SIZE_FIT_RANGES } from "@/lib/gb-constructor/constants";
 import { fieldStylesSchema, letteringSchema } from "@/lib/lettering-schema";
@@ -113,7 +113,8 @@ const checkoutSchema = z.object({
   remember: z.boolean().optional(),
   recipient: z.object({
     name: z.string().trim().min(2).max(100),
-    phone: z.string().trim().max(32).refine(isCheckoutPhone),
+    phone: z.string().trim().max(32),
+    noPatronymic: z.boolean().optional(),
   }),
   payment: z.enum(paymentMethodIds),
   offerAccepted: z.literal(true),
@@ -137,7 +138,14 @@ export const orderSchema = z.object({
   expectedEmail: z.string().min(1).max(320).optional(),
   requestId: uuidSchema,
   items: z.array(z.object({ selection: purchaseSchema, quantity: z.int().min(1).max(orderQuantityLimit) })).min(1).max(30),
-  checkout: checkoutSchema.optional(),
+  // Historical orders may only contain a first name. Validate new orders on submission.
+  checkout: checkoutSchema.extend({
+    recipient: checkoutSchema.shape.recipient.extend({
+      phone: checkoutSchema.shape.recipient.shape.phone.refine(isCheckoutPhone),
+    }).refine(recipient => isRecipientName(recipient.name, recipient.noPatronymic), {
+      path: ["name"], message: "Укажите ФИО получателя полностью.",
+    }),
+  }).optional(),
 });
 
 export const customerAddressSchema = z.strictObject({

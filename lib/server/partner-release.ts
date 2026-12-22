@@ -101,7 +101,8 @@ export function changeRelease(partner:PartnerProfile,id:string,input:z.infer<typ
       db.prepare("UPDATE partner_items SET name=?,updated_at=CURRENT_TIMESTAMP WHERE id=?").run(input.name,id);
     } else if (input.action==="publish") {
       if (!partner.profileComplete || !partner.verifiedEmail) throw new RequestError("Заполни данные партнёра.",403);
-      if (current.issue || sample?.decision!=="approved" || sample.stage!=="delivered") throw new RequestError(current.issue ?? "Сначала согласуй доставленный образец.",409);
+      if (current.issue) throw new RequestError(current.issue,409);
+      if (sample?.decision === "changes") throw new RequestError("Внесите запрошенные правки в макет перед публикацией.",409);
       db.prepare("UPDATE partner_items SET status='published',updated_at=CURRENT_TIMESTAMP WHERE id=?").run(id);
       db.prepare("UPDATE partner_constructor_designs SET status='published' WHERE item_id=? AND current=1 AND id=?").run(id,current.revision);
     } else {

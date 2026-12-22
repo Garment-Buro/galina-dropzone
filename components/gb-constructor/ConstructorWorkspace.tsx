@@ -93,7 +93,7 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
     const overlay = isExitPopupOpen ? "exit" : isSizeModalOpen ? "size" : controller.editingText ? "text"
         : controller.signInOpen ? "login" : isInstructionMounted ? "guide" : undefined;
     useLayoutEffect(() => {
-        if (overlay) return;
+        if (overlay || publication) return;
         // Focusing a dialog field can scroll the document into the extra
         // texture. Safari may finish retracting the keyboard after dismissal.
         const viewport = window.visualViewport;
@@ -105,7 +105,7 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
         restore();
         viewport?.addEventListener("resize", restore);
         return () => viewport?.removeEventListener("resize", restore);
-    }, [overlay]);
+    }, [overlay, publication]);
     useLayoutEffect(() => {
         if (!choosingBase || overlay) return;
         function onKey(event: KeyboardEvent) {
@@ -195,7 +195,7 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
                         activeImageSrc={displayActiveImageSrc || undefined}
                         modelBounds={modelBounds}
                         canvasPixelSize={canvasPixelSize}
-                        bottomInset={publication && !controller.sidePanel ? 360 : canvasBottomInset}
+                        bottomInset={publication && !controller.sidePanel ? 422 : canvasBottomInset}
                         placedItems={placedItems}
                         hardwareMap={hardwareMap}
                         selectedHardwareUid={publication ? null : selectedItemUid}
@@ -275,7 +275,7 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
                     style={{ bottom: panelBottom }}
                 >
                     {publication ? (
-                        <div className={styles.panel} style={{ height: 350 }} data-publication>
+                        <div className={styles.panel} style={{ height: 412 }} data-publication>
                             <PublicationPanel controller={controller} saveTrigger={saveTrigger} />
                         </div>
                     ) : <div

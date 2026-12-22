@@ -156,8 +156,9 @@ export function CabinetNotifications({ unreadCount = 0, children }: { unreadCoun
   );
 }
 
-function CabinetHeader({ back, backLink: BackLink = Link, actions, loading }: {
+function CabinetHeader({ customer, back, backLink: BackLink = Link, actions, loading }: {
   back?: CabinetBack;
+  customer: boolean;
   backLink?: CabinetLinkComponent;
   actions?: ReactNode;
   loading?: boolean;
@@ -172,6 +173,7 @@ function CabinetHeader({ back, backLink: BackLink = Link, actions, loading }: {
       )}
       <div className={styles.headerText}>
         <Link className={styles.brand} href={routes.home}>Ателье Коллаба</Link>
+        <span className={styles.accountLabel}>{customer ? "Личный профиль" : "Бизнес-профиль"}</span>
       </div>
       {actions && (loading ? (
         <div className={cn(styles.headerActions, skeletonStyles.delayed)}>
@@ -261,7 +263,7 @@ export function CabinetFrame({ title, hideTitle, back, actions, section, tabs, u
       data-cabinet-loading={loading || undefined} data-section={section} data-account-kind={kind}
     >
       <div className={styles.frame}>
-        <CabinetHeader back={back} backLink={backLink} actions={actions} loading={Boolean(loading)} />
+        <CabinetHeader customer={kind === "customer"} back={back} backLink={backLink} actions={actions} loading={Boolean(loading)} />
         {loading && <span className="sr-only" role="status">Загружаем данные</span>}
         <main className={styles.main} data-content-width={contentWidth} aria-busy={loading ? true : undefined}>
           <h1 ref={heading} tabIndex={showBackToTop ? -1 : undefined} className={hideTitle ? "sr-only" : styles.pageTitle} aria-live="polite">

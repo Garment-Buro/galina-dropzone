@@ -131,11 +131,14 @@ function storedCheckout(value: string) {
 
 function serializeOrder(row: OrderSnapshot, lines = linesForOrder(row.id)): Order {
   const checkout = row.checkout ? storedCheckout(row.checkout) : undefined;
+  const sampleItemId = lines.some(line => line.sample)
+    ? database().prepare("SELECT item_id FROM sample_orders WHERE order_id=?").get(row.id)?.item_id : undefined;
   return {
     id: row.id,
     status: row.status,
     total: row.total,
     ...(checkout && { checkout }),
+    ...(typeof sampleItemId === "string" && { sampleItemId }),
     items: lines.map((line) => ({
       id: String(line.id),
       name: line.name,

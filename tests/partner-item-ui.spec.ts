@@ -31,6 +31,36 @@ test.beforeEach(async ({ page }) => {
   await page.route("**/api/design/preview", route => route.fulfill({ json: { front, back } }));
 });
 
+test("Готовое фото видно без повторной генерации, на витрину оно попадает по выбору автора", async ({ page }) => {
+  const actions: string[] = [];
+  const photo = { id: "photo", state: "pending", selected: false };
+  await page.route("**/api/partner/items/sample", route => route.fulfill({ json: {
+    id: draft.id, product: { ...draft, defaultSize: "M", constructorDesignId: "design" },
+    revision: "design", notes: [], profileComplete: true,
+    studio: { enabled: true, latest: { front: photo }, selected: {} },
+  } }));
+  await page.route("**/api/design/photo/photo", route => route.fulfill({ path: "public" + front }));
+  await page.route("**/api/design/photo", route => {
+    const { action } = route.request().postDataJSON();
+    actions.push(action);
+    const selected = action === "select";
+    return route.fulfill({ json: {
+      enabled: true, latest: { front: { ...photo, state: "ready", selected } },
+      selected: selected ? { front: photo.id } : {},
+    } });
+  });
+  await page.goto("/partner/items/sample");
+  await expect(page.getByRole("button", { name: /Готовим фото/ })).toBeVisible();
+  const ready = page.getByRole("button", { name: /Фото готово/ });
+  await expect(ready).toContainText("Посмотреть и добавить", { timeout: 10000 });
+  await expect(ready.locator("img")).toBeVisible();
+  expect(actions).toEqual(["check"]);
+  await ready.click();
+  await page.getByRole("button", { name: "Добавить в карточку" }).click();
+  await expect(page.getByText("Фото появится в карточке после публикации.")).toBeVisible();
+  expect(actions).toEqual(["check", "select"]);
+});
+
 test("Переключение ракурса не меняет цвет кнопки заказа и сохраняет проверку превью", async ({ page }) => {
   let release!: () => void;
   const wait = new Promise<void>(resolve => { release = resolve; });
