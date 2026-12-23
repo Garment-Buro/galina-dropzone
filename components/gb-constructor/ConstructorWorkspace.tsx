@@ -92,24 +92,6 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
     const tourTarget = isInstructionMounted ? (product ? steps[tourIndex].target : "base") : null;
     const overlay = isExitPopupOpen ? "exit" : isSizeModalOpen ? "size" : controller.editingText ? "text"
         : controller.signInOpen ? "login" : isInstructionMounted ? "guide" : undefined;
-    const themeColor = useRef<HTMLMetaElement>(null);
-    useLayoutEffect(() => {
-        // Keep one theme throughout the editor. Removing it between dialogs
-        // lets the browser fall back to the texture behind the white header.
-        const theme = document.createElement("meta");
-        theme.name = "theme-color";
-        themeColor.current = theme;
-        document.head.append(theme);
-        return () => {
-            theme.remove();
-            themeColor.current = null;
-        };
-    }, []);
-    useLayoutEffect(() => {
-        const dim = overlay ? parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--top-dim")) || 0 : 0;
-        const channel = Math.round(255 * (1 - dim / 100));
-        themeColor.current!.content = `rgb(${channel}, ${channel}, ${channel})`;
-    }, [overlay]);
     const [settlingBase, setSettlingBase] = useState(false);
     useLayoutEffect(() => {
         if (isPanelExpanded) setSettlingBase(false);
@@ -178,7 +160,6 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
             data-side-panel={controller.sidePanel || undefined}
             className={styles.workspace}
         >
-            <div className={styles.topSurface} data-slot="constructor-top-surface" aria-hidden="true" />
             <div className={`${styles.screen} constructorVisibleViewport`}>
 
                 <div inert={publication}>

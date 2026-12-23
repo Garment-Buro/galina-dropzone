@@ -14,7 +14,7 @@
     }
 
     .overlay::backdrop {
-        background-color: transparent;
+        background-color: rgb(0 0 0 / 45%);
         bottom: calc(-1 * var(--constructor-extension, 0px));
     }
 

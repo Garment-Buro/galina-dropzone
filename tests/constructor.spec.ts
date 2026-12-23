@@ -344,16 +344,30 @@ test("Через полсекунды после прокрутки играет
 test.describe("Безопасные зоны конструктора", () => {
   test.use({ hasTouch: true });
 
+  for (const mode of ["partner", "customer"]) {
+    test(`Закрытие окна без размера оставляет оформление заблокированным · ${mode}`, async ({ page }) => {
+      await page.goto("/constructor?productId=6" + (mode === "partner" ? "&mode=partner" : ""));
+      await page.getByRole("button", { name: "Закрыть инструкцию конструктора" }).click();
+      const next = page.getByRole("button", { name: "ДАЛЕЕ", exact: true });
+      const save = page.getByRole("button", { name: "СОХРАНИТЬ", exact: true });
+      await page.getByRole("button", { name: "Размер: —" }).click();
+      await page.getByRole("button", { name: "Закрыть настройку посадки" }).click();
+      await expect(next).toBeDisabled();
+      await expect(save).toBeDisabled();
+      await chooseSize(page);
+      await expect(next).toBeEnabled();
+      await expect(save).toBeEnabled();
+    });
+  }
+
   test("Верх совпадает с шапкой при переходе из инструкции к размеру и после каждого закрытия", async ({ page }) => {
     await page.goto("/constructor?mode=partner&productId=6");
     const theme = page.locator('head meta[name="theme-color"]');
     const fit = page.getByRole("dialog", { name: "Настройка посадки" });
     await page.getByRole("button", { name: "Выбрать размер" }).waitFor();
-    const originalTheme = await theme.elementHandle();
     await page.evaluate(() => document.documentElement.style.setProperty("--page-top-inset", "47px"));
     const check = async (value: number) => {
-      await expect(theme).toHaveAttribute("content", `rgb(${value}, ${value}, ${value})`);
-      expect(await theme.evaluate((current, original) => current === original, originalTheme)).toBe(true);
+      await expect(theme).toHaveCount(0);
       const pixels = await sharp(await page.screenshot({ scale: "css", clip: { x: 30, y: 42, width: 1, height: 11 } }))
         .removeAlpha().raw().toBuffer();
       for (const channel of [pixels[0], pixels.at(-1)!]) expect(Math.abs(channel - value)).toBeLessThanOrEqual(1);
@@ -386,7 +400,6 @@ test.describe("Безопасные зоны конструктора", () => {
   test("Текстура за нижней панелью и белый верх восстанавливаются с первого закрытия", async ({ page }) => {
     await page.goto("/constructor?mode=partner&productId=6");
     await page.getByRole("button", { name: "Закрыть инструкцию конструктора" }).tap();
-    const edge = page.locator('[data-slot="constructor-top-surface"]');
     const size = page.getByRole("button", { name: /Размер:/ });
     const close = page.getByRole("button", { name: "Закрыть настройку посадки" });
     const { width, height } = page.viewportSize()!;
@@ -399,7 +412,6 @@ test.describe("Безопасные зоны конструктора", () => {
       const bottom = await frame.extract({ left: 0, top: height + 24, width, height: 80 }).raw().toBuffer();
       return { top, bottom };
     };
-    await expect(edge).toHaveCSS("position", "fixed");
     await expect(page.locator('[data-tour="save"]')).toBeInViewport({ ratio: 1 });
     await page.evaluate(async () => {
       const texture = new Image();
@@ -416,7 +428,7 @@ test.describe("Безопасные зоны конструктора", () => {
       const open = await capture();
       expect(open.bottom.every(value => value < 150)).toBe(true);
       await close.tap();
-      await expect(edge).toHaveCSS("background-color", "rgb(255, 255, 255)");
+      await expect(close).toHaveCount(0);
       await expect(page.locator("html")).toHaveCSS("background-color", "rgb(255, 255, 255)");
       const closed = await capture();
       expect(closed.top.equals(initial.top)).toBe(true);
@@ -437,7 +449,7 @@ test.describe("Безопасные зоны конструктора", () => {
     }
   });
 
-  test("Инструкция затемняет верх вместе с шапкой и оставляет текстуру снизу", async ({ page }) => {
+  test("Инструкция затемняет оба края, включая текстуру под адресной строкой", async ({ page }) => {
     await page.goto("/constructor?mode=partner&productId=6");
     const guide = page.getByRole("dialog");
     await expect(guide.locator('[data-highlight="size"]')).toBeVisible();
@@ -475,7 +487,10 @@ test.describe("Безопасные зоны конструктора", () => {
     await expect(guide).toHaveCount(0);
     const closed = await capture();
     expect(closed.status).toEqual(Buffer.from([255, 255, 255]));
-    expect(open.footer.equals(closed.footer)).toBe(true);
+    // The full 34px toolbar strip must receive the same 54% shade as the header.
+    const maxError = open.footer.reduce((max, value, i) =>
+      Math.max(max, Math.abs(value - closed.footer[i] * .46)), 0);
+    expect(maxError).toBeLessThan(2);
   });
 });
 
