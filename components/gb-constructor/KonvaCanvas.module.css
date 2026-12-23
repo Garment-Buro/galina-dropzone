@@ -19,6 +19,44 @@
         cursor: grabbing;
     }
 
+    .workFrame {
+        position: absolute;
+        z-index: 1;
+        box-sizing: border-box;
+        border: 1px solid rgba(36, 36, 36, 0.28);
+        pointer-events: none;
+    }
+
+    .workFrame::before,
+    .workFrame::after {
+        position: absolute;
+        content: "";
+        background: rgba(36, 36, 36, 0.32);
+    }
+
+    .workFrame::before {
+        top: 50%;
+        left: -4px;
+        width: 7px;
+        height: 1px;
+    }
+
+    .workFrame::after {
+        right: 8px;
+        bottom: -4px;
+        width: 1px;
+        height: 7px;
+    }
+
+    .workFrame span {
+        position: absolute;
+        top: 7px;
+        left: 9px;
+        color: rgba(36, 36, 36, 0.55);
+        font: 500 9px/1 var(--font-ibm-plex-mono);
+        letter-spacing: 0.08em;
+    }
+
     .scene,
     .garmentImage {
         position: absolute;

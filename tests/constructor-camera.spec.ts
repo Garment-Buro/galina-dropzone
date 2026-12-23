@@ -75,8 +75,11 @@ for (const [width, height] of [[320, 640], [390, 844], [844, 390], [1280, 850]])
 test("Сантиметровая сетка следует за камерой, модель и украшение остаются в координатах макета", async ({ page }) => {
     const scene = await open(page);
     const image = scene.locator(":scope > img");
+    const workFrame = page.locator("[data-work-frame]");
     const toggle = page.getByRole("button", { name: "Сетка", exact: true });
     const grid = page.locator("[data-canvas-grid]");
+    await expect(workFrame).toBeVisible();
+    const fixedFrame = await workFrame.boundingBox();
     await page.getByRole("button", { name: /Принт 01/ }).click();
     const print = scene.locator("[data-hardware-uid]");
     const layout = () => Promise.all([image.getAttribute("style"), print.getAttribute("style")]);
@@ -106,12 +109,14 @@ test("Сантиметровая сетка следует за камерой, 
     await checkGrid();
     await page.mouse.wheel(0, -180);
     await expect.poll(async () => (await scene.boundingBox())!.width).toBeCloseTo(initialWidth * 1.1, 1);
+    expect(await workFrame.boundingBox()).toEqual(fixedFrame);
     const before = await center(image);
     await page.mouse.down();
     await page.mouse.move(110, 229, { steps: 4 });
     await page.mouse.up();
     await expect.poll(async () => (await center(image)).x).toBeCloseTo(before.x + 36, 1);
     expect((await center(image)).y).toBeCloseTo(before.y + 24, 1);
+    expect(await workFrame.boundingBox()).toEqual(fixedFrame);
     await checkGrid();
     expect(await layout()).toEqual(initial);
     await print.dblclick();

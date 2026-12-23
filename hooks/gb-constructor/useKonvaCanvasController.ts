@@ -2,7 +2,12 @@
 
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
 import type { KonvaCanvasProps, PlacedHardware } from "@/lib/gb-constructor/types";
-import { CANVAS_SIZE, DEFAULT_CONSTRUCTOR_MODEL_BOUNDS } from "@/lib/gb-constructor/constants";
+import {
+    CANVAS_SIZE,
+    CONSTRUCTOR_WORK_CONTENT_RATIO,
+    CONSTRUCTOR_WORK_FRAME_RATIO,
+    DEFAULT_CONSTRUCTOR_MODEL_BOUNDS,
+} from "@/lib/gb-constructor/constants";
 import { fitCamera, moveCamera, project, type Camera, type Point } from "@/lib/gb-constructor/utils/camera";
 
 type Drag = {
@@ -49,7 +54,14 @@ export function useKonvaCanvasController({
         x: Math.max(1, viewport.width) / 2,
         y: Math.max(1, viewport.height - bottomInset) / 2,
     };
-    const fit = fitCamera(modelBounds, screenCenter);
+    const fit = fitCamera(modelBounds, screenCenter, CONSTRUCTOR_WORK_CONTENT_RATIO);
+    const availableHeight = Math.max(1, viewport.height - bottomInset);
+    const workFrame = {
+        left: (viewport.width * (1 - CONSTRUCTOR_WORK_FRAME_RATIO)) / 2,
+        top: (availableHeight * (1 - CONSTRUCTOR_WORK_FRAME_RATIO)) / 2,
+        width: viewport.width * CONSTRUCTOR_WORK_FRAME_RATIO,
+        height: availableHeight * CONSTRUCTOR_WORK_FRAME_RATIO,
+    };
     const camera = view ? { center: view.center, scale: Math.max(view.scale, fit.scale) } : fit;
     const stagePos = project(camera, screenCenter, { x: 0, y: 0 });
     const selected = placedItems.find(item => item.uid === selectedHardwareUid);
@@ -120,7 +132,7 @@ export function useKonvaCanvasController({
         const rect = containerRef.current!.getBoundingClientRect();
         const point = { x: event.clientX - rect.left, y: event.clientY - rect.top };
         onCanvasInteraction?.();
-        setView(current => moveCamera(current ?? fit, screenCenter, modelBounds, point, point, ratio));
+        setView(current => moveCamera(current ?? fit, screenCenter, modelBounds, point, point, ratio, CONSTRUCTOR_WORK_CONTENT_RATIO));
     });
 
     useEffect(() => {
@@ -184,7 +196,7 @@ export function useKonvaCanvasController({
             const current = pinch([...contacts.values()]);
             const ratio = current.distance / initial.distance;
             if (item) transformItem(item, ratio, current.angle - initial.angle);
-            else setView(moveCamera(gesture.camera, screenCenter, modelBounds, initial.center, current.center, ratio));
+            else setView(moveCamera(gesture.camera, screenCenter, modelBounds, initial.center, current.center, ratio, CONSTRUCTOR_WORK_CONTENT_RATIO));
             return;
         }
 
@@ -196,7 +208,7 @@ export function useKonvaCanvasController({
             if (action === "pan") onCanvasInteraction?.();
         }
         if (action === "pan") {
-            setView(moveCamera(gesture.camera, screenCenter, modelBounds, start, point));
+            setView(moveCamera(gesture.camera, screenCenter, modelBounds, start, point, 1, CONSTRUCTOR_WORK_CONTENT_RATIO));
         } else if (item && action === "move") {
             onUpdateItem(item.uid, {
                 x: Math.max(0, Math.min(canvasPixelSize.width, item.x + dx / gesture.camera.scale)),
@@ -251,6 +263,7 @@ export function useKonvaCanvasController({
         stagePos,
         stageScale: camera.scale,
         gridOrigin: project(camera, screenCenter, fit.center),
+        workFrame,
         cancelDelete,
         handlePointerDown,
         handlePointerMove,

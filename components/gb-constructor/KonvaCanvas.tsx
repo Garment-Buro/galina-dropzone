@@ -28,6 +28,7 @@ export const KonvaCanvas: React.FC<KonvaCanvasProps> = (props) => {
         stagePos,
         stageScale,
         gridOrigin,
+        workFrame,
         cancelDelete,
         handleClick,
         handlePointerDown,
@@ -69,6 +70,17 @@ export const KonvaCanvas: React.FC<KonvaCanvasProps> = (props) => {
                     </defs>
                 </svg>
             )}
+            {selectedModel && <div
+                aria-hidden="true"
+                data-work-frame
+                className={styles.workFrame}
+                style={{
+                    left: workFrame.left,
+                    top: workFrame.top,
+                    width: workFrame.width,
+                    height: workFrame.height,
+                }}
+            ><span>РАБОЧАЯ ОБЛАСТЬ</span></div>}
             {selectedModel && <div
                 data-camera
                 className={styles.scene}
