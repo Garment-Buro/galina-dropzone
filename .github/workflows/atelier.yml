@@ -36,7 +36,10 @@ jobs:
           set -euo pipefail
           docker run -d --name check-app -p 127.0.0.1:3291:3000 -e DROPZONE_PUBLIC_ORIGIN="$DROPZONE_TEST_URL" "$IMAGE"
           trap 'docker rm -f check-app' EXIT
-          curl --retry 8 --retry-connrefused --retry-delay 2 -fsS "$DROPZONE_TEST_URL/api/health"
+          if ! curl --retry 15 --retry-all-errors --retry-delay 2 --max-time 5 -fsS "$DROPZONE_TEST_URL/api/health"; then
+            docker logs --tail 50 check-app
+            exit 1
+          fi
           echo "BUILD_ID=$(docker exec check-app cat .next/BUILD_ID)" >> "$GITHUB_ENV"
           npm ci --no-audit --no-fund
           npx playwright install chromium --only-shell
