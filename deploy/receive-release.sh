@@ -52,3 +52,7 @@ curl -fsS --max-time 10 http://127.0.0.1:3400/api/health
 curl -fsS --max-time 15 http://127.0.0.1:3400/constructor -o /dev/null
 trap - ERR
 echo "Running $rev ($build)"
+# The deployment lock is still held. Cleanup failure must not roll back a healthy app.
+if ! python3 "$HOME/.local/bin/atelier-cleanup" --apply; then
+    echo "::warning::Atelier cleanup incomplete. Check server retention."
+fi
