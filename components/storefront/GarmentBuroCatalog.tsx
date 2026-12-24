@@ -5,7 +5,7 @@ import {ArrowLeft,ArrowDownUp,Heart,LayoutGrid,List,Plus,Check,Share2,BookmarkPl
 import {catalog} from "@/lib/catalog";
 import {formatMoney} from "@/lib/utils";
 import styles from "./GarmentBuroHome.module.css";
-import {gbSquirclePath,gbSquircleSideInset,gbCorner} from "@/lib/gb-squircle";
+import {gbSquirclePath,gbSquircleSideInset} from "@/lib/gb-squircle";
 
 const emojiReactions=[{emoji:"🔥",label:"Реакция огонь"},{emoji:"❤️",label:"Лайк"},{emoji:"😍",label:"Влюблён"},{emoji:"👀",label:"Интересно"},{emoji:"🤯",label:"Вау"}];
 const photos=["campaign-snow.webp","campaign-dark.webp","campaign-blue.webp","campaign-underlay.webp","horse.webp","campaign-snow.webp"];
@@ -16,66 +16,53 @@ const items:GBEntry[]=[figmaSample,...catalog.map((p,i)=>({...p,editorial:"/gb-h
 type Entry=GBEntry;
 export type CatalogAnchor={file:string;imageHeight:string;imageTop:string;cover:boolean;height:number;top:number;offset:number;gridOffset:number;gridShift:number;logoShift:number;previousScroll:number;dockShift:number};
 
-// A single flexible glass membrane. Only the seams between cards change shape.
-type CardRect={top:number;bottom:number;left:number;right:number};
-type Seam={y:number;prev?:CardRect;next?:CardRect;flap?:{top:number;bottom:number;left:number;right:number;fullHeight:number;nextTop:number;nextLeft:number;nextRight:number;nextHeight:number}};
-function glassOutline(width:number,height:number,seams:Seam[],depth:number) {
-  const x=.65,y=.65,w=width-.65,h=height-.65,r=Math.min(23,width/3,height/3),spread=19;
+// One continuous exterior envelope, with a fixed, monotonic path topology.
+// Each y has exactly one left and one right edge. Clipped cards and an
+// animating action flap cannot send the path backwards or draw a stray line.
+type MembraneShape={top:number;bottom:number;left:number;right:number;fullHeight:number;offset:number};
+function prepareGlassOutline(width:number,height:number,shapes:MembraneShape[]) {
+  const x=.65,y=.65,w=width-.65,h=height-.65,r=Math.min(23,width/3,height/3);
   const n=(v:number)=>Math.round(v*10)/10;
-  let d=`M ${n(x+r)} ${y} H ${n(w-r)} Q ${w} ${y} ${w} ${n(y+r)}`;
-  for(const joint of seams) {
-    const seam=joint.y,flap=joint.flap;
-    if(flap){
-      const fw=flap.right-flap.left,fh=flap.bottom-flap.top,f=flap.top,b=flap.bottom,t=depth/14;
-      const right=(val:number)=>n(w+(Math.min(w,val+.8)-w)*t);
-      const side=(localY:number)=>flap.right-gbSquircleSideInset(fw,flap.fullHeight,flap.fullHeight-fh+localY);
-      d+=` V ${n(f-14)} C ${w} ${n(f-7)} ${right(side(0))} ${n(f-3)} ${right(side(0))} ${n(f)}`;
-      for(let j=1;j<=32;j++){const v=fh*j/32;d+=` L ${right(side(v))} ${n(f+v)}`;}
-      const nw=flap.nextRight-flap.nextLeft,p=gbCorner(nw,flap.nextHeight).p;
-      d+=` L ${right(flap.nextRight-gbSquircleSideInset(nw,flap.nextHeight,0))} ${n(flap.nextTop)}`;
-      const end=Math.min(p,Math.max(1,h-r-flap.nextTop));
-      for(let j=1;j<=24;j++){const v=end*j/24;d+=` L ${right(flap.nextRight-gbSquircleSideInset(nw,flap.nextHeight,v))} ${n(flap.nextTop+v)}`;}
-      continue;
+  const count=Math.max(2,Math.ceil((h-y-2*r)/2.5));
+  const ys=Array.from({length:count+1},(_,i)=>y+r+(h-y-2*r)*i/count);
+  const lefts:number[]=[],rights:number[]=[];
+  // The actual clipped silhouettes are the only source of geometry.
+  // Limit inward travel between two touching shapes, then relax the resulting
+  // profile outward. This leaves an elastic bridge, not a tracing line
+  // crossing the top/bottom of a card or floating through its contents.
+  for(const yy of ys){
+    let l=w-42,rr=x+42,found=false;
+    for(const s of shapes){
+      const distance=yy<s.top?s.top-yy:yy>s.bottom?yy-s.bottom:0;
+      if(distance>5)continue;
+      const yyLocal=Math.max(0,Math.min(s.fullHeight,s.offset+Math.max(s.top,Math.min(s.bottom,yy))-s.top));
+      const inset=gbSquircleSideInset(s.right-s.left,s.fullHeight,yyLocal);
+      l=Math.min(l,s.left+inset-1.6);rr=Math.max(rr,s.right-inset+1.6);found=true;
     }
-    if(joint.prev&&joint.next){
-      const prev=joint.prev,next=joint.next,pc=gbCorner(prev.right-prev.left,prev.bottom-prev.top),nc=gbCorner(next.right-next.left,next.bottom-next.top),t=depth/14;
-      if(prev.bottom-pc.p>r&&next.top+nc.p<h-r){
-        const pr=(inset:number)=>n(w+(Math.min(w,prev.right-inset+.8)-w)*t);
-        const nr=(inset:number)=>n(w+(Math.min(w,next.right-inset+.8)-w)*t);
-        const a=prev.bottom-pc.p,b=next.top;
-        d+=` V ${n(a)} C ${pr(0)} ${n(a+pc.a)} ${pr(0)} ${n(a+pc.a+pc.b)} ${pr(pc.c)} ${n(prev.bottom-pc.c)} C ${pr(2*pc.c)} ${n(prev.bottom)} ${pr(pc.b+2*pc.c)} ${n(prev.bottom)} ${pr(pc.p)} ${n(prev.bottom)} L ${nr(nc.p)} ${n(b)} C ${nr(nc.p-nc.a)} ${n(b)} ${nr(nc.p-nc.a-nc.b)} ${n(b)} ${nr(nc.c)} ${n(b+nc.c)} C ${nr(0)} ${n(b+2*nc.c)} ${nr(0)} ${n(b+nc.b+2*nc.c)} ${nr(0)} ${n(b+nc.p)}`;
-        continue;
-      }
-    }
-    d+=` V ${n(seam-spread)} C ${w} ${n(seam-8)} ${n(w-depth)} ${n(seam-7)} ${n(w-depth)} ${n(seam)} C ${n(w-depth)} ${n(seam+7)} ${w} ${n(seam+8)} ${w} ${n(seam+spread)}`;
+    lefts.push(found?Math.max(x,Math.min(x+42,l)):x);
+    rights.push(found?Math.min(w,Math.max(w-42,rr)):w);
   }
-  d+=` V ${n(h-r)} Q ${w} ${h} ${n(w-r)} ${h} H ${n(x+r)} Q ${x} ${h} ${x} ${n(h-r)}`;
-  for(const joint of [...seams].reverse()) {
-    const seam=joint.y,flap=joint.flap;
-    if(flap){
-      const fw=flap.right-flap.left,fh=flap.bottom-flap.top,f=flap.top,t=depth/14;
-      const left=(val:number)=>n(x+(Math.max(x,val-.8)-x)*t);
-      const side=(localY:number)=>flap.left+gbSquircleSideInset(fw,flap.fullHeight,flap.fullHeight-fh+localY);
-      const nw=flap.nextRight-flap.nextLeft,p=gbCorner(nw,flap.nextHeight).p,end=Math.min(p,Math.max(1,h-r-flap.nextTop));
-      d+=` V ${n(flap.nextTop+end)}`;
-      for(let j=24;j>=0;j--){const v=end*j/24;d+=` L ${left(flap.nextLeft+gbSquircleSideInset(nw,flap.nextHeight,v))} ${n(flap.nextTop+v)}`;}
-      for(let j=32;j>=0;j--){const v=fh*j/32;d+=` L ${left(side(v))} ${n(f+v)}`;}
-      d+=` C ${left(side(0))} ${n(f-3)} ${x} ${n(f-7)} ${x} ${n(f-14)}`;
-      continue;
-    }
-    if(joint.prev&&joint.next){
-      const prev=joint.prev,next=joint.next,pc=gbCorner(prev.right-prev.left,prev.bottom-prev.top),nc=gbCorner(next.right-next.left,next.bottom-next.top),t=depth/14;
-      if(prev.bottom-pc.p>r&&next.top+nc.p<h-r){
-        const pl=(inset:number)=>n(x+(Math.max(x,prev.left+inset-.8)-x)*t);
-        const nl=(inset:number)=>n(x+(Math.max(x,next.left+inset-.8)-x)*t);
-        const a=prev.bottom-pc.p,b=next.top;
-        d+=` V ${n(b+nc.p)} C ${nl(0)} ${n(b+nc.b+2*nc.c)} ${nl(0)} ${n(b+2*nc.c)} ${nl(nc.c)} ${n(b+nc.c)} C ${nl(nc.p-nc.a-nc.b)} ${n(b)} ${nl(nc.p-nc.a)} ${n(b)} ${nl(nc.p)} ${n(b)} L ${pl(pc.p)} ${n(prev.bottom)} C ${pl(pc.b+2*pc.c)} ${n(prev.bottom)} ${pl(2*pc.c)} ${n(prev.bottom)} ${pl(pc.c)} ${n(prev.bottom-pc.c)} C ${pl(0)} ${n(a+pc.a+pc.b)} ${pl(0)} ${n(a+pc.a)} ${pl(0)} ${n(a)}`;
-        continue;
-      }
-    }
-    d+=` V ${n(seam+spread)} C ${x} ${n(seam+8)} ${n(x+depth)} ${n(seam+7)} ${n(x+depth)} ${n(seam)} C ${n(x+depth)} ${n(seam-7)} ${x} ${n(seam-8)} ${x} ${n(seam-spread)}`;
-  }
-  return d+` V ${n(y+r)} Q ${x} ${y} ${n(x+r)} ${y} Z`;
+  // An outward-only smoothing/bridge, also safe in gaps and at partially
+  // visible first/last rows. Two passes constrain slopes without ever moving
+  // the outline through a visible surface.
+  const limit=1.2;
+  for(let i=1;i<ys.length;i++){const dy=(ys[i]-ys[i-1])*limit;lefts[i]=Math.min(lefts[i],lefts[i-1]+dy);rights[i]=Math.max(rights[i],rights[i-1]-dy);}
+  for(let i=ys.length-2;i>=0;i--){const dy=(ys[i+1]-ys[i])*limit;lefts[i]=Math.min(lefts[i],lefts[i+1]+dy);rights[i]=Math.max(rights[i],rights[i+1]-dy);}
+  const left=(i:number)=>{const a=Math.max(0,i-2),b=Math.min(count,i+2);return Math.min(lefts[i],(lefts[a]+2*lefts[i]+lefts[b])/4)};
+  const right=(i:number)=>{const a=Math.max(0,i-2),b=Math.min(count,i+2);return Math.max(rights[i],(rights[a]+2*rights[i]+rights[b])/4)};
+  // Flat scrolling state and rest have the same number/order of vertices,
+  // so the cached profile can interpolate one legal outline without reflow.
+  const leftProfile=ys.map((_,i)=>left(i)),rightProfile=ys.map((_,i)=>right(i));
+  const yValues=ys.map(n);
+  return (depth:number)=>{
+  const t=Math.max(0,Math.min(1,depth/14));
+  const mix=(v:number,edge:number,i:number)=>{const end=Math.min(1,i/8,(count-i)/8);return n(edge+(v-edge)*t*end)};
+  let d=`M ${n(x+r)} ${n(y)} H ${n(w-r)} Q ${n(w)} ${n(y)} ${n(w)} ${n(y+r)}`;
+  for(let i=1;i<=count;i++)d+=` L ${mix(rightProfile[i],w,i)} ${yValues[i]}`;
+  d+=` Q ${n(w)} ${n(h)} ${n(w-r)} ${n(h)} H ${n(x+r)} Q ${n(x)} ${n(h)} ${n(x)} ${n(h-r)}`;
+  for(let i=count-1;i>=0;i--)d+=` L ${mix(leftProfile[i],x,i)} ${yValues[i]}`;
+  return d+` Q ${n(x)} ${n(y)} ${n(x+r)} ${n(y)} Z`;
+  };
 }
 
 export function GarmentBuroCatalog({query,onClose,open,morph,phase,onProduct,anchor}:{query:string;onClose:()=>void;open:boolean;morph:boolean;phase:string;onProduct:(p:GBEntry)=>void;anchor:CatalogAnchor|null}){
@@ -130,8 +117,6 @@ export function GarmentBuroCatalog({query,onClose,open,morph,phase,onProduct,anc
         if(surface.dataset.shapeKey!==flapKey){
           const path=gbSquirclePath(sw-inset*2,fullHeight,38,inset,sh-fullHeight);
           surface.style.clipPath=`path("${path}")`;surface.dataset.shapeKey=flapKey;surface.dataset.fullHeight=String(fullHeight);
-          const outline=surface.querySelector<SVGSVGElement>("."+styles.socialOutline);
-          outline?.setAttribute("viewBox",`0 0 ${sw} ${sh}`);outline?.querySelector("path")?.setAttribute("d",path);
         }
       }
     }
@@ -143,8 +128,14 @@ export function GarmentBuroCatalog({query,onClose,open,morph,phase,onProduct,anc
     const shell=el.closest<HTMLElement>("[data-gb-catalog]");
     if(!morph)userScrolling.current=false;
     let idle:ReturnType<typeof setTimeout>|undefined;
-    let depth=0,width=0,height=0,seams:Seam[]=[];
+    let depth=0,width=0,height=0,shapes:MembraneShape[]=[],flapCount=0;
     let motionTimer:ReturnType<typeof setTimeout>|undefined;
+    let animationFrame=0,outline:((depth:number)=>string)|null=null;
+    // WebKit's SMIL path interpolation failed our geometry test outright:
+    // both computed d and sampled SVG points stayed at the target. iOS uses
+    // WebKit even for browsers with other branding. Interpolate the cached
+    // edge profile there; this never measures layout or redraws photos.
+    const manualMotion=/AppleWebKit/.test(navigator.userAgent)&&(!/Chrome\/|Chromium\/|Edg\//.test(navigator.userAgent)||/iPhone|iPad|iPod/.test(navigator.userAgent));
     let motion:{start:number;from:number;target:number;duration:number}|null=null;
     const currentDepth=()=>{
       if(!motion)return depth;
@@ -161,52 +152,66 @@ export function GarmentBuroCatalog({query,onClose,open,morph,phase,onProduct,anc
       if(width<2||height<2)return;
       svg.setAttribute("viewBox",`0 0 ${width} ${height}`);
       const rows=Array.from(el.querySelectorAll<HTMLElement>("[data-feed-product]"));
-      const nextSeams:Seam[]=[];
-      const rects=rows.map(row=>row.getBoundingClientRect());
-      const visuals=rows.map(row=>row.querySelector<HTMLElement>("[data-squircle-visual]")?.getBoundingClientRect()??row.getBoundingClientRect());
-      const local=(r:DOMRect)=>({top:r.top-b.top,bottom:r.bottom-b.top,left:r.left-b.left,right:r.right-b.left});
-      for(let i=0;i<rows.length-1;i++){
-        const bottom=rects[i].bottom,top=rects[i+1].top;
-        const seam=(bottom+top)/2-b.top;
-        if(seam>50&&seam<height-44){
-          const flap=rows[i].querySelector<HTMLElement>("."+styles.socialSurface);
-          const fr=flap?.getBoundingClientRect(),rr=flap?.closest("[data-feed-social]")?.getBoundingClientRect();
-          const visible=fr&&rr?Math.max(0,Math.min(fr.bottom,rr.bottom)-Math.max(fr.top,rr.top)):0;
-          nextSeams.push({y:seam,prev:local(visuals[i]),next:local(visuals[i+1]),flap:fr&&flap?.dataset.fullHeight&&visible>1&&fr.top-b.top>38?{top:fr.top-b.top,bottom:Math.min(fr.bottom,rr!.bottom)-b.top,left:fr.left-b.left+9,right:fr.right-b.left-9,fullHeight:Number(flap.dataset.fullHeight),nextTop:rects[i+1].top-b.top,nextLeft:rects[i+1].left-b.left,nextRight:rects[i+1].right-b.left,nextHeight:rects[i+1].height}:undefined});
+      const nextShapes:MembraneShape[]=[];flapCount=0;
+      for(const row of rows){
+        const visual=row.querySelector<HTMLElement>("[data-squircle-visual]");
+        const vr=visual?.getBoundingClientRect();
+        if(vr&&vr.height>1&&vr.bottom>b.top-6&&vr.top<b.bottom+6){
+          nextShapes.push({top:vr.top-b.top,bottom:vr.bottom-b.top,left:vr.left-b.left,right:vr.right-b.left,fullHeight:vr.height,offset:0});
+        }
+        const flap=row.querySelector<HTMLElement>("."+styles.socialSurface);
+        const fr=flap?.getBoundingClientRect(),rr=flap?.closest("[data-feed-social]")?.getBoundingClientRect();
+        if(fr&&rr&&flap?.dataset.fullHeight){
+          const top=Math.max(fr.top,rr.top),bottom=Math.min(fr.bottom,rr.bottom),fullHeight=Number(flap.dataset.fullHeight);
+          if(bottom-top>1&&bottom>b.top-6&&top<b.bottom+6&&Number.isFinite(fullHeight)){
+            nextShapes.push({top:top-b.top,bottom:bottom-b.top,left:fr.left-b.left+9,right:fr.right-b.left-9,fullHeight,offset:fullHeight-fr.height+top-fr.top});
+            flapCount++;
+          }
         }
       }
-      seams=nextSeams;
+      shapes=nextShapes;outline=prepareGlassOutline(width,height,shapes);
     };
     const stopMotion=()=>{
       if(motionTimer)clearTimeout(motionTimer);
-      if(motion){
-        depth=currentDepth();motion=null;
-        try{membraneTween.current?.endElement()}catch{}
-      }
+      if(animationFrame){cancelAnimationFrame(animationFrame);animationFrame=0;}
+      if(motion){depth=currentDepth();motion=null;}
+      if(!manualMotion)try{membraneTween.current?.endElement()}catch{}
     };
     const draw=(value:number)=>{
       if(width<2||height<2)return;
       stopMotion();depth=value;
-      membranePath.current?.setAttribute("d",glassOutline(width,height,seams,depth));
-      if(membrane.current){membrane.current.dataset.depth=String(Math.round(depth*10)/10);membrane.current.dataset.seams=String(seams.length);membrane.current.dataset.flapJoints=String(seams.filter(s=>s.flap).length);membrane.current.dataset.bending="false";}
+      if(outline)membranePath.current?.setAttribute("d",outline(depth));
+      if(membrane.current){membrane.current.dataset.depth=String(Math.round(depth*10)/10);membrane.current.dataset.seams=String(shapes.length);membrane.current.dataset.flapJoints=String(flapCount);membrane.current.dataset.bending="false";}
     };
-    // Two compatible SVG paths and the browser's own interpolation. No React,
-    // DOM measurement or JS attribute mutation on animation frames.
+    // Native SVG interpolation where reliable; otherwise cached-profile motion.
+    // Neither path reads layout or triggers React rendering on animation frames.
     const bend=(target:number,refresh=false)=>{
       stopMotion();
       if(refresh)measure();
       if(reduced||Math.abs(depth-target)<.05){draw(target);return;}
-      const path=membranePath.current,tween=membraneTween.current;
-      if(!path||!tween||typeof tween.beginElement!=="function"){draw(target);return;}
+      const path=membranePath.current,tween=membraneTween.current,profile=outline;
+      if(!path||!profile){draw(target);return;}
       const duration=target===0?260:420,from=depth;
-      const fromPath=glassOutline(width,height,seams,from),toPath=glassOutline(width,height,seams,target);
-      path.setAttribute("d",toPath);
-      tween.setAttribute("from",fromPath);tween.setAttribute("to",toPath);
-      tween.setAttribute("dur",duration+"ms");tween.setAttribute("keySplines",target===0?".35 0 .65 1":".33 1 .68 1");
+      const fromPath=profile(from),toPath=profile(target);
       motion={start:performance.now(),from,target,duration};
-      try{tween.beginElement()}catch{draw(target);return;}
-      if(membrane.current){membrane.current.dataset.depth=String(target);membrane.current.dataset.seams=String(seams.length);membrane.current.dataset.flapJoints=String(seams.filter(s=>s.flap).length);membrane.current.dataset.bending="true";}
-      motionTimer=setTimeout(()=>{motion=null;depth=target;if(membrane.current)membrane.current.dataset.bending="false";},duration+20);
+      if(membrane.current){membrane.current.dataset.depth=String(target);membrane.current.dataset.seams=String(shapes.length);membrane.current.dataset.flapJoints=String(flapCount);membrane.current.dataset.bending="true";membrane.current.dataset.motionEngine=manualMotion?"cached-profile":"native-svg";}
+      const finish=()=>{motion=null;depth=target;animationFrame=0;if(membrane.current)membrane.current.dataset.bending="false";};
+      if(manualMotion||!tween||typeof tween.beginElement!=="function"){
+        path.setAttribute("d",fromPath);
+        const tick=(now:number)=>{
+          if(!motion)return;
+          if(now-motion.start>=duration){path.setAttribute("d",toPath);finish();return;}
+          path.setAttribute("d",profile(currentDepth()));
+          animationFrame=requestAnimationFrame(tick);
+        };
+        animationFrame=requestAnimationFrame(tick);
+      }else{
+        path.setAttribute("d",toPath);
+        tween.setAttribute("from",fromPath);tween.setAttribute("to",toPath);
+        tween.setAttribute("dur",duration+"ms");tween.setAttribute("keySplines",target===0?".35 0 .65 1":".33 1 .68 1");
+        try{tween.beginElement()}catch{draw(target);return;}
+        motionTimer=setTimeout(finish,duration+20);
+      }
     };
     const restingDepth=mode==="feed"&&!reduced?14:0;
     const initial=()=>{
@@ -373,7 +378,7 @@ export function GarmentBuroCatalog({query,onClose,open,morph,phase,onProduct,anc
     return <div className={styles.socialReveal} data-feed-social={p.slug} data-open={show} inert={!show} aria-hidden={!show}>
       <div className={styles.socialRevealInner}>
         <div className={styles.socialSurface}>
-          <svg className={styles.socialOutline} viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true"><path d="M 945 0 C 945 120 975 130 975 300 V 600 Q 975 1000 910 1000 H 90 Q 25 1000 25 600 V 300 C 25 130 55 120 55 0" fill="none" stroke="#fff" strokeOpacity=".64" strokeWidth="1.25" vectorEffect="non-scaling-stroke"/></svg>
+
           <div className={styles.socialArt} style={{backgroundImage:`url(${p.editorial})`}} aria-hidden="true"/>
           <div className={styles.socialContent}><div className={styles.socialTools}>
             <button type="button" aria-label={liked?"Убрать из моего стиля":"В мой стиль"} aria-pressed={liked} onClick={()=>toggleFav(p)}>{liked?<Check size={18}/>:<BookmarkPlus size={18}/>}<span>{liked?"В моём стиле":"В мой стиль"}</span></button>
