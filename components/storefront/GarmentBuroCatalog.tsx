@@ -32,15 +32,16 @@ export function GarmentBuroCatalog({query,onClose,open,morph,onProduct,anchor}:{
   const userScrolling=useRef(false);
   useEffect(()=>{
     const el=scroll.current;
-    if(!el||!open||mode!=="feed")return;
+    if(!el||!open)return;
+    const shell=el.closest<HTMLElement>("[data-gb-catalog]");
     if(!morph)userScrolling.current=false;
     let idle:ReturnType<typeof setTimeout>|undefined;
     let touchOrigin:number|null=null, fingerMoving=false;
     const intentional=()=>{userScrolling.current=true;};
-    const settle=()=>{el.dataset.flow="rest";};
+    const settle=()=>{el.dataset.flow="rest";if(shell)shell.dataset.shellFlow="rest";};
     const moved=()=>{
       if(morph&&!userScrolling.current)return;
-      if(el.dataset.flow!=="moving")el.dataset.flow="moving";
+      if(el.dataset.flow!=="moving"){el.dataset.flow="moving";if(shell)shell.dataset.shellFlow="moving";}
       if(idle)clearTimeout(idle);
       if(!fingerMoving)idle=setTimeout(settle,160);
     };

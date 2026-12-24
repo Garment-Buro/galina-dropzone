@@ -366,18 +366,17 @@
 .screen[data-catalog-open=true] .grid {
   transition:opacity 245ms ease 155ms,transform var(--catalog-motion),visibility 0s linear 400ms;
 }
-/* The browser owns momentum. A passive scroll signal only changes the skin,
-   never scrollTop, layout, or gesture handling. The seam nearly closes at speed. */
-.feedEntry {
-  transition:border-radius 340ms cubic-bezier(.2,.8,.2,1),transform 340ms cubic-bezier(.2,.8,.2,1);
-  transform-origin:center;
+/* Only the common glass vessel responds to native momentum. Its corners
+   relax outward during movement, then gently wrap the unchanged cards.
+   Border-radius changes paint/clip, not the content's layout or scroll. */
+.screen[data-catalog-open=true][data-catalog-morph=false] .catalog {
+  transition:border-radius 410ms cubic-bezier(.2,.8,.2,1),box-shadow 410ms ease;
 }
-.feedEntry::after {transition:opacity 340ms ease;}
-.catalogScroll[data-flow=moving] .feedEntry {
-  border-radius:2px;transform:scaleY(1.014);
-  transition-duration:150ms;
+.screen[data-catalog-open=true][data-catalog-morph=false] .catalog[data-shell-flow=moving] {
+  border-radius:7px;
+  box-shadow:0 2px 6px #0002,inset 0 1px 2px #ffffff20,0 0 0 1px #ffffff20;
+  transition-duration:145ms;
 }
-.catalogScroll[data-flow=moving] .feedEntry::after {opacity:.26;transition-duration:150ms}
 /* Avoid live per-card background sampling while the native scroll layer moves;
    preserve the tinted glass and its silhouette with a fixed translucent tint. */
 .feedProduct {backdrop-filter:none;-webkit-backdrop-filter:none;background:#242725b8}
@@ -389,9 +388,8 @@
   .screen[data-catalog-morph=true] .feedEntry,
   .screen[data-catalog-morph=true] .catalogClosed .cardHeader,
   .screen[data-catalog-morph=true] .catalogClosed .pagination {animation:none}
-  .feedEntry,.feedEntry::after {transition:none}
-  .catalogScroll[data-flow=moving] .feedEntry {border-radius:18px;transform:none}
-  .catalogScroll[data-flow=moving] .feedEntry::after {opacity:1}
+  .screen[data-catalog-open=true][data-catalog-morph=false] .catalog,
+  .screen[data-catalog-open=true][data-catalog-morph=false] .catalog[data-shell-flow=moving] {border-radius:24px;transition:none}
   .screen[data-catalog-open=true] .grid {transition:none}
 }
 
