@@ -10,7 +10,7 @@ const path=require("node:path"),os=require("node:os"),fs=require("node:fs");
  for(const [width,height] of [[390,844],[320,640]]){
   const page=await browser.newPage({viewport:{width,height},isMobile:true,hasTouch:true,deviceScaleFactor:1});
   page.on("pageerror",e=>errors.push(String(e)));
-  await page.goto(process.env.K52_EDITOR_URL || "http://127.0.0.1:33642/constructor?mode=partner&productId=6&preview=k52",{waitUntil:"domcontentloaded",timeout:60000});
+  await page.goto(process.env.K52_EDITOR_URL || "http://127.0.0.1:33644/constructor?mode=partner&productId=6&preview=k52",{waitUntil:"domcontentloaded",timeout:60000});
   const editor=page.locator("#constructor-patterns");
   await expect(editor).toBeVisible({timeout:60000});
   await expect(editor.getByRole("button",{name:"Расположение",exact:true})).toBeVisible({timeout:60000});
@@ -27,7 +27,37 @@ const path=require("node:path"),os=require("node:os"),fs=require("node:fs");
   await expect(settings).toBeVisible();
   await expect(settings.locator("i")).toHaveAttribute("data-level","good");
   await page.screenshot({path:path.join(folder,"entry-"+width+".png")});
-  await settings.tap();
+  const motionModel=page.locator("#k52-model-preview");
+  const initialModel=await motionModel.boundingBox();
+  await page.evaluate(()=>{
+    window.__k52Motion=[];
+    let start;
+    let began=0;
+    const collect=t=>{
+      if(t-began>1500)return;
+      const region=document.querySelector('[aria-label="Редактирование принта"]');
+      const model=document.querySelector("#k52-model-preview");
+      if(region && model){
+         start??=t;
+         const panel=region.parentElement, transform=getComputedStyle(panel).transform;
+         const x=transform==="none"?0:new DOMMatrixReadOnly(transform).m41;
+         window.__k52Motion.push({t,x,h:model.getBoundingClientRect().height});
+         if(t-start>400)return;
+      }
+      requestAnimationFrame(collect);
+    };
+    document.querySelector("[data-print-editor]").addEventListener("click",()=>{began=performance.now();requestAnimationFrame(collect);},{once:true,capture:true});
+  });
+  await settings.tap({timeout:60000});
+  await page.waitForTimeout(475);
+  const samples=await page.evaluate(()=>window.__k52Motion);
+  assert.ok(samples.length>=3,"motion samples");
+  const dx=samples.map(s=>s.x);
+  assert.ok(dx.every(x=>x>=-0.5),"no negative overshoot");
+  assert.ok(dx.every((x,i)=>i===0||x<=dx[i-1]+0.5),"monotonic entry");
+  assert.ok(Math.abs(dx.at(-1))<0.5,"settles at zero");
+  assert.ok(samples.every(s=>Math.abs(s.h-initialModel.height)<=1),"model height unchanged during animation");
+  console.log("MOTION PASS",width,samples.length,"monotonic, no overshoot, fixed model height");
   const dialog=page.getByRole("region",{name:"Редактирование принта"});
   await expect(dialog).toBeVisible();
   const model=page.locator("#k52-model-preview");

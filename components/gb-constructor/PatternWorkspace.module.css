@@ -751,6 +751,9 @@
 
 .patternInertWrapper{display:contents}
 /* The current view moves within the pattern panel; the model and navigation remain visible. */
-.workspace[data-inline-print][data-sheet="placement"]{--target:clamp(335px,54dvh,465px);--minimum: min(315px,52dvh)}
+/* The print panel uses the current divider height: no vertical model jump on entry. */
 .workspace[data-inline-print] .editArea{border-radius:11px;isolation:isolate}
 .workspace[data-inline-print] [data-placing]>.notice{display:none}
+
+/* Compact devices reserve space once, when entering placement, not when opening print tools. */
+@media(max-height:700px){.workspace[data-sheet="placement"]{--target:clamp(315px,54dvh,350px);--minimum:min(310px,50dvh)}}

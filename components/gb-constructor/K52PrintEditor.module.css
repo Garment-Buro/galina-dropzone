@@ -58,8 +58,8 @@
 @media(max-height:700px){.sheet{gap:7px}.editorTabs button{min-height:33px;padding:7px 3px}.qualityWrap{min-height:20px}.canvasBox{height:clamp(100px,19dvh,170px)}}
 
 /* Embedded panel glides in from the right, confined to the existing pattern editor. */
-.inlinePanel{position:absolute;inset:0;z-index:5;overflow:hidden;border-radius:11px;background:#f7f5f0;color:#252929;animation:print-panel-in 180ms cubic-bezier(.2,.8,.25,1) both}
-@keyframes print-panel-in{from{transform:translateX(100%);opacity:.85}to{transform:translateX(0);opacity:1}}
+.inlinePanel{position:absolute;inset:0;z-index:5;overflow:hidden;border-radius:11px;background:#f7f5f0;color:#252929;animation:print-panel-in 220ms cubic-bezier(.22,.62,.36,1) both;will-change:transform;contain:layout paint}
+@keyframes print-panel-in{from{transform:translate3d(100%,0,0)}to{transform:translate3d(0,0,0)}}
 @media(prefers-reduced-motion:reduce){.inlinePanel{animation:none}}
 .inlineSheet{height:100%;width:100%;overflow:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:6px;padding:8px 10px 0;scrollbar-width:thin}
 .inlineHeader{display:flex;align-items:center;gap:8px;flex:none;min-height:32px}
@@ -177,3 +177,8 @@
 .inlinePanel .placementPanel [data-placement-layer] button{background:var(--editor-tile);color:var(--editor-ink)}
 .inlinePanel .placementPanel [data-placement-remove]{color:#ee8176}
 .inlinePanel :is(button,input,canvas):focus-visible{outline:2px solid var(--editor-accent);outline-offset:1px}
+
+/* Keep all primary tools visible without changing the model height on open. */
+.inlinePanel .inlineBody .preview{flex:1 1 120px;min-height:74px;max-height:148px}
+.inlinePanel .inlineBody .canvasBox{height:auto;min-height:74px;flex:1 1 auto;max-height:148px}
+@media(max-height:700px){.inlinePanel .inlineBody .preview{flex:1 1 82px;min-height:68px;max-height:110px}.inlinePanel .inlineBody .canvasBox{min-height:68px;max-height:110px}}

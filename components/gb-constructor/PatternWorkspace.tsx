@@ -216,10 +216,13 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
         if(livePrintTimer.current!==null){window.clearTimeout(livePrintTimer.current);livePrintTimer.current=null;}
     }
     function closePrintEditor() {
+        const hadPreview=Boolean(livePrint.current);
         clearPrintPreview();
         setEditingPrint(null);
-        const layers=current.current.layers;
-        preview.current?.update(layers.length?layers:qaArtwork.current);
+        if(hadPreview){
+            const layers=current.current.layers;
+            preview.current?.update(layers.length?layers:qaArtwork.current);
+        }
     }
     function updatePrintPreview(id:string,image:HTMLCanvasElement) {
         livePrint.current={id,image};
@@ -1027,6 +1030,7 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
                         </form>}
                         {active && editedPrint?.printSource && <K52PrintEditor key={editedPrint.id}
                             source={editedPrint.printSource} name={editedPrint.name} widthMm={editedPrint.width} heightMm={editedPrint.height}
+                            initialImage={editedPrint.image} initialQuality={quality ?? undefined}
                             placement={placementControls} onShrink={shrinkPrint}
                             onPreview={image=>updatePrintPreview(editedPrint.id,image)}
                             onClose={closePrintEditor} onApply={(source,image)=>{

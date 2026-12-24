@@ -1,18 +1,21 @@
 "use client";
 import {useEffect,useRef,useState,type PointerEvent,type ReactNode} from "react";
 import {ArrowLeft,ChevronDown,ChevronUp,Crop,Eraser,RotateCcw,Undo2,WandSparkles,Brush,ScanLine} from "lucide-react";
-import {applyMask,blankMask,cleanFaintAlpha,connectedColorCut,copyCanvas,printQuality,type PrintSource} from "@/lib/gb-constructor/pattern-renderer/print-preflight";
+import {applyMask,blankMask,cleanFaintAlpha,connectedColorCut,copyCanvas,printQuality,type PrintSource,type PrintQuality} from "@/lib/gb-constructor/pattern-renderer/print-preflight";
 import styles from "./K52PrintEditor.module.css";
 
 type Tool="erase"|"restore"|"crop"|"wand";
 type Point={x:number;y:number};
-export function K52PrintEditor({source,name,widthMm,heightMm,onClose,onApply,placement,onShrink,onPreview}:{
-    source:PrintSource;name:string;widthMm:number;heightMm:number;
+export function K52PrintEditor({source,name,widthMm,heightMm,onClose,onApply,placement,onShrink,onPreview,initialImage,initialQuality}:{
+    source:PrintSource;name:string;widthMm:number;heightMm:number;initialImage?:HTMLCanvasElement;initialQuality?:PrintQuality;
     placement?:ReactNode;onShrink?:()=>void;onPreview:(image:HTMLCanvasElement)=>void;onClose:()=>void;onApply:(source:PrintSource,image:HTMLCanvasElement)=>void;
 }){
     const mask=useRef<HTMLCanvasElement|null>(null);
     if(!mask.current)mask.current=source.mask?copyCanvas(source.mask):blankMask(source.original);
     const preview=useRef<HTMLCanvasElement>(null);
+    const backButton=useRef<HTMLButtonElement>(null);
+    const firstPaint=useRef(true);
+    const sentPreview=useRef(false);
     const stage=useRef<HTMLDivElement>(null);
     const past=useRef<HTMLCanvasElement[]>([]);
     const stroke=useRef<{id:number;start:Point;last:Point}|null>(null);
@@ -28,19 +31,32 @@ export function K52PrintEditor({source,name,widthMm,heightMm,onClose,onApply,pla
     const [notice,setNotice]=useState("");
     const [version,setVersion]=useState(0);
     const [busy,setBusy]=useState(false);
-    const [quality,setQuality]=useState(()=>printQuality(applyMask(source.original,mask.current!),source.pixels,widthMm,heightMm));
-    const redraw=(updateQuality=false,selection?:{a:Point;b:Point})=>{
+    const [quality,setQuality]=useState(()=>initialQuality ?? printQuality(initialImage ?? (source.mask?applyMask(source.original,mask.current!):source.original),source.pixels,widthMm,heightMm));
+    const redraw=(updateQuality=false,selection?:{a:Point;b:Point},emitPreview=true)=>{
         const target=preview.current, m=mask.current;if(!m)return;
-        const edited=applyMask(source.original,m);
+        const edited=version===0&&!stroke.current&&initialImage ? initialImage : applyMask(source.original,m);
         if(updateQuality)setQuality(printQuality(edited,source.pixels,widthMm,heightMm));
         const result=before&&tab==="image"?source.original:edited;
-        onPreview(result);
+        if(emitPreview){sentPreview.current=true;onPreview(result);}
         if(!target)return;
         const ctx=target.getContext("2d")!;
         ctx.clearRect(0,0,target.width,target.height);ctx.drawImage(result,0,0);
         if(selection){const {a,b}=selection;ctx.save();ctx.strokeStyle="#d8ac5e";ctx.lineWidth=Math.max(2,target.width/240);ctx.setLineDash([6,4]);ctx.strokeRect(a.x,a.y,b.x-a.x,b.y-a.y);ctx.restore();}
     };
-    useEffect(()=>{redraw(true);},[before,version,tab,widthMm,heightMm]);
+    useEffect(()=>{
+        if(firstPaint.current){
+            firstPaint.current=false;
+            const target=preview.current;
+            if(target)target.getContext("2d")!.drawImage(initialImage??source.original,0,0);
+            return;
+        }
+        // Opening the panel doesn't mutate the texture. Only an edit/comparison does.
+        redraw(true,undefined,version>0||before||sentPreview.current);
+    },[before,version,tab,widthMm,heightMm]);
+    useEffect(()=>{
+        const timer=window.setTimeout(()=>backButton.current?.focus({preventScroll:true}),230);
+        return ()=>window.clearTimeout(timer);
+    },[]);
     useEffect(()=>{const handler=(ev:KeyboardEvent)=>{if(ev.key==="Escape"){ev.stopPropagation();onClose();}};document.addEventListener("keydown",handler);return()=>document.removeEventListener("keydown",handler);},[onClose]);
     function saveHistory(){past.current=[...past.current.slice(-9),copyCanvas(mask.current!)];}
     function changed(){setBefore(false);setVersion(v=>v+1);}
@@ -67,7 +83,7 @@ export function K52PrintEditor({source,name,widthMm,heightMm,onClose,onApply,pla
     }
     function move(event:PointerEvent<HTMLCanvasElement>){
         const s=stroke.current;if(!s||s.id!==event.pointerId)return;const p=pos(event);
-        if(mode==="crop"){redraw(false,{a:s.start,b:p});return;}
+        if(mode==="crop"){redraw(false,{a:s.start,b:p},false);return;}
         const dist=Math.hypot(p.x-s.last.x,p.y-s.last.y);
         const count=Math.max(1,Math.ceil(dist/Math.max(1,radius*.14)));
         for(let i=1;i<=count;i++)dab({x:s.last.x+(p.x-s.last.x)*i/count,y:s.last.y+(p.y-s.last.y)*i/count});
@@ -95,7 +111,7 @@ export function K52PrintEditor({source,name,widthMm,heightMm,onClose,onApply,pla
     function cleanup(){saveHistory();const n=cleanFaintAlpha(source.original,mask.current!,faint);if(!n){past.current.pop();setNotice("Слабых полупрозрачных пикселей нет.");}else{changed();setNotice("Слабые полупрозрачные пиксели скрыты.");}}
     return <div className={styles.inlinePanel} data-tab={tab}>
         <section className={styles.inlineSheet} role="region" aria-label="Редактирование принта">
-            <header className={styles.inlineHeader}><button autoFocus type="button" className={styles.close} aria-label="Вернуться к лекалам" onClick={onClose}><ArrowLeft size={18}/></button><div><h2>Настройки принта</h2><p className={styles.name}>{name}</p></div><span className={styles.liveLabel}><i/> На модели</span></header>
+            <header className={styles.inlineHeader}><button ref={backButton} type="button" className={styles.close} aria-label="Вернуться к лекалам" onClick={onClose}><ArrowLeft size={18}/></button><div><h2>Настройки принта</h2><p className={styles.name}>{name}</p></div><span className={styles.liveLabel}><i/> На модели</span></header>
             {placement && <div className={styles.editorTabs} role="group" aria-label="Раздел настроек принта">
                 <button type="button" aria-pressed={tab==="image"} onClick={()=>setTab("image")}>Изображение</button>
                 <button type="button" aria-pressed={tab==="placement"} onClick={()=>{setTab("placement");setMode(null);}}>Размер и положение</button>
