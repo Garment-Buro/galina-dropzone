@@ -9,8 +9,11 @@ import styles from "./K52PrintEditor.module.css";
 
 type Tool="erase"|"restore"|"crop"|"background"|"texture";
 type Point={x:number;y:number};
+type CropRect={left:number;top:number;right:number;bottom:number};
+type CropHandle="nw"|"n"|"ne"|"e"|"se"|"s"|"sw"|"w"|"move";
+type CropSession={base:HTMLCanvasElement;rect:CropRect};
 type View={scale:number;x:number;y:number};
-type Action={before:HTMLCanvasElement;after:HTMLCanvasElement;kind:Tool;beforeTexture:PrintTexture;afterTexture:PrintTexture;beforeScale:number;afterScale:number};
+type Action={before:HTMLCanvasElement;after:HTMLCanvasElement;kind:Tool;beforeTexture:PrintTexture;afterTexture:PrintTexture;beforeScale:number;afterScale:number;cropBefore?:CropRect;cropAfter?:CropRect;cropBase?:HTMLCanvasElement};
 const startView:View={scale:1,x:0,y:0};
 const defaultRange=16;
 const clamp=(v:number,min:number,max:number)=>Math.max(min,Math.min(max,v));
@@ -37,6 +40,10 @@ export function K52PrintEditor({source,name,widthMm,heightMm,onClose,onApply,onS
     const textureSizeControl=useRef<HTMLLabelElement>(null);
     const textureRevealRequest=useRef<PrintTexture|null>(null);
     const [textureRevealVersion,setTextureRevealVersion]=useState(0);
+    const cropSession=useRef<CropSession|null>(null);
+    const cropDrag=useRef<{id:number;handle:CropHandle;start:Point;rect:CropRect;minW:number;minH:number}|null>(null);
+    const [cropRect,setCropRect]=useState<CropRect|null>(null);
+    const [cropBox,setCropBox]=useState<{left:number;top:number;width:number;height:number}|null>(null);
     const pending=useRef<AbortController|null>(null);
     const alive=useRef(true);
     const pointers=useRef(new Map<number,Point>());
@@ -76,15 +83,14 @@ export function K52PrintEditor({source,name,widthMm,heightMm,onClose,onApply,onS
         const ctx=print.getContext("2d")!;ctx.globalCompositeOperation="destination-in";ctx.drawImage(overlay,0,0);
         return print;
     }
-    function render(emit=true,check=true,selection?:{a:Point;b:Point}){
+    function render(emit=true,check=true){
         const result=composite(mask.current!);
         if(check)setQuality(printQuality(result,source.pixels,widthMm,heightMm));
         const target=canvas.current;
         if(target){
             const ctx=target.getContext("2d")!;
-            ctx.clearRect(0,0,target.width,target.height);ctx.drawImage(result,0,0);
-            if(selection){const {a,b}=selection;ctx.save();ctx.strokeStyle="#ffdb63";ctx.lineWidth=Math.max(2,target.width/240)/viewRef.current.scale;
-                ctx.setLineDash([6,4]);ctx.strokeRect(a.x,a.y,b.x-a.x,b.y-a.y);ctx.restore();}
+            ctx.clearRect(0,0,target.width,target.height);
+            ctx.drawImage(cropSession.current?composite(cropSession.current.base):result,0,0);
         }
         if(emit)onPreview(result);
         return result;
@@ -127,6 +133,56 @@ export function K52PrintEditor({source,name,widthMm,heightMm,onClose,onApply,onS
         });
         return()=>cancelAnimationFrame(frame);
     },[textureRevealVersion,mode]);
+    function fullCrop():CropRect{return {left:0,top:0,right:source.original.width,bottom:source.original.height};}
+    function updateCrop(rect:CropRect){if(cropSession.current)cropSession.current.rect=rect;setCropRect(rect);}
+    function beginCrop(){const rect=fullCrop();cropSession.current={base:copyCanvas(mask.current!),rect};cropDrag.current=null;setCropRect(rect);render(false,false);}
+    function leaveCrop(){cropDrag.current=null;cropSession.current=null;setCropRect(null);setCropBox(null);render(false,false);}
+    useLayoutEffect(()=>{
+        if(mode!=="crop"||!cropRect)return;
+        const c=canvas.current,box=stage.current;if(!c||!box)return;
+        const measure=()=>{const r=c.getBoundingClientRect(),b=box.getBoundingClientRect(),sx=r.width/source.original.width,sy=r.height/source.original.height;
+            setCropBox({left:r.left-b.left+cropRect.left*sx,top:r.top-b.top+cropRect.top*sy,width:(cropRect.right-cropRect.left)*sx,height:(cropRect.bottom-cropRect.top)*sy});};
+        measure();const observer=new ResizeObserver(measure);observer.observe(c);observer.observe(box);return()=>observer.disconnect();
+    },[mode,cropRect,view,source.original.width,source.original.height]);
+    function rawCropPoint(p:Point){const r=canvas.current!.getBoundingClientRect();return {x:(p.x-r.left)*source.original.width/r.width,y:(p.y-r.top)*source.original.height/r.height};}
+    function cropHandleAt(p:Point):CropHandle|null{
+        const rect=cropSession.current?.rect,c=canvas.current;if(!rect||!c)return null;
+        const r=c.getBoundingClientRect(),sx=r.width/source.original.width,sy=r.height/source.original.height;
+        const l=r.left+rect.left*sx,t=r.top+rect.top*sy,rr=r.left+rect.right*sx,b=r.top+rect.bottom*sy,q=24;
+        if(p.x<l-q||p.x>rr+q||p.y<t-q||p.y>b+q)return null;
+        const west=Math.abs(p.x-l)<=q,east=Math.abs(p.x-rr)<=q,north=Math.abs(p.y-t)<=q,south=Math.abs(p.y-b)<=q;
+        const x=west&&east?(Math.abs(p.x-l)<Math.abs(p.x-rr)?"w":"e"):west?"w":east?"e":"";
+        const y=north&&south?(Math.abs(p.y-t)<Math.abs(p.y-b)?"n":"s"):north?"n":south?"s":"";
+        if(x||y)return (y+x) as CropHandle;
+        return p.x>=l&&p.x<=rr&&p.y>=t&&p.y<=b?"move":null;
+    }
+    function dragCrop(p:Point){
+        const drag=cropDrag.current;if(!drag)return;
+        const point=rawCropPoint(p),dx=point.x-drag.start.x,dy=point.y-drag.start.y;
+        const rect=drag.rect,w=source.original.width,h=source.original.height;
+        let {left,right,top,bottom}=rect;
+        if(drag.handle==="move"){const x=clamp(dx,-left,w-right),y=clamp(dy,-top,h-bottom);left+=x;right+=x;top+=y;bottom+=y;}
+        else{
+            if(drag.handle.includes("w"))left=clamp(left+dx,0,right-drag.minW);
+            if(drag.handle.includes("e"))right=clamp(right+dx,left+drag.minW,w);
+            if(drag.handle.includes("n"))top=clamp(top+dy,0,bottom-drag.minH);
+            if(drag.handle.includes("s"))bottom=clamp(bottom+dy,top+drag.minH,h);
+        }
+        updateCrop({left,top,right,bottom});
+    }
+    function commitCrop(beforeRect:CropRect){
+        const session=cropSession.current;if(!session)return;const rect=session.rect;
+        if(Object.keys(rect).every(key=>Math.abs(rect[key as keyof CropRect]-beforeRect[key as keyof CropRect])<1))return;
+        const before=copyCanvas(mask.current!),m=copyCanvas(session.base),ctx=m.getContext("2d")!,{left,right,top,bottom}=rect;
+        ctx.clearRect(0,0,m.width,top);ctx.clearRect(0,bottom,m.width,m.height-bottom);
+        ctx.clearRect(0,top,left,bottom-top);ctx.clearRect(right,top,m.width-right,bottom-top);
+        mask.current=m;const action=record(before,m,"crop");action.cropBefore=beforeRect;action.cropAfter={...rect};action.cropBase=session.base;render();
+    }
+    function restoreCropHistory(action:Action,after:boolean){
+        if(mode!=="crop")return;const rect=after?action.cropAfter:action.cropBefore;
+        if(rect&&action.cropBase){cropSession.current={base:action.cropBase,rect:{...rect}};setCropRect({...rect});}
+        else {const reset=fullCrop();cropSession.current={base:copyCanvas(mask.current!),rect:reset};setCropRect(reset);}
+    }
     function updateView(next:View){
         const box=stage.current,c=canvas.current;
         if(box&&c){const maxX=Math.max(0,(c.offsetWidth*next.scale-box.clientWidth)/2),maxY=Math.max(0,(c.offsetHeight*next.scale-box.clientHeight)/2);
@@ -141,7 +197,7 @@ export function K52PrintEditor({source,name,widthMm,heightMm,onClose,onApply,onS
         el.addEventListener("wheel",wheel,{passive:false});return()=>el.removeEventListener("wheel",wheel);
     },[]);
     function record(before:HTMLCanvasElement,after:HTMLCanvasElement,kind:Action["kind"],beforeTexture=texture.current,afterTexture=texture.current,beforeScale=textureAmount.current,afterScale=textureAmount.current){
-        const action={before,after,kind,beforeTexture,afterTexture,beforeScale,afterScale};edited.current=true;history.current.past=[...history.current.past.slice(-14),action];history.current.future=[];
+        const action:Action={before,after,kind,beforeTexture,afterTexture,beforeScale,afterScale};edited.current=true;history.current.past=[...history.current.past.slice(-14),action];history.current.future=[];
         setVersion(v=>v+1);return action;
     }
     function flushColor(){
@@ -261,16 +317,16 @@ export function K52PrintEditor({source,name,widthMm,heightMm,onClose,onApply,onS
     }
     function undo(){
         endColor();cancelTextureJob();const action=history.current.past.pop();if(!action)return;
-        history.current.future.push(action);mask.current=copyCanvas(action.before);restoreActionTexture(action.beforeTexture,action.beforeScale);render();setVersion(v=>v+1);setNotice("");
+        history.current.future.push(action);mask.current=copyCanvas(action.before);restoreActionTexture(action.beforeTexture,action.beforeScale);restoreCropHistory(action,false);render();setVersion(v=>v+1);setNotice("");
     }
     function redo(){
         endColor();cancelTextureJob();const action=history.current.future.pop();if(!action)return;
-        history.current.past.push(action);mask.current=copyCanvas(action.after);restoreActionTexture(action.afterTexture,action.afterScale);render();setVersion(v=>v+1);setNotice("");
+        history.current.past.push(action);mask.current=copyCanvas(action.after);restoreActionTexture(action.afterTexture,action.afterScale);restoreCropHistory(action,true);render();setVersion(v=>v+1);setNotice("");
     }
     function close(){
         // Closing cancels an uncompleted stroke or in-flight automatic inference,
         // while preserving completed edits. No global apply button is needed.
-        alive.current=false;stopScroll();pending.current?.abort();pending.current=null;cancelTextureJob();
+        alive.current=false;cropDrag.current=null;cropSession.current=null;stopScroll();pending.current?.abort();pending.current=null;cancelTextureJob();
         if(single.current?.before)mask.current=single.current.before;
         single.current=null;flushColor();cancelColorJob();color.current=null;
         if(edited.current||resized.current){
@@ -306,6 +362,7 @@ export function K52PrintEditor({source,name,widthMm,heightMm,onClose,onApply,onS
     function choose(next:Tool){
         if(busy)return;
         if(mode==="texture")cancelTextureJob();
+        if(mode==="crop")leaveCrop();else if(next==="crop")beginCrop();
         textureAction.current=null;
         if(next==="background"){endColor();setNotice("");if(mode==="background")setMode(null);else{setMode("background");setBackgroundMode("auto");}return;}
         endColor();setMode(prev=>prev===next?null:next);setNotice("");
@@ -327,6 +384,7 @@ export function K52PrintEditor({source,name,widthMm,heightMm,onClose,onApply,onS
         ctx.fillRect(p.x-r,p.y-r,2*r,2*r);ctx.restore();
     }
     function cancelSingle(){
+        if(cropDrag.current){updateCrop(cropDrag.current.rect);cropDrag.current=null;}
         if(single.current?.before){mask.current=single.current.before;render(true,false);}else if(single.current)render(false,false);
         single.current=null;
     }
@@ -337,6 +395,12 @@ export function K52PrintEditor({source,name,widthMm,heightMm,onClose,onApply,onS
         if(pointers.current.size===2){
             cancelSingle();pinched.current=true;const [a,b]=Array.from(pointers.current.values());
             pinch.current={distance:Math.max(1,dist(a,b)),mid:midpoint(a,b),view:viewRef.current};return;
+        }
+        if(mode==="crop"&&cropSession.current){
+            const handle=cropHandleAt(p),r=canvas.current!.getBoundingClientRect(),rect=cropSession.current.rect;
+            if(handle)cropDrag.current={id:event.pointerId,handle,start:rawCropPoint(p),rect:{...rect},
+                minW:Math.min(rect.right-rect.left,Math.max(3,source.original.width*32/r.width)),
+                minH:Math.min(rect.bottom-rect.top,Math.max(3,source.original.height*32/r.height))};
         }
         pinched.current=false;single.current={id:event.pointerId,start:p,last:position(p),initial:position(p),before:null,eligible:eligible(p),scrollStart:body.current?.scrollTop??0,scrolling:false,motion:motionSample(p.x,p.y,event.timeStamp)};
     }
@@ -359,10 +423,10 @@ export function K52PrintEditor({source,name,widthMm,heightMm,onClose,onApply,onS
             if(s.scrolling&&body.current)body.current.scrollTop=s.scrollStart-(p.y-s.start.y);
             return;
         }
+        if(mode==="crop"){if(cropDrag.current?.id===event.pointerId&&dist(s.start,p)>=2)dragCrop(p);return;}
         if(!s.eligible)return;
         if(dist(s.start,p)<4&&!s.before)return;
         const point=position(p);
-        if(mode==="crop"){render(false,false,{a:s.initial,b:point});return;}
         if(mode!=="erase"&&mode!=="restore")return;
         if(!s.before){s.before=copyCanvas(mask.current!);mask.current=copyCanvas(mask.current!);dab(s.initial);}
         const count=Math.max(1,Math.ceil(dist(s.last,point)/Math.max(1,brushRef.current*.12)));
@@ -373,6 +437,12 @@ export function K52PrintEditor({source,name,widthMm,heightMm,onClose,onApply,onS
         if(!pointers.current.delete(event.pointerId))return;
         if(pinched.current){if(pointers.current.size<2)pinch.current=null;if(!pointers.current.size)pinched.current=false;return;}
         const s=single.current;if(!s||s.id!==event.pointerId)return;single.current=null;
+        if(mode==="crop"&&cropDrag.current?.id===event.pointerId){
+            const drag=cropDrag.current;
+            if(cancel)updateCrop(drag.rect);
+            else {dragCrop({x:event.clientX,y:event.clientY});commitCrop(drag.rect);}
+            cropDrag.current=null;return;
+        }
         if(cancel){if(s.before){mask.current=s.before;render();}else render(false,false);return;}
         if(s.scrolling){
             const scroll=body.current,velocity=releaseVelocity(s.motion,"y",event.timeStamp);
@@ -387,14 +457,7 @@ export function K52PrintEditor({source,name,widthMm,heightMm,onClose,onApply,onS
             if(!s.before){mask.current=copyCanvas(mask.current!);dab(p);}
             record(before,copyCanvas(mask.current!),mode);render();return;
         }
-        if(mode==="crop"){
-            const left=Math.min(p.x,s.initial.x),right=Math.max(p.x,s.initial.x),top=Math.min(p.y,s.initial.y),bottom=Math.max(p.y,s.initial.y);
-            if(right-left<3||bottom-top<3){render(false,false);return;}
-            const before=copyCanvas(mask.current!),m=copyCanvas(mask.current!),ctx=m.getContext("2d")!;
-            ctx.clearRect(0,0,m.width,top);ctx.clearRect(0,bottom,m.width,m.height-bottom);
-            ctx.clearRect(0,top,left,bottom-top);ctx.clearRect(right,top,m.width-right,bottom-top);
-            mask.current=m;record(before,m,"crop");render();
-        }
+
     }
     return <div className={styles.inlinePanel} data-editor-version="context-4">
         <section className={styles.inlineSheet} role="region" aria-label="Редактирование принта">
@@ -416,6 +479,10 @@ export function K52PrintEditor({source,name,widthMm,heightMm,onClose,onApply,onS
                     onPointerCancel={e=>finish(e,true)} onLostPointerCapture={e=>finish(e,true)}>
                     <canvas ref={canvas} width={source.original.width} height={source.original.height} className={styles.canvas}
                       style={{aspectRatio:source.original.width+"/"+source.original.height,height:"auto",width:"auto",cursor:mode?"crosshair":"default",transform:"translate3d("+view.x+"px,"+view.y+"px,0) scale("+view.scale+")"}}/>
+                    {mode==="crop"&&cropBox&&<div className={styles.cropFrame} data-crop-frame
+                        style={{left:cropBox.left,top:cropBox.top,width:cropBox.width,height:cropBox.height}} aria-hidden="true">
+                        {(["nw","n","ne","e","se","s","sw","w"] as const).map(handle=><i key={handle} data-crop-handle={handle}/>)}
+                    </div>}
                     {mode==="background"&&backgroundMode==="color"&&!sample&&<div className={styles.manualHint} data-manual-hint role="status">Коснитесь области изображения,<br/>которую нужно убрать</div>}
                     <div className={styles.canvasHistory} role="group" aria-label="История редактирования" onPointerDown={e=>e.stopPropagation()}>
                         <button type="button" aria-label="Отменить действие" disabled={!history.current.past.length||busy} onClick={undo}><Undo2 size={20}/></button>
@@ -454,7 +521,7 @@ export function K52PrintEditor({source,name,widthMm,heightMm,onClose,onApply,onS
                 {(mode==="erase"||mode==="restore")&&<label className={styles.contextSlider}><span><strong>Размер кисти</strong><b>{radius}</b></span>
                     <input aria-label="Размер кисти" type="range" min="4" max="100" value={radius} onChange={e=>{brushRef.current=+e.target.value;setRadius(+e.target.value);}}/>
                 </label>}
-                {mode==="crop"&&<p className={styles.contextNote}>Проведите рамку вокруг нужной части изображения.</p>}
+                {mode==="crop"&&<p className={styles.contextNote}>Потяните за угол или сторону рамки. Внутри рамку можно перемещать.</p>}
                 {mode==="texture"&&<>
                     <div className={styles.textureRail} role="group" aria-label="Текстуры принта" aria-busy={textureBusy}>
                         {textureTiles.map(t=><button key={t.id} type="button" aria-pressed={preset===t.id} onClick={()=>chooseTexture(t.id)}>
