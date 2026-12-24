@@ -1,13 +1,13 @@
 "use client";
 import {useEffect,useLayoutEffect,useRef,useState,type PointerEvent} from "react";
-import {ArrowLeft,ChevronDown,Crop,Eraser,RotateCcw,Redo2,Undo2,WandSparkles,Brush,ZoomIn,Focus} from "lucide-react";
-import {adjustableColorCut,applyMask,blankMask,connectedColorCut,copyCanvas,hasTransparentBackground,hasUniformPrintBorder,printQuality,segmentPrintMask,type PrintSource,type PrintQuality} from "@/lib/gb-constructor/pattern-renderer/print-preflight";
+import {ArrowLeft,ChevronDown,Crop,Eraser,Redo2,Undo2,WandSparkles,Brush} from "lucide-react";
+import {adjustableColorCut,applyMask,blankMask,connectedColorCut,copyCanvas,hasUniformPrintBorder,printQuality,segmentPrintMask,type PrintSource,type PrintQuality} from "@/lib/gb-constructor/pattern-renderer/print-preflight";
 import styles from "./K52PrintEditor.module.css";
 
 type Tool="erase"|"restore"|"crop"|"background";
 type Point={x:number;y:number};
 type View={scale:number;x:number;y:number};
-type Action={before:HTMLCanvasElement;after:HTMLCanvasElement;kind:Tool|"reset"};
+type Action={before:HTMLCanvasElement;after:HTMLCanvasElement;kind:Tool};
 type ColorSettings={tolerance:number;hardness:number;strength:number};
 const startView:View={scale:1,x:0,y:0};
 const defaults:ColorSettings={tolerance:16,hardness:90,strength:100};
@@ -29,11 +29,12 @@ export function K52PrintEditor({source,name,widthMm,heightMm,onClose,onApply,onS
     const pending=useRef<AbortController|null>(null);
     const alive=useRef(true);
     const pointers=useRef(new Map<number,Point>());
-    const single=useRef<{id:number;start:Point;last:Point;initial:Point;before:HTMLCanvasElement|null;eligible:boolean}|null>(null);
+    const single=useRef<{id:number;start:Point;last:Point;initial:Point;before:HTMLCanvasElement|null;eligible:boolean;scrollStart:number;scrolling:boolean}|null>(null);
     const pinch=useRef<{distance:number;mid:Point;view:View}|null>(null);
     const pinched=useRef(false);
     const viewRef=useRef<View>(startView);
     const brushRef=useRef(24);
+    const resized=useRef(false),edited=useRef(false);
     const [mode,setMode]=useState<Tool|null>(null);
     const [backgroundMode,setBackgroundMode]=useState<"auto"|"color">("auto");
     const [sample,setSample]=useState(false);
@@ -74,6 +75,9 @@ export function K52PrintEditor({source,name,widthMm,heightMm,onClose,onApply,onS
         const frame=requestAnimationFrame(()=>{
             const scroll=body.current,bar=tools.current,panel=context.current;if(!scroll||!bar||!panel)return;
             const r=scroll.getBoundingClientRect(),end=panel.getBoundingClientRect().bottom;
+            // Before selecting a color, leave the image visible and let the user
+            // scroll to the settings; after a selection bring the controls into view.
+            if(mode==="background"&&backgroundMode==="color"&&!sample)return;
             if(end>r.bottom-4)scroll.scrollTo({top:Math.max(0,scroll.scrollTop+bar.getBoundingClientRect().top-r.top-6),behavior:window.matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"});
         });
         return()=>cancelAnimationFrame(frame);
@@ -84,7 +88,6 @@ export function K52PrintEditor({source,name,widthMm,heightMm,onClose,onApply,onS
             next={...next,x:clamp(next.x,-maxX,maxX),y:clamp(next.y,-maxY,maxY)};}
         viewRef.current=next;setView(next);
     }
-    function resetView(){updateView(startView);}
     useEffect(()=>{
         const el=stage.current;if(!el)return;
         const wheel=(event:WheelEvent)=>{if(!event.ctrlKey&&!event.altKey)return;event.preventDefault();const r=el.getBoundingClientRect(),v=viewRef.current;
@@ -93,7 +96,7 @@ export function K52PrintEditor({source,name,widthMm,heightMm,onClose,onApply,onS
         el.addEventListener("wheel",wheel,{passive:false});return()=>el.removeEventListener("wheel",wheel);
     },[]);
     function record(before:HTMLCanvasElement,after:HTMLCanvasElement,kind:Action["kind"]){
-        const action={before,after,kind};history.current.past=[...history.current.past.slice(-14),action];history.current.future=[];
+        const action={before,after,kind};edited.current=true;history.current.past=[...history.current.past.slice(-14),action];history.current.future=[];
         setVersion(v=>v+1);return action;
     }
     function flushColor(){
@@ -123,16 +126,19 @@ export function K52PrintEditor({source,name,widthMm,heightMm,onClose,onApply,onS
         endColor();const action=history.current.future.pop();if(!action)return;
         history.current.past.push(action);mask.current=copyCanvas(action.after);render();setVersion(v=>v+1);setNotice("");
     }
-    function restoreOriginal(){
-        endColor();const before=copyCanvas(mask.current!),after=blankMask(source.original);mask.current=after;record(before,after,"reset");render();setNotice("");
-    }
     function close(){
-        pending.current?.abort();cancelAnimationFrame(colorRaf.current);colorRaf.current=0;onClose();
+        // Closing cancels an uncompleted stroke or in-flight automatic inference,
+        // while preserving completed edits. No global apply button is needed.
+        alive.current=false;pending.current?.abort();pending.current=null;
+        if(single.current?.before)mask.current=single.current.before;
+        single.current=null;flushColor();color.current=null;
+        if(edited.current||resized.current){
+            const m=copyCanvas(mask.current!);onApply({...source,mask:m},applyMask(source.original,m));
+        }else onClose();
     }
     async function automatic(){
         endColor();if(pending.current)return;
         setMode("background");setBackgroundMode("auto");setNotice("");
-        if(hasTransparentBackground(applyMask(source.original,mask.current!))){setNotice("Фон уже прозрачный. Отдельный участок можно убрать по цвету.");return;}
         const controller=new AbortController();pending.current=controller;setBusy(true);
         const before=copyCanvas(mask.current!);
         try{
@@ -142,28 +148,28 @@ export function K52PrintEditor({source,name,widthMm,heightMm,onClose,onApply,onS
             const cut=hasUniformPrintBorder(source.original)?connectedColorCut(source.original,simple,12):{ok:false,changed:0};
             const stats=printQuality(applyMask(source.original,simple),source.pixels,widthMm,heightMm);
             let result:HTMLCanvasElement;
+            if(cut.ok&&!cut.changed){setNotice("Однотонный фон уже удалён. Можно выбрать другую область по цвету.");return;}
             if(cut.ok&&cut.changed&&!stats.empty){result=simple;}
             else{
                 setNotice("Распознаём объект…");
                 const predicted=await segmentPrintMask(source.original,before,controller.signal);
-                if(!predicted.changed){setNotice("Не найден фон. Выберите участок по цвету.");return;}
+                if(!predicted.changed){setNotice("Фон не найден. Попробуйте выбрать область по цвету.");return;}
                 result=predicted.mask;
             }
             if(!alive.current||controller.signal.aborted)return;
-            mask.current=result;record(before,result,"background");render();setNotice("");
+            mask.current=result;record(before,result,"background");render();setNotice("Фон удалён.");
         }catch{
             if(!controller.signal.aborted&&alive.current)setNotice("Не удалось уверенно отделить фон. Попробуйте режим «По цвету».");
         }finally{if(pending.current===controller)pending.current=null;if(alive.current)setBusy(false);}
     }
     function choose(next:Tool){
         if(busy)return;
-        if(next==="background"){if(mode==="background"){endColor();setMode(null);}else void automatic();return;}
+        if(next==="background"){endColor();setNotice("");if(mode==="background")setMode(null);else{setMode("background");setBackgroundMode("auto");}return;}
         endColor();setMode(prev=>prev===next?null:next);setNotice("");
     }
     function chooseBackground(next:"auto"|"color"){
         if(busy)return;
-        if(next==="auto"){void automatic();}
-        else{endColor();setBackgroundMode("color");setNotice("");}
+        endColor();setBackgroundMode(next);setNotice("");
     }
     function position(p:Point){
         const r=canvas.current!.getBoundingClientRect();
@@ -189,7 +195,7 @@ export function K52PrintEditor({source,name,widthMm,heightMm,onClose,onApply,onS
             cancelSingle();pinched.current=true;const [a,b]=Array.from(pointers.current.values());
             pinch.current={distance:Math.max(1,dist(a,b)),mid:midpoint(a,b),view:viewRef.current};return;
         }
-        pinched.current=false;single.current={id:event.pointerId,start:p,last:position(p),initial:position(p),before:null,eligible:eligible(p)};
+        pinched.current=false;single.current={id:event.pointerId,start:p,last:position(p),initial:position(p),before:null,eligible:eligible(p),scrollStart:body.current?.scrollTop??0,scrolling:false};
     }
     function move(event:PointerEvent<HTMLDivElement>){
         if(!pointers.current.has(event.pointerId))return;
@@ -200,7 +206,16 @@ export function K52PrintEditor({source,name,widthMm,heightMm,onClose,onApply,onS
             const cx=r.x+r.width/2,cy=r.y+r.height/2;
             updateView({scale,x:m.x-cx-(s.mid.x-cx-s.view.x)*ratio,y:m.y-cy-(s.mid.y-cy-s.view.y)*ratio});return;
         }
-        const s=single.current;if(!s||s.id!==event.pointerId||pinched.current||!s.eligible||!mode)return;
+        const s=single.current;if(!s||s.id!==event.pointerId||pinched.current)return;
+        // A single-finger vertical swipe scrolls from the artwork area by default.
+        // Active raster tools keep exclusive control of the image for drawing/crop.
+        const drawing=mode==="erase"||mode==="restore"||mode==="crop";
+        if(!drawing){
+            if(!s.scrolling&&Math.abs(p.y-s.start.y)>6&&Math.abs(p.y-s.start.y)>=Math.abs(p.x-s.start.x)*.8)s.scrolling=true;
+            if(s.scrolling&&body.current)body.current.scrollTop=s.scrollStart-(p.y-s.start.y);
+            return;
+        }
+        if(!s.eligible)return;
         if(dist(s.start,p)<4&&!s.before)return;
         const point=position(p);
         if(mode==="crop"){render(false,false,{a:s.initial,b:point});return;}
@@ -215,7 +230,7 @@ export function K52PrintEditor({source,name,widthMm,heightMm,onClose,onApply,onS
         if(pinched.current){if(pointers.current.size<2)pinch.current=null;if(!pointers.current.size)pinched.current=false;return;}
         const s=single.current;if(!s||s.id!==event.pointerId)return;single.current=null;
         if(cancel){if(s.before){mask.current=s.before;render();}else render(false,false);return;}
-        if(!s.eligible||!mode)return;
+        if(s.scrolling||!s.eligible||!mode)return;
         const p=position({x:event.clientX,y:event.clientY});
         if(mode==="background"&&backgroundMode==="color"&&dist(s.start,{x:event.clientX,y:event.clientY})<10){chooseColor(p);return;}
         if(mode==="erase"||mode==="restore"){
@@ -232,23 +247,25 @@ export function K52PrintEditor({source,name,widthMm,heightMm,onClose,onApply,onS
             mask.current=m;record(before,m,"crop");render();
         }
     }
-    const last=history.current.past.at(-1);
     function slider(label:string,key:keyof ColorSettings,help:string){
         return <label className={styles.contextSlider} key={key}><span><strong>{label}</strong><b>{settings[key]}{key==="tolerance"?"":"%"}</b></span>
             <input aria-label={label} type="range" min={key==="tolerance"?1:0} max={key==="tolerance"?75:100} value={settings[key]} onChange={e=>tune(key,+e.target.value)}/>
             <small>{help}</small></label>;
     }
 
-    return <div className={styles.inlinePanel} data-editor-version="context-2">
+    return <div className={styles.inlinePanel} data-editor-version="context-3">
         <section className={styles.inlineSheet} role="region" aria-label="Редактирование принта">
-            <header className={styles.inlineHeader}><button ref={backButton} type="button" className={styles.close} aria-label="Вернуться к лекалам" onClick={close}><ArrowLeft size={20}/></button><div><h2>Настройки принта</h2><p className={styles.name}>{name}</p></div><span className={styles.liveLabel}><i/> На модели</span></header>
-            <div className={styles.qualityWrap} data-print-quality={quality.level}>
-                <button className={styles.qualityToggle} type="button" aria-expanded={qualityDetails} onClick={()=>setQualityDetails(v=>!v)}>
-                    <i className={styles.dot} data-level={quality.level}/><strong>{quality.level==="good"?"Чёткость достаточная":quality.level==="warn"?"Может быть нечётким":quality.level==="bad"?(quality.empty?"Принт пуст":"Нужно изменить размер"):quality.label}</strong><ChevronDown size={13}/>
-                </button>
-                {onShrink && quality.dpi!==null && quality.dpi<250 && <button className={styles.shrink} type="button" onClick={onShrink} disabled={busy}>Уменьшить</button>}
-                {qualityDetails&&<p className={styles.hint}>{quality.dpi!==null?"Исходное разрешение: "+quality.dpi+" DPI. ":""}{quality.detail} Предварительная оценка, итоговая проверка перед печатью.</p>}
-            </div>
+            <header className={styles.inlineHeader}>
+                <button ref={backButton} type="button" className={styles.close} aria-label="Вернуться к лекалам" onClick={close}><ArrowLeft size={20}/></button>
+                <div className={styles.editorHeading}><h2>Настройки принта</h2><p className={styles.name}>{name}</p></div>
+                <div className={styles.headerQuality} data-print-quality={quality.level}>
+                    <button className={styles.qualityToggle} type="button" aria-expanded={qualityDetails} onClick={()=>setQualityDetails(v=>!v)}>
+                        <i className={styles.dot} data-level={quality.level}/><strong>{quality.level==="good"?"Чёткость достаточная":quality.level==="warn"?"Может быть нечётким":quality.level==="bad"?(quality.empty?"Принт пуст":"Нужно изменить размер"):quality.label}</strong><ChevronDown size={12}/>
+                    </button>
+                    {onShrink && quality.dpi!==null && quality.dpi<250 && <button className={styles.shrink} type="button" disabled={busy} onClick={()=>{resized.current=true;onShrink();}}>Уменьшить</button>}
+                </div>
+            </header>
+            {qualityDetails&&<p className={styles.qualityDetail}>{quality.dpi!==null?"Исходное разрешение: "+quality.dpi+" DPI. ":""}{quality.detail} Предварительная оценка, итоговая проверка перед печатью.</p>}
             <div className={styles.inlineBody} ref={body}>
             <div className={styles.preview}>
                 <div ref={stage} className={styles.canvasBox} data-print-stage
@@ -259,10 +276,6 @@ export function K52PrintEditor({source,name,widthMm,heightMm,onClose,onApply,onS
                     <div className={styles.canvasHistory} role="group" aria-label="История редактирования" onPointerDown={e=>e.stopPropagation()}>
                         <button type="button" aria-label="Отменить действие" disabled={!history.current.past.length||busy} onClick={undo}><Undo2 size={20}/></button>
                         <button type="button" aria-label="Повторить действие" disabled={!history.current.future.length||busy} onClick={redo}><Redo2 size={20}/></button>
-                    </div>
-                    <div className={styles.zoomBadge} onPointerDown={e=>e.stopPropagation()}>
-                        <button type="button" aria-label="Увеличить изображение" onClick={()=>updateView({...viewRef.current,scale:Math.min(6,viewRef.current.scale*1.35)})}><ZoomIn size={17}/></button>
-                        <button type="button" aria-label="Сбросить масштаб" onClick={resetView}><span>{Math.round(view.scale*100)}%</span><Focus size={14}/></button>
                     </div>
                 </div>
             </div>
@@ -278,28 +291,23 @@ export function K52PrintEditor({source,name,widthMm,heightMm,onClose,onApply,onS
                         <button type="button" disabled={busy} aria-pressed={backgroundMode==="auto"} onClick={()=>chooseBackground("auto")}>Автоматически</button>
                         <button type="button" disabled={busy} aria-pressed={backgroundMode==="color"} onClick={()=>chooseBackground("color")}>По цвету</button>
                     </div>
-                    {backgroundMode==="auto"?<p className={styles.contextNote}>{busy?"Отделяем объект от фона.":"Для точной ручной правки выберите «По цвету»."}</p>:<>
-                        <div className={styles.colorInstruction}><p className={styles.contextNote}>{sample?"Настройте последнее выделение.":"Коснитесь области изображения, которую нужно убрать."}</p>
-                            {sample&&<button type="button" onClick={()=>body.current?.scrollTo({top:0,behavior:"smooth"})}>Другой участок</button>}
-                        </div>
-                        {sample&&<>
-                            {slider("Похожие оттенки","tolerance","От выбранного цвета до похожих.")}
-                            {slider("Чёткость края","hardness","Мягкий переход или чёткая граница.")}
-                            {slider("Сила удаления","strength","Насколько прозрачной станет область.")}
-                        </>}
+                    {backgroundMode==="auto"?<>
+                        <button className={styles.autoConfirm} type="button" disabled={busy} data-auto-confirm onClick={()=>void automatic()}>{busy?"Удаляем фон…":"Удалить фон"}</button>
+                        <p className={styles.contextNote}>{busy?"Отделяем объект от фона.":"Для точной ручной правки выберите «По цвету»."}</p>
+                    </>:<>
+                        <p className={styles.contextNote}>{sample?"Настройте последнее выделение. Для нового коснитесь другой области.":"Коснитесь области изображения, которую нужно убрать."}</p>
+                        {slider("Похожие оттенки","tolerance","От выбранного цвета до похожих.")}
+                        {slider("Чёткость края","hardness","Мягкий переход или чёткая граница.")}
+                        {slider("Сила удаления","strength","Насколько прозрачной станет область.")}
                     </>}
                 </>}
                 {(mode==="erase"||mode==="restore")&&<label className={styles.contextSlider}><span><strong>Размер кисти</strong><b>{radius}</b></span>
                     <input aria-label="Размер кисти" type="range" min="4" max="100" value={radius} onChange={e=>{brushRef.current=+e.target.value;setRadius(+e.target.value);}}/>
                 </label>}
-                {mode==="crop"&&<><p className={styles.contextNote}>Проведите рамку вокруг нужной части изображения.</p>
-                    <button className={styles.cropReset} type="button" disabled={last?.kind!=="crop"} onClick={undo}><RotateCcw size={15}/> Сбросить кадрирование</button></>}
+                {mode==="crop"&&<p className={styles.contextNote}>Проведите рамку вокруг нужной части изображения.</p>}
                 {notice&&<p className={styles.contextNote} role="status">{notice}</p>}
             </div>
             </div>
-            <footer className={styles.footer}><button type="button" className={styles.undo} aria-label="Восстановить исходник" disabled={busy} onClick={restoreOriginal}><RotateCcw size={20}/></button>
-                <button type="button" className={styles.apply} disabled={busy||quality.empty} onClick={()=>{endColor();const m=copyCanvas(mask.current!);onApply({...source,mask:m},applyMask(source.original,m));}}>Применить</button>
-            </footer>
         </section>
     </div>;
 }

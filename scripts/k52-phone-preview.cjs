@@ -21,7 +21,16 @@ function allowPath(p){
        p.startsWith("/_next/image") || p.startsWith("/gb-constructor/") ||
        (!p.startsWith("/api/")&&!p.startsWith("/admin")&&!p.startsWith("/production")&&!p.startsWith("/checkout")&&/\.(?:png|jpe?g|webp|svg|ico|woff2?|ttf|bin|gltf|glb|mp4|json|css|js)$/i.test(p));
 }
-const server=http.createServer((req,res)=>{
+const MASK_LIMIT=4*1024*1024;
+async function boundedMaskBody(req){
+    const chunks=[];let total=0;
+    for await(const chunk of req){total+=chunk.length;if(total>MASK_LIMIT)throw Error("size");chunks.push(chunk);}
+    if(total<32)throw Error("size");
+    const buffer=Buffer.concat(chunks,total);
+    if(buffer.subarray(0,8).toString("hex")!=="89504e470d0a1a0a")throw Error("png");
+    return buffer;
+}
+const server=http.createServer(async(req,res)=>{
     const remote=(req.socket.remoteAddress||"").replace(/^::ffff:/,"");
     if(Date.now()>expires||!remote.startsWith(subnet)||req.headers.host!==host+":"+port){res.writeHead(403);res.end("Private QA only");return;}
     let url;try{url=new URL(req.url,origin);}catch{res.writeHead(400);res.end();return;}
@@ -31,15 +40,28 @@ const server=http.createServer((req,res)=>{
     const cookies=(req.headers.cookie||"").split(";").map(x=>x.trim());
     const auth=cookies.find(x=>x.startsWith(cookieKey+"="))?.slice(cookieKey.length+1);
     if(!equal(auth,token)){res.writeHead(403,{"Content-Type":"text/plain; charset=utf-8","Cache-Control":"no-store"});res.end("Open the private preview link again.");return;}
-    const maskPost=req.method==="POST"&&url.pathname==="/api/k52/print-mask"&&url.search===""&&req.headers.origin===origin&&
-        req.headers["content-type"]==="image/png"&&/^\d+$/.test(req.headers["content-length"]||"")&&Number(req.headers["content-length"])<=4*1024*1024;
+    const candidate=req.method==="POST"&&url.pathname==="/api/k52/print-mask"&&url.search==="";
+    const sameOrigin=req.headers.origin===origin||(!req.headers.origin&&
+        (req.headers["sec-fetch-site"]==="same-origin"||String(req.headers.referer||"").startsWith(origin+"/")));
+    const declared=req.headers["content-length"];
+    const acceptableLength=declared===undefined||(/^\d+$/.test(declared)&&Number(declared)>=32&&Number(declared)<=MASK_LIMIT);
+    const maskPost=candidate&&sameOrigin&&req.headers["content-type"]==="image/png"&&acceptableLength;
+    if(candidate&&!maskPost)console.log("MASK POST rejected: origin, content type or length");
     if(url.origin!==origin || (url.pathname==="/_next/image" && !/^\/(?!\/)/.test(url.searchParams.get("url")||"")) ||
        (url.pathname==="/constructor"&&(url.searchParams.get("preview")!=="k52"||url.searchParams.get("productId")!=="6")) ||
        (!maskPost&&(!["GET","HEAD"].includes(req.method)||!allowPath(url.pathname)))||(req.headers.origin&&req.headers.origin!==origin)||
        (req.headers["sec-fetch-site"]==="cross-site"&&url.pathname!=="/constructor")){
        res.writeHead(403,{"Cache-Control":"no-store"});res.end("This preview is read-only.");return;
     }
+    let body;
+    if(maskPost){
+        try{
+            body=await boundedMaskBody(req);
+            if(declared!==undefined&&body.length!==Number(declared))throw Error("length");
+        }catch{console.log("MASK POST rejected: invalid bounded PNG");if(!res.destroyed){res.writeHead(413);res.end("Invalid image.");}return;}
+    }
     const headers={...req.headers,host:"127.0.0.1:"+upstreamPort,"sec-fetch-site":"same-origin"};
+    if(maskPost){headers["content-length"]=String(body.length);headers.origin=upstream;}
     headers.cookie=cookies.filter(x=>!x.startsWith(cookieKey+"=")).join("; ");
     if(headers.origin)headers.origin=upstream;
     if(headers.referer)headers.referer=headers.referer.startsWith(origin)?headers.referer.replace(origin,upstream):upstream+target;
@@ -48,11 +70,12 @@ const server=http.createServer((req,res)=>{
         const out={...up.headers,"Referrer-Policy":"no-referrer","Cache-Control":"no-store"};
         if(typeof out.location==="string"&&out.location.startsWith(upstream))out.location=out.location.replace(upstream,origin);
         delete out.connection;delete out["transfer-encoding"];
+        if(maskPost)console.log("MASK POST upstream status "+(up.statusCode||502));
         res.writeHead(up.statusCode||502,out);up.pipe(res);
     });
     request.on("timeout",()=>request.destroy(Error("upstream timeout")));
     request.on("error",()=>{if(!res.headersSent)res.writeHead(502);res.end("Local QA server unavailable");});
-    if(maskPost){req.on("aborted",()=>request.destroy());req.pipe(request);}else request.end();
+    if(maskPost){res.on("close",()=>{if(!res.writableEnded)request.destroy();});request.end(body);}else request.end();
 });
 // Only Next's development HMR WebSocket is proxied, with the same private-network gate.
 server.on("upgrade",(req,socket,head)=>{

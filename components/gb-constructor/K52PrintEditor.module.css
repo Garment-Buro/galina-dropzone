@@ -230,3 +230,27 @@
 
 .inlinePanel .colorInstruction{display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:22px}
 .inlinePanel .colorInstruction button{border:0;background:transparent;color:var(--editor-accent);padding:3px 1px;min-height:26px;font-size:11px;font-weight:650;white-space:nowrap}
+
+/* Compact top-right print quality. No separate bottom action bar. */
+.inlinePanel .inlineSheet{padding:10px 6px max(5px,env(safe-area-inset-bottom));gap:7px}
+.inlinePanel .inlineHeader{min-height:41px;align-items:flex-start;gap:8px}
+.inlinePanel .inlineHeader .close{align-self:center;flex:none}
+.inlinePanel .editorHeading{flex:1;min-width:0;align-self:center}
+.inlinePanel .editorHeading h2{line-height:1.15;font-size:15px}
+.inlinePanel .editorHeading .name{max-width:100%;display:block}
+.inlinePanel .headerQuality{flex:0 1 42%;min-width:0;max-width:46%;display:flex;flex-direction:column;align-items:flex-end;justify-content:center;gap:5px;align-self:center}
+.inlinePanel .headerQuality .qualityToggle{min-height:24px;min-width:0;max-width:100%;padding:0 1px;gap:4px;text-align:right;font-size:10px;line-height:1.15;color:var(--editor-sub)}
+.inlinePanel .headerQuality .qualityToggle strong{min-width:0;white-space:normal;overflow-wrap:normal}
+.inlinePanel .headerQuality .qualityToggle svg{flex:none}
+.inlinePanel .headerQuality .shrink{margin:0;min-height:28px;padding:4px 10px;font-size:11px}
+.inlinePanel .headerQuality .dot[data-level=good]{background:#76b98b}
+.inlinePanel .headerQuality .dot[data-level=warn]{background:#e5ad4e}
+.inlinePanel .headerQuality .dot[data-level=bad]{background:#ee8176}
+.inlinePanel .qualityDetail{color:var(--editor-sub);background:#262a2e;font-size:11px;line-height:1.35;padding:7px 9px;border-radius:8px;margin:0}
+.inlinePanel .inlineBody{gap:8px;padding-bottom:5px}
+.inlinePanel .inlineBody .preview{flex:1 0 auto;min-height:0;max-height:none}
+.inlinePanel .inlineBody .canvasBox{flex:1 0 auto;height:clamp(210px,37dvh,380px);min-height:0;max-height:none}
+.inlinePanel .contextPanel{padding-bottom:4px}
+.inlinePanel .autoConfirm{min-height:42px;width:100%;background:var(--editor-accent);color:#1d2023;border:0;border-radius:9px;font-size:14px;font-weight:730}
+.inlinePanel .autoConfirm:disabled{opacity:.6}
+@media(max-height:700px){.inlinePanel .inlineBody .canvasBox{height:clamp(165px,32dvh,232px)}.inlinePanel .editorHeading h2{font-size:14px}.inlinePanel .headerQuality{flex-basis:42%;max-width:44%}.inlinePanel .headerQuality .qualityToggle{font-size:9.5px}.inlinePanel .headerQuality .shrink{font-size:10px;min-height:25px}.inlinePanel .inlineSheet{padding:6px 6px 4px;gap:5px}}
