@@ -48,11 +48,30 @@ function prepareGlassOutline(width:number,height:number,shapes:MembraneShape[]) 
   const limit=1.2;
   for(let i=1;i<ys.length;i++){const dy=(ys[i]-ys[i-1])*limit;lefts[i]=Math.min(lefts[i],lefts[i-1]+dy);rights[i]=Math.max(rights[i],rights[i-1]-dy);}
   for(let i=ys.length-2;i>=0;i--){const dy=(ys[i+1]-ys[i])*limit;lefts[i]=Math.min(lefts[i],lefts[i+1]+dy);rights[i]=Math.max(rights[i],rights[i+1]-dy);}
-  const left=(i:number)=>{const a=Math.max(0,i-2),b=Math.min(count,i+2);return Math.min(lefts[i],(lefts[a]+2*lefts[i]+lefts[b])/4)};
-  const right=(i:number)=>{const a=Math.max(0,i-2),b=Math.min(count,i+2);return Math.max(rights[i],(rights[a]+2*rights[i]+rights[b])/4)};
-  // Flat scrolling state and rest have the same number/order of vertices,
-  // so the cached profile can interpolate one legal outline without reflow.
-  const leftProfile=ys.map((_,i)=>left(i)),rightProfile=ys.map((_,i)=>right(i));
+  // The straight slope limiter alone produces a pointed waist. Round the
+  // junction with a finite gaussian and a C1 soft minimum; the border always
+  // stays outside the real silhouette, including through the flap transition.
+  // Work in inward distances for symmetric behavior on both sides.
+  const soften=(insets:number[])=>{
+    const sigma=6.5,radius=18,step=(ys[count]-ys[0])/count;
+    const k=3;
+    return insets.map((raw,i)=>{
+      let sum=0,weights=0;
+      const span=Math.ceil(radius/Math.max(.5,step));
+      for(let j=Math.max(0,i-span);j<=Math.min(count,i+span);j++){
+        const d=ys[j]-ys[i],weight=Math.exp(-d*d/(2*sigma*sigma));
+        weights+=weight;sum+=insets[j]*weight;
+      }
+      const avg=sum/Math.max(weights,1e-6);
+      const h=Math.max(0,k-Math.abs(raw-avg))/k;
+      const v=Math.min(raw,avg)-k*h*h/4;
+      // Smoothly meet the straight outer edge, no abrupt slope at zero.
+      const e=1.5;
+      return v<=0?0:v<e?v*v/(2*e):v-e/2;
+    });
+  };
+  const lp=soften(lefts.map(v=>v-x)),rp=soften(rights.map(v=>w-v));
+  const leftProfile=lp.map(v=>x+v),rightProfile=rp.map(v=>w-v);
   const yValues=ys.map(n);
   return (depth:number)=>{
   const t=Math.max(0,Math.min(1,depth/14));

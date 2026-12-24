@@ -19,18 +19,19 @@ const engine=process.env.GB_WEBKIT==='1'?'webkit':'edge';
     const result=await membrane.evaluate(svg=>{
      const p=svg.querySelector('path[stroke-width]'),length=p.getTotalLength(),pts=[];
      for(let i=0;i<=2400;i++)pts.push(p.getPointAtLength(length*i/2400));
-     const bad=[];
+     const bad=[],edges=[];
      // A horizontal ray through the one closed contour must cross precisely
      // twice, even if a neighbouring shape is only partly on screen.
      for(let y=2;y<svg.clientHeight-2;y+=1){
-      let n=0;
-      for(let i=1;i<pts.length;i++)if((pts[i-1].y<=y&&pts[i].y>y)||(pts[i-1].y>y&&pts[i].y<=y))n++;
-      if(n!==2)bad.push([y,n]);
+      const xx=[];
+      for(let i=1;i<pts.length;i++){const a=pts[i-1],b=pts[i];if((a.y<=y&&b.y>y)||(a.y>y&&b.y<=y))xx.push(a.x+(b.x-a.x)*(y-a.y)/(b.y-a.y));}
+      if(xx.length!==2)bad.push([y,xx.length]);else edges.push({y,l:Math.min(...xx),r:Math.max(...xx)});
      }
-     return {bad,finite:pts.every(p=>Number.isFinite(p.x)&&Number.isFinite(p.y)),inside:pts.every(p=>p.x>=0&&p.x<=svg.clientWidth+1&&p.y>=0&&p.y<=svg.clientHeight+1)};
+     let maxTurn=0;for(let i=30;i<edges.length-30;i++){const a=edges[i-3],b=edges[i],c=edges[i+3];if(c.y-a.y!==6)continue;for(const side of ['l','r']){const turn=Math.abs(Math.atan2(c[side]-b[side],3)-Math.atan2(b[side]-a[side],3))*180/Math.PI;maxTurn=Math.max(maxTurn,turn)}}
+     return {bad,maxTurn,finite:pts.every(p=>Number.isFinite(p.x)&&Number.isFinite(p.y)),inside:pts.every(p=>p.x>=0&&p.x<=svg.clientWidth+1&&p.y>=0&&p.y<=svg.clientHeight+1)};
     });
     assert.equal(result.bad.length,0,label+' contour crosses itself '+JSON.stringify(result.bad.slice(0,5)));
-    assert(result.finite&&result.inside,label+' contour in viewport');
+    assert(result.finite&&result.inside,label+' contour in viewport');assert(result.maxTurn<65,label+' sharp side turn '+result.maxTurn.toFixed(1));
     assert.equal(await page.locator('[class*="_socialOutline__"]').count(),0,'no duplicate clipped outline');
    };
    await card.evaluate(e=>{const sc=e.closest('[data-catalog-scroll]');sc.scrollTop+=e.getBoundingClientRect().top-sc.getBoundingClientRect().top+4});
