@@ -14,6 +14,15 @@ const target="/constructor?mode=partner&productId=6&preview=k52&chooseBlank=1";
 const token=randomBytes(24).toString("base64url");
 const cookieKey="collaba_phone_preview_"+port;
 const expires=Date.now()+3*60*60*1000;
+// Safari can drop cookies on a plain HTTP local address. Grant a temporary
+// device session only after a valid access key, scoped to this LAN IP + browser.
+const deviceSessions=new Map();
+const deviceKey=req=>(req.socket.remoteAddress||"").replace(/^::ffff:/,"")+"|"+String(req.headers["user-agent"]||"");
+const deviceActive=req=>{
+    const key=deviceKey(req),until=deviceSessions.get(key)||0;
+    if(until<=Date.now()){deviceSessions.delete(key);return false;}
+    deviceSessions.set(key,Math.min(expires,Date.now()+30*60*1000));return true;
+};
 const allowedApi=new Set(["/api/partner/session","/api/customer","/api/k52/pattern","/api/health","/api/delivery/config"]);
 function equal(a,b){if(typeof a!=="string")return false;const x=Buffer.from(a),y=Buffer.from(b);return x.length===y.length&&timingSafeEqual(x,y);}
 function allowPath(p){
@@ -36,13 +45,14 @@ const server=http.createServer(async(req,res)=>{
     let url;try{url=new URL(req.url,origin);}catch{res.writeHead(400);res.end();return;}
     if(req.method==="GET"&&((url.pathname==="/"&&equal(url.searchParams.get("key"),token))||equal(url.pathname,"/open/"+token))){
         // Establish first-party cookie on a real document before navigating, not in a cross-site redirect.
+        deviceSessions.set(deviceKey(req),Math.min(expires,Date.now()+30*60*1000));
         const cookie=cookieKey+"="+token+"; Path=/; HttpOnly; SameSite=Lax; Max-Age=10800";
         res.writeHead(200,{"Content-Type":"text/html; charset=utf-8","Set-Cookie":cookie,"Cache-Control":"no-store","Referrer-Policy":"no-referrer","X-Content-Type-Options":"nosniff"});
         res.end('<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ателье Коллаба</title><body style="background:#202326;color:#fff;font:16px system-ui;display:grid;place-items:center;min-height:90vh;margin:0"><a style="color:#ffdc68;padding:18px" href="'+target+'">Открыть конструктор</a><script>setTimeout(()=>location.replace('+JSON.stringify(target)+'),220)</script></body></html>');return;
     }
     const cookies=(req.headers.cookie||"").split(";").map(x=>x.trim());
     const auth=cookies.find(x=>x.startsWith(cookieKey+"="))?.slice(cookieKey.length+1);
-    if(!equal(auth,token)){res.writeHead(403,{"Content-Type":"text/plain; charset=utf-8","Cache-Control":"no-store"});res.end("Open the private preview link again.");if(url.pathname==="/"||url.pathname==="/constructor"||url.pathname.startsWith("/open/"))console.log("PREVIEW AUTH rejected: "+(auth?"stale cookie":"missing cookie")+", "+(url.pathname.startsWith("/open/")?"entry":url.pathname));return;}
+    if(!equal(auth,token)&&!deviceActive(req)){res.writeHead(403,{"Content-Type":"text/plain; charset=utf-8","Cache-Control":"no-store"});res.end("Open the private preview link again.");if(url.pathname==="/"||url.pathname==="/constructor"||url.pathname.startsWith("/open/"))console.log("PREVIEW AUTH rejected: "+(auth?"stale cookie":"missing cookie")+", "+(url.pathname.startsWith("/open/")?"entry":url.pathname));return;}
     const candidate=req.method==="POST"&&url.pathname==="/api/k52/print-mask"&&url.search==="";
     const sameOrigin=req.headers.origin===origin||(!req.headers.origin&&
         (req.headers["sec-fetch-site"]==="same-origin"||String(req.headers.referer||"").startsWith(origin+"/")));
@@ -91,7 +101,7 @@ server.on("upgrade",(req,socket,head)=>{
     const auth=cookies.find(x=>x.startsWith(cookieKey+"="))?.slice(cookieKey.length+1);
     let url;try{url=new URL(req.url,origin);}catch{reject();return;}
     if(Date.now()>expires||!remote.startsWith(subnet)||req.headers.host!==host+":"+port||req.headers.origin!==origin||
-        !equal(auth,token)||url.origin!==origin||url.pathname!=="/_next/hmr"){reject();return;}
+        (!equal(auth,token)&&!deviceActive(req))||url.origin!==origin||url.pathname!=="/_next/hmr"){reject();return;}
     const headers={...req.headers,host:"127.0.0.1:"+upstreamPort,origin:upstream,connection:"Upgrade",upgrade:"websocket",
         cookie:cookies.filter(x=>!/^collaba_phone_preview(?:_\d+)?=/.test(x)).join("; "), "sec-fetch-site":"same-origin"};
     for(const k of ["forwarded","x-forwarded-host","x-forwarded-for"])delete headers[k];
