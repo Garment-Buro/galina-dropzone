@@ -50,9 +50,19 @@ const server=http.createServer(async(req,res)=>{
         res.writeHead(200,{"Content-Type":"text/html; charset=utf-8","Set-Cookie":cookie,"Cache-Control":"no-store","Referrer-Policy":"no-referrer","X-Content-Type-Options":"nosniff"});
         res.end('<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ателье Коллаба</title><body style="background:#202326;color:#fff;font:16px system-ui;display:grid;place-items:center;min-height:90vh;margin:0"><a style="color:#ffdc68;padding:18px" href="'+target+'">Открыть конструктор</a><script>setTimeout(()=>location.replace('+JSON.stringify(target)+'),220)</script></body></html>');return;
     }
+    // Direct constructor entry: do not redirect before Safari actually opens the page.
+    const directEntry=req.method==="GET"&&url.pathname==="/constructor"&&
+        url.searchParams.get("productId")==="6"&&url.searchParams.get("preview")==="k52"&&
+        equal(url.searchParams.get("key"),token);
+    if(directEntry){
+        deviceSessions.set(deviceKey(req),Math.min(expires,Date.now()+30*60*1000));
+        url.searchParams.delete("key");
+        res.setHeader("Set-Cookie",cookieKey+"="+token+"; Path=/; HttpOnly; SameSite=Lax; Max-Age=10800");
+        console.log("PREVIEW AUTH direct entry accepted");
+    }
     const cookies=(req.headers.cookie||"").split(";").map(x=>x.trim());
     const auth=cookies.find(x=>x.startsWith(cookieKey+"="))?.slice(cookieKey.length+1);
-    if(!equal(auth,token)&&!deviceActive(req)){res.writeHead(403,{"Content-Type":"text/plain; charset=utf-8","Cache-Control":"no-store"});res.end("Open the private preview link again.");if(url.pathname==="/"||url.pathname==="/constructor"||url.pathname.startsWith("/open/"))console.log("PREVIEW AUTH rejected: "+(auth?"stale cookie":"missing cookie")+", "+(url.pathname.startsWith("/open/")?"entry":url.pathname));return;}
+    if(!directEntry&&!equal(auth,token)&&!deviceActive(req)){res.writeHead(403,{"Content-Type":"text/plain; charset=utf-8","Cache-Control":"no-store"});res.end("Open the private preview link again.");if(url.pathname==="/"||url.pathname==="/constructor"||url.pathname.startsWith("/open/"))console.log("PREVIEW AUTH rejected: "+(auth?"stale cookie":"missing cookie")+", "+(url.pathname.startsWith("/open/")?"entry":url.pathname));return;}
     const candidate=req.method==="POST"&&url.pathname==="/api/k52/print-mask"&&url.search==="";
     const sameOrigin=req.headers.origin===origin||(!req.headers.origin&&
         (req.headers["sec-fetch-site"]==="same-origin"||String(req.headers.referer||"").startsWith(origin+"/")));
@@ -80,7 +90,7 @@ const server=http.createServer(async(req,res)=>{
     if(maskPost){headers["content-length"]=String(body.length);headers.origin=upstream;}
     headers.cookie=cookies.filter(x=>!/^collaba_phone_preview(?:_\d+)?=/.test(x)).join("; ");
     if(headers.origin)headers.origin=upstream;
-    if(headers.referer)headers.referer=headers.referer.startsWith(origin)?headers.referer.replace(origin,upstream):upstream+target;
+    if(headers.referer)headers.referer=upstream+target;
     for(const k of ["connection","upgrade","proxy-connection","te","transfer-encoding","forwarded","x-forwarded-host","x-forwarded-for"])delete headers[k];
     const request=http.request({hostname:"127.0.0.1",port:upstreamPort,path:url.pathname+url.search,method:req.method,headers,timeout:30000},up=>{
         const out={...up.headers,"Referrer-Policy":"no-referrer","Cache-Control":"no-store"};
@@ -119,6 +129,6 @@ server.on("upgrade",(req,socket,head)=>{
     request.on("error",()=>socket.destroy());request.end();
 });
 server.on("error",e=>{console.error(e.message);process.exitCode=1;});
-server.listen(port,host,()=>console.log("PHONE PREVIEW "+origin+"/open/"+token+" (3h; private network only; no order submission)"));
+server.listen(port,host,()=>console.log("PHONE PREVIEW "+origin+target+"&key="+token+" (3h; private network only; no order submission)"));
 const timer=setTimeout(()=>server.close(()=>process.exit(0)),3*60*60*1000);timer.unref();
 for(const sig of ["SIGINT","SIGTERM"])process.on(sig,()=>server.close(()=>process.exit(0)));
