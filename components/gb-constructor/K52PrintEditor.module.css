@@ -284,3 +284,5 @@
 .inlinePanel .textureSpinner{position:absolute;inset:calc(50% - 12px) auto auto calc(50% - 12px);width:24px;height:24px;border:3px solid #222b;border-top-color:var(--editor-accent);border-radius:50%;background:#0005;animation:textureSpin .8s linear infinite}
 @keyframes textureSpin{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.inlinePanel .textureSpinner{animation:none}}
+
+.inlinePanel .inlineBody:has([data-active-tool="texture"] [data-texture-size-control]){padding-bottom:12px}

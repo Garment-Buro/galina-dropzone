@@ -34,6 +34,9 @@ export function K52PrintEditor({source,name,widthMm,heightMm,onClose,onApply,onS
     const textureWorker=useRef<Worker|null>(null),textureJob=useRef(0),textureTimer=useRef(0);
     const textureRequest=useRef({id:texture.current,amount:textureAmount.current});
     const textureAction=useRef<Action|null>(null);
+    const textureSizeControl=useRef<HTMLLabelElement>(null);
+    const textureRevealRequest=useRef<PrintTexture|null>(null);
+    const [textureRevealVersion,setTextureRevealVersion]=useState(0);
     const pending=useRef<AbortController|null>(null);
     const alive=useRef(true);
     const pointers=useRef(new Map<number,Point>());
@@ -110,6 +113,20 @@ export function K52PrintEditor({source,name,widthMm,heightMm,onClose,onApply,onS
         });
         return()=>cancelAnimationFrame(frame);
     },[mode,backgroundMode,sample]);
+    useLayoutEffect(()=>{
+        if(mode!=="texture"||!textureRevealVersion)return;
+        const frame=requestAnimationFrame(()=>{
+            const scroll=body.current,control=textureSizeControl.current;
+            if(!scroll||!control||!alive.current)return;
+            const r=scroll.getBoundingClientRect(),c=control.getBoundingClientRect();
+            const top=c.top<r.top+8?scroll.scrollTop+c.top-r.top-8:scroll.scrollTop+Math.max(0,c.bottom-r.bottom+12);
+            if(Math.abs(top-scroll.scrollTop)>2){
+                stopScroll();
+                scroll.scrollTo({top:Math.max(0,top),behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"});
+            }
+        });
+        return()=>cancelAnimationFrame(frame);
+    },[textureRevealVersion,mode]);
     function updateView(next:View){
         const box=stage.current,c=canvas.current;
         if(box&&c){const maxX=Math.max(0,(c.offsetWidth*next.scale-box.clientWidth)/2),maxY=Math.max(0,(c.offsetHeight*next.scale-box.clientHeight)/2);
@@ -187,6 +204,7 @@ export function K52PrintEditor({source,name,widthMm,heightMm,onClose,onApply,onS
         cache.set(key,value);
     }
     function cancelTextureJob(){
+        textureRevealRequest.current=null;
         textureJob.current++;textureWorker.current?.terminate();textureWorker.current=null;
         window.clearTimeout(textureTimer.current);setTextureBusy(false);
         textureRequest.current={id:texture.current,amount:textureAmount.current};
@@ -195,6 +213,11 @@ export function K52PrintEditor({source,name,widthMm,heightMm,onClose,onApply,onS
     function applyTexture(next:PrintTexture,amount:number){
         const previous=texture.current,previousAmount=textureAmount.current;
         texture.current=next;textureAmount.current=amount;setPreset(next);setTextureSize(amount);
+        // Only a completed preset choice reveals the slider; changing its
+        // scale or undoing an edit must never hijack the user's scroll.
+        if(textureRevealRequest.current===next&&next!=="none"){
+            textureRevealRequest.current=null;setTextureRevealVersion(v=>v+1);
+        }
         if(previous===next&&previousAmount===amount)return;
         if(textureAction.current){
             textureAction.current.afterTexture=next;textureAction.current.afterScale=amount;
@@ -230,7 +253,7 @@ export function K52PrintEditor({source,name,widthMm,heightMm,onClose,onApply,onS
         };
         textureTimer.current=window.setTimeout(run,delay);
     }
-    function chooseTexture(next:PrintTexture){requestTexture(next,textureRequest.current.amount);}
+    function chooseTexture(next:PrintTexture){textureRevealRequest.current=next==="none"?null:next;requestTexture(next,textureRequest.current.amount);}
     function resizeTexture(amount:number){requestTexture(textureRequest.current.id,amount,100);}
     function restoreActionTexture(value:PrintTexture,amount:number){
         texture.current=value;textureAmount.current=amount;textureRequest.current={id:value,amount};
@@ -438,7 +461,7 @@ export function K52PrintEditor({source,name,widthMm,heightMm,onClose,onApply,onS
                             <span className={styles.textureSample}><img src={t.image} alt="" draggable={false}/>{textureBusy&&preset===t.id&&<i className={styles.textureSpinner} aria-hidden="true"/>}</span><span>{t.label}</span>
                         </button>)}
                     </div>
-                    {preset!=="none"&&<label className={styles.contextSlider}><span><strong>Размер текстуры</strong><b>{textureSize}%</b></span>
+                    {preset!=="none"&&<label ref={textureSizeControl} className={styles.contextSlider} data-texture-size-control><span><strong>Размер текстуры</strong><b>{textureSize}%</b></span>
                         <input aria-label="Размер текстуры" type="range" min="50" max="200" step="5" value={textureSize} onChange={event=>resizeTexture(+event.target.value)}/>
                         <span className={styles.rangeLabels}><small>Мельче</small><small>Крупнее</small></span>
                     </label>}
