@@ -17,7 +17,8 @@ const sections = [
 export type K52Section = typeof sections[number]["key"]|"order";
 export type K52OrderIntent="composition"|"comment"|"checkout";
 
-export function K52Navigation({ current, expanded, onSelect }: {
+export function K52Navigation({ current, expanded, onSelect,baseSelected=true }: {
+    baseSelected?:boolean;
     current: K52Section;
     expanded: boolean;
     onSelect: (section: K52Section) => void;
@@ -25,7 +26,7 @@ export function K52Navigation({ current, expanded, onSelect }: {
     const tap=useRef<{id:number;key:K52Section;x:number;y:number}|null>(null);
     const activated=useRef<{key:K52Section;at:number}|null>(null);
     return <nav className={styles.mainNav} aria-label="Разделы конструктора К52">
-        {sections.map(({ key, label, Icon }) => <button key={key} type="button" data-selected={current === key || undefined}
+        {sections.map(({ key, label, Icon }) => <button key={key} type="button" disabled={!baseSelected&&key!=="design"} data-selected={current === key || undefined}
             aria-pressed={expanded && current === key} aria-controls="k52-bottom-sheet"
             onPointerDown={event=>{
                 activated.current=null;
@@ -110,7 +111,11 @@ function printGroup(variant:HardwareVariant):PrintGroup{
     if(/природ|mountain|nature|горы|ландшафт/.test(name)||/^\/gb-constructor\/decorations\/prints\/[1-7]\.webp$/.test(variant.src))return "nature";
     return "all";
 }
-export function K52DesignCatalog({ catalog, finish, isText, onTextCategory, onText, fileTiles, selected, canAdd, onAdd, onUpload, printPrice, onRemoveUpload }: {
+export function K52DesignCatalog({ catalog, finish, isText, onTextCategory, onText, fileTiles, selected, canAdd, onAdd, onUpload, printPrice, onRemoveUpload,baseCategory,baseSelected,onBaseCategory,onChooseBase }: {
+    baseCategory:boolean;
+    baseSelected:boolean;
+    onBaseCategory:()=>void;
+    onChooseBase:()=>void;
     catalog: K52Catalog;
     finish?: ReactNode;
     isText: boolean;
@@ -125,7 +130,7 @@ export function K52DesignCatalog({ catalog, finish, isText, onTextCategory, onTe
     onRemoveUpload: (id:string)=>void;
 }) {
     const [printFilter,setPrintFilter]=useState<PrintGroup>("all");
-    const isPrints=!isText&&catalog.category==="prints";
+    const isPrints=!baseCategory&&!isText&&catalog.category==="prints";
     const ready=catalog.variants.filter(v=>printFilter==="all"||printGroup(v)===printFilter);
     const card=(variant:HardwareVariant,variantMode:"rail"|"grid")=><DecorationOptionCard key={variant.id} variant={variantMode} decoration={variant}
         priceLabel={variant.categoryId==="prints"?printPrice(variant.id):catalog.price(variant)} selected={selected.has(variant.id)} disabled={!canAdd&&!selected.has(variant.id)} onSelect={onAdd}/>;
@@ -137,13 +142,20 @@ export function K52DesignCatalog({ catalog, finish, isText, onTextCategory, onTe
     </div>;
     return <>
         <div className={styles.catalogCategories} data-dock-horizontal role="group" aria-label="Категории дизайна">
-            <button type="button" aria-pressed={isText} onClick={onTextCategory}>Текст</button>
+            <button type="button" aria-pressed={baseCategory} onClick={onBaseCategory}>Основа</button>
+            <button type="button" disabled={!baseSelected} aria-pressed={!baseCategory&&isText} onClick={onTextCategory}>Текст</button>
             {CONSTRUCTOR_CATEGORIES.map(({ id, name }) => <button key={id} type="button"
-                aria-pressed={!isText && catalog.category === id} onClick={event => {
+                disabled={!baseSelected} aria-pressed={!baseCategory&&!isText && catalog.category === id} onClick={event => {
                     event.currentTarget.scrollIntoView({ block: "nearest", inline: "center" });
                     catalog.onCategory(id);
                 }}>{id === "rivets" ? "Заклёпки" : name}</button>)}
         </div>
+        {baseCategory&&<div className={styles.baseCatalog} data-base-catalog>
+            <button type="button" data-dock-press data-base-choice aria-pressed={baseSelected} className={styles.baseChoice} onClick={onChooseBase}>
+                <span className={styles.basePhoto}><img src="/gb-constructor/models/oversize-front.jpeg" alt="" draggable={false}/>{baseSelected&&<i><Check size={14} strokeWidth={2.5}/></i>}</span>
+                <span className={styles.baseInfo}><strong>{catalog.productName||"Худи оверсайз на молнии"}</strong><small>{catalog.basePrice===null?"Цена уточняется":formatK52Money(catalog.basePrice)}</small></span>
+            </button>
+        </div>}
         {isPrints&&<div className={styles.expandedPrintCatalog}>
             {(catalog.canUpload||fileTiles.length>0)&&<div className={styles.uploadedPrints}>
                 <h3>Мои принты</h3>
@@ -158,7 +170,7 @@ export function K52DesignCatalog({ catalog, finish, isText, onTextCategory, onTe
             </div>
             {ready.length?<div className={styles.catalogGrid} role="group" aria-label="Готовые принты">{ready.map(v=>card(v,"grid"))}</div>:<p className={styles.catalogEmpty}>В этой категории пока нет принтов.</p>}
         </div>}
-        {(!isText && finish) || <div key={isText ? "text" : catalog.category} className={styles.catalogRail} data-dock-horizontal data-compact-prints={isPrints||undefined} data-text={isText || undefined} role="group" aria-label={isText ? "Шрифты" : "Элементы каталога"}>
+        {!baseCategory&&((!isText && finish) || <div key={isText ? "text" : catalog.category} className={styles.catalogRail} data-dock-horizontal data-compact-prints={isPrints||undefined} data-text={isText || undefined} role="group" aria-label={isText ? "Шрифты" : "Элементы каталога"}>
             {isText ? <TextOptionCards onAdd={onText} /> : <>
                 {catalog.canUpload && <UploadDecorationCard variant="rail" onUpload={onUpload} />}
                 {catalog.category === "prints" && fileTiles.map(file=>uploadCard(file,"rail"))}
@@ -166,7 +178,7 @@ export function K52DesignCatalog({ catalog, finish, isText, onTextCategory, onTe
                     priceLabel={variant.categoryId==="prints"?printPrice(variant.id):catalog.price(variant)} selected={selected.has(variant.id)}
                     disabled={!canAdd && !selected.has(variant.id)} onSelect={onAdd} />)}
             </>}
-        </div>}
+        </div>)}
     </>;
 }
 

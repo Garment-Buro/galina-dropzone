@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { K52BlankPicker } from "@/components/gb-constructor/ModelPicker";
 import { PartnerConstructorPage } from "@/components/gb-constructor/PartnerConstructorPage";
 import { constructorCatalog } from "@/lib/gb-constructor/catalog";
 import { routes } from "@/lib/contracts";
@@ -16,7 +15,6 @@ export default async function ConstructorPage({
 }) {
   const { mode, item, focus, resume, productId, preview, chooseBlank } = await searchParams;
   const partner = mode === "partner";
-  if(k52PreviewPort()&&chooseBlank==="1"&&!item&&!resume)return <K52BlankPicker partner={partner}/>;
   const itemId = partner && typeof item === "string" ? item : undefined;
   const resumeDraft = partner && resume === "1";
   const selected = typeof productId === "string" ? constructorCatalog.find(model => model.id === Number(productId)) : undefined;
@@ -33,6 +31,7 @@ export default async function ConstructorPage({
       itemId={itemId}
       focusInscription={focus === "inscription"}
       resumeDraft={resumeDraft}
+      k52ChooseBase={Boolean(k52PreviewPort() && chooseBlank==="1" && !itemId && !resumeDraft && selected?.id===6)}
       k52OrderEnabled={k52TestOrdersAvailable()}
       k52QaPrintEnabled={qaCutEnabled()}
       k52QaPngEnabled={partner && qaPngEnabled()}

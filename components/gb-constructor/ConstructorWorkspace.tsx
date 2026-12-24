@@ -23,7 +23,7 @@ import { Button } from '@/components/ui/button';
 import PatternWorkspace from './PatternWorkspace';
 import styles from './ConstructorWorkspace.module.css';
 
-export const ConstructorWorkspace = ({ controller, k52Preview, k52OrderEnabled, k52QaPrintEnabled, k52QaPngEnabled }: { controller: ConstructorPageController; k52Preview?: "open" | "available" | "technical"; k52OrderEnabled?: boolean; k52QaPrintEnabled?: boolean; k52QaPngEnabled?: boolean }) => {
+export const ConstructorWorkspace = ({ controller, k52Preview, k52ChooseBase, k52OrderEnabled, k52QaPrintEnabled, k52QaPngEnabled }: { controller: ConstructorPageController; k52Preview?: "open" | "available" | "technical"; k52ChooseBase?: boolean; k52OrderEnabled?: boolean; k52QaPrintEnabled?: boolean; k52QaPngEnabled?: boolean }) => {
     const saveTrigger = useRef<HTMLButtonElement>(null);
     const {
         selectedSize,
@@ -85,6 +85,7 @@ export const ConstructorWorkspace = ({ controller, k52Preview, k52OrderEnabled, 
         handleSaveDraft,
         item, saving, guest, saveNotice,
     } = controller;
+    const [baseSelected,setBaseSelected]=useState(!k52ChooseBase);
     const [measure, setMeasure] = useState(false);
     const [patterns, setPatterns] = useState(k52Preview === "open" || k52Preview === "technical");
     const [hasOpenedPatterns, setHasOpenedPatterns] = useState(patterns);
@@ -137,7 +138,7 @@ export const ConstructorWorkspace = ({ controller, k52Preview, k52OrderEnabled, 
                 <ConstructorHeader
                     toHome={controller.toHome}
                     onBack={patterns && k52Preview === "available" ? closePatterns : undefined}
-                    sizes={industrial ? constructorSizeOptions(product) : undefined}
+                    sizes={industrial ? constructorSizeOptions(product) : undefined} sizeDisabled={industrial&&!baseSelected}
                     onPickSize={pickSize}
                     sizeLabel={industrial ? selectedSize : experimentalPatterns ? "К52" : selectedSize ? `Размер: ${selectedSize}` : "Цвет/Размер"}
                     onSizeClick={experimentalPatterns ? undefined : () => {
@@ -460,7 +461,7 @@ export const ConstructorWorkspace = ({ controller, k52Preview, k52OrderEnabled, 
                 {patterns && saving === false && saveNotice && k52OrderEnabled && (
                     <p className={styles.partnerNotice} role="status">{saveNotice}</p>
                 )}
-                {hasOpenedPatterns && <PatternWorkspace active={patterns} sizePreview={k52Preview === "technical" ? "open" : k52Preview}
+                {hasOpenedPatterns && <PatternWorkspace active={patterns} baseSelected={baseSelected} onChooseBase={()=>setBaseSelected(true)} sizePreview={k52Preview === "technical" ? "open" : k52Preview}
                     catalog={k52Preview && k52Preview !== "technical" ? { category: selectedCategory, variants: currentVariants,
                         onCategory: setSelectedCategory, price: getDecorationPanelPrice, canUpload: canUploadCustomDecoration,
                         productName: product?.title ?? "", basePrice: product?.price ?? null, pixelsPerCm: controller.pixelsPerCm,

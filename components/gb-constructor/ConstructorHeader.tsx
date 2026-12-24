@@ -5,9 +5,10 @@ import { ChevronDown, ChevronLeft, Scan, Plus } from "lucide-react";
 import { AppIcon } from "./AppIcon";
 import styles from "./AdaptiveHeader.module.css";
 
-export function ConstructorHeader({ toHome, sizeLabel, onSizeClick, onLogoClick, sizes, onPickSize, onBack }: {
+export function ConstructorHeader({ toHome, sizeLabel, onSizeClick, onLogoClick, sizes, onPickSize, onBack, sizeDisabled }: {
     toHome: boolean;
     sizeLabel: string;
+    sizeDisabled?: boolean;
     sizes?: { size: string; stock: number }[];
     onPickSize?: (size: string) => void;
     onSizeClick?: () => void;
@@ -21,7 +22,7 @@ export function ConstructorHeader({ toHome, sizeLabel, onSizeClick, onLogoClick,
                 {onBack ? <ChevronLeft size={22} /> : sizes && <span className={styles.mark} aria-hidden="true"><Scan size={23} /><Plus size={13} /></span>}
                 Ателье Коллаба
             </button>
-            {sizes ? <Popover.Root>
+            {sizeDisabled ? null : sizes ? <Popover.Root>
                 <Popover.Trigger className={styles.sizeButton} aria-label={`Выбрать размер. Сейчас ${sizeLabel}`}>
                     {sizeLabel}<ChevronDown size={15} />
                 </Popover.Trigger>

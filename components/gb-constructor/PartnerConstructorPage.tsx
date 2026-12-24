@@ -15,27 +15,28 @@ import "./constructor-surface.css";
 
 type K52Preview = "open" | "available" | "technical";
 
-function Editor({ k52Preview, k52OrderEnabled, k52QaPrintEnabled, k52QaPngEnabled, ...props }: PartnerConstructorOptions & { k52Preview?: K52Preview; k52OrderEnabled?: boolean; k52QaPrintEnabled?: boolean; k52QaPngEnabled?: boolean }) {
+function Editor({ k52Preview, k52ChooseBase, k52OrderEnabled, k52QaPrintEnabled, k52QaPngEnabled, ...props }: PartnerConstructorOptions & { k52Preview?: K52Preview; k52ChooseBase?: boolean; k52OrderEnabled?: boolean; k52QaPrintEnabled?: boolean; k52QaPngEnabled?: boolean }) {
     const preview = props.productId === 6 ? k52Preview : undefined;
     const controller = useConstructorPageController({
         ...props,
         focusText: preview && preview !== "available" ? undefined : props.focusText,
         skipInstruction: Boolean(preview && preview !== "available"),
     });
-    return <ConstructorWorkspace controller={controller} k52Preview={preview} k52OrderEnabled={Boolean(preview && k52OrderEnabled)} k52QaPrintEnabled={Boolean(preview && k52QaPrintEnabled)} k52QaPngEnabled={Boolean(preview && k52QaPngEnabled)} />;
+    return <ConstructorWorkspace controller={controller} k52Preview={preview} k52ChooseBase={k52ChooseBase} k52OrderEnabled={Boolean(preview && k52OrderEnabled)} k52QaPrintEnabled={Boolean(preview && k52QaPrintEnabled)} k52QaPngEnabled={Boolean(preview && k52QaPngEnabled)} />;
 }
 
 type State = { status: "loading" } | { status: "legacy" }
     | { status: "ready"; options: PartnerConstructorOptions }
     | { status: "error"; message: string; needsLogin: boolean };
 
-export function PartnerConstructorPage({ itemId, focusInscription, resumeDraft, productId, toHome, k52Preview, k52OrderEnabled, k52QaPrintEnabled, k52QaPngEnabled }: {
+export function PartnerConstructorPage({ itemId, focusInscription, resumeDraft, productId, toHome, k52Preview, k52ChooseBase, k52OrderEnabled, k52QaPrintEnabled, k52QaPngEnabled }: {
     toHome: boolean;
     itemId?: string;
     focusInscription: boolean;
     resumeDraft: boolean;
     productId?: number;
     k52Preview?: K52Preview;
+    k52ChooseBase?: boolean;
     k52OrderEnabled?: boolean;
     k52QaPrintEnabled?: boolean;
   k52QaPngEnabled?: boolean;
@@ -87,7 +88,7 @@ export function PartnerConstructorPage({ itemId, focusInscription, resumeDraft, 
         return () => operation.abort();
     }, [itemId, focusInscription, resumeDraft, productId, toHome, router]);
 
-    if (state.status === "ready") return <Editor {...state.options} k52Preview={k52Preview} k52OrderEnabled={k52OrderEnabled} k52QaPrintEnabled={k52QaPrintEnabled} k52QaPngEnabled={k52QaPngEnabled} />;
+    if (state.status === "ready") return <Editor {...state.options} k52Preview={k52Preview} k52ChooseBase={k52ChooseBase} k52OrderEnabled={k52OrderEnabled} k52QaPrintEnabled={k52QaPrintEnabled} k52QaPngEnabled={k52QaPngEnabled} />;
     if (state.status === "legacy") return <LegacyConstructor itemId={itemId} focusInscription={focusInscription} resumeDraft={resumeDraft} />;
     return <CommerceFrame title="Конструктор" backHref={toHome ? routes.home : routes.partner} backLabel={toHome ? "На главную" : "В кабинет"} surface="cabinet">
         {state.status === "loading" ? <p role="status">Загружаем конструктор…</p> : (
