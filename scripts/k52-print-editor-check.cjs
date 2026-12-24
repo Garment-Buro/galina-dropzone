@@ -10,7 +10,7 @@ const path=require("node:path"),os=require("node:os"),fs=require("node:fs");
  for(const [width,height] of [[390,844],[320,640]]){
   const page=await browser.newPage({viewport:{width,height},isMobile:true,hasTouch:true,deviceScaleFactor:1});
   page.on("pageerror",e=>errors.push(String(e)));
-  await page.goto(process.env.K52_EDITOR_URL || "http://127.0.0.1:33644/constructor?mode=partner&productId=6&preview=k52",{waitUntil:"domcontentloaded",timeout:60000});
+  await page.goto(process.env.K52_EDITOR_URL || "http://127.0.0.1:33645/constructor?mode=partner&productId=6&preview=k52",{waitUntil:"domcontentloaded",timeout:60000});
   const editor=page.locator("#constructor-patterns");
   await expect(editor).toBeVisible({timeout:60000});
   await expect(editor.getByRole("button",{name:"Расположение",exact:true})).toBeVisible({timeout:60000});
@@ -66,19 +66,8 @@ const path=require("node:path"),os=require("node:os"),fs=require("node:fs");
   await expect(page.getByRole("dialog",{name:"Редактирование принта"})).toHaveCount(0);
   await page.screenshot({path:path.join(folder,"inline-start-"+width+".png")});
 
-  await expect(dialog.getByRole("button",{name:"Изображение",exact:true})).toHaveAttribute("aria-pressed","true");
+  await expect(dialog.getByRole("button",{name:"Размер и положение",exact:true})).toHaveCount(0);
   await expect(dialog.getByText("Чёткость достаточная",{exact:true})).toBeVisible();
-  await dialog.getByRole("button",{name:"Размер и положение",exact:true}).tap();
-  const size=dialog.locator('input[inputmode=decimal]').first();
-  await size.fill("60");await size.press("Enter");
-  await expect(dialog.locator("[data-print-quality=bad]")).toBeVisible();
-  await dialog.getByRole("button",{name:"Уменьшить",exact:true}).tap();
-  await expect(dialog.locator("[data-print-quality=good]")).toBeVisible();
-  await expect(dialog.locator("details[data-placement-exact]")).not.toHaveAttribute("open","");
-  await page.screenshot({path:path.join(folder,"placement-"+width+".png")});
-  await dialog.getByText("Точное положение",{exact:true}).tap();
-  await expect(dialog.getByLabel("Угол, °",{exact:true})).toBeVisible();
-  await dialog.getByRole("button",{name:"Изображение",exact:true}).tap();
   const canvas=dialog.locator("canvas");
   const alpha=(x,y)=>canvas.evaluate((c,p)=>c.getContext("2d").getImageData(Math.round(c.width*p[0]),Math.round(c.height*p[1]),1,1).data[3],[x,y]);
   assert.equal(await alpha(.02,.02),255);
@@ -119,6 +108,18 @@ const path=require("node:path"),os=require("node:os"),fs=require("node:fs");
   await dialog.getByRole("button",{name:"Вернуться к лекалам"}).tap();
   await expect(dialog).toHaveCount(0);
   await page.screenshot({path:path.join(folder,"workspace-"+width+".png")});
+  // Numeric geometry is now in the existing Layers panel.
+  await layerPicker.tap();
+  await page.getByText("Размер и положение",{exact:true}).tap();
+  const size=page.locator('details[class*="layerPlacement"] input[inputmode=decimal]').first();
+  await size.fill("60");await size.press("Enter");
+  await page.keyboard.press("Escape");
+  await settings.tap({timeout:60000});
+  await expect(dialog.locator("[data-print-quality=bad]")).toBeVisible();
+  await dialog.getByRole("button",{name:"Уменьшить",exact:true}).tap();
+  await expect(dialog.locator("[data-print-quality=good]")).toBeVisible();
+  await dialog.getByRole("button",{name:"Вернуться к лекалам"}).tap();
+
   console.log("PASS",width,height,"inline panel, live 3D before Apply, source DPI, isolated background, protected interior, comparison, eraser, undo, mask retained, original retained");
   await page.close();
  }

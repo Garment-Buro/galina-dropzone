@@ -1,5 +1,6 @@
 "use client";
 
+import { clientId } from "@/lib/gb-constructor/client-id";
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactElement, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Popover } from "@base-ui/react/popover";
@@ -297,7 +298,7 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
         const art = now.layers[index];
         const [width, height] = layout.pieces[art.part].size;
         const copy = {
-            ...art, id: crypto.randomUUID(), name: art.name + " · копия",
+            ...art, id: clientId(), name: art.name + " · копия",
             x: Math.min(art.x + 12, width + 400), y: Math.min(art.y + 12, height + 400),
         };
         const layers = [...now.layers];
@@ -343,7 +344,7 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
         if (!target || now.layers.length >= MAX_LAYERS) return;
         const ratio = image.width / image.height;
         const width = Math.min(target.size[0] * .64, 340, target.size[1] * .43 * ratio);
-        const id = crypto.randomUUID();
+        const id = clientId();
         const referenceSeam = seamExample ? layout?.seams.find((seam) => seam.target === 0 && seam.source === seamSide) : undefined;
         const point = referenceSeam?.points[Math.floor(referenceSeam.points.length / 2)];
         const artwork: Artwork = {
@@ -390,7 +391,7 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
         const position = slots.find(({ part, x, y }) => now.layers.every((art) => art.part !== part ||
             Math.abs(art.x - x) >= (art.width + width) / 2 + 8 || Math.abs(art.y - y) >= (art.height + height) / 2 + 8))
             ?? slots[now.layers.length];
-        const artwork: Artwork = { id: crypto.randomUUID(), name, image, ...position, width, height,
+        const artwork: Artwork = { id: clientId(), name, image, ...position, width, height,
             angle: 0, wrap: false, text: textValue, catalogId, printSource };
         commit({ ...now, part: artwork.part, layers: [...now.layers, artwork], selected: artwork.id });
         setHandlesVisible(false);
@@ -442,7 +443,7 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
                     thumbnail.width = Math.max(1, Math.round(canvas.width * scale));
                     thumbnail.height = Math.max(1, Math.round(canvas.height * scale));
                     thumbnail.getContext("2d")?.drawImage(canvas, 0, 0, thumbnail.width, thumbnail.height);
-                    const entry = { id: crypto.randomUUID(), name: file.name.replace(/\.[^.]+$/, ""),
+                    const entry = { id: clientId(), name: file.name.replace(/\.[^.]+$/, ""),
                         image: thumbnail.toDataURL(), canvas, printSource };
                     setCatalogFiles((list) => [...list, entry]);
                     placeCatalogArtwork(canvas, entry.name, 132, entry.id, undefined, printSource);
@@ -762,6 +763,10 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
                 {art.id === frame.selected && <Check size={16} />}
             </button>)}
         </div>}
+        {selected?.printSource && <details className={styles.layerPlacement}>
+            <summary>Размер и положение</summary>
+            {placementControls}
+        </details>}
     </EditorPopover>;
     function selectOnBoard(part: number, selected: string | null) {
         setHandlesVisible(Boolean(selected));
@@ -1031,7 +1036,7 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
                         {active && editedPrint?.printSource && <K52PrintEditor key={editedPrint.id}
                             source={editedPrint.printSource} name={editedPrint.name} widthMm={editedPrint.width} heightMm={editedPrint.height}
                             initialImage={editedPrint.image} initialQuality={quality ?? undefined}
-                            placement={placementControls} onShrink={shrinkPrint}
+                            onShrink={shrinkPrint}
                             onPreview={image=>updatePrintPreview(editedPrint.id,image)}
                             onClose={closePrintEditor} onApply={(source,image)=>{
                                 clearPrintPreview();

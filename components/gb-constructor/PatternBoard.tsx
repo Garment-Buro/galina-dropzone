@@ -1,5 +1,6 @@
 "use client";
 
+import { clientId } from "@/lib/gb-constructor/client-id";
 import { useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { Maximize, ScanLine, ZoomIn } from "lucide-react";
 import {
@@ -244,7 +245,7 @@ export default function PatternBoard(props: Props) {
             }
             // Delay the first stud until movement or release so a second finger can start a clean pan.
             stroke.current = { pointer: event.pointerId, slot: hit, board, path: [local], tool: props.tool,
-                id: crypto.randomUUID(), dirty: props.tool.kind !== "rivets" };
+                id: clientId(), dirty: props.tool.kind !== "rivets" };
             if (stroke.current.dirty) draw();
             return;
         }

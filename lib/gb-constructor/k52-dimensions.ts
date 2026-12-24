@@ -1,3 +1,4 @@
+import { clientId } from "@/lib/gb-constructor/client-id";
 import { z } from "zod";
 
 export const k52Axes = {
@@ -103,7 +104,7 @@ export function k52ScratchKey(scope: string): string | undefined {
     try {
         const prior = openScratchState();
         if (prior.success && prior.data.scope === scope) return k52ScratchPrefix+prior.data.entry;
-        const candidate=scratchState.parse({ scope, entry:window.crypto.randomUUID() });
+        const candidate=scratchState.parse({ scope, entry:clientId() });
         window.history.replaceState({ ...window.history.state,[k52ScratchTag]:candidate },"");
         return k52ScratchPrefix+candidate.entry;
     } catch { return undefined; }

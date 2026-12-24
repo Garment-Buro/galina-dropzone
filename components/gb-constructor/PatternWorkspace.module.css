@@ -757,3 +757,18 @@
 
 /* Compact devices reserve space once, when entering placement, not when opening print tools. */
 @media(max-height:700px){.workspace[data-sheet="placement"]{--target:clamp(315px,54dvh,350px);--minimum:min(310px,50dvh)}}
+
+/* Exact geometry remains accessible from Layers, keeping Image editing focused. */
+.layerPlacement{margin:5px 0 0;border-top:1px solid #44494d;padding:5px 2px;color:inherit}
+.layerPlacement summary{font-size:12px;font-weight:650;cursor:pointer;padding:7px 2px}
+.layerPlacement [data-print-placement]{display:grid;gap:7px;padding:3px 0}
+.layerPlacement [data-placement-size],.layerPlacement [data-placement-coords]{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.layerPlacement [data-placement-coords]{grid-template-columns:repeat(3,minmax(0,1fr))}
+.layerPlacement [data-placement-size] label,.layerPlacement [data-placement-coords] label{display:grid;font-size:10px;gap:4px;color:#b6bcc2}
+.layerPlacement input:not([type=checkbox]){width:100%;min-width:0;background:#303438;color:#f4f6f7;border:0;border-radius:7px;padding:6px;min-height:32px;font-size:13px}
+.layerPlacement [data-placement-toggle]{display:flex;align-items:center;gap:7px;font-size:11px;min-height:26px}
+.layerPlacement input[type=checkbox]{accent-color:#ffdb63}
+.layerPlacement [data-placement-layer]{display:flex;align-items:center;gap:6px;font-size:11px}
+.layerPlacement [data-placement-layer] span{flex:1}
+.layerPlacement [data-placement-layer] button{width:32px;min-height:32px;padding:0}
+.layerPlacement [data-placement-remove]{color:#ee8176}

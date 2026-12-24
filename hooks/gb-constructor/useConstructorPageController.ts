@@ -1,5 +1,6 @@
 "use client";
 
+import { clientId } from "@/lib/gb-constructor/client-id";
 import { writeK52Scratch } from "@/lib/gb-constructor/k52-dimensions";
 
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -476,7 +477,7 @@ export const useConstructorPageController = ({ restored, guestDraft, guest: init
         };
         const fingerprint = JSON.stringify(payload);
         if (pendingRequest.current?.fingerprint !== fingerprint) {
-            pendingRequest.current = { fingerprint, id: guestDraft && !item ? guestDraft.requestId : crypto.randomUUID() };
+            pendingRequest.current = { fingerprint, id: guestDraft && !item ? guestDraft.requestId : clientId() };
         }
         const parsed = constructorSaveSchema.safeParse({ ...payload, requestId: pendingRequest.current.id });
         if (!parsed.success) {
