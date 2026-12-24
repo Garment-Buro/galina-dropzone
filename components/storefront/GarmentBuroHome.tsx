@@ -3,6 +3,8 @@
 import {useCallback,useEffect,useRef,useState, type CSSProperties} from "react";
 import Link from "next/link";
 import {Search} from "lucide-react";
+import {GarmentBuroCatalog,figmaSample,type GBEntry,type CatalogAnchor} from "./GarmentBuroCatalog";
+import {GarmentBuroProduct} from "./GarmentBuroProduct";
 import styles from "./GarmentBuroHome.module.css";
 
 const asset=(file:string)=>"/gb-home/"+file;
@@ -27,6 +29,17 @@ function Picture({file,className,alt=""}:{file:string;className?:string;alt?:str
 }
 export function GarmentBuroHome(){
   const [slide,setSlide]=useState(0);
+  const [open,setOpen]=useState(false);
+  const [morph,setMorph]=useState(false);
+  const [anchor,setAnchor]=useState<CatalogAnchor|null>(null);
+  const morphTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
+  const logo=useRef<HTMLDivElement>(null);
+  const [selected,setSelected]=useState<GBEntry|null>(null);
+  const productTrigger=useRef<HTMLElement|null>(null);
+  const productScroll=useRef(0);
+  const suppressClick=useRef(0);
+  const trigger=useRef<HTMLButtonElement>(null);
+  const edgeFrames=useRef(new Map<HTMLCanvasElement,number>());
   const [query,setQuery]=useState("");
   const hero=useRef<HTMLDivElement>(null),heroImage=useRef<HTMLImageElement>(null);
   const left=useRef<HTMLCanvasElement>(null),right=useRef<HTMLCanvasElement>(null);
@@ -34,7 +47,7 @@ export function GarmentBuroHome(){
   const campaign=campaigns[slide];
   const paintContinuation=useCallback(()=>{
     const image=heroImage.current,host=hero.current;
-    if(!image||!host||!image.complete||!image.naturalWidth)return;
+    if(open||!image||!host||!image.complete||!image.naturalWidth)return;
     const h=host.getBoundingClientRect(),r=image.getBoundingClientRect();
     let rw=r.width,rh=r.height,rx=r.left,ry=r.top;
     if(image.dataset.cover==="true"){
@@ -55,45 +68,89 @@ export function GarmentBuroHome(){
       const ctx=canvas.getContext("2d");if(!ctx)continue;
       const x=Math.max(0,Math.min(image.naturalWidth-1,(cr.left-rx)*sx));
       const sw=Math.max(1,Math.min(cr.width*sx,image.naturalWidth-x));
-      ctx.clearRect(0,0,width,height);
-      ctx.drawImage(image,x,y,sw,sh,0,0,width,height);
-      canvas.dataset.source=campaign.file;
+      const oldFrame=edgeFrames.current.get(canvas);
+      if(oldFrame)cancelAnimationFrame(oldFrame);
+      const next=document.createElement("canvas");next.width=width;next.height=height;
+      next.getContext("2d")?.drawImage(image,x,y,sw,sh,0,0,width,height);
+      const animate=canvas.dataset.source&&canvas.dataset.source!==campaign.file&&!matchMedia("(prefers-reduced-motion: reduce)").matches;
+      if(!animate){
+        ctx.clearRect(0,0,width,height);ctx.drawImage(next,0,0);canvas.dataset.source=campaign.file;
+      }else{
+        const previous=document.createElement("canvas");previous.width=width;previous.height=height;
+        previous.getContext("2d")?.drawImage(canvas,0,0);
+        const start=performance.now();
+        const tick=(now:number)=>{
+          const progress=Math.min(1,(now-start)/480);
+          ctx.clearRect(0,0,width,height);ctx.globalAlpha=1;ctx.drawImage(previous,0,0);
+          ctx.globalAlpha=progress;ctx.drawImage(next,0,0);ctx.globalAlpha=1;
+          if(progress<1)edgeFrames.current.set(canvas,requestAnimationFrame(tick));
+          else {edgeFrames.current.delete(canvas);canvas.dataset.source=campaign.file;}
+        };
+        edgeFrames.current.set(canvas,requestAnimationFrame(tick));
+      }
     }
-  },[campaign.file]);
+  },[campaign.file,open]);
   useEffect(()=>{
     const ro=new ResizeObserver(paintContinuation);
     for(const el of [hero.current,left.current,right.current])if(el)ro.observe(el);
     paintContinuation();
     return ()=>ro.disconnect();
   },[paintContinuation]);
+  useEffect(()=>{
+    if(open||selected)return;
+    const id=setTimeout(()=>setSlide(n=>(n+1)%campaigns.length),4500);
+    return ()=>clearTimeout(id);
+  },[slide,open,selected]);
+  useEffect(()=>()=>{for(const id of edgeFrames.current.values())cancelAnimationFrame(id);edgeFrames.current.clear();},[]);
   const advance=(direction:number)=>setSlide(n=>(n+direction+campaigns.length)%campaigns.length);
+  const openCatalog=()=>{
+    if(!hero.current||!logo.current||open)return;
+    window.scrollTo({top:0,behavior:"instant"});
+    const rect=hero.current.getBoundingClientRect(),word=logo.current.getBoundingClientRect();
+    const gap=rect.width<341?10:12;
+    const targetY=word.top-20+word.height+12+42+gap;
+    setAnchor({file:campaign.file,imageHeight:campaign.height,imageTop:campaign.top,cover:slide===2,height:Math.round(rect.height-2),top:Math.round(rect.top+1),offset:Math.round(rect.top-targetY)});
+    setMorph(true);setOpen(true);
+    if(morphTimer.current)clearTimeout(morphTimer.current);
+    morphTimer.current=setTimeout(()=>setMorph(false),430);
+  };
+  const close=()=>{if(morphTimer.current)clearTimeout(morphTimer.current);setMorph(false);setOpen(false);requestAnimationFrame(()=>trigger.current?.focus({preventScroll:true}));};
+  useEffect(()=>()=>{if(morphTimer.current)clearTimeout(morphTimer.current)},[]);
+  const openProduct=(p:GBEntry)=>{productTrigger.current=document.activeElement instanceof HTMLElement?document.activeElement:null;productScroll.current=hero.current?.querySelector("[data-catalog-scroll]")?.scrollTop??0;setSelected(p);window.scrollTo({top:0,behavior:"instant"});};
+  const closeProduct=()=>{setSelected(null);requestAnimationFrame(()=>{const scroller=hero.current?.querySelector("[data-catalog-scroll]");if(scroller)scroller.scrollTop=productScroll.current;productTrigger.current?.focus({preventScroll:true});if(scroller)scroller.scrollTop=productScroll.current;});};
+  useEffect(()=>{if(!open&&!selected)return;const key=(e:KeyboardEvent)=>{if(e.key==="Escape"){if(selected)closeProduct();else close()}};window.addEventListener("keydown",key);return ()=>window.removeEventListener("keydown",key)},[open,selected]);
   const showCommunities=communities.filter(c=>!query||c.name.toLowerCase().includes(query.toLowerCase()));
-  return <main className={styles.screen} data-gb-home>
+  return <main className={styles.screen} data-gb-home data-catalog-open={open} data-catalog-morph={morph} data-product-open={Boolean(selected)}>
     <div className={styles.backdrop} aria-hidden="true">
       <Picture file="wallpaper-original.png" className={styles.wallpaper}/>
       <Picture file="wallpaper.png" className={styles.wallpaperBlur}/>
+
     </div>
-    <div className={styles.wordmark} aria-label="Garment Buro">GARMENT&nbsp;&nbsp; BURO</div>
-    <div className={styles.content}>
+    <div ref={logo} className={styles.wordmark} aria-label="Garment Buro">GARMENT&nbsp;&nbsp; BURO</div>
+    <div className={styles.content} aria-hidden={Boolean(selected)} inert={Boolean(selected)}>
       <label className={styles.search}><Search size={16} aria-hidden="true"/><input value={query} onChange={e=>setQuery(e.target.value)} type="search" placeholder="Найти вещь, автора или сообщество" aria-label="Поиск"/></label>
-      <section ref={hero} className={styles.catalog} data-gb-catalog aria-label="Каталог"
-        onTouchStart={e=>{touch.current={x:e.touches[0].clientX,y:e.touches[0].clientY}}}
-        onTouchEnd={e=>{const t=touch.current;touch.current=null;if(!t)return;const x=e.changedTouches[0].clientX-t.x,y=e.changedTouches[0].clientY-t.y;if(Math.max(Math.abs(x),Math.abs(y))>42)advance((Math.abs(x)>Math.abs(y)?x:y)<0?1:-1);}}>
+      <section ref={hero} className={styles.catalog} data-gb-catalog aria-label="Каталог" style={anchor?{"--morph-offset":anchor.offset+"px","--morph-height":anchor.height+"px"} as CSSProperties:undefined}
+        onTouchStart={e=>{if(!open)touch.current={x:e.touches[0].clientX,y:e.touches[0].clientY}}}
+        onTouchEnd={e=>{const t=touch.current;touch.current=null;if(!t)return;const x=e.changedTouches[0].clientX-t.x,y=e.changedTouches[0].clientY-t.y;if(!open&&Math.max(Math.abs(x),Math.abs(y))>42){suppressClick.current=Date.now()+450;advance((Math.abs(x)>Math.abs(y)?x:y)<0?1:-1);}}}>
+        <div className={styles.catalogClosed} aria-hidden={open} inert={open}>
         <Picture file="campaign-underlay.png" className={styles.catalogUnderlay}/>
-        <img key={campaign.file} ref={heroImage} data-cover={slide===2} src={asset(campaign.file)} alt="" className={styles.campaign} style={{height:campaign.height,top:campaign.top,objectFit:slide===2?"cover":"fill"}} onLoad={paintContinuation} draggable={false}/>
+        {campaigns.map((c,i)=><img key={c.file} ref={i===slide?heroImage:undefined} data-cover={i===2} data-active={i===slide} src={asset(c.file)} alt="" className={styles.campaign} style={{height:c.height,top:c.top,objectFit:i===2?"cover":"fill"}} onLoad={i===slide?paintContinuation:undefined} draggable={false}/>)}
         <CardHeader title="Каталог"/>
         <div className={styles.pagination} aria-label="Фотографии каталога">
           {campaigns.map((_,i)=><button type="button" aria-label={"Фото "+(i+1)} aria-pressed={i===slide} key={i} onClick={()=>setSlide(i)}><Picture file={i===slide?"dot-active.svg":"dot.svg"}/></button>)}
           {Array.from({length:5},(_,i)=><span key={i}><Picture file="dot.svg"/></span>)}
         </div>
-        <div className={styles.product}>
+        <button type="button" className={styles.product} aria-label="Открыть изделие Horse Community" onClick={e=>{e.stopPropagation();if(Date.now()>suppressClick.current)openProduct(figmaSample);}}>
           <Picture file="lens.svg" className={styles.lens}/>
           <div className={styles.productSurface}/>
           <div className={styles.productImage}><Picture file="product.png"/></div>
-          <div className={styles.productName}>Худи Nikita Moiseev</div>
+          <div className={styles.productName}>Майка Horse Community</div>
+        </button>
+        <button ref={trigger} type="button" className={styles.catalogOpenTrigger} aria-label="Открыть каталог" aria-expanded={open} onClick={()=>{if(Date.now()>suppressClick.current)openCatalog()}}/>
         </div>
+        <GarmentBuroCatalog query={query} onClose={close} open={open} onProduct={openProduct} anchor={anchor}/>
       </section>
-      <div className={styles.grid}>
+      <div className={styles.grid} aria-hidden={open} inert={open}>
         <section className={styles.communities} aria-label="Сообщества">
           <Picture file="horse.png" className={styles.communityBackground}/>
           <div className={styles.communityTone}/>
@@ -119,6 +176,7 @@ export function GarmentBuroHome(){
         <Link href={constructor} className={styles.create} data-gb-create><Picture file="add.svg"/><span>Создай образ</span></Link>
       </div>
     </div>
+    {selected&&<GarmentBuroProduct key={selected.slug} product={selected} onBack={closeProduct}/>}
     <div className={styles.dock} aria-label="Garment Buro">
       <div className={styles.dockHandle}/>
       <Picture file="dock.svg" className={styles.dockShape}/>
