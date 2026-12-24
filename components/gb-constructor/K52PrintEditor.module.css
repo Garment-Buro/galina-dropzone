@@ -56,3 +56,62 @@
 .placementPanel [data-placement-layer] button:disabled{opacity:.35}
 .placementPanel [data-placement-remove]{border:0;background:transparent;color:#a14d42;display:flex;align-items:center;gap:8px;font-size:12px;font-weight:550;padding:9px 1px;text-align:left}
 @media(max-height:700px){.sheet{gap:7px}.editorTabs button{min-height:33px;padding:7px 3px}.qualityWrap{min-height:20px}.canvasBox{height:clamp(100px,19dvh,170px)}}
+
+/* Embedded panel glides in from the right, confined to the existing pattern editor. */
+.inlinePanel{position:absolute;inset:0;z-index:5;overflow:hidden;border-radius:11px;background:#f7f5f0;color:#252929;animation:print-panel-in 180ms cubic-bezier(.2,.8,.25,1) both}
+@keyframes print-panel-in{from{transform:translateX(100%);opacity:.85}to{transform:translateX(0);opacity:1}}
+@media(prefers-reduced-motion:reduce){.inlinePanel{animation:none}}
+.inlineSheet{height:100%;width:100%;overflow:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:6px;padding:8px 10px 0;scrollbar-width:thin}
+.inlineHeader{display:flex;align-items:center;gap:8px;flex:none;min-height:32px}
+.inlineHeader h2{font-size:14px;font-weight:650;line-height:1.16;margin:0}
+.inlineHeader .name{max-width:145px;font-size:10px;margin-top:1px}
+.inlineHeader .close{width:30px;height:30px;border-radius:8px}
+.liveLabel{margin-left:auto;display:flex;align-items:center;gap:4px;white-space:nowrap;font-size:9px;color:#686e65}
+.liveLabel i{width:6px;height:6px;background:#6c9372;border-radius:100%}
+.inlineSheet .editorTabs{flex:none;padding:2px;gap:2px;border-radius:8px}
+.inlineSheet .editorTabs button{min-height:29px;font-size:11px;padding:5px 2px}
+.inlineSheet .qualityWrap{min-height:19px;flex:none;gap:3px}
+.inlineSheet .qualityToggle{min-height:18px;font-size:10px}
+.inlineSheet .shrink{padding:4px 8px;font-size:10px}
+.inlineSheet .preview{flex:none}
+.inlineSheet .canvasBox{height:clamp(93px,16dvh,148px);width:100%;border-radius:8px;background-size:12px 12px}
+.inlineSheet .canvasBox .compare{position:absolute;right:5px;top:5px;z-index:2;background:#efede7e8;border-radius:7px;box-shadow:0 1px 3px #00000014}
+.inlineSheet .compare button{font-size:10px;padding:4px 9px}
+.inlineSheet .tools{flex:none;gap:5px}
+.inlineSheet .tools button{min-height:40px;padding:4px 1px;gap:2px;border-radius:8px;font-size:9px}
+.inlineSheet .tools button svg{width:17px;height:17px}
+.inlineSheet .more{flex:none;min-height:24px;padding:3px 1px;font-size:11px}
+.inlineSheet .control{flex:none;font-size:11px}
+.inlineSheet .footer{position:sticky;bottom:0;background:#f7f5f0;box-shadow:0 -4px 8px #f7f5f0;min-height:39px;padding:4px 0 7px;margin-top:auto;z-index:3;gap:6px}
+.inlineSheet .undo{width:31px;height:31px;border-radius:8px}
+.inlineSheet .apply{min-height:32px;border-radius:9px;font-size:12px}
+.inlineSheet .placementPanel{flex:none;padding-bottom:8px}
+.inlineSheet .placementPanel>[data-print-placement]{gap:7px}
+.inlineSheet .placementPanel input:not([type=checkbox]){min-height:36px;font-size:14px}
+.inlineSheet .placementPanel [data-placement-toggle]{min-height:25px;font-size:11px}
+.inlineSheet .placementPanel summary{min-height:29px;padding:6px 0;font-size:11px}
+.inlineSheet .placementPanel [data-placement-remove]{padding:6px 1px;font-size:11px}
+.inlineSheet .placementPanel [data-placement-layer] button{width:34px;height:33px}
+@media (max-height:700px){.inlineSheet{padding:6px 8px 0;gap:4px}.inlineHeader{min-height:27px}.inlineHeader .name{display:none}.inlineSheet .canvasBox{height:clamp(80px,13dvh,110px)}.inlineSheet .tools button{min-height:36px}.inlineSheet .more{min-height:21px}}
+
+/* Scope controls against the older workspace's generic button styles.
+   Header, tabs and apply are fixed inside the panel; only its content scrolls. */
+.inlinePanel .inlineSheet{overflow:hidden;gap:6px;min-height:0;padding:8px 10px 0}
+.inlinePanel .inlineBody{flex:1;min-height:0;display:flex;flex-direction:column;gap:6px;overflow:auto;scrollbar-width:thin;padding-bottom:3px;overscroll-behavior:contain}
+.inlinePanel .inlineHeader .close{min-height:32px;height:32px;width:32px;padding:0;border:0;border-radius:8px;background:#eae7e0;color:#292d2d;display:grid;place-items:center}
+.inlinePanel .editorTabs button{border:0;background:transparent;color:#62635e;min-height:29px;font-size:11px;padding:5px 2px}
+.inlinePanel .editorTabs button[aria-pressed=true]{background:#faf9f6;color:#242929}
+.inlinePanel .qualityToggle{background:transparent;border:0;min-height:18px;padding:0 2px;color:#434940;gap:6px}
+.inlinePanel .shrink{min-height:22px;border:0;padding:4px 8px;background:#e8e3d9;color:#574d36}
+.inlinePanel .compare button{border:0;min-height:27px;padding:3px 8px;border-radius:5px;background:transparent;color:#62635e;font-size:10px}
+.inlinePanel .compare button[aria-pressed=true]{background:#faf9f6;color:#252929}
+.inlinePanel .tools button{background:#ebe8e1;border:1px solid transparent;min-height:40px;padding:4px 1px;color:#303431;display:grid;justify-items:center;gap:3px}
+.inlinePanel .tools button[aria-pressed=true]{border-color:#b4904c;background:#f4ead7;color:#735521}
+.inlinePanel .more{border:0;background:transparent;min-height:23px;padding:3px 2px;color:#404540;display:flex;justify-content:space-between}
+.inlinePanel .footer{position:static;box-shadow:none;margin-top:0;flex:none;min-height:36px;padding:4px 0 7px;gap:6px}
+.inlinePanel .footer .undo{display:grid;place-items:center;min-height:32px;height:32px;width:32px;background:#eae7e0;color:#292d2d;padding:0;border:0}
+.inlinePanel .footer .apply{min-height:32px;background:#252b2a;color:#fff;border:0}
+.inlinePanel .footer .apply:active{background:#424845}
+.inlinePanel .placementPanel [data-placement-remove]{border:0;background:transparent;min-height:30px;color:#a14d42;justify-content:flex-start;padding:6px 1px}
+.inlinePanel .advanced button{background:#faf8f3;border:0;min-height:34px}
+@media(max-height:700px){.inlinePanel .inlineSheet{gap:4px;padding:6px 8px 0}.inlinePanel .inlineBody{gap:4px}.inlinePanel .inlineHeader .close{min-height:28px;height:28px;width:28px}.inlinePanel .canvasBox{height:clamp(72px,12dvh,100px)}.inlinePanel .tools button{min-height:36px}.inlinePanel .footer{min-height:34px;padding:2px 0 5px}}

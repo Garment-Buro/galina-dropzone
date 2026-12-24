@@ -748,3 +748,9 @@
 .workspace .boardTools button.primaryPrintSettings{min-height:55px;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:2px;background:#ffdd66;color:#252929;border:0;border-radius:11px;font-size:9px;line-height:1;font-weight:650;position:relative}
 .workspace .boardTools button.primaryPrintSettings:active{background:#e8c353;color:#252929}
 .primaryPrintSettings .printQualityDot{top:3px;right:3px;box-shadow:0 0 0 1.5px #ffdd66;width:8px;height:8px}
+
+.patternInertWrapper{display:contents}
+/* The current view moves within the pattern panel; the model and navigation remain visible. */
+.workspace[data-inline-print][data-sheet="placement"]{--target:clamp(335px,54dvh,465px);--minimum: min(315px,52dvh)}
+.workspace[data-inline-print] .editArea{border-radius:11px;isolation:isolate}
+.workspace[data-inline-print] [data-placing]>.notice{display:none}

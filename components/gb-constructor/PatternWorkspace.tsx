@@ -62,6 +62,8 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
     const [panel, setPanel] = useState<PanelName | null>(null);
     const [editingText, setEditingText] = useState(false);
     const [editingPrint, setEditingPrint] = useState<string | null>(null);
+    const livePrint = useRef<{id:string;image:HTMLCanvasElement}|null>(null);
+    const livePrintTimer=useRef<number|null>(null);
     const [draftPrintSize, setDraftPrintSize] = useState<{id:string;width:number;height:number}|null>(null);
     const [text, setText] = useState("");
     const [uploading, setUploading] = useState(false);
@@ -100,6 +102,10 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
     const qaPlacement = useRef<{ print: K52QaPng; image: HTMLCanvasElement } | undefined>(undefined);
     const qaTarget = useRef<K52QaPrintPanel>(initialK52?.qaPng?.panel ?? "back");
     const history = useRef<{ past: Frame[]; future: Frame[] }>({ past: [], future: [] });
+    useEffect(()=>{
+        if(!active&&editingPrint){clearPrintPreview();setEditingPrint(null);}
+        return ()=>{if(livePrintTimer.current!==null){window.clearTimeout(livePrintTimer.current);livePrintTimer.current=null;}};
+    },[active]);
     const selected = frame.layers.find((art) => art.id === frame.selected);
     const source = selected?.printSource;
     const quality = selected && source ? printQuality(selected.image, source.pixels,
@@ -201,6 +207,29 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
         preview.current?.focusSeam(side, revealSide);
     }
 
+    function liveLayers(layers:Artwork[]) {
+        const draft=livePrint.current;
+        return draft?layers.map(art=>art.id===draft.id?{...art,image:draft.image}:art):layers;
+    }
+    function clearPrintPreview() {
+        livePrint.current=null;
+        if(livePrintTimer.current!==null){window.clearTimeout(livePrintTimer.current);livePrintTimer.current=null;}
+    }
+    function closePrintEditor() {
+        clearPrintPreview();
+        setEditingPrint(null);
+        const layers=current.current.layers;
+        preview.current?.update(layers.length?layers:qaArtwork.current);
+    }
+    function updatePrintPreview(id:string,image:HTMLCanvasElement) {
+        livePrint.current={id,image};
+        if(livePrintTimer.current!==null)return;
+        // Coalesce brush motion to at most ~30 texture updates/sec.
+        livePrintTimer.current=window.setTimeout(()=>{
+            livePrintTimer.current=null;
+            preview.current?.update(liveLayers(current.current.layers));
+        },32);
+    }
     function show(next: Frame) {
         const partChanged = riveting ? areaOf(next.part) !== areaOf(current.current.part) : next.part !== current.current.part;
         draftPart.current = null;
@@ -211,7 +240,7 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
         if (catalog && !drawing && initialK52?.qaPng && !next.layers.length) setTechnicalPlacement(true);
         if (next.part === 1 || next.part === 2) setSeamSide(next.part);
         if (mode === "seam" && next.part > 2) setMode("piece");
-        preview.current?.update(next.layers.length ? next.layers : qaArtwork.current);
+        preview.current?.update(next.layers.length ? liveLayers(next.layers) : qaArtwork.current);
         if (partChanged) {
             const side = next.part === 1 || next.part === 2 ? next.part : seamSide;
             if (mode === "seam" && next.part < 3) focusSeam(side);
@@ -516,6 +545,7 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
     }
 
     function openPrints(sketch: boolean) {
+        if(editingPrint)closePrintEditor();
         setPanel(null);
         setDockCollapsed(false);
         setSketchMode(sketch);
@@ -530,6 +560,7 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
     }
 
     function openCatalog() {
+        if(editingPrint)closePrintEditor();
         setDrawing(undefined);
         if (!qaPlacement.current && !initialK52?.qaPng) setTechnicalPlacement(false);
         setSection("design");
@@ -542,6 +573,7 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
     }
 
     function selectSection(next: K52Section) {
+        if(editingPrint)closePrintEditor();
         setPanel(null);
         setEditingText(false);
         if (next === section && !dockCollapsed) {
@@ -648,7 +680,7 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
             <button type="button" disabled={selected.id===layerList[0]?.id} aria-label="Поднять слой" onClick={()=>reorder(1)}><ArrowUp size={18}/></button>
             <button type="button" disabled={selected.id===layerList.at(-1)?.id} aria-label="Опустить слой" onClick={()=>reorder(-1)}><ArrowDown size={18}/></button>
         </div>}
-        <button type="button" data-placement-remove onClick={()=>{remove();setEditingPrint(null);}}><Trash2 size={16}/> Удалить принт</button>
+        <button type="button" data-placement-remove onClick={()=>{clearPrintPreview();remove();setEditingPrint(null);}}><Trash2 size={16}/> Удалить принт</button>
     </div>;
 
     const printSettings = selected?.printSource && !selected.mark ?
@@ -748,8 +780,9 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
     return (
         <main className={styles.workspace} hidden={!active} aria-label="Лекала" id="constructor-patterns"
             data-dock-collapsed={dockCollapsed || undefined} data-main-dock={catalog ? true : undefined}
-            data-sheet={catalog ? sheetKind : undefined}
+            data-sheet={catalog ? sheetKind : undefined} data-inline-print={Boolean(editedPrint?.printSource) || undefined}
             onKeyDown={(event) => {
+                if(editingPrint)return;
                 if (catalog && placementOpen && !qaPrintMode && (event.ctrlKey || event.metaKey) && event.code === "KeyZ" &&
                     !(event.target instanceof HTMLInputElement)) { event.preventDefault(); travel(event.shiftKey); return; }
                 if (!catalog || event.key !== "Escape" || dockCollapsed || panel || catalogText) return;
@@ -832,10 +865,11 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
             <div ref={catalog ? sheet : undefined} className={catalog ? styles.sheet : styles.legacyStack} id={catalog ? "k52-bottom-sheet" : undefined}
                 hidden={catalog ? dockCollapsed : undefined}>
             {catalog && <div className={styles.sheetTop}>
-                <PatternDivider preview={previewPane} sheet={sheetKind} onCollapse={() => setDockCollapsed(true)} />
+                <PatternDivider preview={previewPane} sheet={sheetKind} onCollapse={() => {if(editingPrint)closePrintEditor();setDockCollapsed(true);}} />
                 {section === "design" && !riveting && <div className={styles.sheetTabs} role="group" aria-label="Дизайн худи">
                     <button type="button" aria-pressed={designView === "catalog"} onClick={openCatalog}>Каталог</button>
                     <button type="button" aria-pressed={designView === "placement"} onClick={() => {
+                        if (editingPrint)closePrintEditor();
                         if (designView !== "placement") focusPlacement();
                         setDesignView("placement");
                         setPanel(null);
@@ -946,6 +980,7 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
                         }}>{revealSide ? "Показать рукав" : "Просветить рукав"}</button>
                     </div>}
                     <div className={styles.editArea}>
+                        <div className={styles.patternInertWrapper} inert={Boolean(editedPrint?.printSource)}>
                         {layout && <PatternBoard
                             layout={layout} part={frame.part} mode={mode} side={seamSide} paper={Boolean(catalog)}
                             layers={frame.layers} selectedId={!catalog || handlesVisible ? frame.selected : null} snap={snap}
@@ -981,6 +1016,7 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
                                 const now = current.current;
                                 commit({ ...now, part: art.part, selected: art.id, layers: now.layers.map((item) => item.id === art.id ? art : item) });
                             }} />}
+                        </div>
                         {editingText && <form className={styles.textForm} onSubmit={saveText}>
                             <label htmlFor="k52-text">Текст принта</label>
                             <input id="k52-text" autoFocus maxLength={70} value={text} onChange={(event) => setText(event.target.value)} />
@@ -989,6 +1025,16 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
                                 <Button type="submit" className={styles.primaryAction} disabled={!text.trim()}>Применить</Button>
                             </div>
                         </form>}
+                        {active && editedPrint?.printSource && <K52PrintEditor key={editedPrint.id}
+                            source={editedPrint.printSource} name={editedPrint.name} widthMm={editedPrint.width} heightMm={editedPrint.height}
+                            placement={placementControls} onShrink={shrinkPrint}
+                            onPreview={image=>updatePrintPreview(editedPrint.id,image)}
+                            onClose={closePrintEditor} onApply={(source,image)=>{
+                                clearPrintPreview();
+                                const now=current.current;
+                                commit({...now,layers:now.layers.map(art=>art.id===editedPrint.id?{...art,image,printSource:source}:art)});
+                                setEditingPrint(null);
+                            }}/>}
                     </div>
                 </div>
 
@@ -1023,14 +1069,6 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
                     if (catalog) void uploadCatalogFiles(files);
                     else void upload(files[0]);
                 }} />
-            {active && editedPrint?.printSource && createPortal(<K52PrintEditor key={editedPrint.id}
-                source={editedPrint.printSource} name={editedPrint.name} widthMm={editedPrint.width} heightMm={editedPrint.height}
-                placement={placementControls} onShrink={shrinkPrint}
-                onClose={()=>setEditingPrint(null)} onApply={(source,image)=>{
-                    const now=current.current;
-                    commit({...now,layers:now.layers.map(art=>art.id===editedPrint.id?{...art,image,printSource:source}:art)});
-                    setEditingPrint(null);
-                }}/>,document.body)}
             {active && catalogText && createPortal(<TextDecorationEditor initialValue={catalogText} editing={false}
                 onClose={() => setCatalogText(undefined)} onSave={({ src, text }) => void addCatalogText(src, text)} />, document.body)}
         </main>
