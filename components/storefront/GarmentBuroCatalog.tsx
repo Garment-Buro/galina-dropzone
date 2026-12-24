@@ -139,12 +139,18 @@ export function GarmentBuroCatalog({query,onClose,open,morph,phase,onProduct,anc
         const svg=visual.querySelector<SVGSVGElement>("[data-squircle-rim]");
         svg?.setAttribute("viewBox",`0 0 ${w} ${h}`);svg?.querySelector("path")?.setAttribute("d",path);
       }
-      if(surface&&surface.clientHeight>0){
-        const sw=surface.clientWidth,sh=surface.clientHeight,inset=9,fullHeight=Math.max(h,sh+76);
-        const flapKey=sw+":"+sh+":"+fullHeight;
+      if(surface){
+        const sw=visual.clientWidth,inset=9;
+        // The entire lower squircle retains its dimensions as it travels
+        // down from behind the photo. The reveal height alone is animated.
+        const content=surface.querySelector<HTMLElement>("."+styles.socialContent);
+        const target=content?.offsetHeight??48;
+        const fullHeight=Math.max(h,target+76);
+        const flapKey=sw+":"+fullHeight;
         if(surface.dataset.shapeKey!==flapKey){
-          const path=gbSquirclePath(sw-inset*2,fullHeight,38,inset,sh-fullHeight);
-          surface.style.clipPath=`path("${path}")`;surface.dataset.shapeKey=flapKey;surface.dataset.fullHeight=String(fullHeight);
+          surface.style.setProperty("--flap-surface-height",fullHeight+"px");
+          surface.style.clipPath=`path("${gbSquirclePath(sw-inset*2,fullHeight,38,inset,0)}")`;
+          surface.dataset.shapeKey=flapKey;surface.dataset.fullHeight=String(fullHeight);
         }
       }
     }
@@ -190,7 +196,7 @@ export function GarmentBuroCatalog({query,onClose,open,morph,phase,onProduct,anc
         const flap=row.querySelector<HTMLElement>("."+styles.socialSurface);
         const fr=flap?.getBoundingClientRect(),rr=flap?.closest("[data-feed-social]")?.getBoundingClientRect();
         if(fr&&rr&&flap?.dataset.fullHeight){
-          const top=fr.top,bottom=Math.min(fr.bottom,rr.bottom),fullHeight=Number(flap.dataset.fullHeight);
+          const rowTop=row.getBoundingClientRect().top;const top=Math.max(fr.top,rowTop),bottom=Math.min(fr.bottom,rr.bottom),fullHeight=Number(flap.dataset.fullHeight);
           if(rr.height>1&&bottom-top>1&&bottom>b.top-6&&top<b.bottom+6&&Number.isFinite(fullHeight)){
             nextShapes.push({top:top-b.top,bottom:bottom-b.top,left:fr.left-b.left+9,right:fr.right-b.left-9,fullHeight,offset:fullHeight-fr.height+top-fr.top,isFlap:true});
             flapCount++;
@@ -349,6 +355,7 @@ export function GarmentBuroCatalog({query,onClose,open,morph,phase,onProduct,anc
     const rail=scroll.current?.querySelector<HTMLElement>("[data-feed-social][data-open=true]");
     const content=rail?.querySelector<HTMLElement>("."+styles.socialContent);
     if(rail&&content)rail.style.setProperty("--flap-height",content.getBoundingClientRect().height+"px");
+    shapeRows();
   },[activeFeed,socialPanel,comments]);
   function notify(message:string){setToast(message);if(timer.current)clearTimeout(timer.current);timer.current=setTimeout(()=>setToast(""),1800);}
   function toggleFav(p:Entry){setFav(before=>{const next=new Set(before);if(next.has(p.slug))next.delete(p.slug);else next.add(p.slug);return next;});}

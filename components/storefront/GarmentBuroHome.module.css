@@ -918,3 +918,18 @@
 }
 .socialReveal[data-open=false]{pointer-events:none}
 .socialContent{height:auto}
+
+
+/* A single movement: the full-size glass and its buttons are attached to
+   the same moving lower edge. No second opacity or changing clip geometry. */
+.socialReveal{
+  opacity:1;visibility:hidden;
+  transition:height 310ms cubic-bezier(.24,.02,.17,1),visibility 0s linear 310ms;
+}
+.socialReveal[data-open=true]{opacity:1;visibility:visible;transition-delay:0s,0s}
+.socialRevealInner{height:100%}
+.socialSurface{
+  top:auto;bottom:0;height:var(--flap-surface-height,235px);padding-top:0;
+}
+.socialContent{position:absolute;left:0;right:0;bottom:0;height:auto}
+@media(prefers-reduced-motion:reduce){.socialReveal{transition:none}}

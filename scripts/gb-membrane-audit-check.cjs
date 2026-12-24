@@ -40,7 +40,7 @@ const engine=process.env.GB_WEBKIT==='1'?'webkit':'edge';
    const box=await card.locator('[data-squircle-visual]').boundingBox();
    await page.touchscreen.tap(box.x+40,box.y+55);
    await expect(card.locator('[data-feed-social]')).toHaveAttribute('data-open','true');
-   await page.waitForTimeout(600);await inspect('expanded');const overlap=await card.evaluate(e=>{const a=e.querySelector('[data-squircle-visual]').getBoundingClientRect(),b=e.querySelector('[class*="_socialSurface__"]').getBoundingClientRect();return a.bottom-b.top});assert(overlap>=34&&overlap<=38,'underlying full shape overlaps photo, no cut corner');
+   await page.waitForTimeout(600);await inspect('expanded');const overlap=await card.evaluate(e=>{const a=e.querySelector('[data-squircle-visual]').getBoundingClientRect(),b=e.querySelector('[class*="_socialSurface__"]').getBoundingClientRect();return a.bottom-b.top});assert(overlap>=76,'underlying full shape overlaps photo, no cut corner');
    await page.screenshot({path:path.join(os.tmpdir(),'gb-membrane-audit-'+engine+'-'+slug+'-'+width+'-'+height+'.png')});
    // Move the seam through the lower and upper clipping boundaries.
    for(const shift of [55,91,112,-238,-180]){
