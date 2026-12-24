@@ -1,109 +1,182 @@
 "use client";
 
-import { useEffect, useRef, useState, type RefObject } from "react";
-import { GripHorizontal } from "lucide-react";
-import { clamp } from "@/lib/gb-constructor/pattern-renderer/layout";
+import {useEffect,useRef,useState,type RefObject} from "react";
+import {GripHorizontal} from "lucide-react";
+import {clamp} from "@/lib/gb-constructor/pattern-renderer/layout";
 import styles from "./PatternWorkspace.module.css";
 
-export default function PatternDivider({ preview, sheet, onCollapse }: { preview: RefObject<HTMLElement | null>; sheet?: string; onCollapse?: () => void }) {
-    const property = sheet ? "--pattern-preview-dock" : "--pattern-preview";
-    const handle = useRef<HTMLDivElement>(null);
-    const drag = useRef<{ id: number; y: number; height: number; previous: string; available: number; footer: number; priorSized: boolean; next: number; raf: number } | null>(null);
-    const [value, setValue] = useState(44);
-
-    useEffect(() => {
-        const node = preview.current;
-        if (!node) return;
-        const observer = new ResizeObserver(() => {
-            const container = node.parentElement;
-            if (!container || container.dataset.dividerDragging || container.dataset.dockAnimating || !handle.current?.offsetHeight || !container.clientHeight) return;
-            setValue(Math.round(node.clientHeight / container.clientHeight * 100));
-        });
-        observer.observe(node);
-        return () => observer.disconnect();
-    }, [preview]);
-
-    function resize(height: number, availableAtStart?: number) {
-        const workspace = preview.current?.parentElement;
-        if (!workspace) return;
-        const css = availableAtStart === undefined ? getComputedStyle(workspace) : undefined;
-        const available = availableAtStart ?? (workspace.clientHeight - parseFloat(css!.paddingTop) - parseFloat(css!.paddingBottom));
-        if (available <= 0) return;
-        if(sheet) workspace.dataset.dividerSized = "true";
-        workspace.style.setProperty(property, `${clamp(height / available * 100, 0, 100)}%`);
+type DockGesture={
+    id:number; x:number; y:number; lastY:number; latestY:number; moved:boolean;
+    height:number; available:number; min:number; max:number; footer:number;
+    previous:string; priorSized:boolean; scroller:HTMLElement|null; startScroll:number;
+    excess:number; resizing:boolean; raf:number;
+};
+const phoneLayout=()=>!matchMedia("(min-width:850px),(min-width:600px) and (orientation:landscape)").matches;
+const noDockDrag="canvas,input,textarea,select,[contenteditable=true],[role=slider],[data-delete-uploaded],[data-print-stage]";
+function dimensions(workspace:HTMLElement,preview:HTMLElement){
+    const css=getComputedStyle(workspace),available=workspace.clientHeight-parseFloat(css.paddingTop)-parseFloat(css.paddingBottom);
+    const footer=workspace.querySelector("nav")?.getBoundingClientRect().top??workspace.getBoundingClientRect().bottom;
+    const nav=workspace.querySelector("nav") as HTMLElement|null;
+    // Resolve the *same* CSS minimum used by the grid (including responsive clamp()).
+    const gauge=document.createElement("div");
+    gauge.style.cssText="position:absolute;visibility:hidden;pointer-events:none;width:0;height:var(--minimum);padding:0;border:0;";
+    workspace.append(gauge);const minimum=gauge.getBoundingClientRect().height;gauge.remove();
+    const min=Math.min(142,available*.30);
+    return {available,footer,min,max:Math.max(min,available-(nav?.offsetHeight??0)-minimum),height:preview.clientHeight};
+}
+function scrollable(el:HTMLElement|null,root:HTMLElement){
+    for(let n=el;n&&n!==root;n=n.parentElement){
+        const overflow=getComputedStyle(n).overflowY;
+        if(n.hasAttribute("data-dock-scroll")||(/auto|scroll/.test(overflow)&&n.scrollHeight>n.clientHeight+1))return n;
     }
-
-    function finish(id: number, y?: number) {
-        const start = drag.current;
-        if (!start || start.id !== id) return;
-        drag.current = null;
-        cancelAnimationFrame(start.raf);
-        const workspace = preview.current?.parentElement;
-        if (!workspace) return;
-        const moved = y !== undefined && Math.abs(y - start.y) > 3;
-        const collapse = onCollapse && moved && y! - start.y > 8 && y! >= start.footer - 36;
-        if (moved && !collapse) resize(start.height + y! - start.y, start.available);
-        else {
-            if (start.previous) workspace.style.setProperty(property, start.previous);
-            else workspace.style.removeProperty(property);
-            if (!start.priorSized) delete workspace.dataset.dividerSized;
-        }
-        delete workspace.dataset.dividerDragging;
-        if (collapse) onCollapse();
-        // Keep both canvas buffers stable during the gesture; refresh once after layout settles.
-        requestAnimationFrame(() => {
-            workspace.dispatchEvent(new Event("k52-dock-settled"));
-            if (preview.current && workspace.clientHeight) setValue(Math.round(preview.current.clientHeight / workspace.clientHeight * 100));
-        });
+    for(const n of Array.from(root.children)){
+        if(n instanceof HTMLElement&&!n.hidden&&n.clientHeight>0&&(n.hasAttribute("data-dock-scroll")||(/auto|scroll/.test(getComputedStyle(n).overflowY)&&n.scrollHeight>n.clientHeight+1)))return n;
     }
+    return null;
+}
 
+export default function PatternDivider({preview,sheet,onCollapse}:{preview:RefObject<HTMLElement|null>;sheet?:string;onCollapse?:()=>void}){
+    const property=sheet?"--pattern-preview-dock":"--pattern-preview";
+    const handle=useRef<HTMLDivElement>(null),collapseRef=useRef(onCollapse);
+    collapseRef.current=onCollapse;
+    const legacy=useRef<{id:number;y:number;height:number;previous:string}|null>(null);
+    const [value,setValue]=useState(44);
+    const isDock=Boolean(sheet);
+    useEffect(()=>{
+        const node=preview.current,workspace=node?.parentElement;
+        if(!node||!workspace)return;
+        const update=()=>{if(!workspace.dataset.dividerDragging&&!workspace.dataset.dockAnimating&&workspace.clientHeight)setValue(Math.round(node.clientHeight/workspace.clientHeight*100));};
+        const observer=new ResizeObserver(update);observer.observe(node);
+        workspace.addEventListener("k52-dock-settled",update);
+        return()=>{observer.disconnect();workspace.removeEventListener("k52-dock-settled",update);};
+    },[preview]);
+
+    useEffect(()=>{
+        if(!isDock)return;
+        const node=preview.current,workspace=node?.parentElement,root=handle.current?.closest<HTMLElement>("#k52-bottom-sheet");
+        if(!node||!workspace||!root)return;
+        let g:DockGesture|null=null,suppressClick=false;
+        const setHeight=(height:number,available:number)=>{
+            if(available<=0)return;
+            workspace.dataset.dividerSized="true";
+            workspace.style.setProperty("--pattern-preview-dock",`${clamp(height/available*100,0,100)}%`);
+        };
+        const down=(event:PointerEvent)=>{
+            suppressClick=false;
+            if(g||event.button!==0||!event.isPrimary||!phoneLayout()||workspace.dataset.inlinePrint||workspace.dataset.dockCollapsed)return;
+            const target=event.target instanceof Element?event.target:null;
+            if(!target||target.closest(noDockDrag))return;
+            const scroller=scrollable(target instanceof HTMLElement?target:target.parentElement,root);
+            const d=dimensions(workspace,node);
+            g={id:event.pointerId,x:event.clientX,y:event.clientY,lastY:event.clientY,latestY:event.clientY,moved:false,...d,
+                previous:workspace.style.getPropertyValue("--pattern-preview-dock"),priorSized:Boolean(workspace.dataset.dividerSized),
+                scroller,startScroll:scroller?.scrollTop??0,excess:0,resizing:false,raf:0};
+        };
+        const apply=()=>{
+            const s=g;if(!s||!s.moved)return;
+            s.raf=0;let dy=s.latestY-s.lastY;s.lastY=s.latestY;
+            if(!dy)return;
+            if(dy>0){
+                // Finger down: consume existing content scroll first.
+                if(s.scroller&&s.scroller.scrollTop>0){
+                    const consume=Math.min(dy,s.scroller.scrollTop);
+                    s.scroller.scrollTop-=consume;dy-=consume;
+                }
+                if(dy>0){
+                    const next=clamp(s.height+dy,s.min,s.max),used=next-s.height;
+                    s.excess=Math.max(0,s.excess+dy-used);
+                    if(Math.abs(used)>.01){
+                        s.resizing=true;workspace.dataset.dividerDragging="true";s.height=next;setHeight(next,s.available);
+                    }
+                }
+            }else{
+                // Finger up: undo the below-minimum overpull, then expand panel.
+                let amount=-dy;
+                const undo=Math.min(amount,s.excess);s.excess-=undo;amount-=undo;
+                const next=clamp(s.height-amount,s.min,s.max),used=s.height-next;
+                if(used>.01){
+                    s.resizing=true;workspace.dataset.dividerDragging="true";s.height=next;setHeight(next,s.available);
+                }
+                const remain=amount-used;
+                if(remain>0&&s.scroller)s.scroller.scrollTop+=remain;
+            }
+        };
+        const move=(event:PointerEvent)=>{
+            const s=g;if(!s||s.id!==event.pointerId)return;
+            if(!s.moved){
+                const dx=event.clientX-s.x,dy=event.clientY-s.y;
+                if(Math.max(Math.abs(dx),Math.abs(dy))<6)return;
+                if(Math.abs(dx)>Math.abs(dy)){g=null;return;}
+                s.moved=true;suppressClick=true;
+                // Interrupt any in-progress tab animation at its displayed height.
+                if(workspace.dataset.dockAnimating){
+                    const d=dimensions(workspace,node);Object.assign(s,d);
+                    workspace.dataset.dividerDragging="true";s.resizing=true;
+                    setHeight(s.height,s.available);
+                    for(const animation of workspace.getAnimations())if((animation.effect as KeyframeEffect|null)?.target===workspace)animation.cancel();
+                }
+                try{root.setPointerCapture(event.pointerId);}catch{}
+            }
+            event.preventDefault();s.latestY=event.clientY;
+            if(!s.raf)s.raf=requestAnimationFrame(apply);
+        };
+        const finish=(event:PointerEvent,cancel=false)=>{
+            const s=g;if(!s||s.id!==event.pointerId)return;
+            cancelAnimationFrame(s.raf);
+            if(s.moved&&!cancel){s.latestY=event.clientY;apply();}
+            g=null;
+            if(cancel&&s.resizing){
+                if(s.previous)workspace.style.setProperty("--pattern-preview-dock",s.previous);else workspace.style.removeProperty("--pattern-preview-dock");
+                if(!s.priorSized)delete workspace.dataset.dividerSized;
+            }
+            if(cancel&&s.scroller)s.scroller.scrollTop=s.startScroll;
+            const hide=!cancel&&s.moved&&s.excess>=24&&s.height>=s.max-1&&event.clientY>=s.footer-36;
+            delete workspace.dataset.dividerDragging;
+            if(hide)collapseRef.current?.();
+            if(s.resizing||hide||cancel)requestAnimationFrame(()=>workspace.dispatchEvent(new Event("k52-dock-settled")));
+        };
+        const up=(e:PointerEvent)=>finish(e);
+        const cancel=(e:PointerEvent)=>finish(e,true);
+        const lost=(e:PointerEvent)=>{if(e.target===root)finish(e,true);};
+        const click=(e:MouseEvent)=>{if(suppressClick){suppressClick=false;e.preventDefault();e.stopImmediatePropagation();}};
+        root.addEventListener("pointerdown",down);
+        root.addEventListener("pointermove",move,{passive:false});
+        root.addEventListener("pointerup",up);
+        root.addEventListener("pointercancel",cancel);
+        root.addEventListener("lostpointercapture",lost);
+        root.addEventListener("click",click,true);
+        return()=>{
+            if(g){cancelAnimationFrame(g.raf);delete workspace.dataset.dividerDragging;workspace.dispatchEvent(new Event("k52-dock-settled"));}
+            root.removeEventListener("pointerdown",down);root.removeEventListener("pointermove",move);
+            root.removeEventListener("pointerup",up);root.removeEventListener("pointercancel",cancel);
+            root.removeEventListener("lostpointercapture",lost);root.removeEventListener("click",click,true);
+        };
+    },[isDock,preview]);
+    function resize(height:number){
+        const node=preview.current,workspace=node?.parentElement;if(!node||!workspace)return;
+        const css=getComputedStyle(workspace),available=workspace.clientHeight-parseFloat(css.paddingTop)-parseFloat(css.paddingBottom);
+        if(available<=0)return;
+        if(isDock){const d=dimensions(workspace,node);height=clamp(height,d.min,d.max);workspace.dataset.dividerSized="true";}
+        workspace.style.setProperty(property,`${clamp(height/available*100,0,100)}%`);
+    }
     return <div ref={handle} className={styles.divider} role="separator" aria-orientation="horizontal"
-        aria-label="Высота 3D и лекал" aria-controls={sheet ? "k52-model-preview k52-bottom-sheet" : "k52-model-preview k52-pattern-editor"}
-        aria-valuemin={0} aria-valuemax={100} aria-valuenow={value} aria-valuetext={`3D занимает ${value}% рабочей области`}
-        tabIndex={0}
-        onPointerDown={(event) => {
-            if (event.button !== 0 || drag.current || !preview.current) return;
-            event.currentTarget.focus({ preventScroll: true });
-            event.currentTarget.setPointerCapture(event.pointerId);
-            const workspace = preview.current.parentElement;
-            if (!workspace) return;
-            const css = getComputedStyle(workspace);
-            const available = workspace.clientHeight - parseFloat(css.paddingTop) - parseFloat(css.paddingBottom);
-            const footer = workspace.querySelector("nav")?.getBoundingClientRect().top ?? workspace.getBoundingClientRect().bottom;
-            drag.current = {
-                id: event.pointerId, y: event.clientY, height: preview.current.clientHeight,
-                previous: workspace.style.getPropertyValue(property), priorSized: Boolean(workspace.dataset.dividerSized),
-                available, footer, next: preview.current.clientHeight, raf: 0,
-            };
-            if (sheet) workspace.dataset.dividerDragging = "true";
+        aria-label="Высота 3D и лекал" aria-controls={sheet?"k52-model-preview k52-bottom-sheet":"k52-model-preview k52-pattern-editor"}
+        aria-valuemin={0} aria-valuemax={100} aria-valuenow={value} aria-valuetext={`3D занимает ${value}% рабочей области`} tabIndex={0}
+        onPointerDown={event=>{
+            if(isDock||event.button!==0||!preview.current)return;
+            event.currentTarget.focus({preventScroll:true});event.currentTarget.setPointerCapture(event.pointerId);
+            legacy.current={id:event.pointerId,y:event.clientY,height:preview.current.clientHeight,previous:preview.current.parentElement?.style.getPropertyValue(property)??""};
         }}
-        onPointerMove={(event) => {
-            const start = drag.current;
-            if (start?.id !== event.pointerId) return;
-            const delta = event.clientY - start.y;
-            if (Math.abs(delta) <= 3 && !start.raf && start.next === start.height) return;
-            start.next = start.height + delta;
-            if (!start.raf) start.raf = requestAnimationFrame(() => {
-                start.raf = 0;
-                if (drag.current === start) resize(start.next, start.available);
-            });
-        }}
-        onPointerUp={event => finish(event.pointerId, event.clientY)}
-        onPointerCancel={event => finish(event.pointerId)}
-        onLostPointerCapture={event => finish(event.pointerId)}
-        onDoubleClick={() => { const workspace = preview.current?.parentElement; workspace?.style.removeProperty(property); if(workspace) delete workspace.dataset.dividerSized; }}
-        onKeyDown={(event) => {
-            if (onCollapse && event.key === "Enter") { onCollapse(); return; }
-            const height = preview.current?.clientHeight ?? 0;
-            const step = event.shiftKey ? 60 : 20;
-            const targets: Partial<Record<string, number>> = {
-                ArrowUp: height - step, ArrowDown: height + step, Home: 0, End: Infinity,
-            };
-            const target = targets[event.key];
-            if (target === undefined) return;
-            event.preventDefault();
-            resize(target);
+        onPointerMove={event=>{const s=legacy.current;if(s?.id===event.pointerId)resize(s.height+event.clientY-s.y);}}
+        onPointerUp={()=>legacy.current=null}
+        onPointerCancel={()=>{const s=legacy.current;legacy.current=null;if(s)preview.current?.parentElement?.style.setProperty(property,s.previous);}}
+        onDoubleClick={()=>{const workspace=preview.current?.parentElement;workspace?.style.removeProperty(property);if(workspace)delete workspace.dataset.dividerSized;}}
+        onKeyDown={event=>{
+            if(onCollapse&&event.key==="Enter"){event.preventDefault();onCollapse();return;}
+            const height=preview.current?.clientHeight??0,step=event.shiftKey?60:20;
+            const targets:Partial<Record<string,number>>={ArrowUp:height-step,ArrowDown:height+step,Home:0,End:Infinity};
+            const target=targets[event.key];if(target===undefined)return;event.preventDefault();resize(target);
         }}>
-        {onCollapse ? <span aria-hidden="true" /> : <GripHorizontal size={23} aria-hidden="true" />}
+        {onCollapse?<span aria-hidden="true"/>:<GripHorizontal size={23} aria-hidden="true"/>}
     </div>;
 }

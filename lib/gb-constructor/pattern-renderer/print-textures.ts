@@ -26,12 +26,11 @@ function crack(x:number,y:number){
         const d=dx*dx+dy*dy;
         if(d<a){b=a;a=d;}else if(d<b)b=d;
     }
-    return Math.sqrt(b)-Math.sqrt(a)<.022;
+    return Math.sqrt(b)-Math.sqrt(a)<.045;
 }
-export function textureMask(width:number,height:number,preset:PrintTexture){
-    const canvas=document.createElement("canvas");canvas.width=width;canvas.height=height;
-    const ctx=canvas.getContext("2d")!,image=ctx.createImageData(width,height),d=image.data;
-    const scale=960/Math.max(width,height);
+export function texturePixels(width:number,height:number,preset:PrintTexture,amount=100){
+    const d=new Uint8ClampedArray(width*height*4);
+    const scale=960/Math.max(width,height)/(Math.max(50,Math.min(200,amount))/100);
     for(let y=0;y<height;y++)for(let x=0;x<width;x++){
         const px=x*scale,py=y*scale,i=(y*width+x)*4;
         const grain=hash(Math.floor(px/1.6),Math.floor(py/1.6),17);
@@ -43,10 +42,18 @@ export function textureMask(width:number,height:number,preset:PrintTexture){
             const coarse=noise(px/21,py/8,9),fine=noise(px/5,py/2.5,13);
             cut=coarse*.7+fine*.3>.73 || (coarse>.52&&grain<.08);
         }else if(preset==="cracked"){
-            const xx=px/32+noise(px/70,py/70,4)*.5,yy=py/32+noise(px/70,py/70,6)*.5;
-            cut=crack(xx,yy)||grain<.02;
+            const xx=px/45+noise(px/70,py/70,4)*.5,yy=py/45+noise(px/70,py/70,6)*.5;
+            cut=crack(xx,yy)||grain<.004;
         }else if(preset==="grain")cut=grain<.12;
         d[i]=d[i+1]=d[i+2]=255;d[i+3]=cut?0:255;
     }
-    ctx.putImageData(image,0,0);return canvas;
+    return d;
+}
+export function textureCanvas(width:number,height:number,pixels:Uint8ClampedArray){
+    const canvas=document.createElement("canvas");canvas.width=width;canvas.height=height;
+    const ctx=canvas.getContext("2d")!,image=ctx.createImageData(width,height);
+    image.data.set(pixels);ctx.putImageData(image,0,0);return canvas;
+}
+export function textureMask(width:number,height:number,preset:PrintTexture,amount=100){
+    return textureCanvas(width,height,texturePixels(width,height,preset,amount));
 }

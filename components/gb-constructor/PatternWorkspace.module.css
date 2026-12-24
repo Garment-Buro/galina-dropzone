@@ -363,7 +363,7 @@
     --rule: #3a3f44;
     --nav: calc(74px + env(safe-area-inset-bottom));
     --target: 217px;
-    --minimum: 163px;
+    --minimum: var(--target);
     --model: var(--panel-height, calc(100% - var(--nav) - var(--target)));
     grid-template-areas: "preview" "sheet" "navigation";
     grid-template-columns: minmax(0, 1fr);
@@ -775,7 +775,7 @@
 
 /* Shared dock position across catalog, placement, fit and fabric. */
 .workspace[data-main-dock]{--panel-height:var(--pattern-preview-dock)}
-.workspace[data-main-dock][data-divider-dragging],.workspace[data-main-dock][data-divider-sized]{--minimum:56px}
+/* Minimum is the compact usable panel, not a sliver of hidden controls. */
 .workspace[data-divider-dragging] .sheet{overflow:hidden}
 .sheetTop[hidden]{display:none}
 .sheet .editArea{position:relative}
@@ -798,8 +798,7 @@
 }
 
 /* During a drag, only CSS geometry changes. Canvas buffers refresh at release. */
-.workspace[data-divider-dragging] :is(.model,.board),
-.workspace[data-dock-animating] :is(.model,.board){object-fit:contain}
+.workspace[data-divider-dragging] .board,.workspace[data-dock-animating] .board{object-fit:contain}
 .workspace[data-divider-dragging] .boardRegion,.workspace[data-dock-animating] .boardRegion{overflow:hidden}
 .workspace[data-divider-dragging] .deletePrintCorner,.workspace[data-dock-animating] .deletePrintCorner{visibility:hidden}
 .sheetTabs[data-design-view]{position:relative;isolation:isolate}
@@ -878,4 +877,45 @@
     .costTotal{border-top:1px solid var(--rule);padding-top:12px;font-size:16px;font-weight:740}
     .composition p{margin:0;color:var(--sub);font-size:10px}
     .catalogGrid[data-uploaded-prints] button[aria-label]>span:first-child{display:grid;place-items:center;border:1px dashed #7e8489;background:transparent;color:var(--yellow)}
+}
+
+/* The sheet owns vertical gestures; horizontal rails retain native pan-x.
+   Raster tools and range controls handle their own pointers. */
+@media(max-width:849px) and (orientation:portrait), (max-width:599px){
+    .workspace[data-main-dock]:not([data-inline-print]) .sheet{touch-action:pan-x;overscroll-behavior:contain}
+    /* Browsers stop touch-action inheritance at the closest scroll container. */
+    .workspace[data-main-dock]:not([data-inline-print]) .sheet :is([data-dock-scroll],.catalogRail,.catalogCategories,.printFilters){touch-action:pan-x}
+
+    .workspace[data-main-dock]:not([data-inline-print]) .sheet .divider{touch-action:none}
+    .workspace[data-main-dock]:not([data-inline-print]) .sheet textarea{touch-action:auto}
+}
+.workspace[data-divider-dragging] .preview,.workspace[data-dock-animating] .preview{overflow:hidden}
+.workspace[data-dock-animating] .sheet{overflow:hidden}
+.workspace[data-main-dock] .model[data-frozen-frame]{
+    inset:auto;left:50%;top:50%;width:var(--k52-frame-width);height:var(--k52-frame-height);
+    transform:translate(-50%,-50%) scale(var(--k52-frame-scale,1));transform-origin:center;
+    object-fit:fill;will-change:transform;pointer-events:none
+}
+
+.uploadedCard{position:relative;min-width:0}
+.catalogRail .uploadedCard{flex:0 0 min(94px,calc((100% - 24px)/4));scroll-snap-align:start}
+.workspace .uploadedCard>button:first-child{width:100%;min-width:0}
+.workspace .uploadedCard>button:first-child[aria-pressed=true]>span:first-child>span{left:5px;right:auto}
+.workspace .uploadedCard button.removeUploaded{
+    position:absolute;right:2px;top:2px;z-index:3;display:grid;place-items:center;
+    width:30px;height:30px;min-height:30px;padding:0;gap:0;aspect-ratio:1;border:0;
+    border-radius:50%;background:#16191dee;color:#fff;box-shadow:none;
+    touch-action:manipulation;cursor:pointer
+}
+.workspace .uploadedCard button.removeUploaded:active{color:var(--yellow)}
+/* Two progressive sticky category rows share the exact same height.
+   The lower one naturally covers the upper as it reaches the top. */
+@container k52sheet (min-height:315px){
+    .catalogCategories{position:sticky;top:0;z-index:4;background:var(--paper);mask-image:none}
+    .printFilters{position:sticky;top:0;z-index:5;height:49px;min-height:49px;align-items:center;background:var(--paper)}
+    /* No transparent gaps under the higher sticky row. */
+    .expandedPrintCatalog{overflow:visible}
+}
+@media(max-height:745px){
+    @container k52sheet (min-height:315px){.printFilters{height:44px;min-height:44px}}
 }

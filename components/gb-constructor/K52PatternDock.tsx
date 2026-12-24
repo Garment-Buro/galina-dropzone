@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { Check, ChevronDown, Image as ImageIcon, Shirt, SwatchBook } from "lucide-react";
+import { Check, ChevronDown, X, Image as ImageIcon, Shirt, SwatchBook } from "lucide-react";
 import { CONSTRUCTOR_CATEGORIES } from "@/lib/gb-constructor/config/categories";
 import type { K52FabricPreview } from "@/lib/gb-constructor/pattern-renderer/layout";
 import type { GarmentFit, HardwareCategory, HardwareVariant, TextDecoration } from "@/lib/gb-constructor/types";
@@ -71,7 +71,7 @@ function printGroup(variant:HardwareVariant):PrintGroup{
     if(/природ|mountain|nature|горы|ландшафт/.test(name)||/^\/gb-constructor\/decorations\/prints\/[1-7]\.webp$/.test(variant.src))return "nature";
     return "all";
 }
-export function K52DesignCatalog({ catalog, finish, isText, onTextCategory, onText, fileTiles, selected, canAdd, onAdd, onUpload, printPrice }: {
+export function K52DesignCatalog({ catalog, finish, isText, onTextCategory, onText, fileTiles, selected, canAdd, onAdd, onUpload, printPrice, onRemoveUpload }: {
     catalog: K52Catalog;
     finish?: ReactNode;
     isText: boolean;
@@ -83,12 +83,19 @@ export function K52DesignCatalog({ catalog, finish, isText, onTextCategory, onTe
     onAdd: (id: string) => void;
     onUpload: () => void;
     printPrice: (id:string)=>string;
+    onRemoveUpload: (id:string)=>void;
 }) {
     const [printFilter,setPrintFilter]=useState<PrintGroup>("all");
     const isPrints=!isText&&catalog.category==="prints";
     const ready=catalog.variants.filter(v=>printFilter==="all"||printGroup(v)===printFilter);
     const card=(variant:HardwareVariant,variantMode:"rail"|"grid")=><DecorationOptionCard key={variant.id} variant={variantMode} decoration={variant}
         priceLabel={variant.categoryId==="prints"?printPrice(variant.id):catalog.price(variant)} selected={selected.has(variant.id)} disabled={!canAdd&&!selected.has(variant.id)} onSelect={onAdd}/>;
+    const uploadCard=({id,name,image}:{id:string;name:string;image:string},mode:"grid"|"rail")=><div key={id} className={styles.uploadedCard} data-upload-card>
+        <DecorationOptionCard variant={mode} priceLabel={printPrice(id)} selected={selected.has(id)} disabled={!canAdd&&!selected.has(id)} onSelect={onAdd}
+            decoration={{id,name,src:image,categoryId:"prints",price:0,defaultWidth:92}}/>
+        <button type="button" className={styles.removeUploaded} data-delete-uploaded aria-label={"Удалить фото "+name}
+            onClick={()=>onRemoveUpload(id)}><X size={15} strokeWidth={2.2} aria-hidden="true"/></button>
+    </div>;
     return <>
         <div className={styles.catalogCategories} role="group" aria-label="Категории дизайна">
             <button type="button" aria-pressed={isText} onClick={onTextCategory}>Текст</button>
@@ -103,8 +110,7 @@ export function K52DesignCatalog({ catalog, finish, isText, onTextCategory, onTe
                 <h3>Мои принты</h3>
                 <div className={fileTiles.length ? styles.catalogGrid : styles.catalogRail} data-uploaded-prints>
                     {catalog.canUpload&&<UploadDecorationCard variant={fileTiles.length?"grid":"rail"} onUpload={onUpload}/>}
-                    {fileTiles.map(({id,name,image})=><DecorationOptionCard key={id} variant="grid" priceLabel={printPrice(id)} selected={selected.has(id)} disabled={!canAdd&&!selected.has(id)} onSelect={onAdd}
-                        decoration={{id,name,src:image,categoryId:"prints",price:0,defaultWidth:92}}/>)}
+                    {fileTiles.map(file=>uploadCard(file,"grid"))}
                 </div>
             </div>}
             <h3>Готовые принты</h3>
@@ -116,10 +122,7 @@ export function K52DesignCatalog({ catalog, finish, isText, onTextCategory, onTe
         {(!isText && finish) || <div key={isText ? "text" : catalog.category} className={styles.catalogRail} data-compact-prints={isPrints||undefined} data-text={isText || undefined} role="group" aria-label={isText ? "Шрифты" : "Элементы каталога"}>
             {isText ? <TextOptionCards onAdd={onText} /> : <>
                 {catalog.canUpload && <UploadDecorationCard variant="rail" onUpload={onUpload} />}
-                {catalog.category === "prints" && fileTiles.map(({ id, name, image }) =>
-                    <DecorationOptionCard key={id} variant="rail" priceLabel={printPrice(id)} selected={selected.has(id)}
-                        disabled={!canAdd && !selected.has(id)} onSelect={onAdd}
-                        decoration={{ id, name, src: image, categoryId: "prints", price: 0, defaultWidth: 92 }} />)}
+                {catalog.category === "prints" && fileTiles.map(file=>uploadCard(file,"rail"))}
                 {catalog.variants.map((variant) => <DecorationOptionCard key={variant.id} variant="rail" decoration={variant}
                     priceLabel={variant.categoryId==="prints"?printPrice(variant.id):catalog.price(variant)} selected={selected.has(variant.id)}
                     disabled={!canAdd && !selected.has(variant.id)} onSelect={onAdd} />)}
@@ -164,7 +167,7 @@ const finishes = [
 ] as const;
 
 export function K52FabricPanel({ fabric, onChange }: { fabric: K52FabricPreview; onChange: (fabric: K52FabricPreview) => void }) {
-    return <section className={styles.fabricPanel} aria-label="Ткань">
+    return <section className={styles.fabricPanel} data-dock-scroll aria-label="Ткань">
         <div className={styles.fabricHeading}><h2>Обработка ткани</h2><span>Демообразцы</span></div>
         <div className={styles.fabricCards} role="group" aria-label="Обработка ткани">
             {finishes.map(([finish, name]) => <button key={finish} type="button" aria-pressed={fabric.finish === finish}

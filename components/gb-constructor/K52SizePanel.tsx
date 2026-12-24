@@ -510,7 +510,7 @@ export default function K52SizePanel({ catalog, visible, printMode, active, onDi
                 }} />;
         };
         return <section id={visible ? "k52-pattern-editor" : undefined} aria-label="Посадка К52" hidden={!visible}
-            data-pattern-pane data-expanded={expanded || undefined} className={styles.mobileFit}>
+            data-pattern-pane data-dock-scroll data-expanded={expanded || undefined} className={styles.mobileFit}>
             <div className={styles.sizes} role="group" aria-label="Готовые размеры">
                 {catalog.sizes.map(({ size, stock }) => <button key={size} type="button" disabled={disabled || stock < 1}
                     aria-pressed={fit.selectedSize === size} onClick={() => catalog.pickSize(size)}>{size}</button>)}
@@ -553,7 +553,7 @@ export default function K52SizePanel({ catalog, visible, printMode, active, onDi
     </button>;
 
     if (allowQaPng && onSaveSample && printMode) return <section id={visible ? "k52-pattern-editor" : undefined}
-        aria-label="Печать по лекалу К52" hidden={!visible} className={`${styles.panel} ${styles.printPanel}`} data-pattern-pane>
+        aria-label="Печать по лекалу К52" hidden={!visible} className={`${styles.panel} ${styles.printPanel}`} data-pattern-pane data-dock-scroll>
         <div className={styles.printBar}>
             <select aria-label="Деталь для печати" value={printPanel} disabled={lockDimensions||pngBusy||hasPreviewPrint}
                 onChange={(event)=>void selectPrintPanel(event.currentTarget.value as K52QaPrintPanel)}>
@@ -620,7 +620,7 @@ export default function K52SizePanel({ catalog, visible, printMode, active, onDi
     </section>;
 
     return <section id={visible ? "k52-pattern-editor" : undefined} aria-label="Размеры К52" hidden={!visible}
-        className={styles.panel} data-pattern-pane data-grouped={grouped || undefined}>
+        className={styles.panel} data-pattern-pane data-dock-scroll data-grouped={grouped || undefined}>
         <div className={styles.control}>
             {catalog && <button type="button" className={styles.returnFit} onClick={() => setTechnical(false)}>
                 <ChevronLeft size={17} /> К посадке

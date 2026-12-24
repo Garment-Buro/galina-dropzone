@@ -3,13 +3,13 @@ import {useEffect,useLayoutEffect,useRef,useState,type PointerEvent} from "react
 import {ArrowLeft,ChevronDown,Crop,Eraser,Redo2,Undo2,WandSparkles,Brush,Scan} from "lucide-react";
 import {applyMask,blankMask,connectedColorCut,copyCanvas,hasUniformPrintBorder,printQuality,segmentPrintMask,type PrintSource,type PrintQuality} from "@/lib/gb-constructor/pattern-renderer/print-preflight";
 import {colorRangeMap} from "@/lib/gb-constructor/pattern-renderer/color-range";
-import {printTextures,textureMask,type PrintTexture} from "@/lib/gb-constructor/pattern-renderer/print-textures";
+import {printTextures,textureCanvas,texturePixels,textureMask,type PrintTexture} from "@/lib/gb-constructor/pattern-renderer/print-textures";
 import styles from "./K52PrintEditor.module.css";
 
 type Tool="erase"|"restore"|"crop"|"background"|"texture";
 type Point={x:number;y:number};
 type View={scale:number;x:number;y:number};
-type Action={before:HTMLCanvasElement;after:HTMLCanvasElement;kind:Tool;beforeTexture:PrintTexture;afterTexture:PrintTexture};
+type Action={before:HTMLCanvasElement;after:HTMLCanvasElement;kind:Tool;beforeTexture:PrintTexture;afterTexture:PrintTexture;beforeScale:number;afterScale:number};
 const startView:View={scale:1,x:0,y:0};
 const defaultRange=16;
 const clamp=(v:number,min:number,max:number)=>Math.max(min,Math.min(max,v));
@@ -28,7 +28,10 @@ export function K52PrintEditor({source,name,widthMm,heightMm,onClose,onApply,onS
     const color=useRef<{action:Action;map:Uint8Array;base:ImageData;dirty:boolean}|null>(null);
     const colorRaf=useRef(0),rangeRef=useRef(defaultRange),worker=useRef<Worker|null>(null),requestId=useRef(0),colorTimer=useRef(0),rangeDragging=useRef(false);
     const texture=useRef<PrintTexture>(source.texture??"none");
-    const textureCache=useRef(new Map<PrintTexture,HTMLCanvasElement>());
+    const textureAmount=useRef(source.textureScale??100);
+    const textureCache=useRef(new Map<string,HTMLCanvasElement>(source.texturePreviewMask&&source.texture?[[(source.texture+":"+textureAmount.current),source.texturePreviewMask]]:[]));
+    const textureWorker=useRef<Worker|null>(null),textureJob=useRef(0),textureTimer=useRef(0);
+    const textureRequest=useRef({id:texture.current,amount:textureAmount.current});
     const textureAction=useRef<Action|null>(null);
     const pending=useRef<AbortController|null>(null);
     const alive=useRef(true);
@@ -46,6 +49,8 @@ export function K52PrintEditor({source,name,widthMm,heightMm,onClose,onApply,onS
     const [sampleColor,setSampleColor]=useState<string|null>(null);
     const [colorComputing,setColorComputing]=useState(false);
     const [preset,setPreset]=useState<PrintTexture>(texture.current);
+    const [textureSize,setTextureSize]=useState(textureAmount.current);
+    const [textureBusy,setTextureBusy]=useState(false);
     const [textureTiles]=useState(()=>printTextures.map(t=>({...t,image:textureMask(120,80,t.id).toDataURL()})));
     const [qualityDetails,setQualityDetails]=useState(false);
     const [radius,setRadius]=useState(24);
@@ -58,8 +63,10 @@ export function K52PrintEditor({source,name,widthMm,heightMm,onClose,onApply,onS
     function composite(base:HTMLCanvasElement){
         const print=applyMask(source.original,base),id=texture.current;
         if(id==="none")return print;
-        let overlay=textureCache.current.get(id);
-        if(!overlay){overlay=textureMask(print.width,print.height,id);textureCache.current.set(id,overlay);}
+        const key=id+":"+textureAmount.current;
+        let overlay=textureCache.current.get(key);
+        if(!overlay){overlay=textureMask(print.width,print.height,id,textureAmount.current);cacheTexture(key,overlay);}
+
         const ctx=print.getContext("2d")!;ctx.globalCompositeOperation="destination-in";ctx.drawImage(overlay,0,0);
         return print;
     }
@@ -83,7 +90,7 @@ export function K52PrintEditor({source,name,widthMm,heightMm,onClose,onApply,onS
     useEffect(()=>{
         alive.current=true;
         const timer=window.setTimeout(()=>backButton.current?.focus({preventScroll:true}),230);
-        return()=>{alive.current=false;window.clearTimeout(timer);pending.current?.abort();worker.current?.terminate();window.clearTimeout(colorTimer.current);cancelAnimationFrame(colorRaf.current);};
+        return()=>{alive.current=false;window.clearTimeout(timer);pending.current?.abort();worker.current?.terminate();textureWorker.current?.terminate();window.clearTimeout(textureTimer.current);window.clearTimeout(colorTimer.current);cancelAnimationFrame(colorRaf.current);};
     },[]);
     useEffect(()=>{const handler=(ev:KeyboardEvent)=>{if(ev.key==="Escape"){ev.stopPropagation();close();}};document.addEventListener("keydown",handler);return()=>document.removeEventListener("keydown",handler);},[onClose]);
     useLayoutEffect(()=>{
@@ -93,7 +100,9 @@ export function K52PrintEditor({source,name,widthMm,heightMm,onClose,onApply,onS
             const r=scroll.getBoundingClientRect(),end=panel.getBoundingClientRect().bottom;
             // Before selecting a color, leave the image visible and let the user
             // scroll to the settings; after a selection bring the controls into view.
-            if(mode==="background"&&backgroundMode==="color"&&!sample)return;
+            if(mode==="background"&&backgroundMode==="color"&&!sample){
+                scroll.scrollTo({top:0,behavior:window.matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"});return;
+            }
             if(end>r.bottom-4)scroll.scrollTo({top:Math.max(0,scroll.scrollTop+bar.getBoundingClientRect().top-r.top-6),behavior:window.matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"});
         });
         return()=>cancelAnimationFrame(frame);
@@ -111,8 +120,8 @@ export function K52PrintEditor({source,name,widthMm,heightMm,onClose,onApply,onS
             updateView({scale,x:x-(x-v.x)*ratio,y:y-(y-v.y)*ratio});};
         el.addEventListener("wheel",wheel,{passive:false});return()=>el.removeEventListener("wheel",wheel);
     },[]);
-    function record(before:HTMLCanvasElement,after:HTMLCanvasElement,kind:Action["kind"],beforeTexture=texture.current,afterTexture=texture.current){
-        const action={before,after,kind,beforeTexture,afterTexture};edited.current=true;history.current.past=[...history.current.past.slice(-14),action];history.current.future=[];
+    function record(before:HTMLCanvasElement,after:HTMLCanvasElement,kind:Action["kind"],beforeTexture=texture.current,afterTexture=texture.current,beforeScale=textureAmount.current,afterScale=textureAmount.current){
+        const action={before,after,kind,beforeTexture,afterTexture,beforeScale,afterScale};edited.current=true;history.current.past=[...history.current.past.slice(-14),action];history.current.future=[];
         setVersion(v=>v+1);return action;
     }
     function flushColor(){
@@ -166,33 +175,80 @@ export function K52PrintEditor({source,name,widthMm,heightMm,onClose,onApply,onS
             job.postMessage({pixels:data,width:w,height:h,seed:index},[data]);
         }catch{window.setTimeout(()=>{if(id===requestId.current&&alive.current)ready(colorRangeMap(pixels,w,h,index));},0);}
     }
-    function chooseTexture(next:PrintTexture){
-        endColor();const previous=texture.current;
-        if(previous===next)return;
-        texture.current=next;setPreset(next);
+    function cacheTexture(key:string,value:HTMLCanvasElement){
+        const cache=textureCache.current;
+        if(!cache.has(key)&&cache.size>=10){
+            const keep=texture.current+":"+textureAmount.current;
+            const candidate=Array.from(cache.keys()).find(k=>k!==keep);if(candidate)cache.delete(candidate);
+        }
+        cache.set(key,value);
+    }
+    function cancelTextureJob(){
+        textureJob.current++;textureWorker.current?.terminate();textureWorker.current=null;
+        window.clearTimeout(textureTimer.current);setTextureBusy(false);
+        textureRequest.current={id:texture.current,amount:textureAmount.current};
+        setPreset(texture.current);setTextureSize(textureAmount.current);
+    }
+    function applyTexture(next:PrintTexture,amount:number){
+        const previous=texture.current,previousAmount=textureAmount.current;
+        texture.current=next;textureAmount.current=amount;setPreset(next);setTextureSize(amount);
+        if(previous===next&&previousAmount===amount)return;
         if(textureAction.current){
-            textureAction.current.afterTexture=next;
+            textureAction.current.afterTexture=next;textureAction.current.afterScale=amount;
             history.current.future=[];
-        }else textureAction.current=record(mask.current!,mask.current!,"texture",previous,next);
+        }else textureAction.current=record(mask.current!,mask.current!,"texture",previous,next,previousAmount,amount);
         render();setVersion(v=>v+1);
     }
-    function restoreActionTexture(value:PrintTexture){texture.current=value;setPreset(value);textureAction.current=null;}
+    function requestTexture(next:PrintTexture,amount:number,delay=0){
+        endColor();textureJob.current++;textureWorker.current?.terminate();textureWorker.current=null;
+        window.clearTimeout(textureTimer.current);
+        textureRequest.current={id:next,amount};setPreset(next);setTextureSize(amount);
+        const key=next+":"+amount;
+        if(next==="none"||textureCache.current.has(key)){
+            setTextureBusy(false);applyTexture(next,amount);return;
+        }
+        const token=textureJob.current,w=source.original.width,h=source.original.height;
+        setTextureBusy(true);
+        const ready=(pixels:Uint8ClampedArray)=>{
+            if(token!==textureJob.current||!alive.current)return;
+            textureWorker.current?.terminate();textureWorker.current=null;
+            cacheTexture(key,textureCanvas(w,h,pixels));setTextureBusy(false);applyTexture(next,amount);
+        };
+        const fallback=()=>window.setTimeout(()=>{if(token===textureJob.current&&alive.current)ready(texturePixels(w,h,next,amount));},0);
+        const run=()=>{
+            if(token!==textureJob.current||!alive.current)return;
+            try{
+                const job=new Worker(new URL("../../lib/gb-constructor/pattern-renderer/print-texture.worker.ts",import.meta.url));
+                textureWorker.current=job;
+                job.onmessage=(event:MessageEvent<ArrayBuffer>)=>ready(new Uint8ClampedArray(event.data));
+                job.onerror=()=>{job.terminate();fallback();};
+                job.postMessage({width:w,height:h,preset:next,amount});
+            }catch{fallback();}
+        };
+        textureTimer.current=window.setTimeout(run,delay);
+    }
+    function chooseTexture(next:PrintTexture){requestTexture(next,textureRequest.current.amount);}
+    function resizeTexture(amount:number){requestTexture(textureRequest.current.id,amount,100);}
+    function restoreActionTexture(value:PrintTexture,amount:number){
+        texture.current=value;textureAmount.current=amount;textureRequest.current={id:value,amount};
+        setPreset(value);setTextureSize(amount);textureAction.current=null;
+    }
     function undo(){
-        endColor();const action=history.current.past.pop();if(!action)return;
-        history.current.future.push(action);mask.current=copyCanvas(action.before);restoreActionTexture(action.beforeTexture);render();setVersion(v=>v+1);setNotice("");
+        endColor();cancelTextureJob();const action=history.current.past.pop();if(!action)return;
+        history.current.future.push(action);mask.current=copyCanvas(action.before);restoreActionTexture(action.beforeTexture,action.beforeScale);render();setVersion(v=>v+1);setNotice("");
     }
     function redo(){
-        endColor();const action=history.current.future.pop();if(!action)return;
-        history.current.past.push(action);mask.current=copyCanvas(action.after);restoreActionTexture(action.afterTexture);render();setVersion(v=>v+1);setNotice("");
+        endColor();cancelTextureJob();const action=history.current.future.pop();if(!action)return;
+        history.current.past.push(action);mask.current=copyCanvas(action.after);restoreActionTexture(action.afterTexture,action.afterScale);render();setVersion(v=>v+1);setNotice("");
     }
     function close(){
         // Closing cancels an uncompleted stroke or in-flight automatic inference,
         // while preserving completed edits. No global apply button is needed.
-        alive.current=false;pending.current?.abort();pending.current=null;
+        alive.current=false;pending.current?.abort();pending.current=null;cancelTextureJob();
         if(single.current?.before)mask.current=single.current.before;
         single.current=null;flushColor();cancelColorJob();color.current=null;
         if(edited.current||resized.current){
-            const m=copyCanvas(mask.current!);onApply({...source,mask:m,texture:texture.current},composite(m));
+            const m=copyCanvas(mask.current!);const image=composite(m);onApply({...source,mask:m,texture:texture.current,textureScale:textureAmount.current,texturePreviewMask:textureCache.current.get(texture.current+":"+textureAmount.current)},image);
         }else onClose();
     }
     async function automatic(){
@@ -223,6 +279,7 @@ export function K52PrintEditor({source,name,widthMm,heightMm,onClose,onApply,onS
     }
     function choose(next:Tool){
         if(busy)return;
+        if(mode==="texture")cancelTextureJob();
         textureAction.current=null;
         if(next==="background"){endColor();setNotice("");if(mode==="background")setMode(null);else{setMode("background");setBackgroundMode("auto");}return;}
         endColor();setMode(prev=>prev===next?null:next);setNotice("");
@@ -327,6 +384,7 @@ export function K52PrintEditor({source,name,widthMm,heightMm,onClose,onApply,onS
                     onPointerCancel={e=>finish(e,true)} onLostPointerCapture={e=>finish(e,true)}>
                     <canvas ref={canvas} width={source.original.width} height={source.original.height} className={styles.canvas}
                       style={{aspectRatio:source.original.width+"/"+source.original.height,height:"auto",width:"auto",cursor:mode?"crosshair":"default",transform:"translate3d("+view.x+"px,"+view.y+"px,0) scale("+view.scale+")"}}/>
+                    {mode==="background"&&backgroundMode==="color"&&!sample&&<div className={styles.manualHint} data-manual-hint role="status">Коснитесь области изображения,<br/>которую нужно убрать</div>}
                     <div className={styles.canvasHistory} role="group" aria-label="История редактирования" onPointerDown={e=>e.stopPropagation()}>
                         <button type="button" aria-label="Отменить действие" disabled={!history.current.past.length||busy} onClick={undo}><Undo2 size={20}/></button>
                         <button type="button" aria-label="Повторить действие" disabled={!history.current.future.length||busy} onClick={redo}><Redo2 size={20}/></button>
@@ -350,7 +408,7 @@ export function K52PrintEditor({source,name,widthMm,heightMm,onClose,onApply,onS
                         <button className={styles.autoConfirm} type="button" disabled={busy} data-auto-confirm onClick={()=>void automatic()}>{busy?"Удаляем фон…":"Удалить фон"}</button>
                         <p className={styles.contextNote}>{busy?"Отделяем объект от фона.":"Для точной ручной правки выберите «Вручную»."}</p>
                     </>:<>
-                        <p className={styles.contextNote}>{sample?"Настройте последнее выделение. Для нового коснитесь другой области.":"Коснитесь области изображения, которую нужно убрать."}</p>
+                        {sample&&<p className={styles.contextNote}>Настройте диапазон. Для нового выделения коснитесь другой области.</p>}
                         <label className={styles.rangeControl}>
                             <span className={styles.rangeTitle}><i data-color-sample style={{background:sampleColor??"transparent"}}/><strong>Диапазон цвета</strong></span>
                             <input aria-label="Диапазон цвета" type="range" min="1" max="75" value={range} disabled={!sample||colorComputing}
@@ -365,11 +423,18 @@ export function K52PrintEditor({source,name,widthMm,heightMm,onClose,onApply,onS
                     <input aria-label="Размер кисти" type="range" min="4" max="100" value={radius} onChange={e=>{brushRef.current=+e.target.value;setRadius(+e.target.value);}}/>
                 </label>}
                 {mode==="crop"&&<p className={styles.contextNote}>Проведите рамку вокруг нужной части изображения.</p>}
-                {mode==="texture"&&<div className={styles.textureRail} role="group" aria-label="Текстуры принта">
-                    {textureTiles.map(t=><button key={t.id} type="button" aria-pressed={preset===t.id} onClick={()=>chooseTexture(t.id)}>
-                        <span className={styles.textureSample}><img src={t.image} alt="" draggable={false}/></span><span>{t.label}</span>
-                    </button>)}
-                </div>}
+                {mode==="texture"&&<>
+                    <div className={styles.textureRail} role="group" aria-label="Текстуры принта" aria-busy={textureBusy}>
+                        {textureTiles.map(t=><button key={t.id} type="button" aria-pressed={preset===t.id} onClick={()=>chooseTexture(t.id)}>
+                            <span className={styles.textureSample}><img src={t.image} alt="" draggable={false}/>{textureBusy&&preset===t.id&&<i className={styles.textureSpinner} aria-hidden="true"/>}</span><span>{t.label}</span>
+                        </button>)}
+                    </div>
+                    {preset!=="none"&&<label className={styles.contextSlider}><span><strong>Размер текстуры</strong><b>{textureSize}%</b></span>
+                        <input aria-label="Размер текстуры" type="range" min="50" max="200" step="5" value={textureSize} onChange={event=>resizeTexture(+event.target.value)}/>
+                        <span className={styles.rangeLabels}><small>Мельче</small><small>Крупнее</small></span>
+                    </label>}
+                    {textureBusy&&<p role="status" className={styles.contextNote}>Применяем текстуру…</p>}
+                </>}
                 {notice&&<p className={styles.contextNote} role="status">{notice}</p>}
             </div>
             </div>

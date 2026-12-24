@@ -18,7 +18,7 @@ const path=require("node:path"),os=require("node:os"),fs=require("node:fs");
   const svg=Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="3600" height="2400" viewBox="0 0 2400 1600"><rect width="2400" height="1600" fill="#ffffff"/><rect x="400" y="350" width="1600" height="900" rx="60" fill="#d23e35"/><rect x="1500" y="350" width="500" height="900" fill="#a13e35"/><circle cx="1200" cy="800" r="220" fill="white"/></svg>');
   const buffer=await sharp(svg).png().toBuffer();
   await input.setInputFiles({name:"sample-editor.png",mimeType:"image/png",buffer});
-  await expect(editor.getByRole("button",{name:/sample-editor/})).toBeVisible({timeout:30000});
+  await expect(editor.getByRole("button",{name:/sample-editor/}).first()).toBeVisible({timeout:30000});
   await editor.getByRole("button",{name:"Расположение",exact:true}).tap();
   const layerPicker=editor.getByRole("button",{name:/Слои и инструменты/});
   await layerPicker.tap();

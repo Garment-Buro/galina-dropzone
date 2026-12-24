@@ -35,7 +35,7 @@ import type { TextDecoration } from "@/lib/gb-constructor/types";
 import styles from "./PatternWorkspace.module.css";
 
 type Preview = Awaited<ReturnType<typeof createPreview>>;
-type Frame = { zip: Zipper; part: number; layers: Artwork[]; selected: string | null };
+type Frame = { zip: Zipper; part: number; layers: Artwork[]; selected: string | null; removedCatalogIds?: string[] };
 type Props = { active: boolean; onClose: () => void; sizePreview?: "open" | "available"; onSaveSample?: (selection: K52Selection, scratchKey?:string) => Promise<void>; savingSample?: boolean; lockDimensions?: boolean; initialK52?: K52Selection; allowQaPrint?: boolean; allowQaPng?: boolean; scratchScope?: string; catalog?: K52Catalog };
 type PanelName = "part" | "tools" | "print" | "stud";
 type CatalogFile = { id: string; name: string; image: string; canvas: HTMLCanvasElement; printSource: PrintSource };
@@ -75,6 +75,7 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
     const [sizeMode, setSizeMode] = useState(sizePreview === "open");
     const [sketchMode, setSketchMode] = useState(false);
     const [dockCollapsed, setDockCollapsed] = useState(false);
+    const [dockTransition,setDockTransition]=useState(false);
     const [section, setSection] = useState<K52Section>("design");
     const [designView, setDesignView] = useState<"catalog" | "placement">(initialK52?.qaPng ? "placement" : "catalog");
     const [cameraLocked, setCameraLocked] = useState(false);
@@ -83,6 +84,7 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
     const [technicalPlacement, setTechnicalPlacement] = useState(Boolean(initialK52?.qaPng));
     const [textCategory, setTextCategory] = useState(false);
     const [catalogFiles, setCatalogFiles] = useState<CatalogFile[]>([]);
+    const visibleCatalogFiles=catalogFiles.filter(file=>!frame.removedCatalogIds?.includes(file.id));
     const [catalogText, setCatalogText] = useState<TextDecoration>();
     const [fabric, setFabric] = useState<K52FabricPreview>({ color: null, relief: 1, finish: "base", weight: 400, cotton: 100 });
     const activeFabric = useRef(fabric);
@@ -128,33 +130,41 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
     const sheetKind = placementOpen ? "placement" : sizesOpen ? "sizes" : section;
     const dockBeforeTab = useRef<string | null>(null);
     const dockAnimation = useRef<Animation | null>(null);
-    function prepareDesignTab(next: "catalog" | "placement") {
-        if (section !== "design" || designView === next || editedPrint?.printSource) return;
-        const workspace = previewPane.current?.parentElement;
-        if (!workspace || workspace.clientWidth >= 850 || !workspace.getClientRects().length) return;
-        const from = getComputedStyle(workspace).gridTemplateRows;
-        dockAnimation.current?.cancel();
-        dockBeforeTab.current = from;
+    function prepareDockChange(){
+        if(!catalog||editedPrint?.printSource||matchMedia("(min-width:850px),(min-width:600px) and (orientation:landscape)").matches)return;
+        const workspace=previewPane.current?.parentElement;
+        if(!workspace||!workspace.getClientRects().length)return;
+        const from=getComputedStyle(workspace).gridTemplateRows;
+        const prior=dockAnimation.current;dockAnimation.current=null;prior?.cancel();
+        dockBeforeTab.current=from;
+        workspace.dataset.dockAnimating="true";
+        setDockTransition(true);
     }
-    useLayoutEffect(() => {
-        const workspace = previewPane.current?.parentElement;
-        const from = dockBeforeTab.current;
-        dockBeforeTab.current = null;
-        if (!workspace || !from) return;
-        const to = getComputedStyle(workspace).gridTemplateRows;
-        const finish = () => {
+    function prepareDesignTab(next:"catalog"|"placement"){
+        if(section!=="design"||designView!==next||dockCollapsed)prepareDockChange();
+    }
+    function collapseDock(){
+        if(dockCollapsed)return;
+        prepareDockChange();setDockCollapsed(true);
+    }
+    useLayoutEffect(()=>{
+        const workspace=previewPane.current?.parentElement,from=dockBeforeTab.current;
+        dockBeforeTab.current=null;
+        if(!workspace||!from)return;
+        const to=getComputedStyle(workspace).gridTemplateRows;
+        const finish=()=>{
             delete workspace.dataset.dockAnimating;
+            setDockTransition(false);
             workspace.dispatchEvent(new Event("k52-dock-settled"));
         };
-        if (from === to || matchMedia("(prefers-reduced-motion: reduce)").matches || !workspace.animate) { finish(); return; }
-        workspace.dataset.dockAnimating = "true";
-        const animation = workspace.animate([{gridTemplateRows: from}, {gridTemplateRows: to}], {duration: 180, easing: "cubic-bezier(.2,.7,.25,1)"});
-        dockAnimation.current = animation;
-        animation.onfinish = animation.oncancel = () => {
-            if(dockAnimation.current === animation) { dockAnimation.current = null; finish(); }
+        if(from===to||matchMedia("(prefers-reduced-motion: reduce)").matches||!workspace.animate){finish();return;}
+        const animation=workspace.animate([{gridTemplateRows:from},{gridTemplateRows:to}],{duration:200,easing:"cubic-bezier(.2,.7,.25,1)"});
+        dockAnimation.current=animation;
+        animation.onfinish=animation.oncancel=()=>{
+            if(dockAnimation.current===animation){dockAnimation.current=null;finish();}
         };
-        return () => { animation.cancel(); if(dockAnimation.current === animation) { dockAnimation.current = null; finish(); } };
-    }, [designView]);
+        return()=>{if(dockAnimation.current===animation){dockAnimation.current=null;animation.cancel();finish();}};
+    },[designView,section,dockCollapsed]);
     const hasCatalogLayers = frame.layers.length > 0 || isCustomZip(frame.zip);
 
     const changeQaArtwork = useCallback((print?: K52QaPng, image?: HTMLCanvasElement) => {
@@ -446,7 +456,7 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
 
     function chooseCatalogArtwork(id: string) {
         if (lockDimensions || !layout) return;
-        const upload = catalogFiles.find(file => file.id === id);
+        const upload = visibleCatalogFiles.find(file => file.id === id);
         const variant = catalog?.variants.find(item => item.id === id);
         if (!upload && !variant) return;
         catalogQueue.current = catalogQueue.current.then(async () => {
@@ -472,11 +482,25 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
         }).catch(() => setNotice("Не удалось загрузить элемент. Попробуйте ещё раз."));
     }
 
+    function removeCatalogPhoto(id:string){
+        catalogQueue.current=catalogQueue.current.then(()=>{
+            const now=current.current;
+            if(now.removedCatalogIds?.includes(id))return;
+            const layers=now.layers.filter(art=>art.catalogId!==id);
+            const selected=layers.some(art=>art.id===now.selected)?now.selected:null;
+            if(now.selected&&!selected){clearPrintPreview();setEditingPrint(null);}
+            // Keep the session asset in the private registry so Undo restores
+            // both its catalogue card and its previous garment placement.
+            commit({...now,layers,selected,removedCatalogIds:[...(now.removedCatalogIds??[]),id]});
+            setNotice("");
+        }).catch(()=>setNotice("Не удалось удалить фото. Попробуйте ещё раз."));
+    }
+
     async function uploadCatalogFiles(files: File[]) {
         if (!files.length || !canAdd || importing.current) return;
         importing.current = true;
         setUploading(true);
-        const freeSlots = Math.min(MAX_LAYERS - current.current.layers.length, MAX_LAYERS - catalogFiles.length);
+        const freeSlots = Math.min(MAX_LAYERS - current.current.layers.length, MAX_LAYERS - visibleCatalogFiles.length);
         let failures = 0;
         try {
             for (const file of files.slice(0, freeSlots)) {
@@ -599,6 +623,7 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
         setDockCollapsed(false);
         setSketchMode(sketch);
         if (catalog) {
+            prepareDesignTab("placement");
             setTechnicalPlacement(!sketch);
             setSection("design");
             setDesignView("placement");
@@ -627,7 +652,7 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
         setPanel(null);
         setEditingText(false);
         if (next === section && !dockCollapsed) return;
-        setSection(next);
+        prepareDockChange();setSection(next);
         setDockCollapsed(false);
         if (next === "fit") focusDimension(fitAxis.current);
         else if (next === "design" && designView === "placement") focusPlacement();
@@ -685,6 +710,7 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
         else focusPart(frame.part);
         setPanel(null);
         setNotice("");
+        prepareDesignTab("placement");
         setTechnicalPlacement(false);
         setDesignView("placement");
         setHandlesVisible(false);
@@ -859,7 +885,7 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
                 if (catalog && placementOpen && !qaPrintMode && (event.ctrlKey || event.metaKey) && event.code === "KeyZ" &&
                     !(event.target instanceof HTMLInputElement)) { event.preventDefault(); travel(event.shiftKey); return; }
                 if (!catalog || event.key !== "Escape" || dockCollapsed || panel || catalogText) return;
-                setDockCollapsed(true);
+                collapseDock();
             }}>
             <section ref={previewPane} id="k52-model-preview" className={styles.preview} aria-label="Примерка К52">
                 <canvas ref={viewer} className={styles.model} tabIndex={0}
@@ -936,9 +962,9 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
             </div>}
 
             <div ref={catalog ? sheet : undefined} className={catalog ? styles.sheet : styles.legacyStack} id={catalog ? "k52-bottom-sheet" : undefined}
-                hidden={catalog ? dockCollapsed : undefined}>
+                hidden={catalog ? dockCollapsed&&!dockTransition : undefined} inert={catalog&&dockCollapsed||undefined}>
             {catalog && <div className={styles.sheetTop} hidden={Boolean(editedPrint?.printSource)}>
-                <PatternDivider preview={previewPane} sheet={sheetKind} onCollapse={() => {if(editingPrint)closePrintEditor();setDockCollapsed(true);}} />
+                <PatternDivider preview={previewPane} sheet={sheetKind} onCollapse={() => {if(editingPrint)closePrintEditor();collapseDock();}} />
                 {section === "design" && !riveting && <div className={styles.sheetTabs} data-design-view={designView} role="group" aria-label="Дизайн худи">
                     <button type="button" aria-pressed={designView === "catalog"} onClick={openCatalog}>Каталог</button>
                     <button type="button" aria-pressed={designView === "placement"} onClick={() => {
@@ -984,7 +1010,7 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
                 </button>
                 <button type="button" onClick={() => { setDrawing(undefined); setHandlesVisible(true); }}><Check size={17} /> Готово</button>
             </div>}
-            {catalog && catalogOpen && <section className={styles.catalogPanel} aria-label="Каталог дизайна">
+            {catalog && catalogOpen && <section className={styles.catalogPanel} data-dock-scroll aria-label="Каталог дизайна">
                 <K52DesignCatalog finish={finish} catalog={{ ...catalog, onCategory: (category) => {
                     if (category === "rivets" && canAdd) startDrawing(stud);
                     else if (category === "zippers" || category === "pullers") focusPart(category === "zippers" ? 5 : 6);
@@ -998,7 +1024,7 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
                 }}
                     onText={(fontId, editable) => {
                         if (canAdd) setCatalogText({ ...DEFAULT_TEXT_DECORATION, fontId, ...(editable ? { editable, maxLength: 12 } : {}) });
-                    }} fileTiles={catalogFiles} selected={new Set(frame.layers.flatMap(({ catalogId }) => catalogId ? [catalogId] : []))}
+                    }} fileTiles={visibleCatalogFiles} onRemoveUpload={removeCatalogPhoto} selected={new Set(frame.layers.flatMap(({ catalogId }) => catalogId ? [catalogId] : []))}
                     printPrice={printPrice} canAdd={canAdd} onAdd={chooseCatalogArtwork} onUpload={() => {
                         if (canAdd) input.current?.click();
                         else if (frame.layers.length >= MAX_LAYERS) setNotice(`Доступно до ${MAX_LAYERS} элементов.`);

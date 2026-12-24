@@ -5,6 +5,8 @@ export type PrintSource = {
     pixels: PrintPixels;
     mask?: HTMLCanvasElement;
     texture?: PrintTexture;
+    textureScale?: number;
+    texturePreviewMask?: HTMLCanvasElement;
     file?: File;
     url?: string;
 };

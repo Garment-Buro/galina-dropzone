@@ -270,3 +270,17 @@
 .inlinePanel .textureSample img{display:block;width:100%;height:100%;object-fit:cover;filter:brightness(.8)}
 .inlinePanel .textureRail button[aria-pressed=true] .textureSample{border:2px solid var(--editor-accent)}
 @media(max-width:355px){.inlinePanel .textureRail button,.inlinePanel .tools button{font-size:9px}}
+
+.inlinePanel .manualHint{
+    pointer-events:none;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:2;
+    width:max-content;max-width:90%;padding:10px 12px;border-radius:10px;background:#1b1e21e9;
+    color:var(--editor-ink);text-align:center;font-size:12px;line-height:1.35;font-weight:650;
+    box-shadow:0 3px 14px #0005;animation:manualHintPulse 1.15s ease-in-out 2
+}
+@keyframes manualHintPulse{0%,100%{opacity:1}50%{opacity:.55}}
+@media(prefers-reduced-motion:reduce){.inlinePanel .manualHint{animation:none}}
+
+.inlinePanel .textureSample{position:relative}
+.inlinePanel .textureSpinner{position:absolute;inset:calc(50% - 12px) auto auto calc(50% - 12px);width:24px;height:24px;border:3px solid #222b;border-top-color:var(--editor-accent);border-radius:50%;background:#0005;animation:textureSpin .8s linear infinite}
+@keyframes textureSpin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.inlinePanel .textureSpinner{animation:none}}
