@@ -182,3 +182,23 @@
 .inlinePanel .inlineBody .preview{flex:1 1 120px;min-height:74px;max-height:148px}
 .inlinePanel .inlineBody .canvasBox{height:auto;min-height:74px;flex:1 1 auto;max-height:148px}
 @media(max-height:700px){.inlinePanel .inlineBody .preview{flex:1 1 82px;min-height:68px;max-height:110px}.inlinePanel .inlineBody .canvasBox{min-height:68px;max-height:110px}}
+
+/* Focused editor: full lower dock, stable preview while advanced controls expand. */
+.inlinePanel .inlineSheet{padding:10px 6px 0;gap:8px}
+.inlinePanel .inlineHeader .close{min-width:40px;height:40px;min-height:40px}
+.inlinePanel .inlineHeader h2{font-size:16px}
+.inlinePanel .inlineBody{gap:9px}
+.inlinePanel .inlineBody .preview{flex:0 0 auto;min-height:0;max-height:none}
+.inlinePanel .inlineBody .canvasBox{flex:none;height:clamp(175px,35dvh,350px);min-height:0;max-height:none}
+.inlinePanel .canvasHistory{position:absolute;top:7px;right:7px;display:flex;gap:2px;background:#1b1e21ee;padding:3px;border:1px solid #444a4f;border-radius:11px;z-index:2}
+.inlinePanel .canvasHistory button{display:grid;place-items:center;width:40px;height:40px;min-height:40px;border:0;border-radius:7px;padding:0;background:transparent;color:var(--editor-ink)}
+.inlinePanel .canvasHistory button:disabled{opacity:.35}
+.inlinePanel .canvasHistory button:active:not(:disabled){background:var(--editor-tile);color:var(--editor-accent)}
+.inlinePanel .tools button{min-height:48px;font-size:11px}
+.inlinePanel .tools button svg{width:20px;height:20px}
+.inlinePanel .more{min-height:32px;font-size:12px}
+.inlinePanel .advanced{animation:none;transition:none;flex:none}
+.inlinePanel .footer{min-height:48px}
+.inlinePanel .footer .apply{min-height:44px;font-size:14px}
+.inlinePanel .footer .undo{min-height:44px;height:44px;width:44px}
+@media(max-height:700px){.inlinePanel .inlineBody .canvasBox{height:clamp(150px,30dvh,220px)}.inlinePanel .tools button{min-height:42px;font-size:10px}.inlinePanel .inlineSheet{gap:5px}}

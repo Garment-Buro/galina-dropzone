@@ -306,10 +306,10 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
         commit({ ...now, layers, selected: copy.id });
     }
 
-    function remove() {
+    function remove(id: string | null = current.current.selected) {
         setNotice("");
         const now = current.current;
-        const layers = now.layers.filter(({ id }) => id !== now.selected);
+        const layers = now.layers.filter(art => art.id !== id);
         const replacement = layers.findLast(({ part }) => part === now.part);
         commit({ ...now, layers, selected: replacement?.id ?? null });
     }
@@ -383,7 +383,10 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
         const now = current.current;
         if (!layout || now.layers.length >= MAX_LAYERS) return;
         const ratio = image.width / image.height;
-        const width = Math.min(preferredSize, 96 * ratio);
+        // Enlarge image prints without changing text defaults.
+        const width = printSource
+            ? Math.min(preferredSize * 3, 288 * ratio, ...[1, 2].map(part => layout.pieces[part].size[0] * .86))
+            : Math.min(preferredSize, 96 * ratio);
         const height = width / ratio;
         const slots = [230, 348, 445, 584].flatMap(y => [1, 2].map(part => ({
             part, x: y < 500 ? layout.pieces[part].size[0] / 2 : part === 1 ? 88 : layout.pieces[part].size[0] - 88, y,
@@ -580,10 +583,7 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
         if(editingPrint)closePrintEditor();
         setPanel(null);
         setEditingText(false);
-        if (next === section && !dockCollapsed) {
-            setDockCollapsed(true);
-            return;
-        }
+        if (next === section && !dockCollapsed) return;
         setSection(next);
         setDockCollapsed(false);
         if (next === "fit") focusDimension(fitAxis.current);
@@ -872,7 +872,7 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
 
             <div ref={catalog ? sheet : undefined} className={catalog ? styles.sheet : styles.legacyStack} id={catalog ? "k52-bottom-sheet" : undefined}
                 hidden={catalog ? dockCollapsed : undefined}>
-            {catalog && <div className={styles.sheetTop}>
+            {catalog && <div className={styles.sheetTop} hidden={Boolean(editedPrint?.printSource)}>
                 <PatternDivider preview={previewPane} sheet={sheetKind} onCollapse={() => {if(editingPrint)closePrintEditor();setDockCollapsed(true);}} />
                 {section === "design" && !riveting && <div className={styles.sheetTabs} role="group" aria-label="Дизайн худи">
                     <button type="button" aria-pressed={designView === "catalog"} onClick={openCatalog}>Каталог</button>
@@ -1005,6 +1005,7 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
                                 }
                             }}
                             onSelect={selectOnBoard}
+                            onRemove={catalog ? id => remove(id) : undefined}
                             onPickPart={riveting ? chooseRivetArea : catalog && mode === "all" ? part => selectOnBoard(part, null) : selectPart}
                             onDraft={showDraft} onReset={openBoard}
                             onEnlarge={() => riveting ? chooseRivetArea(frame.part) : selectPart(frame.part)}
@@ -1070,7 +1071,7 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
 
             </section>
             </div>
-            {catalog && <K52Navigation current={section} expanded={!dockCollapsed} onSelect={selectSection} />}
+            {catalog && !editedPrint?.printSource && <K52Navigation current={section} expanded={!dockCollapsed} onSelect={selectSection} />}
             <input ref={input} type="file" hidden multiple={Boolean(catalog)} aria-label={catalog ? "Загрузить дизайн" : undefined}
                 accept="image/png,image/jpeg,image/webp" onChange={(event) => {
                     const files = Array.from(event.currentTarget.files ?? []);

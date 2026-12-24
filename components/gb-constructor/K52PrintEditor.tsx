@@ -1,6 +1,6 @@
 "use client";
 import {useEffect,useRef,useState,type PointerEvent} from "react";
-import {ArrowLeft,ChevronDown,ChevronUp,Crop,Eraser,RotateCcw,Undo2,WandSparkles,Brush,ScanLine} from "lucide-react";
+import {ArrowLeft,ChevronDown,ChevronUp,Crop,Eraser,RotateCcw,Redo2,Undo2,WandSparkles,Brush,ScanLine} from "lucide-react";
 import {applyMask,blankMask,cleanFaintAlpha,connectedColorCut,copyCanvas,printQuality,type PrintSource,type PrintQuality} from "@/lib/gb-constructor/pattern-renderer/print-preflight";
 import styles from "./K52PrintEditor.module.css";
 
@@ -18,10 +18,10 @@ export function K52PrintEditor({source,name,widthMm,heightMm,onClose,onApply,onS
     const sentPreview=useRef(false);
     const stage=useRef<HTMLDivElement>(null);
     const past=useRef<HTMLCanvasElement[]>([]);
+    const future=useRef<HTMLCanvasElement[]>([]);
     const stroke=useRef<{id:number;start:Point;last:Point}|null>(null);
     const [mode,setMode]=useState<Tool|null>(null);
     const [qualityDetails,setQualityDetails]=useState(false);
-    const [before,setBefore]=useState(false);
     const [advanced,setAdvanced]=useState(false);
     const [radius,setRadius]=useState(24);
     const [hardness,setHardness]=useState(85);
@@ -35,7 +35,7 @@ export function K52PrintEditor({source,name,widthMm,heightMm,onClose,onApply,onS
         const target=preview.current, m=mask.current;if(!m)return;
         const edited=version===0&&!stroke.current&&initialImage ? initialImage : applyMask(source.original,m);
         if(updateQuality)setQuality(printQuality(edited,source.pixels,widthMm,heightMm));
-        const result=before?source.original:edited;
+        const result=edited;
         if(emitPreview){sentPreview.current=true;onPreview(result);}
         if(!target)return;
         const ctx=target.getContext("2d")!;
@@ -50,17 +50,18 @@ export function K52PrintEditor({source,name,widthMm,heightMm,onClose,onApply,onS
             return;
         }
         // Opening the panel doesn't mutate the texture. Only an edit/comparison does.
-        redraw(true,undefined,version>0||before||sentPreview.current);
-    },[before,version,widthMm,heightMm]);
+        redraw(true,undefined,version>0||sentPreview.current);
+    },[version,widthMm,heightMm]);
     useEffect(()=>{
         const timer=window.setTimeout(()=>backButton.current?.focus({preventScroll:true}),230);
         return ()=>window.clearTimeout(timer);
     },[]);
     useEffect(()=>{const handler=(ev:KeyboardEvent)=>{if(ev.key==="Escape"){ev.stopPropagation();onClose();}};document.addEventListener("keydown",handler);return()=>document.removeEventListener("keydown",handler);},[onClose]);
     function saveHistory(){past.current=[...past.current.slice(-9),copyCanvas(mask.current!)];}
-    function changed(){setBefore(false);setVersion(v=>v+1);}
-    function choose(next:Tool){setBefore(false);setMode(prev=>prev===next?null:next);setNotice(next==="wand"?"Коснитесь области, которую нужно убрать.":next==="crop"?"Выделите прямоугольник; всё снаружи будет скрыто.":"");}
-    function undo(){const last=past.current.pop();if(last){mask.current=last;changed();setNotice("");}}
+    function changed(newEdit=true){if(newEdit)future.current=[];setVersion(v=>v+1);}
+    function choose(next:Tool){setMode(prev=>prev===next?null:next);setNotice(next==="wand"?"Коснитесь области, которую нужно убрать.":next==="crop"?"Выделите прямоугольник; всё снаружи будет скрыто.":"");}
+    function undo(){const last=past.current.pop();if(last){future.current.push(copyCanvas(mask.current!));mask.current=last;changed(false);setNotice("");}}
+    function redo(){const next=future.current.pop();if(next){saveHistory();mask.current=next;changed(false);setNotice("");}}
     function pos(event:PointerEvent<HTMLCanvasElement>):Point{
         const r=event.currentTarget.getBoundingClientRect();
         return {x:Math.min(source.original.width-1,Math.max(0,(event.clientX-r.left)*source.original.width/r.width)),y:Math.min(source.original.height-1,Math.max(0,(event.clientY-r.top)*source.original.height/r.height))};
@@ -73,7 +74,7 @@ export function K52PrintEditor({source,name,widthMm,heightMm,onClose,onApply,onS
         ctx.fillRect(p.x-r,p.y-r,2*r,2*r);ctx.restore();
     }
     function start(event:PointerEvent<HTMLCanvasElement>){
-        if(!mode||before||busy)return;
+        if(!mode||busy)return;
         event.preventDefault();const p=pos(event);saveHistory();
         if(mode==="wand"){const cut=connectedColorCut(source.original,mask.current!,tolerance,p);
             if(!cut.changed){past.current.pop();setNotice("В этой области нечего удалить.");}else{changed();setNotice("");}return;}
@@ -90,7 +91,7 @@ export function K52PrintEditor({source,name,widthMm,heightMm,onClose,onApply,onS
     }
     function finish(event:PointerEvent<HTMLCanvasElement>,cancel=false){
         const s=stroke.current;if(!s||s.id!==event.pointerId)return;stroke.current=null;
-        if(cancel){const last=past.current.pop();if(last)mask.current=last;changed();return;}
+        if(cancel){const last=past.current.pop();if(last)mask.current=last;changed(false);return;}
         if(mode==="crop"){const p=pos(event),m=mask.current!,ctx=m.getContext("2d")!;
             const left=Math.min(p.x,s.start.x),right=Math.max(p.x,s.start.x),top=Math.min(p.y,s.start.y),bottom=Math.max(p.y,s.start.y);
             if(right-left<3||bottom-top<3){past.current.pop();redraw();return;}
@@ -99,7 +100,7 @@ export function K52PrintEditor({source,name,widthMm,heightMm,onClose,onApply,onS
         }changed();
     }
     function automatic(){
-        saveHistory();setBusy(true);setMode(null);setBefore(false);setNotice("");
+        saveHistory();setBusy(true);setMode(null);setNotice("");
         // Yield one paint before the bounded 960px local operation.
         window.setTimeout(()=>{try{const result=connectedColorCut(source.original,mask.current!,tolerance);
             if(!result.ok){past.current.pop();setNotice("Фон неоднородный или уже прозрачный. Используйте ластик либо удаление по цвету.");}
@@ -124,7 +125,10 @@ export function K52PrintEditor({source,name,widthMm,heightMm,onClose,onApply,onS
                     <canvas ref={preview} width={source.original.width} height={source.original.height} className={styles.canvas}
                       style={{aspectRatio:source.original.width+"/"+source.original.height,height:"auto",width:"auto",cursor:mode?"crosshair":"default"}}
                       onPointerDown={start} onPointerMove={move} onPointerUp={finish as (e:PointerEvent<HTMLCanvasElement>)=>void} onPointerCancel={e=>finish(e,true)}/>
-                    <div className={styles.compare} role="group" aria-label="Сравнить результат"><button type="button" aria-pressed={before} onClick={()=>setBefore(true)}>До</button><button type="button" aria-pressed={!before} onClick={()=>setBefore(false)}>После</button></div>
+                    <div className={styles.canvasHistory} role="group" aria-label="История редактирования">
+                        <button type="button" aria-label="Отменить действие" disabled={!past.current.length||busy} onClick={undo}><Undo2 size={20}/></button>
+                        <button type="button" aria-label="Повторить действие" disabled={!future.current.length||busy} onClick={redo}><Redo2 size={20}/></button>
+                    </div>
                 </div>
             </div>
             <div className={styles.tools}>
@@ -145,7 +149,7 @@ export function K52PrintEditor({source,name,widthMm,heightMm,onClose,onApply,onS
             </div>}
             {notice&&<p className={styles.hint} role="status">{notice}</p>}
             </div>
-            <footer className={styles.footer}><button type="button" className={styles.undo} aria-label="Отменить действие" disabled={!past.current.length||busy} onClick={undo}><Undo2 size={19}/></button>
+            <footer className={styles.footer}>
                 <button type="button" className={styles.undo} aria-label="Восстановить исходник" disabled={busy} onClick={()=>{saveHistory();mask.current=blankMask(source.original);changed();setNotice("");}}><RotateCcw size={19}/></button>
                 <button type="button" className={styles.apply} disabled={busy||quality.empty} onClick={()=>{const m=copyCanvas(mask.current!);onApply({...source,mask:m},applyMask(source.original,m));}}>Применить</button>
             </footer>

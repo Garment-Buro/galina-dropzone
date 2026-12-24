@@ -104,9 +104,9 @@ function localToBoard(art: Artwork, x: number, y: number): Point {
     };
 }
 
-export function artworkHandles(art: Artwork, scale: number): Handle[] {
+export function artworkHandles(art: Artwork, scale: number, withDelete = false): Handle[] {
     const rotate: Handle = { kind: "rotate", point: localToBoard(art, 0, -art.height / 2 - 22 / scale) };
-    const corners = [[1, 1], [-1, -1], [1, -1], [-1, 1]];
+    const corners = withDelete ? [[1, 1], [-1, -1], [-1, 1]] : [[1, 1], [-1, -1], [1, -1], [-1, 1]];
     return [rotate, ...corners.map(([dx, dy]): Handle => ({
         kind: "scale",
         point: localToBoard(art, dx * art.width / 2, dy * art.height / 2),
@@ -315,7 +315,7 @@ export function paintBoard(
     ctx.lineTo(0, -selected.height / 2 - 22 * px);
     ctx.stroke();
     ctx.restore();
-    for (const { kind, point: { x, y } } of artworkHandles(selected, board.scale)) {
+    for (const { kind, point: { x, y } } of artworkHandles(selected, board.scale, Boolean(paper && selected.printSource))) {
         ctx.beginPath();
         ctx.arc(x, y, (kind === "rotate" ? 5 : compact ? 2.4 : 4) * px, 0, 2 * Math.PI);
         ctx.fillStyle = paper ? "#ffdb63" : kind === "rotate" ? "#b95840" : "#fff8ef";

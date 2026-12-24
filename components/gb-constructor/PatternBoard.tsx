@@ -2,7 +2,7 @@
 
 import { clientId } from "@/lib/gb-constructor/client-id";
 import { useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
-import { Maximize, ScanLine, ZoomIn } from "lucide-react";
+import { Maximize, ScanLine, X, ZoomIn } from "lucide-react";
 import {
     areaOf, areaView, artworkHandles, initialView, makeBoard, paintBoard, pieceAt,
     type Board, type Guides, type Mode, type Point, type SeamSide, type View,
@@ -26,6 +26,7 @@ type Props = {
     selectedId: string | null;
     snap: boolean;
     onSelect(part: number, id: string | null): void;
+    onRemove?(id: string): void;
     onPickPart(part: number): void;
     onReset?(): void;
     onEnlarge?(): void;
@@ -66,6 +67,7 @@ function anchoredZoom(view: View, width: number, height: number, from: Point, to
 export default function PatternBoard(props: Props) {
     const { mode, part, layout, side } = props;
     const canvas = useRef<HTMLCanvasElement>(null);
+    const deleteCorner = useRef<HTMLButtonElement>(null);
     const [hint, setHint] = useState("");
     const [warning, setWarning] = useState<string>();
     const [zoomed, setZoomed] = useState(false);
@@ -118,7 +120,21 @@ export default function PatternBoard(props: Props) {
             const selected = layer ?? layers.find(({ id }) => id === selectedId);
             const edge = paper && selected ? nearbyEdge(layout.pieces[selected.part], selected) : undefined;
             setWarning(edge);
-            paintBoard(node, layout, measure(node), layer?.part ?? part, rendered, selected, guides.current, mode, paper);
+            const board = measure(node);
+            paintBoard(node, layout, board, layer?.part ?? part, rendered, selected, guides.current, mode, paper);
+            const button = deleteCorner.current;
+            if (button) {
+                const slot = selected && board.slots.find(s => s.piece.index === selected.part);
+                if (!selected?.printSource || !slot || latest.current.tool || !paper) button.hidden = true;
+                else {
+                    const radians = selected.angle * Math.PI / 180;
+                    const x = board.x + (slot.x + selected.x + selected.width/2*Math.cos(radians) + selected.height/2*Math.sin(radians)) * board.scale;
+                    const y = board.y + (slot.y + selected.y + selected.width/2*Math.sin(radians) - selected.height/2*Math.cos(radians)) * board.scale;
+                    button.hidden = x < -5 || y < -5 || x > node.clientWidth+5 || y > node.clientHeight+5;
+                    button.style.left = String(node.offsetLeft + clamp(x, 16, node.clientWidth-16)) + "px";
+                    button.style.top = String(node.offsetTop + clamp(y, 16, node.clientHeight-16)) + "px";
+                }
+            }
         });
     }
 
@@ -255,7 +271,7 @@ export default function PatternBoard(props: Props) {
             const relative = vector(point, activeSlot);
             const touch = event.pointerType !== "mouse";
             const reach = clamp(Math.min(active.width, active.height) * board.scale / 3, 6, touch ? 16 : 9);
-            const handle = artworkHandles(active, board.scale).reduce<{ hit?: Edit["handle"]; best: number }>(
+            const handle = artworkHandles(active, board.scale, Boolean(props.paper && active.printSource)).reduce<{ hit?: Edit["handle"]; best: number }>(
                 (result, handle) => {
                     const d = distance(relative, handle.point) * board.scale;
                     return d < result.best ? { hit: handle, best: d } : result;
@@ -454,6 +470,9 @@ export default function PatternBoard(props: Props) {
                 }
                 const shift = arrows[event.key];
                 const selected = props.layers.find(({ id }) => id === props.selectedId);
+                if (event.key === "Delete" && selected?.printSource && props.onRemove) {
+                    event.preventDefault(); props.onRemove(selected.id); return;
+                }
                 if (!shift || !selected || edit.current) return;
                 event.preventDefault();
                 const mm = event.shiftKey ? 10 : 1;
@@ -463,6 +482,10 @@ export default function PatternBoard(props: Props) {
                     y: clamp(selected.y + shift.y * mm, -400, h + 400),
                 });
             }} />
+        {props.paper && props.onRemove && <button ref={deleteCorner} type="button" className={styles.deletePrintCorner}
+            data-delete-print hidden aria-label="Удалить выбранный принт" title="Удалить принт"
+            onPointerDown={event=>event.stopPropagation()}
+            onClick={event=>{event.stopPropagation(); if(props.selectedId)props.onRemove?.(props.selectedId);}}><X size={15} strokeWidth={2.5}/></button>}
         {(hint || warning) && <span className={styles.edgeWarning} role="status">{hint || `${warning} рядом · сдвиньте декор`}</span>}
         {!hint && !warning && props.tool?.kind === "rivets" && (props.navigating || !props.target) &&
             <span className={styles.edgeWarning} data-tip role="status">

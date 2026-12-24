@@ -6,7 +6,7 @@ import { clamp } from "@/lib/gb-constructor/pattern-renderer/layout";
 import styles from "./PatternWorkspace.module.css";
 
 export default function PatternDivider({ preview, sheet, onCollapse }: { preview: RefObject<HTMLElement | null>; sheet?: string; onCollapse?: () => void }) {
-    const property = sheet ? `--pattern-preview-${sheet}` : "--pattern-preview";
+    const property = sheet ? "--pattern-preview-dock" : "--pattern-preview";
     const handle = useRef<HTMLDivElement>(null);
     const drag = useRef<{ id: number; y: number; height: number; previous: string } | null>(null);
     const [value, setValue] = useState(44);
@@ -36,10 +36,17 @@ export default function PatternDivider({ preview, sheet, onCollapse }: { preview
         const start = drag.current;
         if (!start || start.id !== id) return;
         drag.current = null;
-        if (y === undefined) preview.current?.parentElement?.style.setProperty(property, start.previous);
-        else if (onCollapse && (Math.abs(y - start.y) < 3 || y - start.y > 152)) {
-            preview.current?.parentElement?.style.setProperty(property, start.previous);
-            onCollapse();
+        const workspace = preview.current?.parentElement;
+        if (workspace) delete workspace.dataset.dividerDragging;
+        if (y === undefined) workspace?.style.setProperty(property, start.previous);
+        else if (onCollapse && workspace && y - start.y > 8) {
+            const nav = workspace.querySelector("nav");
+            const footer = nav?.getBoundingClientRect().top ?? workspace.getBoundingClientRect().bottom;
+            // A short downward drag just resizes; dismiss only beside the actual bottom bar.
+            if (y >= footer - 36) {
+                workspace.style.setProperty(property, start.previous);
+                onCollapse();
+            }
         }
     }
 
@@ -51,6 +58,7 @@ export default function PatternDivider({ preview, sheet, onCollapse }: { preview
             if (event.button !== 0 || drag.current || !preview.current) return;
             event.currentTarget.focus({ preventScroll: true });
             event.currentTarget.setPointerCapture(event.pointerId);
+            if (sheet && preview.current.parentElement) preview.current.parentElement.dataset.dividerDragging = "true";
             drag.current = {
                 id: event.pointerId, y: event.clientY, height: preview.current.clientHeight,
                 previous: preview.current.parentElement?.style.getPropertyValue(property) || "",
@@ -58,7 +66,7 @@ export default function PatternDivider({ preview, sheet, onCollapse }: { preview
         }}
         onPointerMove={(event) => {
             const start = drag.current;
-            if (start?.id === event.pointerId) resize(start.height + event.clientY - start.y);
+            if (start?.id === event.pointerId && Math.abs(event.clientY - start.y) > 3) resize(start.height + event.clientY - start.y);
         }}
         onPointerUp={event => finish(event.pointerId, event.clientY)}
         onPointerCancel={event => finish(event.pointerId)}
