@@ -36,6 +36,7 @@ export type Artwork = {
     placement?: "cad";
     text?: string;
     catalogId?: string;
+    printSource?: import("./print-preflight").PrintSource;
     mark?: import("./finishing").Mark;
 };
 

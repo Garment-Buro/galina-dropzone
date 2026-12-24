@@ -9,7 +9,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
-    artworkImage, clamp, fileImage, loadPatternLayout, MAX_LAYERS,
+    artworkImage, clamp, loadPatternLayout, MAX_LAYERS,
     parts, testImage, textImage, type Artwork, type K52FabricPreview, type PatternLayout,
 } from "@/lib/gb-constructor/pattern-renderer/layout";
 import type { createPreview } from "@/lib/gb-constructor/pattern-renderer/engine";
@@ -25,6 +25,8 @@ import PatternDivider from "./PatternDivider";
 import K52SizePanel from "./K52SizePanel";
 import { K52DesignCatalog, K52FabricPanel, K52Navigation, type K52Catalog, type K52Section } from "./K52PatternDock";
 import { TextDecorationEditor } from "./TextDecorationEditor";
+import { K52PrintEditor } from "./K52PrintEditor";
+import { inspectPrintSource, readPrintFile, printQuality, type PrintSource } from "@/lib/gb-constructor/pattern-renderer/print-preflight";
 import { DEFAULT_TEXT_DECORATION } from "@/lib/gb-constructor/utils/textDecoration";
 import type { TextDecoration } from "@/lib/gb-constructor/types";
 import styles from "./PatternWorkspace.module.css";
@@ -33,7 +35,7 @@ type Preview = Awaited<ReturnType<typeof createPreview>>;
 type Frame = { zip: Zipper; part: number; layers: Artwork[]; selected: string | null };
 type Props = { active: boolean; onClose: () => void; sizePreview?: "open" | "available"; onSaveSample?: (selection: K52Selection, scratchKey?:string) => Promise<void>; savingSample?: boolean; lockDimensions?: boolean; initialK52?: K52Selection; allowQaPrint?: boolean; allowQaPng?: boolean; scratchScope?: string; catalog?: K52Catalog };
 type PanelName = "part" | "tools" | "print" | "stud";
-type CatalogFile = { id: string; name: string; image: string; canvas: HTMLCanvasElement };
+type CatalogFile = { id: string; name: string; image: string; canvas: HTMLCanvasElement; printSource: PrintSource };
 const frontPart = 1;
 const rivetAreas = [[1, "Перед"], [0, "Спинка"], [3, "Пр. рукав"], [4, "Лев. рукав"]] as const;
 const initial: Frame = { zip: originalZip, part: frontPart, layers: [], selected: null };
@@ -59,6 +61,8 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
     const [lockProportions, setLockProportions] = useState(true);
     const [panel, setPanel] = useState<PanelName | null>(null);
     const [editingText, setEditingText] = useState(false);
+    const [editingPrint, setEditingPrint] = useState<string | null>(null);
+    const [draftPrintSize, setDraftPrintSize] = useState<{id:string;width:number;height:number}|null>(null);
     const [text, setText] = useState("");
     const [uploading, setUploading] = useState(false);
     const [sizeMode, setSizeMode] = useState(sizePreview === "open");
@@ -97,6 +101,11 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
     const qaTarget = useRef<K52QaPrintPanel>(initialK52?.qaPng?.panel ?? "back");
     const history = useRef<{ past: Frame[]; future: Frame[] }>({ past: [], future: [] });
     const selected = frame.layers.find((art) => art.id === frame.selected);
+    const source = selected?.printSource;
+    const quality = selected && source ? printQuality(selected.image, source.pixels,
+        draftPrintSize?.id===selected.id ? draftPrintSize.width : selected.width,
+        draftPrintSize?.id===selected.id ? draftPrintSize.height : selected.height) : null;
+    const editedPrint = editingPrint ? frame.layers.find(art=>art.id===editingPrint) : undefined;
     const piece = layout?.pieces[frame.part];
     const selectedPiece = selected && layout?.pieces[selected.part];
     const qaPrintTools = Boolean(sizePreview && allowQaPng && onSaveSample);
@@ -197,6 +206,7 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
         draftPart.current = null;
         if (next.zip !== current.current.zip) preview.current?.setZipper(next.zip);
         current.current = next;
+        setDraftPrintSize(null);
         setFrame(next);
         if (catalog && !drawing && initialK52?.qaPng && !next.layers.length) setTechnicalPlacement(true);
         if (next.part === 1 || next.part === 2) setSeamSide(next.part);
@@ -294,7 +304,7 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
         if (mode === "seam") focusPart(frame.part);
     }
 
-    function add(image: HTMLCanvasElement, name: string, value?: string, seamExample = false) {
+    function add(image: HTMLCanvasElement, name: string, value?: string, seamExample = false, printSource?: PrintSource) {
         const now = current.current;
         const part = seamExample ? 0 : now.part;
         const target = layout?.pieces[part];
@@ -310,7 +320,7 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
             y: point?.[1] ?? target.size[1] * .37,
             angle: 0,
             wrap: seamExample,
-            text: value,
+            text: value, printSource,
         };
         commit({ ...now, part, layers: [...now.layers, artwork], selected: id });
         setPanel(null);
@@ -326,8 +336,8 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
         if (!file) return;
         setUploading(true);
         try {
-            const image = await fileImage(file);
-            add(image, file.name.replace(/\.[^.]+$/, ""));
+            const source = await readPrintFile(file);
+            add(source.original, file.name.replace(/\.[^.]+$/, ""), undefined, false, source);
         } catch {
             setNotice("Не удалось прочитать изображение. Выберите PNG, JPG или WebP.");
         } finally {
@@ -336,7 +346,7 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
     }
 
     function placeCatalogArtwork(image: HTMLCanvasElement, name: string, preferredSize: number,
-        catalogId?: string, textValue?: string) {
+        catalogId?: string, textValue?: string, printSource?: PrintSource) {
         const now = current.current;
         if (!layout || now.layers.length >= MAX_LAYERS) return;
         const ratio = image.width / image.height;
@@ -349,7 +359,7 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
             Math.abs(art.x - x) >= (art.width + width) / 2 + 8 || Math.abs(art.y - y) >= (art.height + height) / 2 + 8))
             ?? slots[now.layers.length];
         const artwork: Artwork = { id: crypto.randomUUID(), name, image, ...position, width, height,
-            angle: 0, wrap: false, text: textValue, catalogId };
+            angle: 0, wrap: false, text: textValue, catalogId, printSource };
         commit({ ...now, part: artwork.part, layers: [...now.layers, artwork], selected: artwork.id });
         setHandlesVisible(false);
         setTechnicalPlacement(false);
@@ -374,11 +384,12 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
                 setNotice(`Доступно до ${MAX_LAYERS} элементов.`);
                 return;
             }
-            if (upload) placeCatalogArtwork(upload.canvas, upload.name, 132, upload.id);
+            if (upload) placeCatalogArtwork(upload.canvas, upload.name, 132, upload.id, undefined, upload.printSource);
             else if (variant) {
-                const image = await artworkImage(variant.src);
+                const printSource = await inspectPrintSource(variant.src);
+                const image = printSource.original;
                 const size = clamp(variant.defaultWidth * 1.4, 48, 132);
-                placeCatalogArtwork(image, variant.name, size, id);
+                placeCatalogArtwork(image, variant.name, size, id, undefined, printSource);
             }
         }).catch(() => setNotice("Не удалось загрузить элемент. Попробуйте ещё раз."));
     }
@@ -392,16 +403,17 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
         try {
             for (const file of files.slice(0, freeSlots)) {
                 try {
-                    const canvas = await fileImage(file);
+                    const printSource = await readPrintFile(file);
+                    const canvas = printSource.original;
                     const thumbnail = document.createElement("canvas");
                     const scale = 92 / Math.max(canvas.width, canvas.height);
                     thumbnail.width = Math.max(1, Math.round(canvas.width * scale));
                     thumbnail.height = Math.max(1, Math.round(canvas.height * scale));
                     thumbnail.getContext("2d")?.drawImage(canvas, 0, 0, thumbnail.width, thumbnail.height);
                     const entry = { id: crypto.randomUUID(), name: file.name.replace(/\.[^.]+$/, ""),
-                        image: thumbnail.toDataURL(), canvas };
+                        image: thumbnail.toDataURL(), canvas, printSource };
                     setCatalogFiles((list) => [...list, entry]);
-                    placeCatalogArtwork(canvas, entry.name, 132, entry.id);
+                    placeCatalogArtwork(canvas, entry.name, 132, entry.id, undefined, printSource);
                 } catch { failures++; }
             }
             if (failures) setNotice("Часть файлов не удалось открыть. Выберите PNG, JPG или WebP.");
@@ -624,8 +636,22 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
             }}><Trash2 size={17} /> Удалить слой</button>
         </EditorPopover> : selected && <EditorPopover {...panelControl("print")} title="Параметры принта" side="top" wide
         trigger={<button type="button" className={styles.printSettings} aria-label="Параметры принта">
-            <SlidersHorizontal size={catalog ? 19 : 15} /> {(!catalog || seamMode) && "Параметры"}
+            <SlidersHorizontal size={catalog ? 19 : 15} /> {quality && <i className={styles.printQualityDot} data-level={quality.level} aria-hidden="true" />} {(!catalog || seamMode) && "Параметры"}
         </button>}>
+        {quality && <div className={styles.preflightCard} data-print-quality={quality.level}>
+            <div className={styles.preflightTitle}><i data-level={quality.level}/><strong>{quality.label}</strong>{quality.dpi!==null && <span>{quality.dpi} DPI</span>}</div>
+            <p>{quality.detail}</p>
+            {quality.dpi!==null && quality.dpi<250 && selected.printSource && <button type="button" className={styles.editPrintAction}
+                onClick={()=>{
+                    if(!selected.printSource)return;
+                    const scale=Math.min(1,selected.printSource.pixels.width*25.4/(250*selected.width),selected.printSource.pixels.height*25.4/(250*selected.height));
+                    if(Math.min(selected.width,selected.height)*scale>=1)adjust({width:Math.floor(selected.width*scale*10)/10,height:Math.floor(selected.height*scale*10)/10});
+                }}>Уменьшить до чёткого размера</button>}
+
+            {quality.semi>0.015 && <p>Есть мягкие края · нужна допечатная обработка.</p>}
+            <button type="button" className={styles.editPrintAction} onClick={()=>{setPanel(null);setEditingPrint(selected.id);}}>Редактировать изображение <ChevronUp size={15}/></button>
+            <small>Предварительная проверка · профиль принтера ещё не подтверждён</small>
+        </div>}
         <div className={styles.printSizeFields} key={`size-${selected.id}`}>
             <NumberField label="Ширина, см" value={formatCm(selected.width)}
                 min={.1} max={120} onChange={(value) => setDimension("width", value)} />
@@ -688,6 +714,11 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
         show({ ...current.current, part, selected });
     }
     function showDraft(layers: Artwork[]) {
+        const art=layers.find(layer=>layer.id===current.current.selected);
+        if(art?.printSource){
+            const width=Math.round(art.width),height=Math.round(art.height),id=art.id;
+            setDraftPrintSize(previous=>previous?.id===id&&previous.width===width&&previous.height===height?previous:{id,width,height});
+        }
         const part = layers.find(layer => layer.id === current.current.selected)?.part ?? current.current.part;
         if (catalog && !seamMode && part !== (draftPart.current ?? current.current.part)) focusPart(part);
         draftPart.current = layers === current.current.layers ? null : part;
@@ -972,6 +1003,13 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
                     if (catalog) void uploadCatalogFiles(files);
                     else void upload(files[0]);
                 }} />
+            {active && editedPrint?.printSource && createPortal(<K52PrintEditor key={editedPrint.id}
+                source={editedPrint.printSource} name={editedPrint.name} widthMm={editedPrint.width} heightMm={editedPrint.height}
+                onClose={()=>setEditingPrint(null)} onApply={(source,image)=>{
+                    const now=current.current;
+                    commit({...now,layers:now.layers.map(art=>art.id===editedPrint.id?{...art,image,printSource:source}:art)});
+                    setEditingPrint(null);
+                }}/>,document.body)}
             {active && catalogText && createPortal(<TextDecorationEditor initialValue={catalogText} editing={false}
                 onClose={() => setCatalogText(undefined)} onSave={({ src, text }) => void addCatalogText(src, text)} />, document.body)}
         </main>

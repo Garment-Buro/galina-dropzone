@@ -726,3 +726,18 @@
     .workspace[data-main-dock] .preview::after { left: 27%; right: 27%; }
     .catalogRail { flex-wrap: wrap; }
 }
+
+/* Print quality belongs to the existing contextual control, not a new navigation item. */
+.workspace .printSettings{position:relative}
+.printQualityDot{position:absolute;right:5px;top:5px;width:7px;height:7px;border-radius:50%;background:#a4a39e;box-shadow:0 0 0 2px var(--tile,#f7f5f1)}
+.printQualityDot[data-level=good],.preflightTitle i[data-level=good]{background:#5b986d}
+.printQualityDot[data-level=warn],.preflightTitle i[data-level=warn]{background:#c19339}
+.printQualityDot[data-level=bad],.preflightTitle i[data-level=bad]{background:#c76a5d}
+.preflightCard{border-radius:8px;background:#eeece5;color:#333833;padding:8px;margin:2px 0 6px;display:grid;gap:4px}
+.preflightTitle{display:flex;align-items:center;gap:5px;font-size:10px;line-height:1.2}
+.preflightTitle i{flex:none;width:7px;height:7px;border-radius:50%;background:#a4a39e}
+.preflightTitle strong{font-weight:650;flex:1}
+.preflightTitle span{font-variant-numeric:tabular-nums;white-space:nowrap;color:#65695f}
+.preflightCard p,.preflightCard small{font-size:10px;line-height:1.35;margin:0;color:#66685f}
+.preflightCard small{font-size:9px}
+.preflightCard .editPrintAction{background:#f9f7f2!important;font-size:11px!important;display:flex;justify-content:space-between;width:100%;margin:1px 0;padding:7px!important;color:#292d29!important;min-height:30px}
