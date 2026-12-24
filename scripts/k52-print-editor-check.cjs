@@ -34,9 +34,15 @@ const path=require("node:path"),os=require("node:os"),fs=require("node:fs");
   async function dragDivider(toY){
     const r=await divider.boundingBox(),x=r.x+r.width/2,y=r.y+r.height/2;
     await cdp.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[{x,y}]});
-    for(let i=1;i<=5;i++)await cdp.send("Input.dispatchTouchEvent",{type:"touchMove",touchPoints:[{x,y:y+(toY-y)*i/5}]});
+    const modelCanvas=editor.locator("#k52-model-preview canvas");
+    const initial=await modelCanvas.evaluate(c=>[c.width,c.height]);
+    for(let i=1;i<=5;i++){
+      await cdp.send("Input.dispatchTouchEvent",{type:"touchMove",touchPoints:[{x,y:y+(toY-y)*i/5}]});
+      await page.waitForTimeout(17);
+      assert.deepEqual(await modelCanvas.evaluate(c=>[c.width,c.height]),initial,"no WebGL buffer resize during drag");
+    }
     await cdp.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
-    await page.waitForTimeout(100);
+    await page.waitForTimeout(250);
   }
   const dividerBox=await divider.boundingBox();
   await dragDivider(dividerBox.y-130);
@@ -179,8 +185,8 @@ const path=require("node:path"),os=require("node:os"),fs=require("node:fs");
   await page.touchscreen.tap(r0.x+r0.width*.1,r0.y+r0.height*.55);
   await expect.poll(()=>alpha(.1,.55)).toBeGreaterThan(0);
   await backgroundTool.tap();
-  await dialog.getByRole("button",{name:"По цвету",exact:true}).tap();
-  await expect(dialog.getByRole("slider",{name:"Похожие оттенки"})).toBeVisible();
+  await dialog.getByRole("button",{name:"Вручную",exact:true}).tap();
+  await expect(dialog.getByRole("slider",{name:"Диапазон цвета"})).toBeVisible();
   const scrollBody=dialog.locator('[class*="inlineBody"]');
   await scrollBody.evaluate(e=>e.scrollTop=0);
   const scrollStage=await dialog.locator("[data-print-stage]").boundingBox();
@@ -194,7 +200,7 @@ const path=require("node:path"),os=require("node:os"),fs=require("node:fs");
   const r1=await canvas.boundingBox();
   await page.touchscreen.tap(r1.x+r1.width*.1,r1.y+r1.height*.55);
   await expect.poll(()=>alpha(.1,.55)).toBe(0);
-  await expect(dialog.getByRole("slider",{name:"Похожие оттенки"})).toBeVisible();
+  await expect(dialog.getByRole("slider",{name:"Диапазон цвета"})).toBeVisible();
   // Undo the last cut, then redo it; repeat color mode still works after restoring.
   await dialog.getByRole("button",{name:"Отменить действие"}).tap();
   await expect.poll(()=>alpha(.1,.55)).toBeGreaterThan(0);
@@ -202,30 +208,24 @@ const path=require("node:path"),os=require("node:os"),fs=require("node:fs");
   await expect.poll(()=>alpha(.1,.55)).toBe(0);
   await page.waitForTimeout(380);
   await page.screenshot({path:path.join(folder,"context-"+width+".png")});
-  await expect(dialog.getByRole("slider",{name:"Похожие оттенки"})).toBeVisible();
+  await expect(dialog.getByRole("slider",{name:"Диапазон цвета"})).toBeVisible();
   await canvas.scrollIntoViewIfNeeded();
   const art=await canvas.boundingBox();
   await page.touchscreen.tap(art.x+art.width*.28,art.y+art.height*.42);
   await expect.poll(()=>alpha(.28,.42)).toBe(0);
   await expect.poll(()=>alpha(.73,.42)).toBeLessThan(255);
-  await expect(dialog.getByRole("slider",{name:"Похожие оттенки"})).toBeVisible();
+  await expect(dialog.getByRole("slider",{name:"Диапазон цвета"})).toBeVisible();
   await page.waitForTimeout(380);
   await page.screenshot({path:path.join(folder,"adjustment-"+width+".png")});
-  const hardness=dialog.getByRole("slider",{name:"Чёткость края"});
-  await hardness.press("Home");
-  await expect.poll(()=>alpha(.73,.42)).toBeGreaterThan(0);
-  await hardness.press("End");
-  await expect.poll(()=>alpha(.73,.42)).toBe(0);
-  const tolerance=dialog.getByRole("slider",{name:"Похожие оттенки"});
+  await expect(dialog.getByRole("slider",{name:"Чёткость края"})).toHaveCount(0);
+  await expect(dialog.getByRole("slider",{name:"Сила удаления"})).toHaveCount(0);
+  const tolerance=dialog.getByRole("slider",{name:"Диапазон цвета"});
+  await expect(tolerance).toBeEnabled();
   await tolerance.press("Home");
   await expect.poll(()=>alpha(.73,.42)).toBe(255);
   await tolerance.press("End");
-  await expect.poll(()=>alpha(.73,.42)).toBeLessThan(255);
-  const strength=dialog.getByRole("slider",{name:"Сила удаления"});
-  await strength.press("Home");
-  await expect.poll(()=>alpha(.28,.42)).toBe(255);
-  await strength.press("End");
-  await expect.poll(()=>alpha(.28,.42)).toBe(0);
+  await expect.poll(()=>alpha(.73,.42)).toBe(0);
+  assert.equal(await alpha(.28,.42),0,"the chosen color is completely removed");
   // One undo restores the entire color operation, not a single slider tick.
   await dialog.getByRole("button",{name:"Отменить действие"}).tap();
   await expect.poll(()=>alpha(.28,.42)).toBe(255);
@@ -235,6 +235,24 @@ const path=require("node:path"),os=require("node:os"),fs=require("node:fs");
   await dialog.getByRole("button",{name:"Отменить действие"}).tap();
   await expect.poll(()=>alpha(.28,.42)).toBe(255);
   await page.screenshot({path:path.join(folder,"color-"+width+".png")});
+  const opaquePixels=()=>canvas.evaluate(c=>{const data=c.getContext("2d").getImageData(0,0,c.width,c.height).data;let total=0;for(let i=3;i<data.length;i+=4)if(data[i]>0)total++;return total});
+  const textureBase=await opaquePixels();
+  await dialog.getByRole("button",{name:"Текстуры",exact:true}).tap();
+  const presets=dialog.getByRole("group",{name:"Текстуры принта"});
+  await expect(presets.getByRole("button")).toHaveCount(5);
+  for(const name of ["Выцветание","Потёртости","Трещины","Зерно"]){
+    await presets.getByRole("button",{name,exact:true}).tap();
+    await expect.poll(opaquePixels).toBeLessThan(textureBase);
+    assert.equal(await alpha(.02,.02),0,"texture cannot restore removed background");
+  }
+  await page.screenshot({path:path.join(folder,"textures-"+width+".png")});
+  await dialog.getByRole("button",{name:"Отменить действие"}).tap();
+  await expect.poll(opaquePixels).toBe(textureBase);
+  await dialog.getByRole("button",{name:"Повторить действие"}).tap();
+  await expect.poll(opaquePixels).toBeLessThan(textureBase);
+  await presets.getByRole("button",{name:"Без текстуры",exact:true}).tap();
+  await expect.poll(opaquePixels).toBe(textureBase);
+
   await expect(dialog.getByRole("button",{name:"Применить",exact:true})).toHaveCount(0);
   await expect(dialog.getByRole("button",{name:"Восстановить исходник"})).toHaveCount(0);
   await dialog.getByRole("button",{name:"Вернуться к лекалам"}).tap();
@@ -319,7 +337,7 @@ const path=require("node:path"),os=require("node:os"),fs=require("node:fs");
     assert.equal(ml.status,200);assert.equal(ml.model,"u2netp-qa");assert.equal(ml.width,640);assert.equal(ml.height,480);
     assert.ok(ml.center>ml.corner+35,"predicted foreground mask varies by subject");
   }
-  console.log("PASS",width,height,"context tools, reversible tolerance and strength, pinch, undo/redo, cancelled edits, live 3D, shared dock, DPI");
+  console.log("PASS",width,height,"context tools, reversible hard color range, textures, pinch, undo/redo, cancelled edits, live 3D, shared dock, DPI");
   await page.close();
  }
  assert.deepEqual(errors,[]);

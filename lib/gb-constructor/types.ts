@@ -111,6 +111,7 @@ export type ClothingModel = {
 export type HardwareCategory = "prints" | "rivets" | "distress" | "zippers" | "pullers" | "embroidery";
 
 export type HardwareVariant = {
+    printCategory?: string;
     originalId?: string;
     text?: TextDecoration;
     id: string;

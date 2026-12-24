@@ -111,7 +111,7 @@ export default function PatternBoard(props: Props) {
         animation.current = requestAnimationFrame(() => {
             animation.current = 0;
             const node = canvas.current;
-            if (!node) return;
+            if (!node || node.closest("[data-divider-dragging],[data-dock-animating]")) return;
             const { layers, layout, part, selectedId, mode, paper } = latest.current;
             if (stroke.current?.dirty) previewMark();
             const layer = draft.current;
@@ -167,11 +167,15 @@ export default function PatternBoard(props: Props) {
     useLayoutEffect(() => {
         const node = canvas.current;
         if (!node) return;
-        const resize = new ResizeObserver(() => {
+        const dock = node.closest("[data-main-dock]");
+        const measureAfterResize = () => {
+            if (dock?.matches("[data-divider-dragging],[data-dock-animating]")) return;
             if (autoFit.current) centerArea();
             draw();
-        });
+        };
+        const resize = new ResizeObserver(measureAfterResize);
         resize.observe(node);
+        dock?.addEventListener("k52-dock-settled", measureAfterResize);
         const wheel = (event: WheelEvent) => {
             event.preventDefault();
             const rect = node.getBoundingClientRect();
@@ -181,6 +185,7 @@ export default function PatternBoard(props: Props) {
         node.addEventListener("wheel", wheel, { passive: false });
         return () => {
             resize.disconnect();
+            dock?.removeEventListener("k52-dock-settled", measureAfterResize);
             node.removeEventListener("wheel", wheel);
             cancelAnimationFrame(animation.current);
             animation.current = 0;

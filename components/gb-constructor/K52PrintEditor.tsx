@@ -1,16 +1,17 @@
 "use client";
 import {useEffect,useLayoutEffect,useRef,useState,type PointerEvent} from "react";
-import {ArrowLeft,ChevronDown,Crop,Eraser,Redo2,Undo2,WandSparkles,Brush} from "lucide-react";
-import {adjustableColorCut,applyMask,blankMask,connectedColorCut,copyCanvas,hasUniformPrintBorder,printQuality,segmentPrintMask,type PrintSource,type PrintQuality} from "@/lib/gb-constructor/pattern-renderer/print-preflight";
+import {ArrowLeft,ChevronDown,Crop,Eraser,Redo2,Undo2,WandSparkles,Brush,Scan} from "lucide-react";
+import {applyMask,blankMask,connectedColorCut,copyCanvas,hasUniformPrintBorder,printQuality,segmentPrintMask,type PrintSource,type PrintQuality} from "@/lib/gb-constructor/pattern-renderer/print-preflight";
+import {colorRangeMap} from "@/lib/gb-constructor/pattern-renderer/color-range";
+import {printTextures,textureMask,type PrintTexture} from "@/lib/gb-constructor/pattern-renderer/print-textures";
 import styles from "./K52PrintEditor.module.css";
 
-type Tool="erase"|"restore"|"crop"|"background";
+type Tool="erase"|"restore"|"crop"|"background"|"texture";
 type Point={x:number;y:number};
 type View={scale:number;x:number;y:number};
-type Action={before:HTMLCanvasElement;after:HTMLCanvasElement;kind:Tool};
-type ColorSettings={tolerance:number;hardness:number;strength:number};
+type Action={before:HTMLCanvasElement;after:HTMLCanvasElement;kind:Tool;beforeTexture:PrintTexture;afterTexture:PrintTexture};
 const startView:View={scale:1,x:0,y:0};
-const defaults:ColorSettings={tolerance:16,hardness:90,strength:100};
+const defaultRange=16;
 const clamp=(v:number,min:number,max:number)=>Math.max(min,Math.min(max,v));
 const dist=(a:Point,b:Point)=>Math.hypot(a.x-b.x,a.y-b.y);
 const midpoint=(a:Point,b:Point)=>({x:(a.x+b.x)/2,y:(a.y+b.y)/2});
@@ -24,8 +25,11 @@ export function K52PrintEditor({source,name,widthMm,heightMm,onClose,onApply,onS
     const canvas=useRef<HTMLCanvasElement>(null),stage=useRef<HTMLDivElement>(null),body=useRef<HTMLDivElement>(null),tools=useRef<HTMLDivElement>(null),context=useRef<HTMLDivElement>(null);
     const backButton=useRef<HTMLButtonElement>(null);
     const history=useRef<{past:Action[];future:Action[]}>({past:[],future:[]});
-    const color=useRef<{seed:Point;action:Action}|null>(null);
-    const colorRaf=useRef(0),lastSettings=useRef<ColorSettings>(defaults);
+    const color=useRef<{action:Action;map:Uint8Array;base:ImageData;dirty:boolean}|null>(null);
+    const colorRaf=useRef(0),rangeRef=useRef(defaultRange),worker=useRef<Worker|null>(null),requestId=useRef(0),colorTimer=useRef(0),rangeDragging=useRef(false);
+    const texture=useRef<PrintTexture>(source.texture??"none");
+    const textureCache=useRef(new Map<PrintTexture,HTMLCanvasElement>());
+    const textureAction=useRef<Action|null>(null);
     const pending=useRef<AbortController|null>(null);
     const alive=useRef(true);
     const pointers=useRef(new Map<number,Point>());
@@ -38,17 +42,29 @@ export function K52PrintEditor({source,name,widthMm,heightMm,onClose,onApply,onS
     const [mode,setMode]=useState<Tool|null>(null);
     const [backgroundMode,setBackgroundMode]=useState<"auto"|"color">("auto");
     const [sample,setSample]=useState(false);
-    const [settings,setSettings]=useState<ColorSettings>(defaults);
+    const [range,setRange]=useState(defaultRange);
+    const [sampleColor,setSampleColor]=useState<string|null>(null);
+    const [colorComputing,setColorComputing]=useState(false);
+    const [preset,setPreset]=useState<PrintTexture>(texture.current);
+    const [textureTiles]=useState(()=>printTextures.map(t=>({...t,image:textureMask(120,80,t.id).toDataURL()})));
     const [qualityDetails,setQualityDetails]=useState(false);
     const [radius,setRadius]=useState(24);
     const [notice,setNotice]=useState("");
     const [version,setVersion]=useState(0);
     const [busy,setBusy]=useState(false);
     const [view,setView]=useState<View>(startView);
-    const [quality,setQuality]=useState(()=>initialQuality??printQuality(initialImage??applyMask(source.original,mask.current!),source.pixels,widthMm,heightMm));
+    const [quality,setQuality]=useState(()=>initialQuality??printQuality(initialImage??composite(mask.current!),source.pixels,widthMm,heightMm));
 
+    function composite(base:HTMLCanvasElement){
+        const print=applyMask(source.original,base),id=texture.current;
+        if(id==="none")return print;
+        let overlay=textureCache.current.get(id);
+        if(!overlay){overlay=textureMask(print.width,print.height,id);textureCache.current.set(id,overlay);}
+        const ctx=print.getContext("2d")!;ctx.globalCompositeOperation="destination-in";ctx.drawImage(overlay,0,0);
+        return print;
+    }
     function render(emit=true,check=true,selection?:{a:Point;b:Point}){
-        const result=applyMask(source.original,mask.current!);
+        const result=composite(mask.current!);
         if(check)setQuality(printQuality(result,source.pixels,widthMm,heightMm));
         const target=canvas.current;
         if(target){
@@ -61,13 +77,13 @@ export function K52PrintEditor({source,name,widthMm,heightMm,onClose,onApply,onS
         return result;
     }
     useLayoutEffect(()=>{const target=canvas.current;
-        if(target)target.getContext("2d")!.drawImage(initialImage??applyMask(source.original,mask.current!),0,0);
+        if(target)target.getContext("2d")!.drawImage(initialImage??composite(mask.current!),0,0);
     },[]);
-    useEffect(()=>{setQuality(printQuality(applyMask(source.original,mask.current!),source.pixels,widthMm,heightMm));},[widthMm,heightMm]);
+    useEffect(()=>{setQuality(printQuality(composite(mask.current!),source.pixels,widthMm,heightMm));},[widthMm,heightMm]);
     useEffect(()=>{
         alive.current=true;
         const timer=window.setTimeout(()=>backButton.current?.focus({preventScroll:true}),230);
-        return()=>{alive.current=false;window.clearTimeout(timer);pending.current?.abort();cancelAnimationFrame(colorRaf.current);};
+        return()=>{alive.current=false;window.clearTimeout(timer);pending.current?.abort();worker.current?.terminate();window.clearTimeout(colorTimer.current);cancelAnimationFrame(colorRaf.current);};
     },[]);
     useEffect(()=>{const handler=(ev:KeyboardEvent)=>{if(ev.key==="Escape"){ev.stopPropagation();close();}};document.addEventListener("keydown",handler);return()=>document.removeEventListener("keydown",handler);},[onClose]);
     useLayoutEffect(()=>{
@@ -95,45 +111,88 @@ export function K52PrintEditor({source,name,widthMm,heightMm,onClose,onApply,onS
             updateView({scale,x:x-(x-v.x)*ratio,y:y-(y-v.y)*ratio});};
         el.addEventListener("wheel",wheel,{passive:false});return()=>el.removeEventListener("wheel",wheel);
     },[]);
-    function record(before:HTMLCanvasElement,after:HTMLCanvasElement,kind:Action["kind"]){
-        const action={before,after,kind};edited.current=true;history.current.past=[...history.current.past.slice(-14),action];history.current.future=[];
+    function record(before:HTMLCanvasElement,after:HTMLCanvasElement,kind:Action["kind"],beforeTexture=texture.current,afterTexture=texture.current){
+        const action={before,after,kind,beforeTexture,afterTexture};edited.current=true;history.current.past=[...history.current.past.slice(-14),action];history.current.future=[];
         setVersion(v=>v+1);return action;
     }
     function flushColor(){
-        if(colorRaf.current){cancelAnimationFrame(colorRaf.current);colorRaf.current=0;recalculateColor();}
+        window.clearTimeout(colorTimer.current);
+        cancelAnimationFrame(colorRaf.current);colorRaf.current=0;
+        if(color.current?.dirty)recalculateColor(true);
     }
-    function endColor(){flushColor();color.current=null;setSample(false);}
-    function recalculateColor(){
+    function cancelColorJob(){
+        requestId.current++;worker.current?.terminate();worker.current=null;setColorComputing(false);
+    }
+    function endColor(){flushColor();cancelColorJob();color.current=null;setSample(false);setSampleColor(null);rangeDragging.current=false;}
+    function recalculateColor(final=false){
         const selected=color.current;if(!selected)return;
-        const s=lastSettings.current,result=adjustableColorCut(source.original,selected.action.before,selected.seed,s.tolerance,s.hardness,s.strength);
-        mask.current=result.mask;selected.action.after=result.mask;render();setVersion(v=>v+1);
+        const {base,map,action}=selected,w=base.width,h=base.height;
+        const pixels=new ImageData(new Uint8ClampedArray(base.data),w,h);
+        for(let i=0;i<map.length;i++)if(map[i]<=rangeRef.current)pixels.data[i*4+3]=0;
+        const result=document.createElement("canvas");result.width=w;result.height=h;
+        result.getContext("2d")!.putImageData(pixels,0,0);
+        mask.current=result;action.after=result;
+        if(final){selected.dirty=false;render();setVersion(v=>v+1);}
+        else render(false,false);
     }
-    function tune(key:keyof ColorSettings,value:number){
-        const next={...lastSettings.current,[key]:value};lastSettings.current=next;setSettings(next);
-        if(!color.current||colorRaf.current)return;
-        colorRaf.current=requestAnimationFrame(()=>{colorRaf.current=0;recalculateColor();});
+    function tune(value:number){
+        rangeRef.current=value;setRange(value);
+        if(!color.current)return;
+        color.current.dirty=true;
+        if(!colorRaf.current)colorRaf.current=requestAnimationFrame(()=>{colorRaf.current=0;recalculateColor();});
+        window.clearTimeout(colorTimer.current);
+        if(!rangeDragging.current)colorTimer.current=window.setTimeout(flushColor,120);
     }
+    function releaseRange(){rangeDragging.current=false;window.clearTimeout(colorTimer.current);colorTimer.current=window.setTimeout(flushColor,30);}
     function chooseColor(seed:Point){
-        endColor();const before=copyCanvas(mask.current!),s=lastSettings.current,result=adjustableColorCut(source.original,before,seed,s.tolerance,s.hardness,s.strength);
-        const action=record(before,result.mask,"background");
-        color.current={seed,action};mask.current=result.mask;setSample(true);render();setNotice("");
+        endColor();textureAction.current=null;
+        const original=source.original,w=original.width,h=original.height;
+        const pixels=original.getContext("2d")!.getImageData(0,0,w,h).data;
+        const index=Math.max(0,Math.min(w-1,Math.floor(seed.x)))+Math.max(0,Math.min(h-1,Math.floor(seed.y)))*w;
+        const before=copyCanvas(mask.current!),base=before.getContext("2d")!.getImageData(0,0,w,h),id=++requestId.current;
+        setSample(true);setSampleColor("rgb("+pixels[index*4]+","+pixels[index*4+1]+","+pixels[index*4+2]+")");setColorComputing(true);setNotice("");
+        const ready=(map:Uint8Array)=>{
+            if(id!==requestId.current||!alive.current)return;
+            worker.current?.terminate();worker.current=null;setColorComputing(false);
+            const action=record(before,before,"background");
+            color.current={action,map,base,dirty:true};recalculateColor(true);
+        };
+        try{
+            const job=new Worker(new URL("../../lib/gb-constructor/pattern-renderer/color-range.worker.ts",import.meta.url));
+            worker.current=job;
+            job.onmessage=(event:MessageEvent<ArrayBuffer>)=>ready(new Uint8Array(event.data));
+            job.onerror=()=>{if(id===requestId.current){job.terminate();worker.current=null;ready(colorRangeMap(pixels,w,h,index));}};
+            const data=pixels.slice().buffer;
+            job.postMessage({pixels:data,width:w,height:h,seed:index},[data]);
+        }catch{window.setTimeout(()=>{if(id===requestId.current&&alive.current)ready(colorRangeMap(pixels,w,h,index));},0);}
     }
+    function chooseTexture(next:PrintTexture){
+        endColor();const previous=texture.current;
+        if(previous===next)return;
+        texture.current=next;setPreset(next);
+        if(textureAction.current){
+            textureAction.current.afterTexture=next;
+            history.current.future=[];
+        }else textureAction.current=record(mask.current!,mask.current!,"texture",previous,next);
+        render();setVersion(v=>v+1);
+    }
+    function restoreActionTexture(value:PrintTexture){texture.current=value;setPreset(value);textureAction.current=null;}
     function undo(){
         endColor();const action=history.current.past.pop();if(!action)return;
-        history.current.future.push(action);mask.current=copyCanvas(action.before);render();setVersion(v=>v+1);setNotice("");
+        history.current.future.push(action);mask.current=copyCanvas(action.before);restoreActionTexture(action.beforeTexture);render();setVersion(v=>v+1);setNotice("");
     }
     function redo(){
         endColor();const action=history.current.future.pop();if(!action)return;
-        history.current.past.push(action);mask.current=copyCanvas(action.after);render();setVersion(v=>v+1);setNotice("");
+        history.current.past.push(action);mask.current=copyCanvas(action.after);restoreActionTexture(action.afterTexture);render();setVersion(v=>v+1);setNotice("");
     }
     function close(){
         // Closing cancels an uncompleted stroke or in-flight automatic inference,
         // while preserving completed edits. No global apply button is needed.
         alive.current=false;pending.current?.abort();pending.current=null;
         if(single.current?.before)mask.current=single.current.before;
-        single.current=null;flushColor();color.current=null;
+        single.current=null;flushColor();cancelColorJob();color.current=null;
         if(edited.current||resized.current){
-            const m=copyCanvas(mask.current!);onApply({...source,mask:m},applyMask(source.original,m));
+            const m=copyCanvas(mask.current!);onApply({...source,mask:m,texture:texture.current},composite(m));
         }else onClose();
     }
     async function automatic(){
@@ -159,11 +218,12 @@ export function K52PrintEditor({source,name,widthMm,heightMm,onClose,onApply,onS
             if(!alive.current||controller.signal.aborted)return;
             mask.current=result;record(before,result,"background");render();setNotice("Фон удалён.");
         }catch{
-            if(!controller.signal.aborted&&alive.current)setNotice("Не удалось уверенно отделить фон. Попробуйте режим «По цвету».");
+            if(!controller.signal.aborted&&alive.current)setNotice("Не удалось уверенно отделить фон. Попробуйте режим «Вручную».");
         }finally{if(pending.current===controller)pending.current=null;if(alive.current)setBusy(false);}
     }
     function choose(next:Tool){
         if(busy)return;
+        textureAction.current=null;
         if(next==="background"){endColor();setNotice("");if(mode==="background")setMode(null);else{setMode("background");setBackgroundMode("auto");}return;}
         endColor();setMode(prev=>prev===next?null:next);setNotice("");
     }
@@ -223,7 +283,7 @@ export function K52PrintEditor({source,name,widthMm,heightMm,onClose,onApply,onS
         if(!s.before){s.before=copyCanvas(mask.current!);mask.current=copyCanvas(mask.current!);dab(s.initial);}
         const count=Math.max(1,Math.ceil(dist(s.last,point)/Math.max(1,brushRef.current*.12)));
         for(let i=1;i<=count;i++)dab({x:s.last.x+(point.x-s.last.x)*i/count,y:s.last.y+(point.y-s.last.y)*i/count});
-        s.last=point;render(true,false);
+        s.last=point;render(false,false);
     }
     function finish(event:PointerEvent<HTMLDivElement>,cancel=false){
         if(!pointers.current.delete(event.pointerId))return;
@@ -247,13 +307,7 @@ export function K52PrintEditor({source,name,widthMm,heightMm,onClose,onApply,onS
             mask.current=m;record(before,m,"crop");render();
         }
     }
-    function slider(label:string,key:keyof ColorSettings,help:string){
-        return <label className={styles.contextSlider} key={key}><span><strong>{label}</strong><b>{settings[key]}{key==="tolerance"?"":"%"}</b></span>
-            <input aria-label={label} type="range" min={key==="tolerance"?1:0} max={key==="tolerance"?75:100} value={settings[key]} onChange={e=>tune(key,+e.target.value)}/>
-            <small>{help}</small></label>;
-    }
-
-    return <div className={styles.inlinePanel} data-editor-version="context-3">
+    return <div className={styles.inlinePanel} data-editor-version="context-4">
         <section className={styles.inlineSheet} role="region" aria-label="Редактирование принта">
             <header className={styles.inlineHeader}>
                 <button ref={backButton} type="button" className={styles.close} aria-label="Вернуться к лекалам" onClick={close}><ArrowLeft size={20}/></button>
@@ -284,27 +338,38 @@ export function K52PrintEditor({source,name,widthMm,heightMm,onClose,onApply,onS
                 <button type="button" disabled={busy} aria-pressed={mode==="erase"} onClick={()=>choose("erase")}><Eraser size={20}/>Ластик</button>
                 <button type="button" disabled={busy} aria-pressed={mode==="restore"} onClick={()=>choose("restore")}><Brush size={20}/>Вернуть</button>
                 <button type="button" disabled={busy} aria-pressed={mode==="crop"} onClick={()=>choose("crop")}><Crop size={20}/>Обрезать</button>
+                <button type="button" disabled={busy} aria-pressed={mode==="texture"} onClick={()=>choose("texture")}><Scan size={20}/>Текстуры</button>
             </div>
             <div ref={context} className={styles.contextPanel} data-active-tool={mode||undefined} hidden={!mode}>
                 {mode==="background"&&<>
                     <div className={styles.backgroundModes} role="group" aria-label="Способ удаления фона">
                         <button type="button" disabled={busy} aria-pressed={backgroundMode==="auto"} onClick={()=>chooseBackground("auto")}>Автоматически</button>
-                        <button type="button" disabled={busy} aria-pressed={backgroundMode==="color"} onClick={()=>chooseBackground("color")}>По цвету</button>
+                        <button type="button" disabled={busy} aria-pressed={backgroundMode==="color"} onClick={()=>chooseBackground("color")}>Вручную</button>
                     </div>
                     {backgroundMode==="auto"?<>
                         <button className={styles.autoConfirm} type="button" disabled={busy} data-auto-confirm onClick={()=>void automatic()}>{busy?"Удаляем фон…":"Удалить фон"}</button>
-                        <p className={styles.contextNote}>{busy?"Отделяем объект от фона.":"Для точной ручной правки выберите «По цвету»."}</p>
+                        <p className={styles.contextNote}>{busy?"Отделяем объект от фона.":"Для точной ручной правки выберите «Вручную»."}</p>
                     </>:<>
                         <p className={styles.contextNote}>{sample?"Настройте последнее выделение. Для нового коснитесь другой области.":"Коснитесь области изображения, которую нужно убрать."}</p>
-                        {slider("Похожие оттенки","tolerance","От выбранного цвета до похожих.")}
-                        {slider("Чёткость края","hardness","Мягкий переход или чёткая граница.")}
-                        {slider("Сила удаления","strength","Насколько прозрачной станет область.")}
+                        <label className={styles.rangeControl}>
+                            <span className={styles.rangeTitle}><i data-color-sample style={{background:sampleColor??"transparent"}}/><strong>Диапазон цвета</strong></span>
+                            <input aria-label="Диапазон цвета" type="range" min="1" max="75" value={range} disabled={!sample||colorComputing}
+                                onPointerDown={()=>{rangeDragging.current=true;}} onPointerUp={releaseRange} onPointerCancel={releaseRange} onKeyUp={releaseRange} onBlur={releaseRange}
+                                onChange={e=>tune(+e.target.value)}/>
+                            <span className={styles.rangeLabels}><small>Точный</small><small>Шире</small></span>
+                        </label>
+                        {colorComputing&&<p className={styles.contextNote} role="status">Подбираем оттенки…</p>}
                     </>}
                 </>}
                 {(mode==="erase"||mode==="restore")&&<label className={styles.contextSlider}><span><strong>Размер кисти</strong><b>{radius}</b></span>
                     <input aria-label="Размер кисти" type="range" min="4" max="100" value={radius} onChange={e=>{brushRef.current=+e.target.value;setRadius(+e.target.value);}}/>
                 </label>}
                 {mode==="crop"&&<p className={styles.contextNote}>Проведите рамку вокруг нужной части изображения.</p>}
+                {mode==="texture"&&<div className={styles.textureRail} role="group" aria-label="Текстуры принта">
+                    {textureTiles.map(t=><button key={t.id} type="button" aria-pressed={preset===t.id} onClick={()=>chooseTexture(t.id)}>
+                        <span className={styles.textureSample}><img src={t.image} alt="" draggable={false}/></span><span>{t.label}</span>
+                    </button>)}
+                </div>}
                 {notice&&<p className={styles.contextNote} role="status">{notice}</p>}
             </div>
             </div>

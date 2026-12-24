@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Check, Image as ImageIcon, Shirt, SwatchBook } from "lucide-react";
 import { CONSTRUCTOR_CATEGORIES } from "@/lib/gb-constructor/config/categories";
 import type { K52FabricPreview } from "@/lib/gb-constructor/pattern-renderer/layout";
@@ -43,6 +43,29 @@ export type K52Catalog = {
     canUpload: boolean;
 };
 
+const printGroups=[
+    {id:"all",label:"Все"},
+    {id:"winter",label:"Новый год"},
+    {id:"anime",label:"Аниме"},
+    {id:"grunge",label:"Гранж"},
+    {id:"vintage",label:"Винтаж"},
+    {id:"type",label:"Типографика"},
+    {id:"nature",label:"Природа"},
+] as const;
+type PrintGroup=typeof printGroups[number]["id"];
+function printGroup(variant:HardwareVariant):PrintGroup{
+    // Use real metadata where supplied; only classify known fixtures or
+    // unambiguous names, never imply that an empty category has designs.
+    if(variant.printCategory&&printGroups.some(g=>g.id===variant.printCategory))return variant.printCategory as PrintGroup;
+    const name=variant.name.toLowerCase();
+    if(/новый год|christmas|winter|зимн|елоч|ёлоч/.test(name))return "winter";
+    if(/аниме|anime|manga|манга/.test(name))return "anime";
+    if(/гранж|grunge|distressed/.test(name))return "grunge";
+    if(/винтаж|vintage|retro|ретро/.test(name))return "vintage";
+    if(/типограф|letter|varsity|slogan|текст/.test(name))return "type";
+    if(/природ|mountain|nature|горы|ландшафт/.test(name)||/^\/gb-constructor\/decorations\/prints\/[1-7]\.webp$/.test(variant.src))return "nature";
+    return "all";
+}
 export function K52DesignCatalog({ catalog, finish, isText, onTextCategory, onText, fileTiles, selected, canAdd, onAdd, onUpload }: {
     catalog: K52Catalog;
     finish?: ReactNode;
@@ -55,6 +78,11 @@ export function K52DesignCatalog({ catalog, finish, isText, onTextCategory, onTe
     onAdd: (id: string) => void;
     onUpload: () => void;
 }) {
+    const [printFilter,setPrintFilter]=useState<PrintGroup>("all");
+    const isPrints=!isText&&catalog.category==="prints";
+    const ready=catalog.variants.filter(v=>printFilter==="all"||printGroup(v)===printFilter);
+    const card=(variant:HardwareVariant,variantMode:"rail"|"grid")=><DecorationOptionCard key={variant.id} variant={variantMode} decoration={variant}
+        priceLabel={catalog.price(variant)} selected={selected.has(variant.id)} disabled={!canAdd&&!selected.has(variant.id)} onSelect={onAdd}/>;
     return <>
         <div className={styles.catalogCategories} role="group" aria-label="Категории дизайна">
             <button type="button" aria-pressed={isText} onClick={onTextCategory}>Текст</button>
@@ -64,7 +92,22 @@ export function K52DesignCatalog({ catalog, finish, isText, onTextCategory, onTe
                     catalog.onCategory(id);
                 }}>{id === "rivets" ? "Заклёпки" : name}</button>)}
         </div>
-        {(!isText && finish) || <div key={isText ? "text" : catalog.category} className={styles.catalogRail} data-text={isText || undefined} role="group" aria-label={isText ? "Шрифты" : "Элементы каталога"}>
+        {isPrints&&<div className={styles.expandedPrintCatalog}>
+            {(catalog.canUpload||fileTiles.length>0)&&<div className={styles.uploadedPrints}>
+                <h3>Мои принты</h3>
+                <div className={styles.catalogRail}>
+                    {catalog.canUpload&&<UploadDecorationCard variant="rail" onUpload={onUpload}/>}
+                    {fileTiles.map(({id,name,image})=><DecorationOptionCard key={id} variant="rail" priceLabel="Ваш файл" selected={selected.has(id)} disabled={!canAdd&&!selected.has(id)} onSelect={onAdd}
+                        decoration={{id,name,src:image,categoryId:"prints",price:0,defaultWidth:92}}/>)}
+                </div>
+            </div>}
+            <h3>Готовые принты</h3>
+            <div className={styles.printFilters} role="group" aria-label="Категории принтов">
+                {printGroups.map(group=><button type="button" key={group.id} aria-pressed={printFilter===group.id} onClick={(event)=>{setPrintFilter(group.id);event.currentTarget.scrollIntoView({block:"nearest",inline:"nearest"});}}>{group.label}</button>)}
+            </div>
+            {ready.length?<div className={styles.catalogGrid} role="group" aria-label="Готовые принты">{ready.map(v=>card(v,"grid"))}</div>:<p className={styles.catalogEmpty}>В этой категории пока нет принтов.</p>}
+        </div>}
+        {(!isText && finish) || <div key={isText ? "text" : catalog.category} className={styles.catalogRail} data-compact-prints={isPrints||undefined} data-text={isText || undefined} role="group" aria-label={isText ? "Шрифты" : "Элементы каталога"}>
             {isText ? <TextOptionCards onAdd={onText} /> : <>
                 {catalog.canUpload && <UploadDecorationCard variant="rail" onUpload={onUpload} />}
                 {catalog.category === "prints" && fileTiles.map(({ id, name, image }) =>

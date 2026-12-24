@@ -775,7 +775,7 @@
 
 /* Shared dock position across catalog, placement, fit and fabric. */
 .workspace[data-main-dock]{--panel-height:var(--pattern-preview-dock)}
-.workspace[data-main-dock][data-divider-dragging]{--minimum:20px}
+.workspace[data-main-dock][data-divider-dragging],.workspace[data-main-dock][data-divider-sized]{--minimum:56px}
 .workspace[data-divider-dragging] .sheet{overflow:hidden}
 .sheetTop[hidden]{display:none}
 .sheet .editArea{position:relative}
@@ -795,4 +795,50 @@
 .workspace[data-inline-print] .editArea{overflow:hidden}
 @media(min-width:850px),(min-width:600px) and (orientation:landscape){
     .workspace[data-main-dock][data-inline-print]{grid-template-areas:"preview sheet" "preview sheet";grid-template-rows:minmax(0,1fr) 0}
+}
+
+/* During a drag, only CSS geometry changes. Canvas buffers refresh at release. */
+.workspace[data-divider-dragging] :is(.model,.board),
+.workspace[data-dock-animating] :is(.model,.board){object-fit:contain}
+.workspace[data-divider-dragging] .boardRegion,.workspace[data-dock-animating] .boardRegion{overflow:hidden}
+.workspace[data-divider-dragging] .deletePrintCorner,.workspace[data-dock-animating] .deletePrintCorner{visibility:hidden}
+.sheetTabs[data-design-view]{position:relative;isolation:isolate}
+.sheetTabs[data-design-view]::before{
+    content:"";position:absolute;top:3px;bottom:3px;left:3px;width:calc((100% - 9px)/2);
+    background:var(--yellow);border-radius:7px;z-index:-1;
+    transition:transform 180ms cubic-bezier(.2,.7,.25,1)
+}
+.sheetTabs[data-design-view="placement"]::before{transform:translateX(calc(100% + 3px))}
+.workspace .sheetTabs[data-design-view] button[aria-pressed=true]{background:transparent}
+.workspace .sheetTabs[data-design-view] button{transition:color 160ms ease}
+.workspace[data-sheet="design"] .catalogPanel,.workspace[data-sheet="placement"] .sheet [data-placing]:not([hidden]){
+    animation:k52DesignEnter 180ms cubic-bezier(.2,.7,.25,1) both;
+}
+@keyframes k52DesignEnter{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
+@media(prefers-reduced-motion:reduce){
+    .sheetTabs[data-design-view]::before,.workspace .sheetTabs[data-design-view] button{transition:none}
+    .workspace[data-sheet="design"] .catalogPanel,.workspace[data-sheet="placement"] .sheet [data-placing]:not([hidden]){animation:none}
+}
+
+/* Expanded print catalogue uses the same inventory and actions as the rail. */
+.sheet{container-name:k52sheet;container-type:size}
+.expandedPrintCatalog{display:none}
+@container k52sheet (min-height: 315px){
+    .expandedPrintCatalog{display:flex;flex-direction:column;gap:8px;min-width:0;padding:0 2px 12px}
+    .catalogRail[data-compact-prints]{display:none}
+    .expandedPrintCatalog h3{margin:2px 0 0;font-weight:720;font-size:13px;color:var(--ink)}
+    .uploadedPrints{display:grid;gap:5px}
+    .uploadedPrints .catalogRail{padding-bottom:3px}
+    .uploadedPrints .catalogRail button{width:62px;height:62px;min-height:62px;aspect-ratio:1}
+    .printFilters{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;overscroll-behavior-inline:contain}
+    .workspace .printFilters button{min-height:31px;border:1px solid var(--rule);border-radius:18px;background:transparent;color:var(--sub);padding:3px 11px;font-size:11px;flex:none}
+    .workspace .printFilters button[aria-pressed=true]{background:var(--yellow);color:#181b1e;border-color:transparent;font-weight:750}
+    .catalogGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 8px;align-items:start}
+    .workspace .catalogGrid button{min-width:0;width:100%;height:auto;min-height:0;display:flex;flex-direction:column;align-items:stretch;gap:3px;padding:0;background:transparent;border:0;text-align:left;overflow:hidden}
+    .catalogGrid button>span:first-child{width:100%;height:auto;aspect-ratio:1.15;background:#303438;border:1px solid #44494d;border-radius:8px;padding:6%;position:relative}
+    .catalogGrid button img{width:100%;height:100%;object-fit:contain}
+    .catalogGrid button>span:not(:first-child){width:100%;text-align:left;color:var(--ink);font-size:11px}
+    .catalogGrid button>span:last-child{color:var(--sub);font-size:10px}
+    .catalogGrid button[aria-pressed=true]>span:first-child{border:2px solid var(--yellow);padding:calc(6% - 1px)}
+    .catalogEmpty{font-size:12px;color:var(--sub);margin:7px 0}
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { clientId } from "@/lib/gb-constructor/client-id";
-import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactElement, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactElement, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Popover } from "@base-ui/react/popover";
 import {
@@ -124,6 +124,35 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
     const qaPrintMode = qaPrintTools && placementOpen && (catalog ? technicalPlacement : !sketchMode);
     const showSizePanel = sizesOpen || qaPrintMode;
     const sheetKind = placementOpen ? "placement" : sizesOpen ? "sizes" : section;
+    const dockBeforeTab = useRef<string | null>(null);
+    const dockAnimation = useRef<Animation | null>(null);
+    function prepareDesignTab(next: "catalog" | "placement") {
+        if (section !== "design" || designView === next || editedPrint?.printSource) return;
+        const workspace = previewPane.current?.parentElement;
+        if (!workspace || workspace.clientWidth >= 850 || !workspace.getClientRects().length) return;
+        const from = getComputedStyle(workspace).gridTemplateRows;
+        dockAnimation.current?.cancel();
+        dockBeforeTab.current = from;
+    }
+    useLayoutEffect(() => {
+        const workspace = previewPane.current?.parentElement;
+        const from = dockBeforeTab.current;
+        dockBeforeTab.current = null;
+        if (!workspace || !from) return;
+        const to = getComputedStyle(workspace).gridTemplateRows;
+        const finish = () => {
+            delete workspace.dataset.dockAnimating;
+            workspace.dispatchEvent(new Event("k52-dock-settled"));
+        };
+        if (from === to || matchMedia("(prefers-reduced-motion: reduce)").matches || !workspace.animate) { finish(); return; }
+        workspace.dataset.dockAnimating = "true";
+        const animation = workspace.animate([{gridTemplateRows: from}, {gridTemplateRows: to}], {duration: 180, easing: "cubic-bezier(.2,.7,.25,1)"});
+        dockAnimation.current = animation;
+        animation.onfinish = animation.oncancel = () => {
+            if(dockAnimation.current === animation) { dockAnimation.current = null; finish(); }
+        };
+        return () => { animation.cancel(); if(dockAnimation.current === animation) { dockAnimation.current = null; finish(); } };
+    }, [designView]);
     const hasCatalogLayers = frame.layers.length > 0 || isCustomZip(frame.zip);
 
     const changeQaArtwork = useCallback((print?: K52QaPng, image?: HTMLCanvasElement) => {
@@ -570,6 +599,7 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
     }
 
     function openCatalog() {
+        prepareDesignTab("catalog");
         if(editingPrint)closePrintEditor();
         setDrawing(undefined);
         if (!qaPlacement.current && !initialK52?.qaPng) setTechnicalPlacement(false);
@@ -880,10 +910,11 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
                 hidden={catalog ? dockCollapsed : undefined}>
             {catalog && <div className={styles.sheetTop} hidden={Boolean(editedPrint?.printSource)}>
                 <PatternDivider preview={previewPane} sheet={sheetKind} onCollapse={() => {if(editingPrint)closePrintEditor();setDockCollapsed(true);}} />
-                {section === "design" && !riveting && <div className={styles.sheetTabs} role="group" aria-label="Дизайн худи">
+                {section === "design" && !riveting && <div className={styles.sheetTabs} data-design-view={designView} role="group" aria-label="Дизайн худи">
                     <button type="button" aria-pressed={designView === "catalog"} onClick={openCatalog}>Каталог</button>
                     <button type="button" aria-pressed={designView === "placement"} onClick={() => {
                         if (editingPrint)closePrintEditor();
+                        prepareDesignTab("placement");
                         if (designView !== "placement") focusPlacement();
                         setDesignView("placement");
                         setPanel(null);

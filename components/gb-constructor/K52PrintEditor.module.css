@@ -254,3 +254,19 @@
 .inlinePanel .autoConfirm{min-height:42px;width:100%;background:var(--editor-accent);color:#1d2023;border:0;border-radius:9px;font-size:14px;font-weight:730}
 .inlinePanel .autoConfirm:disabled{opacity:.6}
 @media(max-height:700px){.inlinePanel .inlineBody .canvasBox{height:clamp(165px,32dvh,232px)}.inlinePanel .editorHeading h2{font-size:14px}.inlinePanel .headerQuality{flex-basis:42%;max-width:44%}.inlinePanel .headerQuality .qualityToggle{font-size:9.5px}.inlinePanel .headerQuality .shrink{font-size:10px;min-height:25px}.inlinePanel .inlineSheet{padding:6px 6px 4px;gap:5px}}
+
+.inlinePanel .tools{grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
+.inlinePanel .tools button{padding:4px 1px;min-width:0;font-size:10px;white-space:normal;line-height:1.15;text-align:center}
+.inlinePanel .rangeControl{display:grid;gap:3px;padding:4px 3px;color:var(--editor-ink)}
+.inlinePanel .rangeTitle{display:flex;gap:7px;align-items:center;font-size:12px}
+.inlinePanel .rangeTitle i{width:24px;height:24px;border-radius:6px;border:1px solid #747b81;display:block}
+.inlinePanel .rangeControl input{width:100%;height:28px;margin:0;accent-color:var(--editor-accent);touch-action:none}
+.inlinePanel .rangeControl input:disabled{opacity:.4}
+.inlinePanel .rangeLabels{display:flex;justify-content:space-between;color:var(--editor-sub);font-size:11px}
+.inlinePanel .textureRail{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}
+.inlinePanel .textureRail button{min-width:0;min-height:0;display:flex;flex-direction:column;justify-content:flex-start;align-items:stretch;gap:5px;border:0;border-radius:7px;background:transparent;color:var(--editor-sub);padding:0 0 3px;font-size:10px;white-space:normal;line-height:1.1;text-align:center}
+.inlinePanel .textureRail button[aria-pressed=true]{color:var(--editor-accent);font-weight:750}
+.inlinePanel .textureSample{display:block;aspect-ratio:1/1;border:1px solid #545b60;background:#141719;border-radius:7px;overflow:hidden}
+.inlinePanel .textureSample img{display:block;width:100%;height:100%;object-fit:cover;filter:brightness(.8)}
+.inlinePanel .textureRail button[aria-pressed=true] .textureSample{border:2px solid var(--editor-accent)}
+@media(max-width:355px){.inlinePanel .textureRail button,.inlinePanel .tools button{font-size:9px}}

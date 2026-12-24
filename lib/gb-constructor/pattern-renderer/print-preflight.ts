@@ -1,8 +1,10 @@
+import type {PrintTexture} from "./print-textures";
 export type PrintPixels = { width: number; height: number };
 export type PrintSource = {
     original: HTMLCanvasElement;
     pixels: PrintPixels;
     mask?: HTMLCanvasElement;
+    texture?: PrintTexture;
     file?: File;
     url?: string;
 };
