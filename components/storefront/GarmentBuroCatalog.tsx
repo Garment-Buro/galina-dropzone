@@ -1,36 +1,41 @@
 "use client";
 
-import {useEffect,useMemo,useRef,useState} from "react";
+import {useEffect,useLayoutEffect,useMemo,useRef,useState} from "react";
 import {ArrowLeft,ArrowDownUp,Heart,LayoutGrid,List,Plus,Check,Share2,BookmarkPlus,MessageCircle,UsersRound,Shirt,Ellipsis} from "lucide-react";
 import {catalog} from "@/lib/catalog";
 import {formatMoney} from "@/lib/utils";
 import styles from "./GarmentBuroHome.module.css";
 
 const emojiReactions=[{emoji:"🔥",label:"Реакция огонь"},{emoji:"❤️",label:"Лайк"},{emoji:"😍",label:"Влюблён"},{emoji:"👀",label:"Интересно"},{emoji:"🤯",label:"Вау"}];
-const photos=["campaign-snow.png","campaign-dark.png","campaign-blue.png","campaign-underlay.png","horse.png","campaign-snow.png"];
+const photos=["campaign-snow.webp","campaign-dark.webp","campaign-blue.webp","campaign-underlay.webp","horse.webp","campaign-snow.webp"];
 export type GBEntry=(typeof catalog)[number]&{editorial:string;preview:string;isFigma?:boolean};
 // Exact Figma sample is only visible on the isolated Garment Buro design preview.
-export const figmaSample:GBEntry={...catalog[0],slug:"figma-horse-community",name:"Майка Horse Community",description:"Авторский принт Horse Community",price:4300,image:"/gb-home/product.png",preview:"/gb-home/product.png",editorial:"/gb-home/campaign-snow.png",isFigma:true};
+export const figmaSample:GBEntry={...catalog[0],slug:"figma-horse-community",name:"Майка Horse Community",description:"Авторский принт Horse Community",price:4300,image:"/gb-home/product.webp",preview:"/gb-home/product.webp",editorial:"/gb-home/campaign-snow.webp",isFigma:true};
 const items:GBEntry[]=[figmaSample,...catalog.map((p,i)=>({...p,editorial:"/gb-home/"+photos[(i+1)%photos.length],preview:p.slug==="atelier-collaba"?"/storefront/product/atelier-source.webp":"/storefront/catalog/"+p.slug+"-400.webp"}))];
 type Entry=GBEntry;
-export type CatalogAnchor={file:string;imageHeight:string;imageTop:string;cover:boolean;height:number;top:number;offset:number;gridOffset:number};
+export type CatalogAnchor={file:string;imageHeight:string;imageTop:string;cover:boolean;height:number;top:number;offset:number;gridOffset:number;gridShift:number;logoShift:number;previousScroll:number;dockShift:number};
 
 // A single flexible glass membrane. Only the seams between cards change shape.
-function glassOutline(width:number,height:number,seams:number[],depth:number) {
+type Seam={y:number;flapTop?:number};
+function glassOutline(width:number,height:number,seams:Seam[],depth:number) {
   const x=.65,y=.65,w=width-.65,h=height-.65,r=Math.min(23,width/3,height/3),spread=19;
   const n=(v:number)=>Math.round(v*10)/10;
   let d=`M ${n(x+r)} ${y} H ${n(w-r)} Q ${w} ${y} ${w} ${n(y+r)}`;
-  for(const seam of seams) {
+  for(const joint of seams) {
+    const seam=joint.y,flap=joint.flapTop;
+    if(flap!==undefined){const inset=depth*1.35;d+=` V ${n(flap)} C ${w} ${n(flap+12)} ${n(w-inset)} ${n(seam-13)} ${n(w-inset)} ${n(seam)} C ${n(w-inset)} ${n(seam+7)} ${w} ${n(seam+8)} ${w} ${n(seam+spread)}`;continue;}
     d+=` V ${n(seam-spread)} C ${w} ${n(seam-8)} ${n(w-depth)} ${n(seam-7)} ${n(w-depth)} ${n(seam)} C ${n(w-depth)} ${n(seam+7)} ${w} ${n(seam+8)} ${w} ${n(seam+spread)}`;
   }
   d+=` V ${n(h-r)} Q ${w} ${h} ${n(w-r)} ${h} H ${n(x+r)} Q ${x} ${h} ${x} ${n(h-r)}`;
-  for(const seam of [...seams].reverse()) {
+  for(const joint of [...seams].reverse()) {
+    const seam=joint.y,flap=joint.flapTop;
+    if(flap!==undefined){const inset=depth*1.35;d+=` V ${n(seam+spread)} C ${x} ${n(seam+8)} ${n(x+inset)} ${n(seam+7)} ${n(x+inset)} ${n(seam)} C ${n(x+inset)} ${n(seam-13)} ${x} ${n(flap+12)} ${x} ${n(flap)}`;continue;}
     d+=` V ${n(seam+spread)} C ${x} ${n(seam+8)} ${n(x+depth)} ${n(seam+7)} ${n(x+depth)} ${n(seam)} C ${n(x+depth)} ${n(seam-7)} ${x} ${n(seam-8)} ${x} ${n(seam-spread)}`;
   }
   return d+` V ${n(y+r)} Q ${x} ${y} ${n(x+r)} ${y} Z`;
 }
 
-export function GarmentBuroCatalog({query,onClose,open,morph,onProduct,anchor}:{query:string;onClose:()=>void;open:boolean;morph:boolean;onProduct:(p:GBEntry)=>void;anchor:CatalogAnchor|null}){
+export function GarmentBuroCatalog({query,onClose,open,morph,phase,onProduct,anchor}:{query:string;onClose:()=>void;open:boolean;morph:boolean;phase:string;onProduct:(p:GBEntry)=>void;anchor:CatalogAnchor|null}){
   const [mode,setMode]=useState<"feed"|"grid">("feed");
   const [toolbarExpanded,setToolbarExpanded]=useState(false);
   const [fav,setFav]=useState<Set<string>>(()=>new Set());
@@ -62,11 +67,11 @@ export function GarmentBuroCatalog({query,onClose,open,morph,onProduct,anchor}:{
   const membrane=useRef<SVGSVGElement>(null),membranePath=useRef<SVGPathElement>(null);
   useEffect(()=>{
     const el=scroll.current;
-    if(!el||!open)return;
+    if(!el||!open||morph)return;
     const shell=el.closest<HTMLElement>("[data-gb-catalog]");
     if(!morph)userScrolling.current=false;
     let idle:ReturnType<typeof setTimeout>|undefined;
-    let frame=0,depth=0,width=0,height=0,seams:number[]=[];
+    let frame=0,depth=0,width=0,height=0,seams:Seam[]=[];
     const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
     const measure=()=>{
       const svg=membrane.current;if(!svg)return;
@@ -75,11 +80,15 @@ export function GarmentBuroCatalog({query,onClose,open,morph,onProduct,anchor}:{
       if(width<2||height<2)return;
       svg.setAttribute("viewBox",`0 0 ${width} ${height}`);
       const rows=Array.from(el.querySelectorAll<HTMLElement>("[data-feed-product]"));
-      const nextSeams:number[]=[];
+      const nextSeams:Seam[]=[];
       for(let i=0;i<rows.length-1;i++){
         const bottom=rows[i].getBoundingClientRect().bottom,top=rows[i+1].getBoundingClientRect().top;
         const seam=(bottom+top)/2-b.top;
-        if(seam>50&&seam<height-44)nextSeams.push(seam);
+        if(seam>50&&seam<height-44){
+          const flap=rows[i].querySelector<HTMLElement>("[data-feed-social][data-open=true]");
+          const fr=flap?.getBoundingClientRect();
+          nextSeams.push({y:seam,flapTop:fr&&fr.height>12?Math.max(32,fr.top-b.top):undefined});
+        }
       }
       seams=nextSeams;
     };
@@ -110,7 +119,7 @@ export function GarmentBuroCatalog({query,onClose,open,morph,onProduct,anchor}:{
     if(membrane.current)resize.observe(membrane.current);
     const initialFrame=requestAnimationFrame(initial);
 
-    let touchOrigin:number|null=null, fingerMoving=false;
+    let touchOrigin:number|null=null, fingerMoving=false,releasedAt=0,lastTop=el.scrollTop,lastTime=performance.now(),velocity=0;
     const intentional=()=>{userScrolling.current=true;};
     const settle=()=>{el.dataset.flow="rest";if(shell)shell.dataset.shellFlow="rest";if(!morph)bend(restingDepth,true);};
     const moved=()=>{
@@ -119,16 +128,26 @@ export function GarmentBuroCatalog({query,onClose,open,morph,onProduct,anchor}:{
       if(idle)clearTimeout(idle);
       if(!fingerMoving)idle=setTimeout(settle,160);
     };
-    const touchStart=(event:TouchEvent)=>{intentional();touchOrigin=event.touches[0]?.clientY??null;fingerMoving=false;};
+    const scrollMotion=()=>{
+      const now=performance.now(),top=el.scrollTop,dt=now-lastTime;
+      if(dt>0){const speed=Math.abs(top-lastTop)/Math.max(8,dt);velocity=velocity*.35+speed*.65;}
+      lastTop=top;lastTime=now;
+      // Preserve direct manipulation and native momentum. Shorten only its slow tail once.
+      if(releasedAt&&!fingerMoving&&now-releasedAt>320&&velocity<.105){
+        releasedAt=0;el.scrollTo({top,behavior:"instant"});
+      }
+      moved();
+    };
+    const touchStart=(event:TouchEvent)=>{intentional();releasedAt=0;lastTop=el.scrollTop;lastTime=performance.now();velocity=0;touchOrigin=event.touches[0]?.clientY??null;fingerMoving=false;};
     const touchMove=(event:TouchEvent)=>{
       if(touchOrigin===null||event.touches.length!==1)return;
       if(Math.abs(event.touches[0].clientY-touchOrigin)>6){fingerMoving=true;moved();}
     };
-    const touchEnd=()=>{touchOrigin=null;if(fingerMoving){fingerMoving=false;moved();}};
+    const touchEnd=()=>{touchOrigin=null;if(fingerMoving){fingerMoving=false;releasedAt=performance.now();moved();}};
 
     const layoutObserver=new ResizeObserver(()=>{if(!morph)moved();});
     if(el.firstElementChild)layoutObserver.observe(el.firstElementChild);
-    el.addEventListener("scroll",moved,{passive:true});
+    el.addEventListener("scroll",scrollMotion,{passive:true});
     el.addEventListener("pointerdown",intentional,{passive:true});
     el.addEventListener("touchstart",touchStart,{passive:true});
     el.addEventListener("touchmove",touchMove,{passive:true});
@@ -136,7 +155,7 @@ export function GarmentBuroCatalog({query,onClose,open,morph,onProduct,anchor}:{
     el.addEventListener("touchcancel",touchEnd,{passive:true});
     el.addEventListener("wheel",intentional,{passive:true});
     return ()=>{
-      el.removeEventListener("scroll",moved);
+      el.removeEventListener("scroll",scrollMotion);
       el.removeEventListener("pointerdown",intentional);
       el.removeEventListener("touchstart",touchStart);
       el.removeEventListener("touchmove",touchMove);
@@ -146,8 +165,8 @@ export function GarmentBuroCatalog({query,onClose,open,morph,onProduct,anchor}:{
       if(idle)clearTimeout(idle);cancelAnimationFrame(frame);cancelAnimationFrame(initialFrame);resize.disconnect();layoutObserver.disconnect();el.dataset.flow="rest";if(shell)shell.dataset.shellFlow="rest";
     };
   },[open,mode,morph,query,sort,favoriteOnly,fav]);
-  useEffect(()=>{if(open){userScrolling.current=false;setMode("feed");setToolbarExpanded(false);back.current?.focus({preventScroll:true})}},[open]);
-  useEffect(()=>{scroll.current?.scrollTo({top:0});},[mode,query,sort,favoriteOnly]);
+  useEffect(()=>{if(!open){setMode("feed");setToolbarExpanded(false);}else{userScrolling.current=false;setToolbarExpanded(false);back.current?.focus({preventScroll:true});}},[open]);
+  useLayoutEffect(()=>{scroll.current?.scrollTo({top:0});},[mode,query,sort,favoriteOnly]);
   useEffect(()=>()=>{if(timer.current)clearTimeout(timer.current)},[]);
   const list=useMemo(()=>{
     const q=query.trim().toLowerCase();
@@ -158,17 +177,14 @@ export function GarmentBuroCatalog({query,onClose,open,morph,onProduct,anchor}:{
   // search row resize. A preceding feed item occupies the space revealed above it.
   const anchored=Boolean(anchor&&mode==="feed"&&sort===0&&!favoriteOnly&&!query.trim()&&list.length>1);
   const feedList=anchored?[list[list.length-1],...list.slice(0,-1)]:list;
-  useEffect(()=>{
-    if(!open||!anchor||!anchored)return;
-    const start=performance.now();let id=0;
-    const align=(now:number)=>{
-      if(userScrolling.current)return;
-      const row=anchorRow.current,container=scroll.current;
-      if(row&&container){const delta=row.getBoundingClientRect().top-anchor.top;if(Math.abs(delta)>.5)container.scrollTop+=delta;}
-      if(now-start<570)id=requestAnimationFrame(align);
-    };
-    id=requestAnimationFrame(align);return()=>cancelAnimationFrame(id);
-  },[open,anchor,anchored]);
+  useLayoutEffect(()=>{
+    if(phase!=="prepare"||!anchor||!anchored)return;
+    const row=anchorRow.current,container=scroll.current;
+    if(row&&container){
+      const delta=row.getBoundingClientRect().top-anchor.top;
+      if(Math.abs(delta)>.5)container.scrollTop+=delta;
+    }
+  },[phase,anchor,anchored]);
   function notify(message:string){setToast(message);if(timer.current)clearTimeout(timer.current);timer.current=setTimeout(()=>setToast(""),1800);}
   function toggleFav(p:Entry){setFav(before=>{const next=new Set(before);if(next.has(p.slug))next.delete(p.slug);else next.add(p.slug);return next;});}
   function toggleSave(p:Entry){const has=saved.has(p.slug);setSaved(before=>{const next=new Set(before);if(has)next.delete(p.slug);else next.add(p.slug);return next;});notify(has?"Убрано из подборки":"Добавлено в подборку");}
@@ -198,7 +214,8 @@ export function GarmentBuroCatalog({query,onClose,open,morph,onProduct,anchor}:{
     const messages=comments[p.slug]??[];
     return <div className={styles.socialReveal} data-feed-social={p.slug} data-open={show} inert={!show} aria-hidden={!show}>
       <div className={styles.socialRevealInner}>
-        <div className={styles.socialSurface}>
+        <div className={styles.socialSurface} style={{clipPath:"url(#gb-action-shape)"}}>
+          <svg className={styles.socialOutline} viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true"><path d="M 0 0 H 1000 C 998 240 983 550 974 720 Q 966 1000 945 1000 H 55 Q 34 1000 26 720 C 17 550 2 240 0 0 Z" fill="none" stroke="#fff" strokeOpacity=".64" strokeWidth="1.25" vectorEffect="non-scaling-stroke"/></svg>
           <div className={styles.socialArt} style={{backgroundImage:`url(${p.editorial})`}} aria-hidden="true"/>
           <div className={styles.socialTools}>
             <button type="button" aria-label={liked?"Убрать из моего стиля":"В мой стиль"} aria-pressed={liked} onClick={()=>toggleFav(p)}>{liked?<Check size={18}/>:<BookmarkPlus size={18}/>}<span>{liked?"В моём стиле":"В мой стиль"}</span></button>
@@ -215,7 +232,7 @@ export function GarmentBuroCatalog({query,onClose,open,morph,onProduct,anchor}:{
               <button type="submit" disabled={!draft.trim()}>Добавить</button>
             </form>
           </div>}
-          {show&&socialPanel==="community"&&<div className={styles.socialDetail}><strong>Сообщество</strong>{p.isFigma?<div className={styles.miniCommunity}><img src="/gb-home/horse.png" alt=""/><div><b>Horse Community</b><small>Сообщество · пример из макета</small></div></div>:<p>Сообщество пока не привязано к этой вещи.</p>}</div>}
+          {show&&socialPanel==="community"&&<div className={styles.socialDetail}><strong>Сообщество</strong>{p.isFigma?<div className={styles.miniCommunity}><img src="/gb-home/horse.webp" alt=""/><div><b>Horse Community</b><small>Сообщество · пример из макета</small></div></div>:<p>Сообщество пока не привязано к этой вещи.</p>}</div>}
           {show&&socialPanel==="looks"&&<div className={styles.socialDetail}><strong>Образы с вещью</strong><p>Здесь появятся образы участников. Пока их нет.</p>{p.slug==="atelier-collaba"&&<a href="/constructor?mode=partner&productId=6&preview=k52&chooseBlank=1">Создать свой образ</a>}</div>}
           {show&&socialPanel==="more"&&<div className={styles.socialDetail}><button className={styles.socialShare} type="button" onClick={()=>void share(p)}><Share2 size={16}/> Поделиться</button></div>}
         </div>
@@ -232,7 +249,7 @@ export function GarmentBuroCatalog({query,onClose,open,morph,onProduct,anchor}:{
   }
   return <section className={styles.expandedCatalog} aria-label="Каталог изделий" data-expanded-catalog data-view={mode} aria-hidden={!open} inert={!open}>
     <svg ref={membrane} className={styles.catalogMembrane} data-catalog-membrane aria-hidden="true" focusable="false" preserveAspectRatio="none">
-      <defs><linearGradient id="gb-membrane-tint" x1="0" x2="0.9" y1="0" y2="1"><stop stopColor="#cbd2cc" stopOpacity=".14"/><stop offset="1" stopColor="#67746b" stopOpacity=".15"/></linearGradient></defs>
+      <defs><clipPath id="gb-action-shape" clipPathUnits="objectBoundingBox"><path d="M 0 0 H 1 C .998 .24 .983 .55 .974 .72 Q .966 1 .945 1 H .055 Q .034 1 .026 .72 C .017 .55 .002 .24 0 0 Z"/></clipPath><linearGradient id="gb-membrane-tint" x1="0" x2="0.9" y1="0" y2="1"><stop stopColor="#cbd2cc" stopOpacity=".14"/><stop offset="1" stopColor="#67746b" stopOpacity=".15"/></linearGradient></defs>
       <path ref={membranePath} fill="url(#gb-membrane-tint)" stroke="#d7dfd7" strokeOpacity=".35" strokeWidth="1.15" strokeLinejoin="round"/>
     </svg>
     <div className={styles.catalogToolbarSlot} data-toolbar-expanded={toolbarExpanded}>
@@ -254,18 +271,18 @@ export function GarmentBuroCatalog({query,onClose,open,morph,onProduct,anchor}:{
       {!list.length?<div className={styles.noProducts}>Ничего не найдено</div>:mode==="feed"?<div className={styles.feed}>
         {feedList.map((p,index)=><article ref={anchored&&p.isFigma?anchorRow:undefined} key={p.slug} className={styles.feedEntry} data-feed-product={p.slug} data-bud={anchored?(index===0?"above":p.isFigma?"source":"below"):"below"} data-actions={activeFeed===p.slug} data-figma={Boolean(p.isFigma)} data-anchor={anchored&&Boolean(p.isFigma)}>
           {anchored&&p.isFigma&&anchor?<div className={styles.anchorVisual} style={{height:anchor.height}}>
-            <img className={styles.anchorImage} src={"/gb-home/"+anchor.file} alt="" draggable={false} style={{height:anchor.imageHeight,top:anchor.imageTop,objectFit:anchor.cover?"cover":"fill"}}/>
+            <img className={styles.anchorImage} src={"/gb-home/"+anchor.file.replace(/\.png$/,".webp")} alt="" draggable={false} style={{height:anchor.imageHeight,top:anchor.imageTop,objectFit:anchor.cover?"cover":"fill"}}/>
             <button type="button" className={styles.feedHit} aria-label={p.name+" — реакции и действия"} aria-expanded={activeFeed===p.slug} onClick={()=>toggleActiveFeed(p)}/>
             <button type="button" className={styles.product+" "+styles.anchorProduct} aria-label={"Открыть "+p.name} onClick={()=>onProduct(p)}>
               <img src="/gb-home/lens.svg" className={styles.lens} alt=""/><div className={styles.productSurface}/><div className={styles.productImage}><img src={p.preview} alt=""/></div><span className={styles.productName}>Майка Horse Community</span>
             </button><span className={styles.anchorPrice}>{formatMoney(p.price)}</span>{activeFeed===p.slug&&feedActions(p)}
           </div>:<div className={styles.feedVisual}>
-            <img className={styles.editorial} src={anchor&&p.editorial==="/gb-home/"+anchor.file?"/gb-home/campaign-underlay.png":p.editorial} alt="" draggable={false} loading="lazy"/>
+            <img className={styles.editorial} src={anchor&&p.editorial==="/gb-home/"+anchor.file.replace(/\.png$/,".webp")?"/gb-home/campaign-underlay.webp":p.editorial} alt="" draggable={false} loading="eager" decoding="async"/>
             <div className={styles.feedGradient}/>
             <div className={styles.editorialTitle}><span>GARMENT BURO</span><strong>{p.name}</strong></div>
             <button type="button" className={styles.feedHit} aria-label={p.name+" — реакции и действия"} aria-expanded={activeFeed===p.slug} onClick={()=>toggleActiveFeed(p)}/>
             <button type="button" className={styles.feedProduct} aria-label={"Открыть "+p.name} onClick={()=>onProduct(p)}>
-              <div className={styles.garmentStage}><img src={p.preview} alt={p.name} draggable={false} loading="lazy"/></div>
+              <div className={styles.garmentStage}><img src={p.preview} alt={p.name} draggable={false} loading="eager" decoding="async"/></div>
               <span className={styles.garmentCaption}><span>{p.name}</span><b>{formatMoney(p.price)}</b></span>
             </button>
             {activeFeed===p.slug&&feedActions(p)}
@@ -275,7 +292,7 @@ export function GarmentBuroCatalog({query,onClose,open,morph,onProduct,anchor}:{
       </div>:<div className={styles.productGrid}>
         {list.map(p=><article key={p.slug} className={styles.gridEntry} data-grid-product={p.slug} data-figma={Boolean(p.isFigma)} data-selected={active===p.slug} style={{backgroundImage:"linear-gradient(#1b1b19b0,#1b1b1933),url("+p.editorial+")"}}>
           <div className={styles.gridPhotoWrap}>
-            <button type="button" className={styles.gridPhoto} aria-label={"Открыть "+p.name} onClick={()=>onProduct(p)}><img src={p.preview} alt={p.name} draggable={false} loading="lazy"/></button>
+            <button type="button" className={styles.gridPhoto} aria-label={"Открыть "+p.name} onClick={()=>onProduct(p)}><img src={p.preview} alt={p.name} draggable={false} loading="eager" decoding="async"/></button>
             <button type="button" className={styles.gridHeart} aria-label={fav.has(p.slug)?"Убрать из избранного":"В избранное"} aria-pressed={fav.has(p.slug)} onClick={()=>toggleFav(p)}><Heart size={16} fill={fav.has(p.slug)?"currentColor":"#777"} strokeWidth={1.6}/></button>
           </div>
           <button type="button" className={styles.gridCaption} aria-label={p.name+" — быстрые действия"} aria-expanded={active===p.slug} onClick={()=>setActive(a=>a===p.slug?null:p.slug)}><span>{p.name}</span><b>{formatMoney(p.price)}</b></button>

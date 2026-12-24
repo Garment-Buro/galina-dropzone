@@ -1,13 +1,13 @@
 "use client";
 
-import {useCallback,useEffect,useRef,useState, type CSSProperties} from "react";
+import {useCallback,useEffect,useLayoutEffect,useRef,useState, type CSSProperties} from "react";
 import Link from "next/link";
-import {Search} from "lucide-react";
+import {Search,ChevronDown,ChevronUp} from "lucide-react";
 import {GarmentBuroCatalog,figmaSample,type GBEntry,type CatalogAnchor} from "./GarmentBuroCatalog";
 import {GarmentBuroProduct} from "./GarmentBuroProduct";
 import styles from "./GarmentBuroHome.module.css";
 
-const asset=(file:string)=>"/gb-home/"+file;
+const asset=(file:string)=>"/gb-home/"+file.replace(/\.png$/,".webp");
 const constructor="/constructor?mode=partner&productId=6&preview=k52&chooseBlank=1";
 const campaigns=[
   {file:"campaign-snow.png",height:"276.78%",top:"-150.35%"},
@@ -36,6 +36,7 @@ export function GarmentBuroHome(){
   const [slide,setSlide]=useState(0);
   const [bentoPage,setBentoPage]=useState(0);
   const [eventDay,setEventDay]=useState(11);
+  const [eventsExpanded,setEventsExpanded]=useState(false);
   const lowerScroll=useRef<HTMLDivElement>(null);
   const switchBento=(page:number)=>{
     const el=lowerScroll.current;if(!el)return;
@@ -48,8 +49,11 @@ export function GarmentBuroHome(){
     if(el)setBentoPage(el.scrollLeft>el.clientWidth/2?1:0);
   };
 
-  const [open,setOpen]=useState(false);
-  const [morph,setMorph]=useState(false);
+  const [phase,setPhase]=useState<"closed"|"prepare"|"opening"|"open"|"closing">("closed");
+  const open=phase!=="closed",morph=phase==="prepare"||phase==="opening"||phase==="closing";
+  const motionFrame=useRef(0);
+  const closeScroll=useRef<number|null>(null);
+  useLayoutEffect(()=>{if(phase==="closed"&&closeScroll.current!==null){window.scrollTo({top:closeScroll.current,behavior:"instant"});closeScroll.current=null;}},[phase]);
   const [anchor,setAnchor]=useState<CatalogAnchor|null>(null);
   const morphTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
   const logo=useRef<HTMLDivElement>(null);
@@ -59,14 +63,23 @@ export function GarmentBuroHome(){
   const suppressClick=useRef(0);
   const trigger=useRef<HTMLButtonElement>(null);
   const edgeFrames=useRef(new Map<HTMLCanvasElement,number>());
+  const motionLock=useRef(false);
   const [query,setQuery]=useState("");
   const hero=useRef<HTMLDivElement>(null),heroImage=useRef<HTMLImageElement>(null);
   const left=useRef<HTMLCanvasElement>(null),right=useRef<HTMLCanvasElement>(null),eventsEdge=useRef<HTMLCanvasElement>(null);
   const touch=useRef<{x:number;y:number}|null>(null);
   const campaign=campaigns[slide];
+  useEffect(()=>{
+    // Pre-decode just the first visible cells while the home page is idle.
+    const files=["campaign-underlay.webp","campaign-dark.webp","campaign-blue.webp","product.webp","horse.webp"];
+    let canceled=false;
+    const warm=async()=>{for(const file of files){if(canceled)return;const img=new Image();img.src="/gb-home/"+file;try{await img.decode()}catch{}}};
+    const timer=setTimeout(()=>void warm(),350);
+    return ()=>{canceled=true;clearTimeout(timer);};
+  },[]);
   const paintContinuation=useCallback(()=>{
     const image=heroImage.current,host=hero.current;
-    if(open||!image||!host||!image.complete||!image.naturalWidth)return;
+    if(open||motionLock.current||!image||!host||!image.complete||!image.naturalWidth)return;
     const h=host.getBoundingClientRect(),r=image.getBoundingClientRect();
     let rw=r.width,rh=r.height,rx=r.left,ry=r.top;
     if(image.dataset.cover==="true"){
@@ -81,7 +94,7 @@ export function GarmentBuroHome(){
       if(!canvas)continue;
       const cr=canvas.getBoundingClientRect();
       if(cr.width<1||cr.height<1)continue;
-      const width=Math.round(cr.width*2),height=Math.round(cr.height*2);
+      const width=Math.round(cr.width),height=64;
       if(canvas.width!==width)canvas.width=width;
       if(canvas.height!==height)canvas.height=height;
       const ctx=canvas.getContext("2d");if(!ctx)continue;
@@ -91,6 +104,9 @@ export function GarmentBuroHome(){
       const logicalX=pageRect?h.left+(cr.left-pageRect.left):cr.left;
       const x=Math.max(0,Math.min(image.naturalWidth-1,(logicalX-rx)*sx));
       const sw=Math.max(1,Math.min(cr.width*sx,image.naturalWidth-x));
+      const key=campaign.file+":"+width+":"+x.toFixed(1)+":"+sw.toFixed(1);
+      if(canvas.dataset.cropKey===key)continue;
+      canvas.dataset.cropKey=key;
       const oldFrame=edgeFrames.current.get(canvas);
       if(oldFrame)cancelAnimationFrame(oldFrame);
       const next=document.createElement("canvas");next.width=width;next.height=height;
@@ -128,28 +144,43 @@ export function GarmentBuroHome(){
   const advance=(direction:number)=>setSlide(n=>(n+direction+campaigns.length)%campaigns.length);
   const openCatalog=()=>{
     if(!hero.current||!logo.current||open)return;
-    window.scrollTo({top:0,behavior:"instant"});
     const rect=hero.current.getBoundingClientRect(),word=logo.current.getBoundingClientRect();
+    const previousScroll=window.scrollY;
     const gap=rect.width<341?10:12;
-    const targetY=word.top-20+word.height+12+42+gap;
-    const dockTop=hero.current.closest("[data-gb-home]")?.querySelector("."+styles.dockHandle)?.getBoundingClientRect().top??window.innerHeight-65;
-    const expandedBottom=Math.min(dockTop,window.innerHeight-65)-20;
-    const gridOffset=Math.max(0,expandedBottom-rect.bottom-32);
-    setAnchor({file:campaign.file,imageHeight:campaign.height,imageTop:campaign.top,cover:slide===2,height:Math.round(rect.height-2),top:Math.round(rect.top+1),offset:Math.round(rect.top-targetY),gridOffset:Math.round(gridOffset)});
-    setMorph(true);setOpen(true);
+    const targetY=word.top+previousScroll-20+word.height+12+42+gap;
+    const dockTop=hero.current.closest("[data-gb-home]")?.querySelector("."+styles.dockHandle)?.getBoundingClientRect().top??window.innerHeight-70;
+    const dockEnd=Math.min(dockTop+previousScroll,window.innerHeight-70);
+    const expandedBottom=dockEnd-20;
+    const gridShift=Math.max(0,expandedBottom-rect.bottom);
+    const offset=Math.max(0,rect.top-targetY);
+    setAnchor({file:campaign.file,imageHeight:campaign.height,imageTop:campaign.top,cover:slide===2,height:Math.round(rect.height-2),top:Math.round(rect.top+1),offset:Math.round(offset),gridOffset:Math.max(0,Math.round(gridShift-32)),gridShift:Math.round(gridShift),logoShift:20-previousScroll,previousScroll,dockShift:dockTop-dockEnd});
+    // Freeze the old crop, position the final feed once, then animate just its clipping boundary.
+    motionLock.current=true;for(const [canvas,frame] of edgeFrames.current){cancelAnimationFrame(frame);delete canvas.dataset.cropKey;}edgeFrames.current.clear();
+    window.scrollTo({top:0,behavior:"instant"});
     if(morphTimer.current)clearTimeout(morphTimer.current);
-    morphTimer.current=setTimeout(()=>setMorph(false),600);
+    cancelAnimationFrame(motionFrame.current);
+    if(matchMedia("(prefers-reduced-motion: reduce)").matches){setPhase("prepare");motionFrame.current=requestAnimationFrame(()=>setPhase("open"));return;}
+    setPhase("prepare");
+    motionFrame.current=requestAnimationFrame(()=>{motionFrame.current=requestAnimationFrame(()=>{
+      setPhase("opening");morphTimer.current=setTimeout(()=>setPhase("open"),455);
+    })});
   };
-  const close=()=>{if(morphTimer.current)clearTimeout(morphTimer.current);setMorph(false);setOpen(false);requestAnimationFrame(()=>trigger.current?.focus({preventScroll:true}));};
-  useEffect(()=>()=>{if(morphTimer.current)clearTimeout(morphTimer.current)},[]);
+  const close=()=>{
+    if(phase==="closed"||phase==="closing")return;
+    if(morphTimer.current)clearTimeout(morphTimer.current);cancelAnimationFrame(motionFrame.current);
+    const finish=()=>{motionLock.current=false;closeScroll.current=anchor?.previousScroll??0;setPhase("closed");requestAnimationFrame(()=>trigger.current?.focus({preventScroll:true}));};
+    if(phase==="prepare"||matchMedia("(prefers-reduced-motion: reduce)").matches){finish();return;}
+    setPhase("closing");morphTimer.current=setTimeout(finish,455);
+  };
+  useEffect(()=>()=>{if(morphTimer.current)clearTimeout(morphTimer.current);cancelAnimationFrame(motionFrame.current)},[]);
   const openProduct=(p:GBEntry)=>{productTrigger.current=document.activeElement instanceof HTMLElement?document.activeElement:null;productScroll.current=hero.current?.querySelector("[data-catalog-scroll]")?.scrollTop??0;setSelected(p);window.scrollTo({top:0,behavior:"instant"});};
   const closeProduct=()=>{setSelected(null);requestAnimationFrame(()=>{const scroller=hero.current?.querySelector("[data-catalog-scroll]");if(scroller)scroller.scrollTop=productScroll.current;productTrigger.current?.focus({preventScroll:true});if(scroller)scroller.scrollTop=productScroll.current;});};
-  useEffect(()=>{if(!open&&!selected)return;const key=(e:KeyboardEvent)=>{if(e.key==="Escape"){if(selected)closeProduct();else close()}};window.addEventListener("keydown",key);return ()=>window.removeEventListener("keydown",key)},[open,selected]);
+  useEffect(()=>{if(!open&&!selected)return;const key=(e:KeyboardEvent)=>{if(e.key==="Escape"){if(selected)closeProduct();else close()}};window.addEventListener("keydown",key);return ()=>window.removeEventListener("keydown",key)},[open,selected,phase,anchor]);
   const showCommunities=communities.filter(c=>!query||c.name.toLowerCase().includes(query.toLowerCase()));
-  return <main className={styles.screen} data-gb-home data-catalog-open={open} data-catalog-morph={morph} data-product-open={Boolean(selected)} style={anchor?{"--grid-counter":anchor.gridOffset+"px"} as CSSProperties:undefined}>
+  return <main className={styles.screen} data-gb-home data-catalog-open={open} data-catalog-morph={morph} data-catalog-phase={phase} data-product-open={Boolean(selected)} style={anchor?{"--grid-counter":anchor.gridOffset+"px","--grid-start":anchor.gridShift+"px","--logo-shift":anchor.logoShift+"px","--dock-shift":anchor.dockShift+"px","--layout-shift":anchor.offset+"px"} as CSSProperties:undefined}>
     <div className={styles.backdrop} aria-hidden="true">
       <Picture file="wallpaper-original.png" className={styles.wallpaper}/>
-      <Picture file="wallpaper.png" className={styles.wallpaperBlur}/>
+      <Picture file="wallpaper-frost.webp" className={styles.wallpaperBlur}/>
 
     </div>
     <div ref={logo} className={styles.wordmark} aria-label="Garment Buro">GARMENT&nbsp;&nbsp; BURO</div>
@@ -174,7 +205,7 @@ export function GarmentBuroHome(){
         </button>
         <button ref={trigger} type="button" className={styles.catalogOpenTrigger} aria-label="Открыть каталог" aria-expanded={open} onClick={()=>{if(Date.now()>suppressClick.current)openCatalog()}}/>
         </div>
-        <GarmentBuroCatalog query={query} onClose={close} open={open} morph={morph} onProduct={openProduct} anchor={anchor}/>
+        <GarmentBuroCatalog query={query} onClose={close} open={open} morph={morph} phase={phase} onProduct={openProduct} anchor={anchor}/>
       </section>
       <div className={styles.grid} aria-hidden={open} inert={open} data-bento-active={bentoPage}>
         <div className={styles.bentoScroll} ref={lowerScroll} onScroll={bentoScrolled} data-bento-scroll role="region" aria-label="Листайте разделы" tabIndex={0}
@@ -204,16 +235,22 @@ export function GarmentBuroHome(){
         </section>
         <Link href={constructor} className={styles.create} data-gb-create><Picture file="add.svg"/><span>Создай образ</span></Link>
         </div>
-        <section className={styles.bentoPage+" "+styles.eventsPage} data-bento-page="1" inert={bentoPage!==1} aria-hidden={bentoPage!==1} aria-label="События сообществ, демонстрационный календарь">
-          <canvas ref={eventsEdge} className={styles.continuation} data-edge="events" aria-hidden="true"/>
-          <div className={styles.eventsContent}>
-            <div className={styles.eventsHeading}><h2>События <span>ноябрь</span></h2><span className={styles.eventsDemo}>Пример</span></div>
-            <div className={styles.eventWeek} role="group" aria-label="Выбрать день">
-              {eventDays.map((name,i)=>{const date=8+i;return <button key={date} type="button" aria-label={date+" ноября"} aria-pressed={eventDay===date} onClick={()=>setEventDay(date)}><small>{name}</small><strong>{date}</strong><span className={styles.eventDots}>{date===11&&<><i/><i/></>}</span></button>})}
-            </div>
-            <div className={styles.eventDateLabel}>{eventDay===11?"Среда, 11 ноября · 2 события":eventDay+" ноября · Нет событий"}</div>
-            <div className={styles.eventList}>
-              {eventDay===11?figmaEvents.map(event=><div key={event.id} className={styles.eventRow}><Picture file={event.image}/><div><strong>{event.name}</strong><span>{event.place}</span></div><b>{event.time}</b></div>):<div className={styles.noEvents}>На этот день пока ничего нет</div>}
+        <section className={styles.bentoPage+" "+styles.eventsPage} data-bento-page="1" data-events-expanded={eventsExpanded} inert={bentoPage!==1} aria-hidden={bentoPage!==1} aria-label="События сообществ, демонстрационный календарь">
+          <div className={styles.eventsMiniBentos}>
+            <button type="button" className={styles.eventsMiniCommunity} onClick={()=>switchBento(0)}><Picture file="horse.png" className={styles.eventMiniBackdrop}/><span>Сообщества <Picture file="open.svg"/></span><div className={styles.eventsMiniContent}><Picture file="light-running.png"/><div><b>Light Running</b><small>Сообщество</small></div></div></button>
+            <button type="button" className={styles.eventsMiniPeople} onClick={()=>switchBento(0)}><Picture file="avatar-liza.png" className={styles.eventMiniBackdrop}/><span>Люди <Picture file="open.svg"/></span><div className={styles.eventsMiniAvatars}>{avatars.map(file=><Picture key={file} file={file}/>)}</div></button>
+          </div>
+          <div className={styles.eventsTile}>
+            <canvas ref={eventsEdge} className={styles.continuation} data-edge="events" aria-hidden="true"/>
+            <div className={styles.eventsContent}>
+              <button type="button" className={styles.eventsHeading} aria-expanded={eventsExpanded} aria-label={eventsExpanded?"Свернуть события":"Развернуть события"} onClick={()=>setEventsExpanded(v=>!v)}><h2>События <span>ноябрь</span></h2><span className={styles.eventsDemo}>Пример {eventsExpanded?<ChevronDown size={16}/>:<ChevronUp size={16}/>}</span></button>
+              <div className={styles.eventWeek} role="group" aria-label="Выбрать день">
+                {eventDays.map((name,i)=>{const date=8+i;return <button key={date} type="button" aria-label={date+" ноября"} aria-pressed={eventDay===date} onClick={()=>setEventDay(date)}><small>{name}</small><strong>{date}</strong><span className={styles.eventDots}>{date===11&&<><i/><i/></>}</span></button>})}
+              </div>
+              <div className={styles.eventDateLabel}>{eventDay===11?"Среда, 11 ноября · 2 события":eventDay+" ноября · Нет событий"}</div>
+              <div className={styles.eventList}>
+                {eventDay===11?figmaEvents.map((event,index)=><div key={event.id} className={styles.eventRow} data-secondary={index>0}><Picture file={event.image}/><div><strong>{event.name}</strong><span>{event.place}</span></div><b>{event.time}</b></div>):<div className={styles.noEvents}>На этот день пока ничего нет</div>}
+              </div>
             </div>
           </div>
         </section>
