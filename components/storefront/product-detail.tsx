@@ -2,6 +2,7 @@
 
 import { Rotate3D } from "lucide-react";
 import { EditableFieldTargets } from "@/components/commerce/editable-field-targets";
+import { stageProductCartHandoff, type ProductCartIntent } from "@/components/commerce/product-cart-handoff";
 import { AppIcon } from "@/components/gb-constructor/AppIcon";
 import { WardrobeButton } from "./wardrobe-button";
 import { FabricOptions, FieldTools } from "./product-tools";
@@ -33,6 +34,7 @@ import { formatMoney } from "@/lib/utils";
 import { useProductViewport, useProductZoom } from "./product-gestures";
 import { ProductLook } from "./product-look";
 import { changedFieldStyles, useProductWardrobe } from "./product-wardrobe";
+import { usePurchaseSheet } from "./purchase-sheet";
 import { LetteringOnGarment } from "./product-lettering";
 import styles from "./product-detail.module.css";
 import { StorefrontIcon } from "./storefront-icon";
@@ -107,7 +109,8 @@ export function ProductDetail({ product, batch, tracking, savedId }: {
   const [preview, setPreview] = useState<{ busy: boolean; image?: string; error?: string; boxes?: Record<string, FieldBox> }>({ busy: true });
   const [previewAttempt, setPreviewAttempt] = useState(0);
   const zoom = useProductZoom();
-  const [raised, setRaised] = useState(false);
+  const sheet = usePurchaseSheet(buy);
+  const { setRaised } = sheet;
   const receivePreview = useCallback((state: typeof preview) => {
     // A failed render needs its retry control visible above the compact bar.
     if (state.error) setRaised(false);
@@ -228,9 +231,10 @@ export function ProductDetail({ product, batch, tracking, savedId }: {
     setFitOpen(false);
   }
 
-  async function buy() {
-    if (!selection || saving.current || buyDisabled) return;
-    if (missingField !== -1) return editField(missingField);
+  async function buy(handoff?: ProductCartIntent): Promise<boolean> {
+    if (!selection || saving.current || buyDisabled) return false;
+    if (missingField !== -1) { editField(missingField); return false; }
+    const sourcePath = handoff ? window.location.pathname : undefined;
     saving.current = true;
     setAdding(true);
     setError("");
@@ -249,16 +253,19 @@ export function ProductDetail({ product, batch, tracking, savedId }: {
         }
       }
       const visitId = product.source === "partner" ? await getVisitId() : undefined;
+      if (handoff && (!handoff.isActive() || window.location.pathname !== sourcePath)) return false;
       addToCart({ ...selection, visitId }, {
         name: product.name, image: product.constructorDesignId && preview.image ? preview.image : product.image, price: product.price, color,
         originalColor: product.color,
         inscription: fields.length ? fields.map(({ id }) => fieldValues[id].trim()).join(" · ")
           : orderedLettering(layers).map(({ text }) => text).join(" · "),
       }, quantity);
+      if (handoff) stageProductCartHandoff(handoff);
       startNavigation(() => router.push(routes.cart, { scroll: false }));
       return true;
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Не удалось добавить вещь в корзину.");
+      return false;
     } finally {
       saving.current = false;
       setAdding(false);
@@ -314,16 +321,16 @@ export function ProductDetail({ product, batch, tracking, savedId }: {
           </div>
         </div>
 
-        <div className={styles.sidebar}>
-          <div className={styles.purchaseBar} data-purchase-bar data-raised={raised}>
-            <button type="button" className={styles.purchaseHandle}
-              aria-label={raised ? "Свернуть сведения о вещи" : "Раскрыть сведения о вещи"}
-              aria-expanded={raised} aria-controls="product-description"
-              onClick={() => setRaised(!raised)} />
+      <div className={styles.sidebar}>
+          <div className={styles.purchaseBar} ref={sheet.barRef} data-purchase-bar data-raised={sheet.raised} {...sheet.events}>
+            <button type="button" className={styles.purchaseHandle} data-cart-drag-handle
+              aria-label={sheet.raised ? "Свернуть сведения о вещи" : "Раскрыть сведения о вещи"}
+              aria-expanded={sheet.raised} aria-controls="product-description"
+              onClick={() => sheet.setRaised(!sheet.raised)} />
             <div className={styles.purchaseCopy}>
               <h1 id="product-title">{product.name}</h1>
-              <div id="product-description" className={styles.details}>
-                <div data-scrollable>
+              <div id="product-description" ref={sheet.detailsRef} className={styles.details}>
+                <div ref={sheet.contentRef}>
                   <p>{product.description}</p>
                   <span>{colors.find(option => option.id === color)?.name}{sizeConfirmed && ` · ${size}`}</span>
                 </div>
@@ -370,7 +377,7 @@ export function ProductDetail({ product, batch, tracking, savedId }: {
                     <Button variant="ghost" size="icon" aria-label="Увеличить количество" disabled={quantity >= quantityLimit || editingLocked} onClick={() => setQuantity(quantity + 1)}><StorefrontIcon name="plus" className="size-3.5 opacity-100" /></Button>
                   </div>}
                   <div className={styles.purchaseActions}>
-                    <Button className={styles.buy} loading={adding || navigating} disabled={buyDisabled} onClick={event => sizeConfirmed ? buy() : openFit(event.currentTarget)} aria-haspopup="dialog" data-cart-entry>
+                    <Button className={styles.buy} loading={adding || navigating} disabled={buyDisabled} onClick={event => sizeConfirmed ? void buy() : openFit(event.currentTarget)} aria-haspopup="dialog" data-cart-entry>
                       <StorefrontIcon name="bag" className="size-5 opacity-100" />
                       {!quantityLimit ? (batch?.remaining ? "Размер распродан" : "Партия распродана") : !sizeConfirmed ? "Выбрать размер" : missingField === -1 ? "Купить" : "Ввести текст"}
                     </Button>

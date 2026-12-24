@@ -40,7 +40,13 @@
   .sheet { width: 100%; }
 }
 
-/* Continue from the visible edge of the product bar, including a partial drag. */
+@media (width < 768px) and (prefers-reduced-motion: no-preference) {
+  .sheet[data-product-cart-entry][data-starting-style] {
+    transform: translateY(max(0px, calc(100% + var(--inset, 0px) - var(--product-cart-entry-height))));
+  }
+}
+
+/* Direct purchases still begin from the visible product bar. */
 @media (width < 768px) and (prefers-reduced-motion: no-preference) {
   .sheet[data-cart-from-product] :is(.header > *, .body, .footer) { transition: opacity 230ms ease-out 55ms; }
   .sheet[data-cart-from-product]:is([data-starting-style], [data-ending-style]:not([data-swipe-dismiss])) {
@@ -51,6 +57,7 @@
     transition: opacity 130ms ease-in;
   }
 }
+
 
 :global([data-slot="drawer-backdrop"]):has(+ :global([data-slot="drawer-viewport"]) .sheet) {
   background: #1117;

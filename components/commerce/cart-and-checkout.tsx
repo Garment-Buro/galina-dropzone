@@ -15,6 +15,7 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import skeletonStyles from "@/components/ui/skeleton.module.css";
 import { DeliveryFields, useDelivery } from "./delivery";
+import { takeProductCartHandoff } from "./product-cart-handoff";
 import { api, ApiRequestError } from "@/lib/api";
 import { cartChanged, cartRemovalDelay, getCart, saveCart, type CartEntry } from "@/lib/cart";
 import { checkoutPolicies, formatCheckoutPhone, isCheckoutPhone, isRecipientName, paymentMethodIds, paymentMethods, type CheckoutInput, type PaymentMethod } from "@/lib/checkout";
@@ -229,6 +230,9 @@ function CheckoutForm({ overlay, expired, onExpired }: CartProps & { expired: bo
   const [closing, setClosing] = useState(false);
   const [hasCustomer, setHasCustomer] = useState<boolean>();
   const [loginOpen, setLoginOpen] = useState(false);
+  const [entryHeight, setEntryHeight] = useState<number>();
+  const entryHandoff = useRef<ReturnType<typeof takeProductCartHandoff>>(undefined);
+  const entryLayout = useRef(0);
   const [savedAddresses, setSavedAddresses] = useState<CustomerSettings["addresses"]>([]);
   const paymentChosen = useRef(false);
   const creating = useRef(false);
@@ -254,16 +258,46 @@ function CheckoutForm({ overlay, expired, onExpired }: CartProps & { expired: bo
   // entries count toward the quote and can be submitted.
   const hasEntries = Boolean(items?.length);
 
-  // Set the starting geometry before the portal is inserted. A callback ref
-  // runs after the drawer has already measured its initial transform.
+  useLayoutEffect(() => {
+    const layout = ++entryLayout.current;
+    if (overlay !== "history") {
+      if (entryHandoff.current) {
+        entryHandoff.current.finish();
+        entryHandoff.current = undefined;
+        setEntryHeight(undefined);
+      }
+      return;
+    }
+    if (!entryHandoff.current) {
+      const handoff = takeProductCartHandoff();
+      if (handoff && window.matchMedia("(width < 768px) and (prefers-reduced-motion: no-preference)").matches) {
+        entryHandoff.current = handoff;
+        setEntryHeight(handoff.height);
+      } else {
+        handoff?.finish();
+      }
+    }
+    const handoff = entryHandoff.current;
+    if (!handoff) return;
+    return () => {
+      queueMicrotask(() => {
+        if (entryLayout.current !== layout || entryHandoff.current !== handoff) return;
+        entryHandoff.current = undefined;
+        handoff.finish();
+      });
+    };
+  }, [overlay]);
+
+  // Set the regular cart-to-sheet origin before the drawer is inserted.
   const [origin, setOrigin] = useState<number>();
   useLayoutEffect(() => {
     if (overlay !== "history" || !matchMedia("(width < 768px)").matches) return;
+    if (entryHeight !== undefined) return;
     const bar = document.querySelector<HTMLElement>("[data-purchase-bar]");
     if (!bar?.getClientRects().length) return;
     const offset = window.innerHeight - bar.getBoundingClientRect().top;
     if (offset > 0) setOrigin(offset);
-  }, [overlay]);
+  }, [overlay, entryHeight]);
 
   function applyCustomerSettings(settings: CustomerSettings) {
     setSavedAddresses(settings.addresses);
@@ -590,8 +624,11 @@ function CheckoutForm({ overlay, expired, onExpired }: CartProps & { expired: bo
         onOpenChangeComplete={finishCheckoutDismissal}
       >
         <DrawerPopup
+          data-product-cart-entry={entryHeight !== undefined ? "" : undefined}
           data-cart-from-product={origin ? "" : undefined}
-          style={origin ? { "--checkout-origin": origin + "px" } as CSSProperties : undefined}
+          style={entryHeight !== undefined
+            ? { "--product-cart-entry-height": `${entryHeight}px` } as CSSProperties
+            : origin ? { "--checkout-origin": origin + "px" } as CSSProperties : undefined}
           className={`${styles.shell} ${styles.sheet}`}
           variant="responsive"
           bottomSurface="var(--checkout-surface)"
