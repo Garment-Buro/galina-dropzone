@@ -930,3 +930,56 @@
    to the price row. Leave clear breathing room above the bottom navigation. */
 .catalogRail[data-compact-prints]{align-items:flex-start;padding-bottom:10px}
 .workspace .catalogRail[data-compact-prints]>button[aria-label]{align-self:flex-start;aspect-ratio:1;height:auto}
+
+/* Checkout is a fourth, visually distinct destination, not a fourth editing tool. */
+.workspace[data-main-dock] .mainNav{grid-template-columns:repeat(3,minmax(0,1fr)) minmax(0,1.22fr);gap:1px}
+.workspace .mainNav button[data-order-nav]{padding:6px 5px 6px 2px;min-width:0}
+.workspace .mainNav button[data-order-nav]::before{display:none}
+.orderNavCard{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:4px;width:100%;height:100%;min-height:44px;background:var(--yellow);border-radius:11px;color:#1b1e20;overflow:hidden}
+.orderNavCard>span{display:flex;gap:4px;align-items:center;font-size:12px;font-weight:720;line-height:1.1}
+.orderNavCard strong{font-size:13px;font-weight:800;line-height:1.1;white-space:nowrap;font-variant-numeric:tabular-nums}
+.workspace .mainNav button[data-order-nav][aria-pressed=true] .orderNavCard{box-shadow:inset 0 0 0 2px #fff3bd}
+.workspace .mainNav button[data-order-nav]:active .orderNavCard{background:#e8c353}
+.workspace[data-sheet="order"]{--target:clamp(365px,48dvh,415px);--minimum:min(340px,50dvh)}
+.orderPanel{display:flex;flex-direction:column;flex:1;min-height:0;min-width:0;color:var(--ink);gap:0}
+.orderScroll{min-height:0;flex:1;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:3px 1px 5px}
+.orderHeading{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:0 0 10px}
+.orderHeading h2{font-size:20px;line-height:1.2;font-weight:760;letter-spacing:-.04em;margin:0}
+.workspace .restoreDraft{min-height:30px;border:0;background:transparent;color:var(--yellow);font-size:11px;padding:2px 0}
+.orderProduct{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:12px;background:var(--tile);border-radius:10px}
+.orderProduct>div{min-width:0;flex:1}
+.orderProduct h3{margin:0 0 5px;font-size:13px;font-weight:720;line-height:1.25}
+.orderProduct span{font-size:11px;color:var(--sub)}
+.orderProduct b{font-size:14px;white-space:nowrap;font-weight:730}
+.orderComposition{padding:9px 1px;margin:4px 0;border-bottom:1px solid var(--rule)}
+.orderPanel .costLine,.orderPanel .costToggle,.orderPanel .costTotal{display:flex;justify-content:space-between;align-items:baseline;gap:9px;font-size:13px}
+.workspace .orderPanel .costToggle{width:100%;display:flex;justify-content:space-between;align-items:center;min-height:32px;padding:0;border:0;background:transparent;color:var(--ink);font-weight:620;font-size:13px}
+.orderPanel .costToggle>span{display:flex;align-items:center;gap:5px}
+.orderPanel .costToggle svg{color:var(--sub);transition:transform 150ms ease}
+.orderPanel .costToggle[aria-expanded=true] svg{transform:rotate(180deg)}
+.orderPanel .costDetails{display:grid;gap:8px;padding:9px 0 3px;color:var(--sub)}
+.orderPanel .costDetails small{display:block;font-size:10px;margin-top:3px}
+.orderPanel .costDetails b{white-space:nowrap}
+.orderPanel .commentLabel{display:grid;gap:5px;color:var(--ink);font-size:12px;padding:5px 1px}
+.orderPanel .commentLabel>span{display:flex;justify-content:space-between;gap:5px}
+.orderPanel .commentLabel small{color:var(--sub);font-size:10px}
+.orderPanel .commentLabel textarea{width:100%;min-height:53px;resize:none;border:1px solid #44494d;border-radius:8px;background:var(--tile);color:var(--ink);font:400 16px/1.3 var(--font-manrope),sans-serif;padding:9px}
+.orderPanel .commentLabel textarea::placeholder{font-size:12px;color:var(--sub)}
+.orderFooter{flex:none;padding:9px 1px 9px;border-top:1px solid var(--rule);display:grid;gap:8px;background:var(--paper)}
+.orderFooter .costTotal{font-size:15px;align-items:center;font-weight:650}
+.orderFooter .costTotal strong{font-size:21px;font-weight:800;letter-spacing:-.03em}
+.orderActions{display:grid;grid-template-columns:minmax(0,.91fr) minmax(0,1.2fr);gap:8px}
+.workspace .orderActions button,.workspace .orderPrimary{min-height:44px;border-radius:10px;font-size:13px;font-weight:730;padding:7px;gap:6px}
+.workspace .orderDraft{color:var(--ink);background:var(--tile);border:1px solid #4b5055}
+.workspace .orderPrimary{background:var(--yellow);border:0;color:#17191a}
+.workspace .orderPrimary:active{background:#e8c353}
+.orderReviewNote{padding:8px;display:flex;align-items:flex-start;gap:7px;background:var(--tile);border-radius:8px;color:var(--sub);font-size:11px}
+.orderReviewNote svg{flex:none;color:var(--yellow)}
+.orderMessage,.orderDisclaimer{font-size:10px;color:var(--sub);margin:2px 0;line-height:1.25}
+.orderDisclaimer{text-align:center}
+.draftSpinner{animation:draftSpin .8s linear infinite}
+@keyframes draftSpin{to{transform:rotate(360deg)}}
+@media(max-height:745px){.workspace[data-sheet="order"]{--target:clamp(345px,59dvh,385px);--minimum:min(290px,47dvh)}.orderHeading{margin-bottom:7px}.orderHeading h2{font-size:18px}.orderFooter{gap:6px;padding:6px 1px}.orderFooter .costTotal strong{font-size:19px}}
+@media(max-width:355px){.orderNavCard>span{font-size:11px}.orderNavCard strong{font-size:11px}.workspace .mainNav button[data-order-nav]{padding-right:2px}.workspace .mainNav button{font-size:12px}.orderActions{gap:6px}.workspace .orderActions button{font-size:12px}}
+
+@media(max-height:745px){.orderHeading{margin-bottom:5px}.orderProduct{padding:10px}.orderComposition{padding:6px 1px;margin:2px 0}.orderPanel .commentLabel{padding:3px 1px}}

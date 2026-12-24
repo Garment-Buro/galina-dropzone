@@ -24,10 +24,11 @@ import { FinishControls, MarkPanel, ZipPanel } from "./K52FinishPanel";
 import PatternBoard from "./PatternBoard";
 import PatternDivider from "./PatternDivider";
 import K52SizePanel from "./K52SizePanel";
-import { K52DesignCatalog, K52Composition, formatK52Money, K52FabricPanel, K52Navigation, type K52CostItem, type K52Catalog, type K52Section } from "./K52PatternDock";
+import { K52DesignCatalog, K52OrderPanel, formatK52Money, K52FabricPanel, K52Navigation, type K52CostItem, type K52Catalog, type K52Section } from "./K52PatternDock";
 import { TextDecorationEditor } from "./TextDecorationEditor";
 import { K52PrintEditor } from "./K52PrintEditor";
 import { inspectPrintSource, readPrintFile, printQuality, type PrintSource } from "@/lib/gb-constructor/pattern-renderer/print-preflight";
+import {hasLocalDesignDraft,readLocalDesignDraft,saveLocalDesignDraft} from "@/lib/gb-constructor/pattern-renderer/local-design-draft";
 import {constructorDecorationPrice} from "@/lib/gb-constructor/pricing";
 import {DEFAULT_DECORATION_CATALOG} from "@/lib/gb-constructor/config/defaultDecorations";
 import { DEFAULT_TEXT_DECORATION } from "@/lib/gb-constructor/utils/textDecoration";
@@ -76,6 +77,19 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
     const [sketchMode, setSketchMode] = useState(false);
     const [dockCollapsed, setDockCollapsed] = useState(false);
     const [dockTransition,setDockTransition]=useState(false);
+    const [orderReview,setOrderReview]=useState(false);
+    const [draftSaved,setDraftSaved]=useState(false);
+    const [draftBusy,setDraftBusy]=useState(false);
+    const [orderMessage,setOrderMessage]=useState("");
+    const [restoredDimensions,setRestoredDimensions]=useState<K52Dimensions>();
+    const [restoreVersion,setRestoreVersion]=useState(0);
+    const ignoredSizeRequest=useRef<K52Catalog["sizeRequest"]>(undefined);
+    const draftScope=scratchScope?"design:"+scratchScope:undefined;
+    useEffect(()=>{
+        let cancelled=false;
+        if(draftScope)void hasLocalDesignDraft(draftScope).then(value=>{if(!cancelled)setDraftSaved(value)}).catch(()=>{});
+        return()=>{cancelled=true;};
+    },[draftScope]);
     const [section, setSection] = useState<K52Section>("design");
     const [designView, setDesignView] = useState<"catalog" | "placement">(initialK52?.qaPng ? "placement" : "catalog");
     const [cameraLocked, setCameraLocked] = useState(false);
@@ -652,7 +666,7 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
         setPanel(null);
         setEditingText(false);
         if (next === section && !dockCollapsed) return;
-        prepareDockChange();setSection(next);
+        prepareDockChange();setSection(next);setOrderReview(false);
         setDockCollapsed(false);
         if (next === "fit") focusDimension(fitAxis.current);
         else if (next === "design" && designView === "placement") focusPlacement();
@@ -870,6 +884,36 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
     const selectedCost=selected?costItems.find(i=>i.id===selected.id):undefined;
     const costSubtotal=costItems.reduce((sum,i)=>sum+(i.price??0),0);
     const costPending=costItems.some(i=>i.price===null);
+    const orderTotal=catalog?.basePrice===null||catalog?.basePrice===undefined?null:catalog.basePrice+costSubtotal;
+    async function saveDesignDraft(){
+        if(draftBusy||!catalog)return;
+        if(!draftScope){setOrderMessage("Сохранение полного дизайна пока доступно в локальной тестовой версии.");return;}
+        setDraftBusy(true);setOrderMessage("");
+        try{
+            const now=current.current;
+            await saveLocalDesignDraft(draftScope,{frame:{zip:now.zip,part:now.part,layers:now.layers,selected:now.selected},
+                files:visibleCatalogFiles,fabric:activeFabric.current,dimensions:dimensions.current,fit:catalog.fit,comment:catalog.comment});
+            setDraftSaved(true);setOrderMessage("Дизайн сохранён на этом устройстве.");
+        }catch{setOrderMessage("Не удалось сохранить черновик. Проверьте свободное место и попробуйте ещё раз.");}
+        finally{setDraftBusy(false);}
+    }
+    async function restoreDesignDraft(){
+        if(draftBusy||!draftScope||!catalog)return;
+        setDraftBusy(true);setOrderMessage("");
+        try{
+            const draft=await readLocalDesignDraft(draftScope);
+            if(!draft){setDraftSaved(false);setOrderMessage("Черновик не найден.");return;}
+            if((frame.layers.length||catalog.comment)&&!window.confirm("Восстановить сохранённый дизайн вместо текущих несохранённых изменений?"))return;
+            history.current={past:[],future:[]};
+            setCatalogFiles(draft.files);show(draft.frame);setHandlesVisible(Boolean(draft.frame.selected));
+            changeFabric(draft.fabric);changeDimensions(draft.dimensions,null);
+            ignoredSizeRequest.current=catalog.sizeRequest;
+            catalog.onFit(draft.fit);catalog.onComment(draft.comment);
+            setRestoredDimensions(draft.dimensions);setRestoreVersion(v=>v+1);
+            setOrderReview(false);setOrderMessage("Черновик восстановлен.");
+        }catch{setOrderMessage("Не удалось открыть сохранённый дизайн.");}
+        finally{setDraftBusy(false);}
+    }
     function printPrice(id:string){
         const art=frame.layers.find(a=>a.catalogId===id);
         const price=art?layerCost(art).price:null;
@@ -1030,18 +1074,19 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
                         else if (frame.layers.length >= MAX_LAYERS) setNotice(`Доступно до ${MAX_LAYERS} элементов.`);
                     }} />
                 {notice && <p className={styles.notice} role="status">{notice}</p>}
-                <K52Composition catalog={catalog} items={costItems}/>
             </section>}
             {catalog && section === "fabric" && <K52FabricPanel fabric={fabric} onChange={changeFabric} />}
+            {catalog&&section==="order"&&<K52OrderPanel catalog={catalog} items={costItems} localPreview={Boolean(draftScope)} draftSaved={draftSaved} draftBusy={draftBusy} message={orderMessage}
+                onSave={()=>void saveDesignDraft()} onRestore={()=>void restoreDesignDraft()} review={orderReview} onReview={()=>{setOrderReview(true);setOrderMessage("");}} onBack={()=>setOrderReview(false)}/>}
 
-            {sizePreview && <K52SizePanel catalog={catalog} visible={showSizePanel && (!catalog || !dockCollapsed)} printMode={qaPrintMode}
+            {sizePreview && <K52SizePanel key={restoreVersion} catalog={catalog?{...catalog,sizeRequest:restoreVersion&&catalog.sizeRequest===ignoredSizeRequest.current?undefined:catalog.sizeRequest}:undefined} visible={showSizePanel && (!catalog || !dockCollapsed)} printMode={qaPrintMode}
                 active={active && (Boolean(catalog) || showSizePanel)}
                 onDimensionsChange={changeDimensions} onAxisChange={focusDimension}
                 onExportDecor={catalog && (isCustomZip(frame.zip) || frame.layers.some(art => art.mark)) ? exportDecor : undefined}
                 onQaPrintChange={changeQaArtwork} onQaPrintFocus={focusQaPrint}
                 fromCatalog={Boolean(catalog)} onOpenSketch={catalog ? openCatalog : () => openPrints(true)} onOpenQaPrint={() => openPrints(false)}
                 onSaveSample={onSaveSample} savingSample={savingSample} lockDimensions={lockDimensions}
-                initialDimensions={initialDimensions} initialCalculationId={initialK52?.calculationId}
+                initialDimensions={restoredDimensions??initialDimensions} initialCalculationId={restoredDimensions?undefined:initialK52?.calculationId}
                 hasPreviewPrint={hasCatalogLayers} scratchScope={scratchScope}
                 allowQaPrint={allowQaPrint} initialQaPrint={Boolean(initialK52?.fixturePrint)} allowQaPng={allowQaPng} initialQaPng={initialK52?.qaPng} />}
             <section id={showSizePanel || !placementOpen ? undefined : "k52-pattern-editor"} className={styles.panel}
@@ -1169,7 +1214,7 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
 
             </section>
             </div>
-            {catalog && !editedPrint?.printSource && <K52Navigation current={section} expanded={!dockCollapsed} onSelect={selectSection} />}
+            {catalog && !editedPrint?.printSource && <K52Navigation current={section} expanded={!dockCollapsed} onSelect={selectSection} total={orderTotal} partial={costPending} />}
             <input ref={input} type="file" hidden multiple={Boolean(catalog)} aria-label={catalog ? "Загрузить дизайн" : undefined}
                 accept="image/png,image/jpeg,image/webp" onChange={(event) => {
                     const files = Array.from(event.currentTarget.files ?? []);

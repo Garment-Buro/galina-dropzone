@@ -32,6 +32,7 @@ function scrollable(el:HTMLElement|null,root:HTMLElement){
     for(const n of Array.from(root.children)){
         if(n instanceof HTMLElement&&!n.hidden&&n.clientHeight>0&&(n.hasAttribute("data-dock-scroll")||(/auto|scroll/.test(getComputedStyle(n).overflowY)&&n.scrollHeight>n.clientHeight+1)))return n;
     }
+    for(const n of root.querySelectorAll<HTMLElement>("[data-dock-scroll]"))if(n.clientHeight>0&&n.getClientRects().length)return n;
     return null;
 }
 
@@ -68,7 +69,7 @@ export default function PatternDivider({preview,sheet,onCollapse}:{preview:RefOb
             if(!target||target.closest(noDockDrag))return;
             const scroller=scrollable(target instanceof HTMLElement?target:target.parentElement,root);
             const rail=target.closest<HTMLElement>("[data-dock-horizontal]");
-            const press=target.closest<HTMLButtonElement>("button[data-catalog-press],button[data-delete-uploaded]");
+            const press=target.closest<HTMLButtonElement>("button[data-catalog-press],button[data-delete-uploaded],button[data-dock-press]");
             // Cancel residual snap/scroll animation before deciding tap vs drag.
             if(rail)rail.scrollTo({left:rail.scrollLeft,behavior:"auto"});
             const d=dimensions(workspace,node);

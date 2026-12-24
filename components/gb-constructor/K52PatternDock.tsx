@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState, type ReactNode } from "react";
-import { Check, ChevronDown, X, Image as ImageIcon, Shirt, SwatchBook } from "lucide-react";
+import { Check, ChevronDown, X, Image as ImageIcon, Shirt, SwatchBook, ShoppingBag, Bookmark, ArrowRight, LoaderCircle } from "lucide-react";
 import { CONSTRUCTOR_CATEGORIES } from "@/lib/gb-constructor/config/categories";
 import type { K52FabricPreview } from "@/lib/gb-constructor/pattern-renderer/layout";
 import type { GarmentFit, HardwareCategory, HardwareVariant, TextDecoration } from "@/lib/gb-constructor/types";
@@ -12,20 +12,23 @@ const sections = [
     { key: "design", label: "Дизайн", Icon: ImageIcon },
     { key: "fit", label: "Посадка", Icon: Shirt },
     { key: "fabric", label: "Ткань", Icon: SwatchBook },
+    { key: "order", label: "Заказ", Icon: ShoppingBag },
 ] as const;
 
 export type K52Section = typeof sections[number]["key"];
 
-export function K52Navigation({ current, expanded, onSelect }: {
+export function K52Navigation({ current, expanded, onSelect, total, partial }: {
     current: K52Section;
     expanded: boolean;
+    total: number | null;
+    partial?: boolean;
     onSelect: (section: K52Section) => void;
 }) {
     const tap=useRef<{id:number;key:K52Section;x:number;y:number}|null>(null);
     const activated=useRef<{key:K52Section;at:number}|null>(null);
     return <nav className={styles.mainNav} aria-label="Разделы конструктора К52">
         {sections.map(({ key, label, Icon }) => <button key={key} type="button" data-selected={current === key || undefined}
-            aria-pressed={expanded && current === key} aria-controls="k52-bottom-sheet"
+            aria-pressed={expanded && current === key} aria-controls="k52-bottom-sheet" data-order-nav={key==="order"||undefined}
             onPointerDown={event=>{
                 activated.current=null;
                 if(event.pointerType==="touch")tap.current={id:event.pointerId,key,x:event.clientX,y:event.clientY};
@@ -42,8 +45,10 @@ export function K52Navigation({ current, expanded, onSelect }: {
                 if(event.detail!==0&&activated.current?.key===key&&performance.now()-activated.current.at<500)return;
                 onSelect(key);
             }}>
-            <Icon size={22} strokeWidth={1.65} aria-hidden="true" />
-            <span>{label}</span>
+            {key==="order"?<span className={styles.orderNavCard}>
+                <span><Icon size={16} strokeWidth={1.8} aria-hidden="true"/>{label}</span>
+                <strong>{total===null?"—":(partial?"от ":"")+formatK52Money(total)}</strong>
+            </span>:<><Icon size={22} strokeWidth={1.65} aria-hidden="true" /><span>{label}</span></>}
         </button>)}
     </nav>;
 }
@@ -151,26 +156,48 @@ export function K52DesignCatalog({ catalog, finish, isText, onTextCategory, onTe
 
 export type K52CostItem={id:string;name:string;detail:string;price:number|null};
 export const formatK52Money=(value:number)=>value.toLocaleString("ru-RU")+" ₽";
-export function K52Composition({catalog,items}:{catalog:K52Catalog;items:readonly K52CostItem[]}){
+export function K52OrderPanel({catalog,items,localPreview,draftSaved,draftBusy,message,onSave,onRestore,review,onReview,onBack}:{
+    catalog:K52Catalog;items:readonly K52CostItem[];localPreview:boolean;draftSaved:boolean;draftBusy:boolean;message:string;
+    onSave:()=>void;onRestore:()=>void;review:boolean;onReview:()=>void;onBack:()=>void;
+}){
     const [open,setOpen]=useState(false);
     const subtotal=items.reduce((sum,item)=>sum+(item.price??0),0);
     const uncertain=items.some(item=>item.price===null);
     const total=catalog.basePrice===null?null:catalog.basePrice+subtotal;
     const value=(amount:number|null,partial=false)=>amount===null?"Уточняется":(partial?"от ":"")+formatK52Money(amount);
-    return <section className={styles.composition} aria-label="Комплектация">
-        <h3>Комплектация</h3>
-        <div className={styles.costLine}><span>{catalog.productName||"Изделие"}</span><b>{value(catalog.basePrice)}</b></div>
-        <button type="button" className={styles.costToggle} aria-expanded={open} onClick={()=>setOpen(!open)}>
-            <span>Кастомизация · {items.length} шт. <ChevronDown size={16} aria-hidden="true"/></span><b>{value(subtotal,uncertain)}</b>
-        </button>
-        {open&&<div className={styles.costDetails}>
-            {items.length?items.map(item=><div key={item.id} className={styles.costLine}><span>{item.name}<small>{item.detail}</small></span><b>{value(item.price)}</b></div>):<p>Пока ничего не добавлено.</p>}
-        </div>}
-        <label className={styles.commentLabel}><span>Комментарий к заказу <small>необязательно</small></span>
-            <textarea aria-label="Комментарий к заказу" placeholder="Например, пожелания по печати" maxLength={300} rows={2} value={catalog.comment} onChange={event=>catalog.onComment(event.target.value)}/>
-        </label>
-        <div className={styles.costTotal}><span>Итого</span><strong>{value(total,uncertain)}</strong></div>
-        <p>Предварительный расчёт{uncertain?"; часть декора требует уточнения цены":""}.</p>
+    const size=catalog.fit.selectedSize;
+    return <section className={styles.orderPanel} aria-label="Ваш заказ" data-order-panel>
+        <div className={styles.orderScroll} data-dock-scroll>
+            <header className={styles.orderHeading}><h2>{review?"Проверьте заказ":"Ваш заказ"}</h2>
+                {!review&&draftSaved&&<button type="button" data-dock-press className={styles.restoreDraft} disabled={draftBusy} onClick={onRestore}>Открыть черновик</button>}
+            </header>
+            <div className={styles.orderProduct}>
+                <div><h3>{catalog.productName||"Изделие"}</h3><span>Индивидуальный пошив{size?" · Размер "+size:""}</span></div>
+                <b>{value(catalog.basePrice)}</b>
+            </div>
+            <div className={styles.orderComposition} aria-label="Комплектация">
+                <button type="button" data-dock-press className={styles.costToggle} aria-expanded={open} onClick={()=>setOpen(!open)}>
+                    <span>Кастомизация · {items.length} шт. <ChevronDown size={16} aria-hidden="true"/></span><b>{value(subtotal,uncertain)}</b>
+                </button>
+                {open&&<div className={styles.costDetails}>
+                    {items.length?items.map(item=><div key={item.id} className={styles.costLine}><span>{item.name}<small>{item.detail}</small></span><b>{value(item.price)}</b></div>):<p>Пока ничего не добавлено.</p>}
+                </div>}
+            </div>
+            <label className={styles.commentLabel}><span>Комментарий к заказу <small>необязательно</small></span>
+                <textarea aria-label="Комментарий к заказу" placeholder="Например, пожелания по печати" maxLength={300} rows={2} value={catalog.comment} readOnly={review} onChange={event=>catalog.onComment(event.target.value)}/>
+            </label>
+            {review&&<div className={styles.orderReviewNote}><Check size={18}/><span>Комплектация готова к проверке. В предварительной версии заказ не отправляется и деньги не списываются.</span></div>}
+            {message&&<p className={styles.orderMessage} role="status">{message}</p>}
+        </div>
+        <footer className={styles.orderFooter}>
+            <div className={styles.costTotal}><span>Итого</span><strong>{value(total,uncertain)}</strong></div>
+            {uncertain&&<p className={styles.orderMessage}>Стоимость некоторых элементов ещё уточняется.</p>}
+            {review?<button type="button" data-dock-press className={styles.orderPrimary} onClick={onBack}>Вернуться к заказу</button>:<div className={styles.orderActions}>
+                <button type="button" data-dock-press className={styles.orderDraft} disabled={draftBusy} onClick={onSave}>{draftBusy?<LoaderCircle size={17} className={styles.draftSpinner}/>:<Bookmark size={17}/>}<span>В черновик</span></button>
+                <button type="button" data-dock-press className={styles.orderPrimary} disabled={!size||total===null||uncertain||draftBusy} onClick={onReview}><span>Заказать</span><ArrowRight size={18}/></button>
+            </div>}
+            <p className={styles.orderDisclaimer}>{localPreview?"Локальный предпросмотр · без списания":"Предварительный расчёт"}</p>
+        </footer>
     </section>;
 }
 const fabricColors = [

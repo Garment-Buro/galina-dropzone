@@ -23,12 +23,12 @@ const divider=e.getByRole("separator"),cdp=await page.context().newCDPSession(pa
 await cdp.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[{x,y}]});
 for(let i=1;i<=8;i++)await cdp.send("Input.dispatchTouchEvent",{type:"touchMove",touchPoints:[{x,y:y-200*i/8}]});
 await cdp.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});await page.waitForTimeout(350);
-const summary=e.getByRole("region",{name:"Комплектация"});await expect(summary).toBeVisible();
+await e.locator("nav [data-order-nav]").tap();const summary=e.getByRole("region",{name:"Ваш заказ"});await expect(summary).toBeVisible();
 const comment=summary.getByRole("textbox",{name:"Комментарий к заказу"});
 await comment.fill("Проверить расположение принта");await comment.blur();
 const toggle=summary.getByRole("button",{name:/Кастомизация/});await toggle.tap();
 await expect(summary.getByText(/sample-price/)).toBeVisible();assert.ok((await summary.innerText()).includes(changed+" ₽"));
 console.log("PRICE",width,"initial",initial,"floor",80,"changed",changed,"summary",await summary.innerText());
 await summary.scrollIntoViewIfNeeded();await page.screenshot({path:path.join(os.tmpdir(),"k52-composition-"+width+".png")});
-await place.tap();await catalog.tap();await expect(comment).toHaveValue("Проверить расположение принта");assert.deepEqual(errors,[]);await page.close();
+await e.getByRole("button",{name:"Дизайн",exact:true}).tap();await e.locator("nav [data-order-nav]").tap();await expect(comment).toHaveValue("Проверить расположение принта");assert.deepEqual(errors,[]);await page.close();
 }}finally{await browser.close()}})().catch(e=>{console.error(e);process.exit(1)})
