@@ -5,6 +5,7 @@ import {
     isCustomZip, metals, openingMm, originalZip, tapes, type Tool, type Zipper,
 } from "@/lib/gb-constructor/pattern-renderer/finishing";
 import styles from "./K52FinishPanel.module.css";
+import { wearPreset, wearPresets } from "@/lib/gb-constructor/pattern-renderer/distress-texture";
 
 function Swatches({ title, options, value, onChange }: {
     title: string; options: typeof metals; value: string; onChange: (value: string) => void;
@@ -42,10 +43,13 @@ export function FinishControls({ tool, onChange }: { tool: Tool; onChange: (valu
             <Range label="Шаг" min={14} max={50} step={2} unit="мм" value={tool.step}
                 onChange={step => onChange({ ...tool, step })} />
         </> : <>
-            <div className={styles.pills} role="group" aria-label="Готовая обработка">
-                {([["Лёгкая",24,35],["Средняя",44,65],["Грубая",68,90]] as const).map(([name,width,intensity]) =>
-                    <button type="button" key={name} onClick={() => onChange({ ...tool, width, intensity })}
-                        aria-pressed={width === tool.width && intensity === tool.intensity}>{name}</button>)}
+            <div className={styles.wearPresets} role="group" aria-label="Вид дистресса">
+                {wearPresets.map(({id,name}) =>
+                    <button type="button" key={id} onClick={() => onChange({ ...tool, preset:id })}
+                        aria-pressed={wearPreset(tool.preset) === id}>
+                        <span className={styles.wearThumb} data-wear={id} aria-hidden="true"/>
+                        <span>{name}</span>
+                    </button>)}
             </div>
             <Range label="Кисть" min={12} max={80} step={2} unit="мм" value={tool.width}
                 onChange={width => onChange({ ...tool, width })} />

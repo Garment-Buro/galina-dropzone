@@ -47,7 +47,7 @@ const formatCm = (mm: number) => Number((mm / 10).toFixed(1));
 
 export default function PatternWorkspace({ baseSelected=true,onChooseBase,active, onClose, sizePreview, onSaveSample, savingSample, lockDimensions, initialK52, allowQaPrint, allowQaPng, scratchScope, catalog }: Props) {
     const [stud, setStud] = useState<Stud>({ kind: "rivets", color: metals[0].color, diameter: 10, step: 26 });
-    const [brush, setBrush] = useState<Brush>({ kind: "distress", width: 44, intensity: 65 });
+    const [brush, setBrush] = useState<Brush>({ kind: "distress", width: 44, intensity: 65, preset: "abrasion" });
     const [drawing, setDrawing] = useState<Tool>();
     const [rivetTarget, setRivetTarget] = useState<{ part: number }>();
     const [panning, setPanning] = useState(false);

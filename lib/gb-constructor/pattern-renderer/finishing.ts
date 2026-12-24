@@ -1,4 +1,5 @@
 import type { Point } from "./board";
+import { distressPattern, softDistressStamp, wearPreset, type WearPreset } from "./distress-texture";
 import { parts, type Artwork, type PatternLayout } from "./layout";
 import { nearbyEdge } from "./schematic";
 import type { K52Dimensions } from "../k52-dimensions";
@@ -19,7 +20,7 @@ export const isCustomZip = (zip: Zipper) => (Object.keys(originalZip) as (keyof 
 export const openingMm = (lengthMm: number) => 625 + lengthMm;
 
 export type Stud = { kind: "rivets"; diameter: number; step: number; color: string };
-export type Brush = { kind: "distress"; width: number; intensity: number };
+export type Brush = { kind: "distress"; width: number; intensity: number; preset?: WearPreset };
 export type Tool = Stud | Brush;
 export type Mark = { tool: Tool; path: Point[]; stamps: Point[] };
 
@@ -43,16 +44,28 @@ export function globalPoints(art: Artwork, points: Point[]) {
     return points.map(p => ({ x: art.x + c*p.x - s*p.y, y: art.y + s*p.x + c*p.y }));
 }
 
-function drawMark(image: HTMLCanvasElement, width: number, height: number, { tool, stamps }: Mark) {
+function drawMark(image: HTMLCanvasElement, width: number, height: number, { tool, stamps }: Mark, anchor: Point) {
     const ctx = image.getContext("2d")!;
     const scale = Math.min(7, 768 / Math.max(width, height));
     image.width = Math.ceil(width * scale);
     image.height = Math.ceil(height * scale);
     ctx.translate(image.width / 2, image.height / 2);
     ctx.scale(image.width / width, image.height / height);
-    // Stable fibres for replay, undo and re-rendering of the same brush stroke.
-    let seed = 52;
-    const random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
+    if (tool.kind === "distress") {
+        // The soft stroke is only a coverage mask. Fabric detail is sampled once
+        // in panel-mm coordinates, so moving farther does not repeat dots.
+        const d = tool.width;
+        const stamp = softDistressStamp();
+        for (const { x, y } of stamps) ctx.drawImage(stamp, x-d/2, y-d/2, d, d);
+        const tile = distressPattern(ctx, wearPreset(tool.preset), anchor);
+        ctx.globalCompositeOperation = "source-in";
+        ctx.globalAlpha = tool.intensity / 100;
+        ctx.fillStyle = tile;
+        ctx.fillRect(-width/2-1,-height/2-1,width+2,height+2);
+        ctx.globalCompositeOperation = "source-over";
+        ctx.globalAlpha = 1;
+        return;
+    }
     for (const { x, y } of stamps) {
         if (tool.kind === "rivets") {
             const r = tool.diameter / 2;
@@ -65,30 +78,20 @@ function drawMark(image: HTMLCanvasElement, width: number, height: number, { too
             ctx.beginPath();
             ctx.arc(x, y, r, 0, 2 * Math.PI);
             ctx.fill();
-        } else {
-            const d = tool.width;
-            for (let i = 0; i < 48; i++) {
-                const px = (random() + random() - 1) * .4;
-                const py = (random() + random() - 1) * .46;
-                ctx.globalAlpha = tool.intensity * .009 * (.2 + .8 * random());
-                ctx.fillStyle = i % 4 === 0 ? "#0e1013" : i % 3 === 0 ? "#fff6dd" : "#c0b9a7";
-                const w = (.02 + random() ** 3 * .19) * d;
-                ctx.fillRect(x + px*d - w/2, y + py*d, w, (.008 + .03*random()) * d);
-            }
         }
     }
 }
 
 export function makeMark(tool: Tool, path: Point[], part: number, id: string): Artwork {
     const size = tool.kind === "rivets" ? tool.diameter : tool.width;
-    const points = tool.kind === "rivets" ? sample(path, tool.step, 128) : sample(path, Math.max(2, size * .14), 4096);
+    const points = tool.kind === "rivets" ? sample(path, tool.step, 128) : sample(path, Math.max(2, size * .20), 4096);
     const xs = points.map(p => p.x), ys = points.map(p => p.y);
     const x = (Math.min(...xs) + Math.max(...xs)) / 2, y = (Math.min(...ys) + Math.max(...ys)) / 2;
     const width = Math.max(...xs) - Math.min(...xs) + size, height = Math.max(...ys) - Math.min(...ys) + size;
     const local = (p: Point) => ({ x: p.x - x, y: p.y - y });
     const mark: Mark = { tool, path: path.map(local), stamps: points.map(local) };
     const image = document.createElement("canvas");
-    drawMark(image, width, height, mark);
+    drawMark(image, width, height, mark, { x, y });
     const name = tool.kind === "rivets" ? `Заклёпки · ${points.length} шт.` : `Дистресс · ${size} мм`;
     return { id, part, x, y, width, height, image, mark, name, wrap: false, angle: 0 };
 }
@@ -103,7 +106,7 @@ export function decorationMap(layout: PatternLayout, layers: Artwork[], zipper: 
             const { tool, path, stamps } = art.mark;
             return [{ panel: parts[art.part].key, tool, warning: nearbyEdge(layout.pieces[art.part], art) ?? null,
                 path: globalPoints(art, path), centers: globalPoints(art, stamps),
-                ...(tool.kind === "distress" ? { texture: "fibres-v1", seed: 52 } : {}) }];
+                ...(tool.kind === "distress" ? { texture: "fabric-wear-v2", preset: wearPreset(tool.preset) } : {}) }];
         }),
     };
 }
