@@ -933,3 +933,46 @@
 }
 .socialContent{position:absolute;left:0;right:0;bottom:0;height:auto}
 @media(prefers-reduced-motion:reduce){.socialReveal{transition:none}}
+
+/* Event discussion replaces the lower widget, not the whole application.
+   Figma 7186:1862: 28px glass, 46% event art, handle/divider, input below. */
+.screen[data-event-chat-open=true]{height:100dvh;min-height:100dvh;overflow:hidden;--event-rise:58px}
+.screen[data-event-chat-open=true] .content{transform:translateY(calc(-1 * var(--event-rise)));transition:transform 300ms cubic-bezier(.22,.72,.24,1)}
+.screen[data-event-chat-open=true] .grid{opacity:0;pointer-events:none;visibility:hidden;transition:opacity 150ms ease}
+.screen[data-event-chat-open=true] .dock{position:absolute;left:12px;right:12px;bottom:var(--dock-bottom);margin:0;z-index:10}
+.eventChat{
+  position:absolute;z-index:9;left:12px;right:12px;top:calc(var(--chat-origin,474px) - var(--event-rise));bottom:calc(var(--dock-bottom) + 66px);
+  border:1px solid #ffedd13b;border-radius:28px;overflow:hidden;isolation:isolate;
+  background:#242521b0;box-shadow:inset 0 -2px 16.4px #dbd9ad38;display:flex;flex-direction:column;min-height:155px;
+  padding:0 12px 12px;color:#fcfaf5;animation:eventChatReveal 300ms cubic-bezier(.22,.72,.24,1) both;
+}
+@keyframes eventChatReveal{from{opacity:0;transform:translateY(25px);clip-path:inset(20% 0 0 round 28px)}to{opacity:1;transform:none;clip-path:inset(0 round 28px)}}
+.eventChatArt,.eventChatShade{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:-1}
+.eventChatArt{object-fit:cover;opacity:.46}
+.eventChatShade{background:linear-gradient(180deg,#14171483 0%,#201e1c15 38%,#18191660 100%)}
+.eventChat::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;box-shadow:inset 0 -2px 16.4px #dbd9ad38;z-index:3}
+.eventChatHandle{position:relative;display:grid;place-items:center;flex:none;height:23px;border:0;border-bottom:1px solid #fcfaf51a;background:none;cursor:pointer}
+.eventChatHandle span{width:36px;height:4px;background:#fcfaf54d;border-radius:2px}
+.eventChatHeader{display:flex;gap:8px;align-items:center;padding:7px 0;flex:none}
+.eventChatHeader button{display:grid;place-items:center;width:34px;height:34px;flex:none;border:0;background:#ffffff13;color:inherit;border-radius:13px}
+.eventChatHeader>div{flex:1;min-width:0}.eventChatHeader h2{margin:0;font:650 13px/18px "Atelier Inter",Inter,Arial,sans-serif;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.eventChatHeader p{margin:1px 0 0;font:400 10px/13px "Atelier Inter",Inter,Arial,sans-serif;color:#f5f2e5ad;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.eventChatStatus{font-size:9px;color:#f5f2e5ab;border:1px solid #ffffff20;border-radius:9px;padding:3px 6px}
+.eventChatMessages{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:7px;padding:4px 1px 8px;scrollbar-width:none;touch-action:pan-y}
+.eventChatIntro{margin:auto;min-width:0;max-width:205px;text-align:center;display:grid;justify-items:center;gap:6px;padding:12px;color:#fff;text-shadow:0 1px 3px #0009}
+.eventChatIntro b{font-size:13px}.eventChatIntro span{font-size:11px;color:#ffffffcb}
+.eventChatMessage{max-width:80%;align-self:flex-start;border-radius:14px 14px 14px 5px;padding:7px 9px 5px;background:#222823b8;border:1px solid #ffffff20;box-shadow:inset 0 1px 1px #ffffff16;overflow-wrap:anywhere}
+.eventChatMessage[data-own=true]{align-self:flex-end;background:#e4e9e04d;border-radius:14px 14px 5px 14px}
+.eventChatMessage small{font-size:9px;color:#ffffffb0}.eventChatMessage p{font-size:13px;line-height:17px;margin:2px 0;white-space:pre-wrap}.eventChatMessage time{display:block;text-align:right;font-size:9px;color:#ffffffa8}
+.eventChatComposer{display:flex;align-items:center;gap:6px;min-height:34px;flex:none;border-radius:11px;background:#d9d9d914;border:1px solid #fcfaf53b;box-shadow:inset 0 4px 4px #0004;padding:3px 4px 3px 10px}
+.eventChatComposer input{flex:1;min-width:0;background:none;color:#fff;border:0;outline:0;font:400 16px/24px "Atelier Inter",Arial,sans-serif}.eventChatComposer input::placeholder{color:#fcfaf5a1}
+.eventChatComposer button{display:grid;place-items:center;width:30px;height:30px;border-radius:9px;border:0;background:#f4f4ef;color:#262a26;flex:none;cursor:pointer}.eventChatComposer button:disabled{background:#ffffff20;color:#fff8}
+.eventChatError{font-size:10px;color:#ffdfb8;margin:2px 0}
+.eventChat[data-keyboard=true]{bottom:calc(var(--chat-keyboard) + 8px);top:min(calc(var(--chat-origin,474px) - var(--event-rise)),max(68px,calc(var(--chat-vvh) - 250px)));min-height:130px}
+@media(max-width:360px){.screen[data-event-chat-open=true]{--event-rise:57px}.eventChat{left:10px;right:10px;padding:0 10px 9px;border-radius:25px}.eventChatHeader{padding:4px 0}.eventChatIntro{padding:4px}.eventChatIntro span{font-size:10px}.screen[data-event-chat-open=true] .dock{left:10px;right:10px}}
+@media(prefers-reduced-motion:reduce){.eventChat{animation:none}.screen[data-event-chat-open=true] .content{transition:none}}
+.eventRow[type=button]{width:100%;text-align:left;color:inherit;cursor:pointer;border:0}
+
+.screen[data-catalog-phase=closed] .content{transition:transform 300ms cubic-bezier(.22,.72,.24,1)}
+.screen[data-event-chat-open=true] .backdrop::after{background:#403a28;opacity:.34}
+@media(prefers-reduced-motion:reduce){.screen[data-catalog-phase=closed] .content{transition:none}}

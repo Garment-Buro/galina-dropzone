@@ -24,7 +24,7 @@ const deviceActive=req=>{
     if(until<=Date.now()){deviceSessions.delete(key);return false;}
     deviceSessions.set(key,Math.min(expires,Date.now()+30*60*1000));return true;
 };
-const allowedApi=new Set(["/api/partner/session","/api/customer","/api/k52/pattern","/api/health","/api/delivery/config"]);
+const allowedApi=new Set(["/api/partner/session","/api/customer","/api/k52/pattern","/api/health","/api/delivery/config","/api/gb-preview/event-chat"]);
 function equal(a,b){if(typeof a!=="string")return false;const x=Buffer.from(a),y=Buffer.from(b);return x.length===y.length&&timingSafeEqual(x,y);}
 function allowPath(p){
     return p==="/constructor" || p==="/gb-home" || allowedApi.has(p) || p.startsWith("/_next/static/") ||
@@ -68,13 +68,15 @@ const server=http.createServer(async(req,res)=>{
     const declared=req.headers["content-length"];
     const acceptableLength=declared===undefined||(/^\d+$/.test(declared)&&Number(declared)>=32&&Number(declared)<=MASK_LIMIT);
     const maskPost=candidate&&sameOrigin&&req.headers["content-type"]==="image/png"&&acceptableLength;
+    const chatCandidate=req.method==="POST"&&url.pathname==="/api/gb-preview/event-chat"&&url.search==="";
+    const chatPost=chatCandidate&&sameOrigin&&req.headers["content-type"]==="application/json"&&(/^\d+$/.test(declared||"")&&Number(declared)>=4&&Number(declared)<=8192);
     if(candidate&&!maskPost)console.log("MASK POST rejected: origin, content type or length");
     if(url.origin!==origin || (url.pathname==="/_next/image" && !/^\/(?!\/)/.test(url.searchParams.get("url")||"")) ||
        (url.pathname==="/constructor"&&!(
           (url.searchParams.get("productId")==="6"&&url.searchParams.get("preview")==="k52")||
           (["7","8"].includes(url.searchParams.get("productId"))&&url.searchParams.get("preview")==="classic")
        )) ||
-       (!maskPost&&(!["GET","HEAD"].includes(req.method)||!allowPath(url.pathname)))||(req.headers.origin&&req.headers.origin!==origin)||
+       (!maskPost&&!chatPost&&(!["GET","HEAD"].includes(req.method)||!allowPath(url.pathname)))||(req.headers.origin&&req.headers.origin!==origin)||
        (req.headers["sec-fetch-site"]==="cross-site"&&url.pathname!=="/constructor")){
        res.writeHead(403,{"Cache-Control":"no-store"});res.end("This preview is read-only.");return;
     }
@@ -85,8 +87,12 @@ const server=http.createServer(async(req,res)=>{
             if(declared!==undefined&&body.length!==Number(declared))throw Error("length");
         }catch{console.log("MASK POST rejected: invalid bounded PNG");if(!res.destroyed){res.writeHead(413);res.end("Invalid image.");}return;}
     }
+    if(chatPost){
+        try{const chunks=[];let total=0;for await(const chunk of req){total+=chunk.length;if(total>8192)throw Error("size");chunks.push(chunk);}body=Buffer.concat(chunks,total);if(total!==Number(declared))throw Error("length");}
+        catch{if(!res.destroyed){res.writeHead(413);res.end("Invalid message");}return;}
+    }
     const headers={...req.headers,host:"127.0.0.1:"+upstreamPort,"sec-fetch-site":"same-origin"};
-    if(maskPost){headers["content-length"]=String(body.length);headers.origin=upstream;}
+    if(maskPost||chatPost){headers["content-length"]=String(body.length);headers.origin=upstream;}
     headers.cookie=cookies.filter(x=>!/^collaba_phone_preview(?:_\d+)?=/.test(x)).join("; ");
     if(headers.origin)headers.origin=upstream;
     if(headers.referer)headers.referer=upstream+target;
@@ -100,7 +106,7 @@ const server=http.createServer(async(req,res)=>{
     });
     request.on("timeout",()=>request.destroy(Error("upstream timeout")));
     request.on("error",()=>{if(!res.headersSent)res.writeHead(502);res.end("Local QA server unavailable");});
-    if(maskPost){res.on("close",()=>{if(!res.writableEnded)request.destroy();});request.end(body);}else request.end();
+    if(maskPost||chatPost){res.on("close",()=>{if(!res.writableEnded)request.destroy();});request.end(body);}else request.end();
 });
 // Only Next's development HMR WebSocket is proxied, with the same private-network gate.
 server.on("upgrade",(req,socket,head)=>{

@@ -5,6 +5,7 @@ import Link from "next/link";
 import {Search,ChevronDown,ChevronUp} from "lucide-react";
 import {GarmentBuroCatalog,figmaSample,type GBEntry,type CatalogAnchor} from "./GarmentBuroCatalog";
 import {GarmentBuroProduct} from "./GarmentBuroProduct";
+import {GarmentBuroEventChat,type GBEvent} from "./GarmentBuroEventChat";
 import styles from "./GarmentBuroHome.module.css";
 import {gbSquirclePath} from "@/lib/gb-squircle";
 
@@ -38,6 +39,9 @@ export function GarmentBuroHome(){
   const [bentoPage,setBentoPage]=useState(0);
   const [eventDay,setEventDay]=useState(11);
   const [eventsExpanded,setEventsExpanded]=useState(false);
+  const [chatEvent,setChatEvent]=useState<GBEvent|null>(null);
+  const [chatOrigin,setChatOrigin]=useState(474);
+  const eventTrigger=useRef<HTMLElement|null>(null);
   const lowerScroll=useRef<HTMLDivElement>(null);
   const lowerGesture=useRef<{id:number;x:number;y:number;base:number;progress:number;drag:boolean}|null>(null);
   const lowerSuppressClick=useRef(0);
@@ -183,10 +187,10 @@ export function GarmentBuroHome(){
     return ()=>ro.disconnect();
   },[paintContinuation]);
   useEffect(()=>{
-    if(open||selected)return;
+    if(open||selected||chatEvent)return;
     const id=setTimeout(()=>setSlide(n=>(n+1)%campaigns.length),4500);
     return ()=>clearTimeout(id);
-  },[slide,open,selected]);
+  },[slide,open,selected,chatEvent]);
   useEffect(()=>()=>{for(const id of edgeFrames.current.values())cancelAnimationFrame(id);edgeFrames.current.clear();},[]);
   const advance=(direction:number)=>setSlide(n=>(n+direction+campaigns.length)%campaigns.length);
   const openCatalog=()=>{
@@ -223,15 +227,23 @@ export function GarmentBuroHome(){
   const openProduct=(p:GBEntry)=>{productTrigger.current=document.activeElement instanceof HTMLElement?document.activeElement:null;productScroll.current=hero.current?.querySelector("[data-catalog-scroll]")?.scrollTop??0;setSelected(p);window.scrollTo({top:0,behavior:"instant"});};
   const closeProduct=()=>{setSelected(null);requestAnimationFrame(()=>{const scroller=hero.current?.querySelector("[data-catalog-scroll]");if(scroller)scroller.scrollTop=productScroll.current;productTrigger.current?.focus({preventScroll:true});if(scroller)scroller.scrollTop=productScroll.current;});};
   useEffect(()=>{if(!open&&!selected)return;const key=(e:KeyboardEvent)=>{if(e.key==="Escape"){if(selected)closeProduct();else close()}};window.addEventListener("keydown",key);return ()=>window.removeEventListener("keydown",key)},[open,selected,phase,anchor]);
+  const openEvent=(event:GBEvent,trigger:HTMLElement)=>{
+    if(!hero.current)return;
+    eventTrigger.current=trigger;
+    const screen=hero.current.closest("[data-gb-home]")?.getBoundingClientRect();
+    if(screen)setChatOrigin(Math.round(hero.current.getBoundingClientRect().bottom-screen.top+15));
+    setChatEvent(event);window.scrollTo({top:0,behavior:"instant"});
+  };
+  const closeEvent=()=>{setChatEvent(null);requestAnimationFrame(()=>eventTrigger.current?.focus({preventScroll:true}));};
   const showCommunities=communities.filter(c=>!query||c.name.toLowerCase().includes(query.toLowerCase()));
-  return <main className={styles.screen} data-gb-home data-catalog-open={open} data-catalog-morph={morph} data-catalog-phase={phase} data-product-open={Boolean(selected)} style={anchor?{"--grid-counter":anchor.gridOffset+"px","--grid-start":anchor.gridShift+"px","--logo-shift":anchor.logoShift+"px","--dock-shift":anchor.dockShift+"px","--layout-shift":anchor.offset+"px"} as CSSProperties:undefined}>
+  return <main className={styles.screen} data-gb-home data-catalog-open={open} data-catalog-morph={morph} data-catalog-phase={phase} data-product-open={Boolean(selected)} data-event-chat-open={Boolean(chatEvent)} style={chatEvent?{"--chat-origin":chatOrigin+"px"} as CSSProperties:anchor?{"--grid-counter":anchor.gridOffset+"px","--grid-start":anchor.gridShift+"px","--logo-shift":anchor.logoShift+"px","--dock-shift":anchor.dockShift+"px","--layout-shift":anchor.offset+"px"} as CSSProperties:undefined}>
     <div className={styles.backdrop} aria-hidden="true">
       <Picture file="wallpaper-original.png" className={styles.wallpaper}/>
       <Picture file="wallpaper-frost.webp" className={styles.wallpaperBlur}/>
 
     </div>
     <div ref={logo} className={styles.wordmark} aria-label="Garment Buro">GARMENT&nbsp;&nbsp; BURO</div>
-    <div className={styles.content} aria-hidden={Boolean(selected)} inert={Boolean(selected)}>
+    <div className={styles.content} aria-hidden={Boolean(selected||chatEvent)} inert={Boolean(selected||chatEvent)}>
       <label className={styles.search}><Search size={16} aria-hidden="true"/><input value={query} onChange={e=>setQuery(e.target.value)} type="search" placeholder="Найти вещь, автора или сообщество" aria-label="Поиск"/></label>
       <section ref={hero} className={styles.catalog} data-gb-catalog aria-label="Каталог" style={anchor?{"--morph-offset":anchor.offset+"px","--morph-height":anchor.height+"px"} as CSSProperties:undefined}
         onTouchStart={e=>{if(!open)touch.current={x:e.touches[0].clientX,y:e.touches[0].clientY}}}
@@ -295,7 +307,7 @@ export function GarmentBuroHome(){
               </div>
               <div className={styles.eventDateLabel}>{eventDay===11?"Среда, 11 ноября · 2 события":eventDay+" ноября · Нет событий"}</div>
               <div className={styles.eventList}>
-                {eventDay===11?figmaEvents.map((event,index)=><div key={event.id} className={styles.eventRow} data-secondary={index>0}><Picture file={event.image}/><div><strong>{event.name}</strong><span>{event.place}</span></div><b>{event.time}</b></div>):<div className={styles.noEvents}>На этот день пока ничего нет</div>}
+                {eventDay===11?figmaEvents.map((event,index)=><button type="button" key={event.id} className={styles.eventRow} data-secondary={index>0} onClick={e=>openEvent(event,e.currentTarget)}><Picture file={event.image}/><div><strong>{event.name}</strong><span>{event.place}</span></div><b>{event.time}</b></button>):<div className={styles.noEvents}>На этот день пока ничего нет</div>}
               </div>
             </div>
           </div>
@@ -306,6 +318,7 @@ export function GarmentBuroHome(){
         </div>
       </div>
     </div>
+    {chatEvent&&<GarmentBuroEventChat key={chatEvent.id} event={chatEvent} onClose={closeEvent}/>}
     {selected&&<GarmentBuroProduct key={selected.slug} product={selected} onBack={closeProduct}/>}
     <div className={styles.dock} aria-label="Garment Buro">
       <div className={styles.dockHandle}/>
