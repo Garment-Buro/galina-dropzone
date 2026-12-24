@@ -1071,3 +1071,9 @@
 @media(max-width:355px){.costThumbs{gap:3px}.costThumbs .orderThumb{width:25px;height:25px;padding:2px}.costGroupTitle strong{font-size:13px}.workspace .orderPanel .costToggle{gap:4px}.orderPanel .costToggle b{font-size:13px}.orderProduct h3{font-size:14px}}
 
 @media(max-height:745px){.orderPanel .costDetails .costLine{grid-template-columns:34px minmax(0,1fr) auto;gap:7px;padding:5px 0}.costDetails .orderThumb{width:34px;height:34px;padding:3px}.costDetails .costItemInfo small{margin-top:2px}}
+
+/* A short contextual cue above the atlas, never intercepting drag or zoom. */
+.placementHint{position:absolute;z-index:2;top:7px;left:5px;right:57px;display:flex;justify-content:center;pointer-events:none}
+.placementHint span{max-width:100%;padding:6px 9px;border-radius:12px;background:#171b20c9;color:#fff4c2;border:1px solid #ffdb6360;font-size:11px;font-weight:650;line-height:1.2;text-align:center;animation:k52PlacementCue 1.8s ease-in-out infinite}
+@keyframes k52PlacementCue{0%,100%{opacity:1}50%{opacity:.55}}
+@media(prefers-reduced-motion:reduce){.placementHint span{animation:none}}

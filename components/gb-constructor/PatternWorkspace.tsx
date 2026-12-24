@@ -98,6 +98,7 @@ export default function PatternWorkspace({ baseSelected=true,onChooseBase,active
     const [cameraLocked, setCameraLocked] = useState(false);
     const [viewPart, setViewPart] = useState(frontPart);
     const [handlesVisible, setHandlesVisible] = useState(false);
+    const [placementHintDismissed,setPlacementHintDismissed]=useState(false);
     const [technicalPlacement, setTechnicalPlacement] = useState(Boolean(initialK52?.qaPng));
     const [baseCategory,setBaseCategory]=useState(!baseSelected);
     const [basePickerExpanded,setBasePickerExpanded]=useState(false);
@@ -144,6 +145,7 @@ export default function PatternWorkspace({ baseSelected=true,onChooseBase,active
     const catalogOpen = Boolean(catalog && section === "design" && designView === "catalog");
     const sizesOpen = catalog ? section === "fit" : sizeMode;
     const placementOpen = catalog ? section === "design" && designView === "placement" : !sizeMode;
+    useEffect(()=>{if(placementOpen)setPlacementHintDismissed(false)},[placementOpen]);
     const qaPrintMode = qaPrintTools && placementOpen && (catalog ? technicalPlacement : !sketchMode);
     const showSizePanel = sizesOpen || qaPrintMode;
     const sheetKind = placementOpen ? "placement" : sizesOpen ? "sizes" : section;
@@ -1197,7 +1199,13 @@ export default function PatternWorkspace({ baseSelected=true,onChooseBase,active
                             onSelect={selectOnBoard}
                             onRemove={catalog ? id => remove(id) : undefined}
                             onPickPart={riveting ? chooseRivetArea : catalog && mode === "all" ? part => selectOnBoard(part, null) : selectPart}
-                            onDraft={showDraft} onReset={openBoard}
+                            onDraft={layers=>{
+                                if(!placementHintDismissed&&layers.some(art=>{
+                                    const before=current.current.layers.find(item=>item.id===art.id);
+                                    return before&&!art.mark&&(Math.abs(before.x-art.x)>1||Math.abs(before.y-art.y)>1||before.part!==art.part);
+                                }))setPlacementHintDismissed(true);
+                                showDraft(layers);
+                            }} onReset={openBoard}
                             onEnlarge={() => riveting ? chooseRivetArea(frame.part) : selectPart(frame.part)}
                             tools={catalog && !seamMode && <>
                                 {riveting && <button type="button" aria-label="Перемещать поле" aria-pressed={panning}
@@ -1213,8 +1221,12 @@ export default function PatternWorkspace({ baseSelected=true,onChooseBase,active
                             </>}
                             onCommit={(art) => {
                                 const now = current.current;
+                                const before=now.layers.find(item=>item.id===art.id);
+                                if(before&&!art.mark&&(before.x!==art.x||before.y!==art.y||before.part!==art.part))setPlacementHintDismissed(true);
                                 commit({ ...now, part: art.part, selected: art.id, layers: now.layers.map((item) => item.id === art.id ? art : item) });
                             }} />}
+                        {catalog&&placementOpen&&!drawing&&!editedPrint?.printSource&&!editingText&&!placementHintDismissed&&
+                            <div className={styles.placementHint} data-placement-hint role="status"><span>{frame.layers.some(art=>!art.mark)?"Перетащите принт на нужное место":"Добавьте принт в каталоге"}</span></div>}
                         </div>
                         {editingText && <form className={styles.textForm} onSubmit={saveText}>
                             <label htmlFor="k52-text">Текст принта</label>
