@@ -1,11 +1,12 @@
 "use client";
 
 import {useEffect,useMemo,useRef,useState} from "react";
-import {ArrowLeft,ArrowDownUp,Heart,LayoutGrid,List,Plus,Check,Share2,Flame} from "lucide-react";
+import {ArrowLeft,ArrowDownUp,Heart,LayoutGrid,List,Plus,Check,Share2,BookmarkPlus,MessageCircle,UsersRound,Shirt,Ellipsis} from "lucide-react";
 import {catalog} from "@/lib/catalog";
 import {formatMoney} from "@/lib/utils";
 import styles from "./GarmentBuroHome.module.css";
 
+const emojiReactions=[{emoji:"🔥",label:"Реакция огонь"},{emoji:"❤️",label:"Лайк"},{emoji:"😍",label:"Влюблён"},{emoji:"👀",label:"Интересно"},{emoji:"🤯",label:"Вау"}];
 const photos=["campaign-snow.png","campaign-dark.png","campaign-blue.png","campaign-underlay.png","horse.png","campaign-snow.png"];
 export type GBEntry=(typeof catalog)[number]&{editorial:string;preview:string;isFigma?:boolean};
 // Exact Figma sample is only visible on the isolated Garment Buro design preview.
@@ -38,7 +39,20 @@ export function GarmentBuroCatalog({query,onClose,open,morph,onProduct,anchor}:{
   const [sort,setSort]=useState<0|1|2>(0);
   const [active,setActive]=useState<string|null>(null);
   const [activeFeed,setActiveFeed]=useState<string|null>(null);
-  const [fire,setFire]=useState<Set<string>>(()=>new Set());
+  const [reactions,setReactions]=useState<Record<string,string>>({});
+  const [prefsReady,setPrefsReady]=useState(false);
+  const [socialPanel,setSocialPanel]=useState<"discussion"|"community"|"looks"|"more"|null>(null);
+  const [comments,setComments]=useState<Record<string,string[]>>({});
+  const [draft,setDraft]=useState("");
+  useEffect(()=>{
+    try {
+      const data=JSON.parse(localStorage.getItem("gb-demo-style-v1")||"{}");
+      if(Array.isArray(data.style))setFav(new Set(data.style.filter((x:unknown)=>typeof x==="string")));
+      if(data.reactions&&typeof data.reactions==="object")setReactions(data.reactions);
+    } catch {}
+    setPrefsReady(true);
+  },[]);
+  useEffect(()=>{if(prefsReady)try{localStorage.setItem("gb-demo-style-v1",JSON.stringify({style:[...fav],reactions}));}catch{}},[fav,reactions,prefsReady]);
   const [toast,setToast]=useState("");
   const timer=useRef<ReturnType<typeof setTimeout>|null>(null);
   const scroll=useRef<HTMLDivElement>(null);
@@ -79,9 +93,9 @@ export function GarmentBuroCatalog({query,onClose,open,morph,onProduct,anchor}:{
       cancelAnimationFrame(frame);
       if(refresh)measure();
       if(reduced||immediate){draw(target);return;}
-      const start=performance.now(),from=depth,duration=target===0?145:420;
+      const start=performance.now(),from=depth,duration=target===0?260:420;
       const animate=(now:number)=>{
-        const t=Math.min(1,(now-start)/duration),ease=1-Math.pow(1-t,3);
+        const t=Math.min(1,(now-start)/duration),ease=target===0?t*t*(3-2*t):1-Math.pow(1-t,3);
         draw(from+(target-from)*ease);
         if(t<1)frame=requestAnimationFrame(animate);
       };
@@ -112,6 +126,8 @@ export function GarmentBuroCatalog({query,onClose,open,morph,onProduct,anchor}:{
     };
     const touchEnd=()=>{touchOrigin=null;if(fingerMoving){fingerMoving=false;moved();}};
 
+    const layoutObserver=new ResizeObserver(()=>{if(!morph)moved();});
+    if(el.firstElementChild)layoutObserver.observe(el.firstElementChild);
     el.addEventListener("scroll",moved,{passive:true});
     el.addEventListener("pointerdown",intentional,{passive:true});
     el.addEventListener("touchstart",touchStart,{passive:true});
@@ -127,7 +143,7 @@ export function GarmentBuroCatalog({query,onClose,open,morph,onProduct,anchor}:{
       el.removeEventListener("touchend",touchEnd);
       el.removeEventListener("touchcancel",touchEnd);
       el.removeEventListener("wheel",intentional);
-      if(idle)clearTimeout(idle);cancelAnimationFrame(frame);cancelAnimationFrame(initialFrame);resize.disconnect();el.dataset.flow="rest";if(shell)shell.dataset.shellFlow="rest";
+      if(idle)clearTimeout(idle);cancelAnimationFrame(frame);cancelAnimationFrame(initialFrame);resize.disconnect();layoutObserver.disconnect();el.dataset.flow="rest";if(shell)shell.dataset.shellFlow="rest";
     };
   },[open,mode,morph,query,sort,favoriteOnly,fav]);
   useEffect(()=>{if(open){userScrolling.current=false;setMode("feed");setToolbarExpanded(false);back.current?.focus({preventScroll:true})}},[open]);
@@ -161,14 +177,49 @@ export function GarmentBuroCatalog({query,onClose,open,morph,onProduct,anchor}:{
     try{if(navigator.share){await navigator.share({title:p.name,text});return;}if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(text);notify("Название и цена скопированы");return;}}catch(e){if(e instanceof Error&&e.name==="AbortError")return;}
     notify(text);
   }
-  function toggleFire(p:Entry){setFire(before=>{const next=new Set(before);if(next.has(p.slug))next.delete(p.slug);else next.add(p.slug);return next;});}
+  function toggleActiveFeed(p:Entry){
+    setActiveFeed(a=>a===p.slug?null:p.slug);setSocialPanel(null);setDraft("");
+  }
+  function toggleReaction(p:Entry,emoji:string){
+    setReactions(before=>{
+      const next={...before};
+      if(next[p.slug]===emoji)delete next[p.slug];else next[p.slug]=emoji;
+      return next;
+    });
+  }
   function feedActions(p:Entry){
-    const liked=fav.has(p.slug),hot=fire.has(p.slug),added=saved.has(p.slug);
-    return <div className={styles.feedQuickOverlay} data-feed-quick={p.slug}>
-      <button type="button" aria-label="Лайк" aria-pressed={liked} onClick={()=>toggleFav(p)}><Heart size={16} fill={liked?"currentColor":"none"}/>{liked&&<small>1</small>}</button>
-      <button type="button" aria-label="Реакция огонь" aria-pressed={hot} onClick={()=>toggleFire(p)}><Flame size={16} fill={hot?"currentColor":"none"}/>{hot&&<small>1</small>}</button>
-      <button type="button" aria-label={added?"Убрать из подборки":"Добавить в подборку"} aria-pressed={added} onClick={()=>toggleSave(p)}>{added?<Check size={18}/>:<Plus size={19}/>}</button>
-      <button type="button" aria-label="Поделиться" onClick={()=>void share(p)}><Share2 size={16}/></button>
+    return <div className={styles.feedQuickOverlay} data-feed-quick={p.slug} aria-label="Реакции">
+      {emojiReactions.map(r=><button type="button" key={r.emoji} aria-label={r.label} aria-pressed={reactions[p.slug]===r.emoji} onClick={()=>toggleReaction(p,r.emoji)}><span>{r.emoji}</span>{reactions[p.slug]===r.emoji&&<small>1</small>}</button>)}
+    </div>;
+  }
+  function socialActions(p:Entry){
+    const show=activeFeed===p.slug,liked=fav.has(p.slug);
+    const select=(panel:typeof socialPanel)=>{setSocialPanel(value=>value===panel?null:panel);setDraft("");};
+    const messages=comments[p.slug]??[];
+    return <div className={styles.socialReveal} data-feed-social={p.slug} data-open={show} inert={!show} aria-hidden={!show}>
+      <div className={styles.socialRevealInner}>
+        <div className={styles.socialSurface}>
+          <div className={styles.socialArt} style={{backgroundImage:`url(${p.editorial})`}} aria-hidden="true"/>
+          <div className={styles.socialTools}>
+            <button type="button" aria-label={liked?"Убрать из моего стиля":"В мой стиль"} aria-pressed={liked} onClick={()=>toggleFav(p)}>{liked?<Check size={18}/>:<BookmarkPlus size={18}/>}<span>{liked?"В моём стиле":"В мой стиль"}</span></button>
+            <button type="button" aria-label="Обсудить" aria-expanded={socialPanel==="discussion"&&show} onClick={()=>select("discussion")}><MessageCircle size={18}/><span>Обсудить{messages.length>0&&" · "+messages.length}</span></button>
+            <button type="button" aria-label="Сообщество" aria-expanded={socialPanel==="community"&&show} onClick={()=>select("community")}><UsersRound size={18}/><span>Сообщество</span></button>
+            <button type="button" aria-label="Образы с вещью" aria-expanded={socialPanel==="looks"&&show} onClick={()=>select("looks")}><Shirt size={18}/><span>Образы</span></button>
+            <button type="button" aria-label="Ещё действия" aria-expanded={socialPanel==="more"&&show} onClick={()=>select("more")}><Ellipsis size={19}/></button>
+          </div>
+          {show&&socialPanel==="discussion"&&<div className={styles.socialDetail}>
+            <strong>Обсуждение</strong><small>Демо · комментарии на этом устройстве</small>
+            {messages.length?messages.map((message,i)=><p key={i}>{message}</p>):<p>Начните обсуждение первым.</p>}
+            <form onSubmit={e=>{e.preventDefault();const value=draft.trim();if(!value)return;setComments(old=>({...old,[p.slug]:[...(old[p.slug]??[]),value]}));setDraft("");}}>
+              <input aria-label="Комментарий" placeholder="Написать комментарий" value={draft} maxLength={400} onChange={e=>setDraft(e.target.value)}/>
+              <button type="submit" disabled={!draft.trim()}>Добавить</button>
+            </form>
+          </div>}
+          {show&&socialPanel==="community"&&<div className={styles.socialDetail}><strong>Сообщество</strong>{p.isFigma?<div className={styles.miniCommunity}><img src="/gb-home/horse.png" alt=""/><div><b>Horse Community</b><small>Сообщество · пример из макета</small></div></div>:<p>Сообщество пока не привязано к этой вещи.</p>}</div>}
+          {show&&socialPanel==="looks"&&<div className={styles.socialDetail}><strong>Образы с вещью</strong><p>Здесь появятся образы участников. Пока их нет.</p>{p.slug==="atelier-collaba"&&<a href="/constructor?mode=partner&productId=6&preview=k52&chooseBlank=1">Создать свой образ</a>}</div>}
+          {show&&socialPanel==="more"&&<div className={styles.socialDetail}><button className={styles.socialShare} type="button" onClick={()=>void share(p)}><Share2 size={16}/> Поделиться</button></div>}
+        </div>
+      </div>
     </div>;
   }
   function actions(p:Entry){
@@ -204,7 +255,7 @@ export function GarmentBuroCatalog({query,onClose,open,morph,onProduct,anchor}:{
         {feedList.map((p,index)=><article ref={anchored&&p.isFigma?anchorRow:undefined} key={p.slug} className={styles.feedEntry} data-feed-product={p.slug} data-bud={anchored?(index===0?"above":p.isFigma?"source":"below"):"below"} data-actions={activeFeed===p.slug} data-figma={Boolean(p.isFigma)} data-anchor={anchored&&Boolean(p.isFigma)}>
           {anchored&&p.isFigma&&anchor?<div className={styles.anchorVisual} style={{height:anchor.height}}>
             <img className={styles.anchorImage} src={"/gb-home/"+anchor.file} alt="" draggable={false} style={{height:anchor.imageHeight,top:anchor.imageTop,objectFit:anchor.cover?"cover":"fill"}}/>
-            <button type="button" className={styles.feedHit} aria-label={p.name+" — реакции и действия"} aria-expanded={activeFeed===p.slug} onClick={()=>setActiveFeed(a=>a===p.slug?null:p.slug)}/>
+            <button type="button" className={styles.feedHit} aria-label={p.name+" — реакции и действия"} aria-expanded={activeFeed===p.slug} onClick={()=>toggleActiveFeed(p)}/>
             <button type="button" className={styles.product+" "+styles.anchorProduct} aria-label={"Открыть "+p.name} onClick={()=>onProduct(p)}>
               <img src="/gb-home/lens.svg" className={styles.lens} alt=""/><div className={styles.productSurface}/><div className={styles.productImage}><img src={p.preview} alt=""/></div><span className={styles.productName}>Майка Horse Community</span>
             </button><span className={styles.anchorPrice}>{formatMoney(p.price)}</span>{activeFeed===p.slug&&feedActions(p)}
@@ -212,13 +263,14 @@ export function GarmentBuroCatalog({query,onClose,open,morph,onProduct,anchor}:{
             <img className={styles.editorial} src={anchor&&p.editorial==="/gb-home/"+anchor.file?"/gb-home/campaign-underlay.png":p.editorial} alt="" draggable={false} loading="lazy"/>
             <div className={styles.feedGradient}/>
             <div className={styles.editorialTitle}><span>GARMENT BURO</span><strong>{p.name}</strong></div>
-            <button type="button" className={styles.feedHit} aria-label={p.name+" — реакции и действия"} aria-expanded={activeFeed===p.slug} onClick={()=>setActiveFeed(a=>a===p.slug?null:p.slug)}/>
+            <button type="button" className={styles.feedHit} aria-label={p.name+" — реакции и действия"} aria-expanded={activeFeed===p.slug} onClick={()=>toggleActiveFeed(p)}/>
             <button type="button" className={styles.feedProduct} aria-label={"Открыть "+p.name} onClick={()=>onProduct(p)}>
               <div className={styles.garmentStage}><img src={p.preview} alt={p.name} draggable={false} loading="lazy"/></div>
               <span className={styles.garmentCaption}><span>{p.name}</span><b>{formatMoney(p.price)}</b></span>
             </button>
             {activeFeed===p.slug&&feedActions(p)}
           </div>}
+          {socialActions(p)}
         </article>)}
       </div>:<div className={styles.productGrid}>
         {list.map(p=><article key={p.slug} className={styles.gridEntry} data-grid-product={p.slug} data-figma={Boolean(p.isFigma)} data-selected={active===p.slug} style={{backgroundImage:"linear-gradient(#1b1b19b0,#1b1b1933),url("+p.editorial+")"}}>

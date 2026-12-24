@@ -499,3 +499,60 @@
   .eventRow{min-height:36px}
 }
 @media(prefers-reduced-motion:reduce){.bentoPagination button span{transition:none}}
+
+/* Quiet floating header: two translucent controls, no full-width silver bar. */
+.catalogToolbarSlot {margin:3px 4px -16px;height:30px}
+.catalogToolbarCompact {border:0;box-shadow:none;background:none;backdrop-filter:none;-webkit-backdrop-filter:none;padding:0 2px;color:#f8faf6;gap:6px}
+.catalogToolbarCompact button {
+  background:linear-gradient(145deg,#e1e9e22b,#adbdb31b),#1c272642;
+  border:1px solid #ffffff36;box-shadow:inset 0 1px 1.5px #fff3,0 1px 4px #0002;
+  backdrop-filter:blur(11px);-webkit-backdrop-filter:blur(11px);color:inherit;
+}
+.compactBack {width:29px;height:29px!important;border-radius:50%}
+.compactTools {flex:none;margin-left:auto;border-radius:16px;gap:9px;padding:0 9px!important;text-shadow:0 1px 2px #17221f80}
+.compactTools span {font-weight:550;font-size:10px}
+.catalogToolbarSlot .catalogToolbar {
+  color:#fafbf8;background:linear-gradient(145deg,#dce8df35,#adbdb342),#202c29a6;
+  border:1px solid #ffffff45;border-radius:17px;
+  box-shadow:inset 0 1px 2px #ffffff38,0 2px 6px #0003;
+}
+.catalogToolbarSlot .catalogToolbar button[aria-pressed=true],
+.catalogToolbarSlot .catalogToolbar button:active {background:#ffffff24}
+/* Reactions belong on the artwork; the action rail grows from its lower edge. */
+.feedQuickOverlay {max-width:calc(56% - 9px);gap:0;left:8px;bottom:8px;padding:3px;background:#1f2724a6;box-shadow:inset 0 1px 1px #ffffff30,0 2px 6px #0004}
+.feedQuickOverlay button {min-width:28px;height:29px;display:grid;place-items:center}
+.feedQuickOverlay button span {font-size:17px;line-height:20px}
+.feedQuickOverlay button[aria-pressed=true] {background:#ffffff30}
+.feedQuickOverlay button small {background:#202923cf;border-radius:6px;padding:1px 2px;right:0;bottom:0}
+.socialReveal {display:grid;grid-template-rows:0fr;opacity:0;transition:grid-template-rows 310ms cubic-bezier(.24,.02,.17,1),opacity 190ms ease}
+.socialReveal[data-open=true] {grid-template-rows:1fr;opacity:1}
+.socialRevealInner {overflow:hidden;min-height:0}
+.socialSurface {
+  color:#17221e;position:relative;overflow:hidden;isolation:isolate;
+  border:1px solid #e5eee4a1;border-radius:16px 16px 17px 17px;margin:2px 0 0;
+  background:linear-gradient(155deg,#dfe8decb,#b5c5b9b5);
+  box-shadow:inset 0 1px 2px #ffffffa6,inset 0 -3px 8px #4e675b28;
+}
+.socialArt {position:absolute;inset:-14px;background-size:cover;background-position:center bottom;filter:blur(13px);opacity:.28;pointer-events:none;z-index:-1}
+.socialTools {display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) 27px;align-items:stretch;padding:4px 5px 5px;gap:2px}
+.socialTools button {
+  min-width:0;height:43px;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:4px;
+  background:transparent;border:0;border-radius:11px;color:inherit;padding:2px 0;cursor:pointer
+}
+.socialTools button span {font:600 10px/12px "Atelier Inter",Inter,Arial,sans-serif;white-space:nowrap;letter-spacing:-.025em}
+.socialTools button[aria-pressed=true],.socialTools button[aria-expanded=true],.socialTools button:active {background:#ffffff4c;box-shadow:inset 0 1px 1px #ffffff44}
+.socialDetail {border-top:1px solid #56695b36;display:grid;gap:5px;padding:9px 10px 11px;font-size:12px}
+.socialDetail strong {font-size:13px;font-weight:650}.socialDetail small{font-size:10px;color:#425147}
+.socialDetail p{margin:0;overflow-wrap:anywhere}
+.socialDetail form {display:flex;gap:5px}
+.socialDetail form input {flex:1;min-width:0;border-radius:9px;border:1px solid #66786955;background:#ffffff72;padding:7px 8px;font:inherit;color:#17221e}
+.socialDetail form button,.socialDetail a,.socialShare {border:0;border-radius:9px;background:#314638;color:#fff;padding:7px 9px;font:600 11px/15px inherit;text-decoration:none}
+.socialDetail form button:disabled{opacity:.5}
+.socialShare {display:flex;gap:6px;align-items:center;justify-content:center}
+.miniCommunity{display:flex;align-items:center;gap:9px}.miniCommunity img{width:37px;height:37px;object-fit:cover;border-radius:10px}.miniCommunity div{display:grid;gap:4px}
+@media(max-width:360px) {
+  .feedQuickOverlay {gap:0;padding:2px;left:6px}.feedQuickOverlay button{min-width:25px;height:27px}.feedQuickOverlay button span{font-size:15px}
+  .socialTools {grid-template-columns:repeat(4,minmax(0,1fr)) 24px;padding:4px 3px;gap:1px}
+  .socialTools button span{font-size:9px;letter-spacing:-.035em}
+}
+@media(prefers-reduced-motion:reduce){.socialReveal{transition:none}}

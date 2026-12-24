@@ -1,0 +1,19 @@
+const {chromium,expect}=require('@playwright/test');const assert=require('node:assert/strict');const os=require('node:os'),path=require('node:path');
+(async()=>{const browser=await chromium.launch({channel:'msedge',headless:true,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});try{for(const [width,height] of [[390,844],[320,640]]){
+ const page=await browser.newPage({viewport:{width,height},isMobile:true,hasTouch:true,deviceScaleFactor:1});const errors=[];page.on('pageerror',e=>errors.push(String(e)));
+ await page.goto(process.env.GB_HOME_URL||'http://127.0.0.1:33673/gb-home',{waitUntil:'domcontentloaded',timeout:60000});
+ const home=page.locator('[data-gb-home]'),hero=page.locator('[data-gb-catalog]'),scroll=page.locator('[data-catalog-scroll]'),tools=page.locator('[data-toolbar-expanded]');
+ await expect(home.locator('[data-edge=left]')).toHaveAttribute('data-source','campaign-snow.png',{timeout:30000});
+ await hero.locator('[class*="_catalogOpenTrigger__"]').tap({position:{x:50,y:80}});await page.waitForTimeout(730);await expect(home).toHaveAttribute('data-catalog-open','true');
+ const a=page.locator('[data-anchor=true]'),visual=a.locator('[class*="_anchorVisual__"]'),bar=a.locator('[data-feed-social]');const initial=await a.boundingBox(),v=await visual.boundingBox(),top=await scroll.evaluate(e=>e.scrollTop);
+ await page.screenshot({path:path.join(os.tmpdir(),'gb-social-header-'+width+'.png')});
+ await page.touchscreen.tap(v.x+40,v.y+55);await expect(a.locator('[data-feed-quick]')).toBeVisible();await expect(bar).toHaveAttribute('data-open','true');await page.waitForTimeout(450);
+ const expanded=await a.boundingBox();console.log('SOCIAL',width,{before:initial.height,after:expanded.height,visual:(await visual.boundingBox()).height,scroll:await scroll.evaluate(e=>e.scrollTop)});
+ assert(expanded.height-initial.height>43);assert.equal((await visual.boundingBox()).height,v.height);assert(Math.abs(await scroll.evaluate(e=>e.scrollTop)-top)<4);
+ await expect(a.locator('[data-feed-quick] button')).toHaveCount(5);await a.getByRole('button',{name:'Реакция огонь',exact:true}).tap();await expect(a.getByRole('button',{name:'Реакция огонь',exact:true})).toHaveAttribute('aria-pressed','true');await bar.getByRole('button',{name:'В мой стиль',exact:true}).tap();await expect(bar.getByRole('button',{name:'Убрать из моего стиля'})).toHaveAttribute('aria-pressed','true');
+ await page.screenshot({path:path.join(os.tmpdir(),'gb-social-actions-'+width+'.png')});
+ await bar.getByRole('button',{name:'Обсудить',exact:true}).tap();await bar.getByRole('textbox',{name:'Комментарий'}).fill('Тест локального прототипа');await bar.getByRole('button',{name:'Добавить',exact:true}).tap();await expect(bar.getByText('Тест локального прототипа')).toBeVisible();await bar.getByRole('button',{name:'Сообщество',exact:true}).tap();await expect(bar.getByText('Horse Community',{exact:true})).toBeVisible();await bar.getByRole('button',{name:'Образы с вещью',exact:true}).tap();await expect(bar.getByText('Здесь появятся образы участников. Пока их нет.')).toBeVisible();await bar.getByRole('button',{name:'Ещё действия'}).tap();await expect(bar.getByRole('button',{name:'Поделиться',exact:true})).toBeVisible();
+ await bar.getByRole('button',{name:'Ещё действия'}).tap();const photo=await visual.boundingBox();await page.touchscreen.tap(photo.x+40,photo.y+55);await expect(bar).toHaveAttribute('data-open','false');await page.waitForTimeout(550);assert(Math.abs((await a.boundingBox()).height-initial.height)<1);
+ await tools.getByRole('button',{name:'Открыть инструменты каталога'}).tap();await expect(tools).toHaveAttribute('data-toolbar-expanded','true');await page.screenshot({path:path.join(os.tmpdir(),'gb-social-tools-'+width+'.png')});
+ assert.deepEqual(errors,[]);await page.close();console.log('PASS',width);
+}}finally{await browser.close()}})().catch(e=>{console.error(e);process.exit(1)});
