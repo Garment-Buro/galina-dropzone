@@ -71,7 +71,7 @@ export default function PatternDivider({preview,sheet,onCollapse}:{preview:RefOb
         workspace.addEventListener("k52-dock-settled",updateNativePrint);
         updateNativePrint();
         const isNativePrint=(target:Element|null)=>Boolean(workspace.dataset.nativePrintScroll&&
-            target?.closest("[data-native-print-body]")&&!target.closest("[data-dock-horizontal]"));
+            (target?.closest("[data-native-base-body]")||(target?.closest("[data-native-print-body]")&&!target.closest("[data-dock-horizontal]"))));
         // Only a downward gesture that begins at the top belongs to the sheet.
         // Scrolling inside the grid (including inertia) belongs to the browser.
         let topTouch:{id:number;x:number;y:number;latest:number;d:ReturnType<typeof dimensions>;dragged:boolean;raf:number}|null=null;

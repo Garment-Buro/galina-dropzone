@@ -1034,3 +1034,12 @@
 .workspace[data-main-dock] .preview .turn{right:12px;top:10px;bottom:auto;min-height:44px;width:44px;border-radius:12px;border:1px solid #fff2;background:#222629de}
 .workspace .orderPill{left:50%;right:auto;translate:-50% 0;max-width:calc(100% - 24px)}
 @media(max-width:355px){.workspace .orderPill{left:50%;right:auto;max-width:calc(100% - 20px)}.workspace[data-main-dock] .preview .angleLabel{left:10px}}
+
+/* The base gallery is itself the native vertical scroller; its photo sliders
+   keep native horizontal scrolling. The panel still takes a downward pull at top. */
+@media(max-width:849px) and (orientation:portrait), (max-width:599px){
+    .workspace[data-native-print-scroll]:not([data-inline-print]) .sheet [data-native-base-body]{touch-action:pan-y;-webkit-overflow-scrolling:touch;overscroll-behavior-y:contain}
+    .workspace[data-native-print-scroll]:not([data-inline-print]) .sheet [data-native-base-body] :is(label,input,button,video){touch-action:pan-y}
+    .workspace[data-native-print-scroll]:not([data-inline-print]) .sheet [data-native-base-body] [data-dock-horizontal],
+    .workspace[data-native-print-scroll]:not([data-inline-print]) .sheet [data-native-base-body] [data-dock-horizontal] label{touch-action:pan-x pan-y;scroll-snap-type:x mandatory}
+}

@@ -219,3 +219,9 @@
 .inlineBasePicker .caption{margin-top:5px}.inlineBasePicker .mark{right:7px;top:8px}
 .inlineBasePicker .inlineChoose{display:flex;flex:none;min-height:44px;background:#ffdb63;color:#202326;border:0;border-radius:10px;font-weight:720;font-size:13px;width:100%;margin-bottom:5px}
 @media(max-height:700px){.inlineBasePicker .model .film,.inlineBasePicker .model .track img{max-height:170px}}
+
+/* Second explicit tap is the commit, placed exactly where the checkbox was. */
+.inlineBasePicker .inlineNext{position:absolute;z-index:3;right:7px;top:8px;display:inline-flex;align-items:center;gap:4px;padding:0 10px;min-height:32px;height:32px;background:#ffdb63;color:#202326;border:0;border-radius:8px;font-size:12px;font-weight:720;box-shadow:0 2px 6px #0001}
+.inlineBasePicker .inlineNext:active{background:#e8c650}
+.inlineBasePicker .model:has(input:checked){box-shadow:inset 0 0 0 2px #ffdb63}
+.inlineBasePicker .model .caption{padding:0 2px}
