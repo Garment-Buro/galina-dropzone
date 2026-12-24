@@ -366,17 +366,17 @@
 .screen[data-catalog-open=true] .grid {
   transition:opacity 245ms ease 155ms,transform var(--catalog-motion),visibility 0s linear 400ms;
 }
-/* Only the common glass vessel responds to native momentum. Its corners
-   relax outward during movement, then gently wrap the unchanged cards.
-   Border-radius changes paint/clip, not the content's layout or scroll. */
+/* The glass membrane is a single curved silhouette, hugging the
+   junctions between cards at rest. The four outside corners stay round. */
+.catalogMembrane {position:absolute;width:100%;height:100%;inset:0;pointer-events:none;z-index:0;opacity:0}
 .screen[data-catalog-open=true][data-catalog-morph=false] .catalog {
-  transition:border-radius 410ms cubic-bezier(.2,.8,.2,1),box-shadow 410ms ease;
+  border-radius:24px;background:transparent;border-color:transparent;box-shadow:none;
 }
-.screen[data-catalog-open=true][data-catalog-morph=false] .catalog[data-shell-flow=moving] {
-  border-radius:7px;
-  box-shadow:0 2px 6px #0002,inset 0 1px 2px #ffffff20,0 0 0 1px #ffffff20;
-  transition-duration:145ms;
+.screen[data-catalog-open=true][data-catalog-morph=false] .expandedCatalog {
+  background:transparent;backdrop-filter:none;-webkit-backdrop-filter:none;
 }
+.screen[data-catalog-open=true][data-catalog-morph=false] .catalogMembrane {opacity:1}
+.catalogScroll {position:relative;z-index:1}
 /* Avoid live per-card background sampling while the native scroll layer moves;
    preserve the tinted glass and its silhouette with a fixed translucent tint. */
 .feedProduct {backdrop-filter:none;-webkit-backdrop-filter:none;background:#242725b8}
@@ -388,8 +388,7 @@
   .screen[data-catalog-morph=true] .feedEntry,
   .screen[data-catalog-morph=true] .catalogClosed .cardHeader,
   .screen[data-catalog-morph=true] .catalogClosed .pagination {animation:none}
-  .screen[data-catalog-open=true][data-catalog-morph=false] .catalog,
-  .screen[data-catalog-open=true][data-catalog-morph=false] .catalog[data-shell-flow=moving] {border-radius:24px;transition:none}
+  .screen[data-catalog-open=true][data-catalog-morph=false] .catalog {border-radius:24px;transition:none}
   .screen[data-catalog-open=true] .grid {transition:none}
 }
 
@@ -427,3 +426,22 @@
 @media(prefers-reduced-motion:reduce) {
   .screen[data-catalog-morph=true] .feedEntry[data-bud=source]{animation:none;opacity:1}
 }
+
+/* The tool strip is the exposed cap of the first glass cell, not a separate
+   dark pill. Its bottom edge gently overlaps the moving feed. */
+.catalogToolbarSlot {margin:1px 1px -12px;height:30px}
+.catalogToolbarCompact,.catalogToolbarSlot .catalogToolbar {
+  color:#18241f;
+  border:1px solid #e8efe7a1;
+  border-radius:18px 18px 14px 14px;
+  background:linear-gradient(175deg,#e1e9e2b3,#b8c6bd83);
+  backdrop-filter:blur(9px) saturate(.9);-webkit-backdrop-filter:blur(9px) saturate(.9);
+  box-shadow:inset 0 1px 2px #ffffff90,inset 0 -2px 6px #4e675b25,0 2px 4px #17231e32;
+}
+.catalogToolbarSlot .catalogToolbar {
+  border-radius:18px 18px 16px 16px;
+  background:linear-gradient(170deg,#e2eae4de,#bdcbc3bf);
+}
+.catalogToolbarSlot .catalogToolbar button[aria-pressed=true],
+.catalogToolbarSlot .catalogToolbar button:active {background:#394e4324}
+.compactTools span {opacity:1;font-weight:650}

@@ -14,6 +14,21 @@ const items:GBEntry[]=[figmaSample,...catalog.map((p,i)=>({...p,editorial:"/gb-h
 type Entry=GBEntry;
 export type CatalogAnchor={file:string;imageHeight:string;imageTop:string;cover:boolean;height:number;top:number;offset:number;gridOffset:number};
 
+// A single flexible glass membrane. Only the seams between cards change shape.
+function glassOutline(width:number,height:number,seams:number[],depth:number) {
+  const x=.65,y=.65,w=width-.65,h=height-.65,r=Math.min(23,width/3,height/3),spread=19;
+  const n=(v:number)=>Math.round(v*10)/10;
+  let d=`M ${n(x+r)} ${y} H ${n(w-r)} Q ${w} ${y} ${w} ${n(y+r)}`;
+  for(const seam of seams) {
+    d+=` V ${n(seam-spread)} C ${w} ${n(seam-8)} ${n(w-depth)} ${n(seam-7)} ${n(w-depth)} ${n(seam)} C ${n(w-depth)} ${n(seam+7)} ${w} ${n(seam+8)} ${w} ${n(seam+spread)}`;
+  }
+  d+=` V ${n(h-r)} Q ${w} ${h} ${n(w-r)} ${h} H ${n(x+r)} Q ${x} ${h} ${x} ${n(h-r)}`;
+  for(const seam of [...seams].reverse()) {
+    d+=` V ${n(seam+spread)} C ${x} ${n(seam+8)} ${n(x+depth)} ${n(seam+7)} ${n(x+depth)} ${n(seam)} C ${n(x+depth)} ${n(seam-7)} ${x} ${n(seam-8)} ${x} ${n(seam-spread)}`;
+  }
+  return d+` V ${n(y+r)} Q ${x} ${y} ${n(x+r)} ${y} Z`;
+}
+
 export function GarmentBuroCatalog({query,onClose,open,morph,onProduct,anchor}:{query:string;onClose:()=>void;open:boolean;morph:boolean;onProduct:(p:GBEntry)=>void;anchor:CatalogAnchor|null}){
   const [mode,setMode]=useState<"feed"|"grid">("feed");
   const [toolbarExpanded,setToolbarExpanded]=useState(false);
@@ -30,18 +45,63 @@ export function GarmentBuroCatalog({query,onClose,open,morph,onProduct,anchor}:{
   const back=useRef<HTMLButtonElement>(null);
   const anchorRow=useRef<HTMLElement>(null);
   const userScrolling=useRef(false);
+  const membrane=useRef<SVGSVGElement>(null),membranePath=useRef<SVGPathElement>(null);
   useEffect(()=>{
     const el=scroll.current;
     if(!el||!open)return;
     const shell=el.closest<HTMLElement>("[data-gb-catalog]");
     if(!morph)userScrolling.current=false;
     let idle:ReturnType<typeof setTimeout>|undefined;
+    let frame=0,depth=0,width=0,height=0,seams:number[]=[];
+    const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const measure=()=>{
+      const svg=membrane.current;if(!svg)return;
+      const b=svg.getBoundingClientRect();
+      width=b.width;height=b.height;
+      if(width<2||height<2)return;
+      svg.setAttribute("viewBox",`0 0 ${width} ${height}`);
+      const rows=Array.from(el.querySelectorAll<HTMLElement>("[data-feed-product]"));
+      const nextSeams:number[]=[];
+      for(let i=0;i<rows.length-1;i++){
+        const bottom=rows[i].getBoundingClientRect().bottom,top=rows[i+1].getBoundingClientRect().top;
+        const seam=(bottom+top)/2-b.top;
+        if(seam>50&&seam<height-44)nextSeams.push(seam);
+      }
+      seams=nextSeams;
+    };
+    const draw=(value:number)=>{
+      if(width<2||height<2)return;
+      depth=value;
+      membranePath.current?.setAttribute("d",glassOutline(width,height,seams,depth));
+      if(membrane.current){membrane.current.dataset.depth=String(Math.round(depth*10)/10);membrane.current.dataset.seams=String(seams.length);}
+    };
+    const bend=(target:number,refresh=false,immediate=false)=>{
+      cancelAnimationFrame(frame);
+      if(refresh)measure();
+      if(reduced||immediate){draw(target);return;}
+      const start=performance.now(),from=depth,duration=target===0?145:420;
+      const animate=(now:number)=>{
+        const t=Math.min(1,(now-start)/duration),ease=1-Math.pow(1-t,3);
+        draw(from+(target-from)*ease);
+        if(t<1)frame=requestAnimationFrame(animate);
+      };
+      frame=requestAnimationFrame(animate);
+    };
+    const restingDepth=mode==="feed"&&!reduced?14:0;
+    const initial=()=>{
+      if(morph)return;
+      measure();draw(restingDepth);
+    };
+    const resize=new ResizeObserver(()=>{if(!morph){measure();draw(el.dataset.flow==="moving"?0:restingDepth);}});
+    if(membrane.current)resize.observe(membrane.current);
+    const initialFrame=requestAnimationFrame(initial);
+
     let touchOrigin:number|null=null, fingerMoving=false;
     const intentional=()=>{userScrolling.current=true;};
-    const settle=()=>{el.dataset.flow="rest";if(shell)shell.dataset.shellFlow="rest";};
+    const settle=()=>{el.dataset.flow="rest";if(shell)shell.dataset.shellFlow="rest";if(!morph)bend(restingDepth,true);};
     const moved=()=>{
       if(morph&&!userScrolling.current)return;
-      if(el.dataset.flow!=="moving"){el.dataset.flow="moving";if(shell)shell.dataset.shellFlow="moving";}
+      if(el.dataset.flow!=="moving"){el.dataset.flow="moving";if(shell)shell.dataset.shellFlow="moving";if(!morph)bend(0);}
       if(idle)clearTimeout(idle);
       if(!fingerMoving)idle=setTimeout(settle,160);
     };
@@ -67,9 +127,9 @@ export function GarmentBuroCatalog({query,onClose,open,morph,onProduct,anchor}:{
       el.removeEventListener("touchend",touchEnd);
       el.removeEventListener("touchcancel",touchEnd);
       el.removeEventListener("wheel",intentional);
-      if(idle)clearTimeout(idle);settle();
+      if(idle)clearTimeout(idle);cancelAnimationFrame(frame);cancelAnimationFrame(initialFrame);resize.disconnect();el.dataset.flow="rest";if(shell)shell.dataset.shellFlow="rest";
     };
-  },[open,mode,morph]);
+  },[open,mode,morph,query,sort,favoriteOnly,fav]);
   useEffect(()=>{if(open){userScrolling.current=false;setMode("feed");setToolbarExpanded(false);back.current?.focus({preventScroll:true})}},[open]);
   useEffect(()=>{scroll.current?.scrollTo({top:0});},[mode,query,sort,favoriteOnly]);
   useEffect(()=>()=>{if(timer.current)clearTimeout(timer.current)},[]);
@@ -120,6 +180,10 @@ export function GarmentBuroCatalog({query,onClose,open,morph,onProduct,anchor}:{
     </div>;
   }
   return <section className={styles.expandedCatalog} aria-label="Каталог изделий" data-expanded-catalog data-view={mode} aria-hidden={!open} inert={!open}>
+    <svg ref={membrane} className={styles.catalogMembrane} data-catalog-membrane aria-hidden="true" focusable="false" preserveAspectRatio="none">
+      <defs><linearGradient id="gb-membrane-tint" x1="0" x2="0.9" y1="0" y2="1"><stop stopColor="#cbd2cc" stopOpacity=".14"/><stop offset="1" stopColor="#67746b" stopOpacity=".15"/></linearGradient></defs>
+      <path ref={membranePath} fill="url(#gb-membrane-tint)" stroke="#d7dfd7" strokeOpacity=".35" strokeWidth="1.15" strokeLinejoin="round"/>
+    </svg>
     <div className={styles.catalogToolbarSlot} data-toolbar-expanded={toolbarExpanded}>
       <div className={styles.catalogToolbarCompact} aria-hidden={toolbarExpanded} inert={toolbarExpanded}>
         <button type="button" ref={back} className={styles.compactBack} aria-label="Закрыть каталог" onClick={onClose}><ArrowLeft size={15} strokeWidth={1.8}/></button>
