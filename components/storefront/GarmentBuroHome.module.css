@@ -445,3 +445,57 @@
 .catalogToolbarSlot .catalogToolbar button[aria-pressed=true],
 .catalogToolbarSlot .catalogToolbar button:active {background:#394e4324}
 .compactTools span {opacity:1;font-weight:650}
+
+/* Lower bento pages slide independently of the stationary catalogue and search. */
+.grid {display:block;--bento-height:216px}
+.bentoScroll {
+  position:relative;display:flex;gap:12px;overflow-x:auto;overflow-y:hidden;
+  scroll-snap-type:x mandatory;overscroll-behavior-x:contain;touch-action:pan-x pan-y;
+  -webkit-overflow-scrolling:touch;scrollbar-width:none;scroll-padding:0;
+}
+.bentoScroll::-webkit-scrollbar{display:none}
+.bentoPage {
+  position:relative;flex:0 0 100%;min-width:0;height:var(--bento-height);
+  scroll-snap-align:start;scroll-snap-stop:always;display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:152px 52px;gap:12px;
+}
+.bentoPagination {height:20px;display:flex;align-items:center;justify-content:center;gap:0}
+.bentoPagination button {height:20px;min-width:17px;border:0;background:transparent;padding:0 3px;display:grid;place-items:center;cursor:pointer}
+.bentoPagination button span {width:7px;height:5px;border-radius:4px;background:#d1d1d144;transition:width 210ms ease,background 210ms ease}
+.bentoPagination button[aria-pressed=true] span {width:27px;background:#d5d5d5cd}
+.eventsPage {
+  display:block;overflow:hidden;border-radius:28px;border:1px solid var(--gb-border);
+  background:linear-gradient(145deg,#494b46db,#202420e8);
+  box-shadow:inset 0 0 18px #d5dac22c,0 2px 6px #0002;
+}
+.eventsPage .continuation {height:100%;opacity:.9}
+.eventsContent {position:relative;z-index:2;height:100%;padding:11px 12px 9px;display:flex;flex-direction:column;gap:5px}
+.eventsHeading {display:flex;align-items:center;justify-content:space-between}
+.eventsHeading h2 {margin:0;font:600 14px/20px "Atelier Inter",Inter,Arial,sans-serif}
+.eventsHeading h2 span,.eventsDemo {font-size:10px;font-weight:400;color:#e3e3da99}
+.eventWeek {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;padding-block:1px}
+.eventWeek button {display:flex;flex-direction:column;align-items:center;gap:2px;justify-content:center;min-height:44px;background:transparent;border:0;color:#fff;border-radius:13px;font-family:inherit;padding:4px 1px 2px}
+.eventWeek button small{font-size:8px;color:#c4c6be}
+.eventWeek button strong{font-size:15px;line-height:18px;font-weight:550}
+.eventWeek button[aria-pressed=true] {color:#212521;background:#f7f7f4;box-shadow:0 1px 3px #0002}
+.eventWeek button[aria-pressed=true] small{color:#626761}
+.eventDots{height:5px;display:flex;gap:3px;align-items:center}
+.eventDots i{width:3.5px;height:3.5px;border-radius:50%;background:currentColor;opacity:.8}
+.eventDateLabel {font-size:10px;color:#d9dbd2b3;padding-top:5px;border-top:1px solid #ffffff21}
+.eventList {min-height:0;display:grid;gap:5px;flex:1;align-content:start}
+.eventRow {display:flex;align-items:center;min-height:40px;gap:8px;padding:3px 8px 3px 4px;border-radius:15px;background:#ffffff0d;min-width:0}
+.eventRow img {width:37px;height:37px;object-fit:cover;border-radius:11px;flex:none}
+.eventRow div{display:grid;gap:2px;min-width:0;flex:1}
+.eventRow strong{font-size:12px;font-weight:550;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.eventRow span{font-size:10px;color:#e2e3dac0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.eventRow b {font-weight:550;font-size:12px;color:#f5f4ed;white-space:nowrap}
+.noEvents {font-size:12px;text-align:center;padding:18px 4px;color:#e6e8dfb0}
+@media(max-width:360px) {
+  .grid {--bento-height:205px}
+  .bentoScroll{gap:10px}.bentoPage{grid-template-rows:146px 49px;gap:10px}
+  .eventsContent{padding:9px 10px 6px;gap:4px}
+  .eventWeek button{min-height:41px}
+  .eventRow img{width:34px;height:34px}
+  .eventRow{min-height:36px}
+}
+@media(prefers-reduced-motion:reduce){.bentoPagination button span{transition:none}}

@@ -19,6 +19,11 @@ const communities=[
   {name:"Horse Community",image:"horse.png"},
   {name:"Horse Community",image:"horse.png"}
 ];
+const eventDays=["ВС","ПН","ВТ","СР","ЧТ","ПТ","СБ"];
+const figmaEvents=[
+  {id:"running",name:"Пробежка в Москве",time:"08:00",place:"Парк Горького",image:"light-running.png"},
+  {id:"carnival",name:"Carnival Night",time:"22:00",place:"Москва",image:"campaign-dark.png"}
+];
 const avatars=["avatar-liza.png","avatar-middle.png","avatar-right.png"];
 
 function CardHeader({title}:{title:string}){
@@ -29,6 +34,20 @@ function Picture({file,className,alt=""}:{file:string;className?:string;alt?:str
 }
 export function GarmentBuroHome(){
   const [slide,setSlide]=useState(0);
+  const [bentoPage,setBentoPage]=useState(0);
+  const [eventDay,setEventDay]=useState(11);
+  const lowerScroll=useRef<HTMLDivElement>(null);
+  const switchBento=(page:number)=>{
+    const el=lowerScroll.current;if(!el)return;
+    const target=el.querySelector<HTMLElement>(`[data-bento-page="${page}"]`);
+    if(!target)return;
+    el.scrollTo({left:target.offsetLeft,behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth"});
+  };
+  const bentoScrolled=()=>{
+    const el=lowerScroll.current;
+    if(el)setBentoPage(el.scrollLeft>el.clientWidth/2?1:0);
+  };
+
   const [open,setOpen]=useState(false);
   const [morph,setMorph]=useState(false);
   const [anchor,setAnchor]=useState<CatalogAnchor|null>(null);
@@ -42,7 +61,7 @@ export function GarmentBuroHome(){
   const edgeFrames=useRef(new Map<HTMLCanvasElement,number>());
   const [query,setQuery]=useState("");
   const hero=useRef<HTMLDivElement>(null),heroImage=useRef<HTMLImageElement>(null);
-  const left=useRef<HTMLCanvasElement>(null),right=useRef<HTMLCanvasElement>(null);
+  const left=useRef<HTMLCanvasElement>(null),right=useRef<HTMLCanvasElement>(null),eventsEdge=useRef<HTMLCanvasElement>(null);
   const touch=useRef<{x:number;y:number}|null>(null);
   const campaign=campaigns[slide];
   const paintContinuation=useCallback(()=>{
@@ -58,7 +77,7 @@ export function GarmentBuroHome(){
     const sx=image.naturalWidth/rw,sy=image.naturalHeight/rh;
     const y=Math.max(0,Math.min(image.naturalHeight-1,(h.bottom-10-ry)*sy));
     const sh=Math.max(1,Math.min(10*sy,image.naturalHeight-y));
-    for(const canvas of [left.current,right.current]){
+    for(const canvas of [left.current,right.current,eventsEdge.current]){
       if(!canvas)continue;
       const cr=canvas.getBoundingClientRect();
       if(cr.width<1||cr.height<1)continue;
@@ -66,7 +85,11 @@ export function GarmentBuroHome(){
       if(canvas.width!==width)canvas.width=width;
       if(canvas.height!==height)canvas.height=height;
       const ctx=canvas.getContext("2d");if(!ctx)continue;
-      const x=Math.max(0,Math.min(image.naturalWidth-1,(cr.left-rx)*sx));
+      // The crop is taken at the logical x position of the tile on its page,
+      // not at its temporarily offset position during a horizontal swipe.
+      const pageRect=canvas.closest("[data-bento-page]")?.getBoundingClientRect();
+      const logicalX=pageRect?h.left+(cr.left-pageRect.left):cr.left;
+      const x=Math.max(0,Math.min(image.naturalWidth-1,(logicalX-rx)*sx));
       const sw=Math.max(1,Math.min(cr.width*sx,image.naturalWidth-x));
       const oldFrame=edgeFrames.current.get(canvas);
       if(oldFrame)cancelAnimationFrame(oldFrame);
@@ -92,7 +115,7 @@ export function GarmentBuroHome(){
   },[campaign.file,open]);
   useEffect(()=>{
     const ro=new ResizeObserver(paintContinuation);
-    for(const el of [hero.current,left.current,right.current])if(el)ro.observe(el);
+    for(const el of [hero.current,left.current,right.current,eventsEdge.current])if(el)ro.observe(el);
     paintContinuation();
     return ()=>ro.disconnect();
   },[paintContinuation]);
@@ -153,7 +176,10 @@ export function GarmentBuroHome(){
         </div>
         <GarmentBuroCatalog query={query} onClose={close} open={open} morph={morph} onProduct={openProduct} anchor={anchor}/>
       </section>
-      <div className={styles.grid} aria-hidden={open} inert={open}>
+      <div className={styles.grid} aria-hidden={open} inert={open} data-bento-active={bentoPage}>
+        <div className={styles.bentoScroll} ref={lowerScroll} onScroll={bentoScrolled} data-bento-scroll role="region" aria-label="Листайте разделы" tabIndex={0}
+          onKeyDown={e=>{if(e.target!==e.currentTarget)return;if(e.key==="ArrowLeft"||e.key==="ArrowRight"){e.preventDefault();switchBento(e.key==="ArrowRight"?1:0);}}}>
+        <div className={styles.bentoPage} data-bento-page="0" inert={bentoPage!==0} aria-hidden={bentoPage!==0}>
         <section className={styles.communities} aria-label="Сообщества">
           <Picture file="horse.png" className={styles.communityBackground}/>
           <div className={styles.communityTone}/>
@@ -177,6 +203,24 @@ export function GarmentBuroHome(){
           <div className={styles.personName}>Liza Kukharskaia</div>
         </section>
         <Link href={constructor} className={styles.create} data-gb-create><Picture file="add.svg"/><span>Создай образ</span></Link>
+        </div>
+        <section className={styles.bentoPage+" "+styles.eventsPage} data-bento-page="1" inert={bentoPage!==1} aria-hidden={bentoPage!==1} aria-label="События сообществ, демонстрационный календарь">
+          <canvas ref={eventsEdge} className={styles.continuation} data-edge="events" aria-hidden="true"/>
+          <div className={styles.eventsContent}>
+            <div className={styles.eventsHeading}><h2>События <span>ноябрь</span></h2><span className={styles.eventsDemo}>Пример</span></div>
+            <div className={styles.eventWeek} role="group" aria-label="Выбрать день">
+              {eventDays.map((name,i)=>{const date=8+i;return <button key={date} type="button" aria-label={date+" ноября"} aria-pressed={eventDay===date} onClick={()=>setEventDay(date)}><small>{name}</small><strong>{date}</strong><span className={styles.eventDots}>{date===11&&<><i/><i/></>}</span></button>})}
+            </div>
+            <div className={styles.eventDateLabel}>{eventDay===11?"Среда, 11 ноября · 2 события":eventDay+" ноября · Нет событий"}</div>
+            <div className={styles.eventList}>
+              {eventDay===11?figmaEvents.map(event=><div key={event.id} className={styles.eventRow}><Picture file={event.image}/><div><strong>{event.name}</strong><span>{event.place}</span></div><b>{event.time}</b></div>):<div className={styles.noEvents}>На этот день пока ничего нет</div>}
+            </div>
+          </div>
+        </section>
+        </div>
+        <div className={styles.bentoPagination} role="group" aria-label="Страницы нижних блоков">
+          {[0,1].map(page=><button type="button" key={page} aria-label={page===0?"Сообщества и люди":"События"} aria-pressed={bentoPage===page} onClick={()=>switchBento(page)}><span/></button>)}
+        </div>
       </div>
     </div>
     {selected&&<GarmentBuroProduct key={selected.slug} product={selected} onBack={closeProduct}/>}
