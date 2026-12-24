@@ -1019,3 +1019,18 @@
 .workspace[data-base-picker] .catalogPanel{display:flex;flex-direction:column;flex:1;overflow:hidden}
 .workspace[data-base-picker] .catalogCategories{flex:none}
 .workspace[data-base-picker] .catalogPanel{animation:none}
+
+/* In the fully opened print catalogue the browser owns vertical scrolling.
+   Other panels, horizontal rails and sheet drag retain the existing gestures. */
+@media(max-width:849px) and (orientation:portrait), (max-width:599px){
+    .workspace[data-native-print-scroll]:not([data-inline-print]) .sheet .catalogPanel:has([data-native-print-body]){touch-action:pan-y;-webkit-overflow-scrolling:touch;overscroll-behavior-y:contain}
+    .workspace[data-native-print-scroll]:not([data-inline-print]) .sheet [data-native-print-body],
+    .workspace[data-native-print-scroll]:not([data-inline-print]) .sheet [data-native-print-body] .catalogGrid,
+    .workspace[data-native-print-scroll]:not([data-inline-print]) .sheet [data-native-print-body] .catalogGrid button{touch-action:pan-y}
+}
+/* Camera controls grouped top right, current view top left, checkout centered. */
+.workspace[data-main-dock] .preview .angleLabel{left:12px;right:auto;top:15px;bottom:auto;max-width:calc(100% - 122px);padding:5px 8px;border-radius:12px;background:#282c2f78;white-space:nowrap;line-height:1.15;text-shadow:0 1px 3px #0005}
+.workspace[data-main-dock] .preview .cameraLock{left:auto;right:61px;top:10px}
+.workspace[data-main-dock] .preview .turn{right:12px;top:10px;bottom:auto;min-height:44px;width:44px;border-radius:12px;border:1px solid #fff2;background:#222629de}
+.workspace .orderPill{left:50%;right:auto;translate:-50% 0;max-width:calc(100% - 24px)}
+@media(max-width:355px){.workspace .orderPill{left:50%;right:auto;max-width:calc(100% - 20px)}.workspace[data-main-dock] .preview .angleLabel{left:10px}}

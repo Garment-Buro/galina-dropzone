@@ -58,6 +58,66 @@ export default function PatternDivider({preview,sheet,onCollapse}:{preview:RefOb
         const node=preview.current,workspace=node?.parentElement,root=handle.current?.closest<HTMLElement>("#k52-bottom-sheet");
         if(!node||!workspace||!root)return;
         let g:DockGesture|null=null,suppressClick=false,dispatchingTap=false;
+        // A fully expanded print grid is an actual browser scroller. Avoid
+        // capturing every finger move and running scrollTop/layout in JS.
+        const updateNativePrint=()=>{
+            const available=workspace.clientHeight;
+            const enabled=phoneLayout()&&available>0&&node.clientHeight<=Math.min(142,available*.30)+3;
+            if(enabled)workspace.dataset.nativePrintScroll="true";
+            else delete workspace.dataset.nativePrintScroll;
+        };
+        const nativeObserver=new ResizeObserver(updateNativePrint);
+        nativeObserver.observe(node);
+        workspace.addEventListener("k52-dock-settled",updateNativePrint);
+        updateNativePrint();
+        const isNativePrint=(target:Element|null)=>Boolean(workspace.dataset.nativePrintScroll&&
+            target?.closest("[data-native-print-body]")&&!target.closest("[data-dock-horizontal]"));
+        // Only a downward gesture that begins at the top belongs to the sheet.
+        // Scrolling inside the grid (including inertia) belongs to the browser.
+        let topTouch:{id:number;x:number;y:number;latest:number;d:ReturnType<typeof dimensions>;dragged:boolean;raf:number}|null=null;
+        const applyTopTouch=()=>{
+            const t=topTouch;if(!t)return;t.raf=0;
+            const next=clamp(t.d.height+t.latest-t.y,t.d.min,t.d.max);
+            setHeight(next,t.d.available);
+        };
+        const touchMove=(event:TouchEvent)=>{
+            const t=topTouch;if(!t)return;
+            const f=Array.from(event.touches).find(x=>x.identifier===t.id);
+            if(!f||event.touches.length!==1){endTopTouch();return;}
+            if(!t.dragged){
+                const dx=f.clientX-t.x,dy=f.clientY-t.y;
+                if(Math.max(Math.abs(dx),Math.abs(dy))<6)return;
+                if(dy<=0||Math.abs(dx)>Math.abs(dy)||!event.cancelable){endTopTouch();return;}
+                t.dragged=true;suppressClick=true;workspace.dataset.dividerDragging="true";
+            }
+            if(event.cancelable)event.preventDefault();
+            t.latest=f.clientY;
+            if(!t.raf)t.raf=requestAnimationFrame(applyTopTouch);
+        };
+        const endTopTouch=()=>{
+            const t=topTouch;if(!t)return;
+            cancelAnimationFrame(t.raf);
+            if(t.dragged){
+                applyTopTouch();
+                const height=clamp(t.d.height+t.latest-t.y,t.d.min,t.d.max);
+                const hide=height>=t.d.max-1&&t.latest>=t.d.footer-36&&t.d.height+t.latest-t.y-t.d.max>=24;
+                delete workspace.dataset.dividerDragging;
+                if(hide)collapseRef.current?.();
+                settle();
+            }
+            topTouch=null;
+            root.removeEventListener("touchmove",touchMove);
+        };
+        const startTopTouch=(event:TouchEvent)=>{
+            endTopTouch();
+            const target=event.target instanceof Element?event.target:null;
+            if(!isNativePrint(target)||event.touches.length!==1)return;
+            const scroller=scrollable(target instanceof HTMLElement?target:target?.parentElement??null,root);
+            if(!scroller||scroller.scrollTop>1)return;
+            const f=event.touches[0];
+            topTouch={id:f.identifier,x:f.clientX,y:f.clientY,latest:f.clientY,d:dimensions(workspace,node),dragged:false,raf:0};
+            root.addEventListener("touchmove",touchMove,{passive:false});
+        };
         let momentumStop:(()=>void)|null=null;
         const stopMomentum=()=>{
             const stop=momentumStop;momentumStop=null;
@@ -75,6 +135,7 @@ export default function PatternDivider({preview,sheet,onCollapse}:{preview:RefOb
             suppressClick=interrupted;
             const target=event.target instanceof Element?event.target:null;
             if(!target||target.closest(noDockDrag))return;
+            if(event.pointerType==="touch"&&isNativePrint(target))return;
             const scroller=scrollable(target instanceof HTMLElement?target:target.parentElement,root);
             const rail=target.closest<HTMLElement>("[data-dock-horizontal]");
             const press=interrupted?null:target.closest<HTMLButtonElement>("button[data-catalog-press],button[data-delete-uploaded],button[data-dock-press]");
@@ -219,6 +280,9 @@ export default function PatternDivider({preview,sheet,onCollapse}:{preview:RefOb
         const cancel=(e:PointerEvent)=>finish(e,true);
         const lost=(e:PointerEvent)=>{if(e.target===root)finish(e,true);};
         const click=(e:MouseEvent)=>{if(suppressClick&&!dispatchingTap){suppressClick=false;e.preventDefault();e.stopImmediatePropagation();}};
+        root.addEventListener("touchstart",startTopTouch,{passive:true});
+        root.addEventListener("touchend",endTopTouch,{passive:true});
+        root.addEventListener("touchcancel",endTopTouch,{passive:true});
         root.addEventListener("pointerdown",down);
         root.addEventListener("pointermove",move,{passive:false});
         root.addEventListener("pointerup",up);
@@ -232,6 +296,8 @@ export default function PatternDivider({preview,sheet,onCollapse}:{preview:RefOb
         root.addEventListener("keydown",keyboard,true);
         root.addEventListener("click",click,true);
         return()=>{
+            endTopTouch();nativeObserver.disconnect();workspace.removeEventListener("k52-dock-settled",updateNativePrint);delete workspace.dataset.nativePrintScroll;
+            root.removeEventListener("touchstart",startTopTouch);root.removeEventListener("touchend",endTopTouch);root.removeEventListener("touchcancel",endTopTouch);
             stopMomentum();workspace.removeEventListener("pointerdown",stopOnOutside,true);root.removeEventListener("wheel",stopOnWheel);
             if(g){cancelAnimationFrame(g.raf);if(g.rail)delete g.rail.dataset.horizontalDragging;delete workspace.dataset.dividerDragging;workspace.dispatchEvent(new Event("k52-dock-settled"));}
             root.removeEventListener("pointerdown",down);root.removeEventListener("pointermove",move);

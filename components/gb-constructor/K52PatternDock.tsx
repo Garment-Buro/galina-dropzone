@@ -158,7 +158,7 @@ export function K52DesignCatalog({ catalog, finish, isText, onTextCategory, onTe
                 <span className={styles.baseInfo}><strong>{catalog.productName||"Худи оверсайз на молнии"}</strong><small>{catalog.basePrice===null?"Цена уточняется":formatK52Money(catalog.basePrice)}</small></span>
             </button>
         </div>)}
-        {isPrints&&<div className={styles.expandedPrintCatalog}>
+        {isPrints&&<div className={styles.expandedPrintCatalog} data-native-print-body>
             {(catalog.canUpload||fileTiles.length>0)&&<div className={styles.uploadedPrints}>
                 <h3>Мои принты</h3>
                 <div className={fileTiles.length ? styles.catalogGrid : styles.catalogRail} data-uploaded-prints data-dock-horizontal={fileTiles.length===0||undefined}>
