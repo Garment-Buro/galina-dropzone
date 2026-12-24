@@ -23,13 +23,19 @@ function glassOutline(width:number,height:number,seams:Seam[],depth:number) {
   let d=`M ${n(x+r)} ${y} H ${n(w-r)} Q ${w} ${y} ${w} ${n(y+r)}`;
   for(const joint of seams) {
     const seam=joint.y,flap=joint.flapTop;
-    if(flap!==undefined){const inset=depth*1.35,shoulder=flap+(seam-flap)*.58;d+=` V ${n(shoulder)} C ${w} ${n(shoulder+8)} ${n(w-inset)} ${n(seam-6)} ${n(w-inset)} ${n(seam)} C ${n(w-inset)} ${n(seam+7)} ${w} ${n(seam+8)} ${w} ${n(seam+spread)}`;continue;}
+    if(flap!==undefined){
+      const topInset=depth*width*.03/14,bottomInset=depth*width*.09/14,length=seam-flap;
+      d+=` V ${n(flap-14)} C ${w} ${n(flap-7)} ${n(w-topInset)} ${n(flap-3)} ${n(w-topInset)} ${n(flap)} C ${n(w-topInset)} ${n(flap+length*.30)} ${n(w-bottomInset)} ${n(seam-7)} ${n(w-bottomInset)} ${n(seam)} C ${n(w-bottomInset)} ${n(seam+7)} ${w} ${n(seam+8)} ${w} ${n(seam+spread)}`;continue;
+    }
     d+=` V ${n(seam-spread)} C ${w} ${n(seam-8)} ${n(w-depth)} ${n(seam-7)} ${n(w-depth)} ${n(seam)} C ${n(w-depth)} ${n(seam+7)} ${w} ${n(seam+8)} ${w} ${n(seam+spread)}`;
   }
   d+=` V ${n(h-r)} Q ${w} ${h} ${n(w-r)} ${h} H ${n(x+r)} Q ${x} ${h} ${x} ${n(h-r)}`;
   for(const joint of [...seams].reverse()) {
     const seam=joint.y,flap=joint.flapTop;
-    if(flap!==undefined){const inset=depth*1.35,shoulder=flap+(seam-flap)*.58;d+=` V ${n(seam+spread)} C ${x} ${n(seam+8)} ${n(x+inset)} ${n(seam+7)} ${n(x+inset)} ${n(seam)} C ${n(x+inset)} ${n(seam-6)} ${x} ${n(shoulder+8)} ${x} ${n(shoulder)}`;continue;}
+    if(flap!==undefined){
+      const topInset=depth*width*.03/14,bottomInset=depth*width*.09/14,length=seam-flap;
+      d+=` V ${n(seam+spread)} C ${x} ${n(seam+8)} ${n(x+bottomInset)} ${n(seam+7)} ${n(x+bottomInset)} ${n(seam)} C ${n(x+bottomInset)} ${n(seam-7)} ${n(x+topInset)} ${n(flap+length*.30)} ${n(x+topInset)} ${n(flap)} C ${n(x+topInset)} ${n(flap-3)} ${x} ${n(flap-7)} ${x} ${n(flap-14)}`;continue;
+    }
     d+=` V ${n(seam+spread)} C ${x} ${n(seam+8)} ${n(x+depth)} ${n(seam+7)} ${n(x+depth)} ${n(seam)} C ${n(x+depth)} ${n(seam-7)} ${x} ${n(seam-8)} ${x} ${n(seam-spread)}`;
   }
   return d+` V ${n(y+r)} Q ${x} ${y} ${n(x+r)} ${y} Z`;
@@ -249,7 +255,7 @@ export function GarmentBuroCatalog({query,onClose,open,morph,phase,onProduct,anc
     return <div className={styles.socialReveal} data-feed-social={p.slug} data-open={show} inert={!show} aria-hidden={!show}>
       <div className={styles.socialRevealInner}>
         <div className={styles.socialSurface} style={{clipPath:"url(#gb-action-shape)"}}>
-          <svg className={styles.socialOutline} viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true"><path d="M 0 0 H 1000 V 580 C 1000 810 985 1000 940 1000 H 60 C 15 1000 0 810 0 580 Z" fill="none" stroke="#fff" strokeOpacity=".64" strokeWidth="1.25" vectorEffect="non-scaling-stroke"/></svg>
+          <svg className={styles.socialOutline} viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true"><path d="M 970 0 C 968 230 960 440 950 640 Q 940 1000 910 1000 H 90 Q 60 1000 50 640 C 40 440 32 230 30 0" fill="none" stroke="#fff" strokeOpacity=".64" strokeWidth="1.25" vectorEffect="non-scaling-stroke"/></svg>
           <div className={styles.socialArt} style={{backgroundImage:`url(${p.editorial})`}} aria-hidden="true"/>
           <div className={styles.socialTools}>
             <button type="button" aria-label={liked?"Убрать из моего стиля":"В мой стиль"} aria-pressed={liked} onClick={()=>toggleFav(p)}>{liked?<Check size={18}/>:<BookmarkPlus size={18}/>}<span>{liked?"В моём стиле":"В мой стиль"}</span></button>
@@ -283,7 +289,7 @@ export function GarmentBuroCatalog({query,onClose,open,morph,phase,onProduct,anc
   }
   return <section className={styles.expandedCatalog} aria-label="Каталог изделий" data-expanded-catalog data-view={mode} aria-hidden={!open} inert={!open}>
     <svg ref={membrane} className={styles.catalogMembrane} data-catalog-membrane aria-hidden="true" focusable="false" preserveAspectRatio="none">
-      <defs><clipPath id="gb-action-shape" clipPathUnits="objectBoundingBox"><path d="M 0 0 H 1 V .58 C 1 .81 .985 1 .94 1 H .06 C .015 1 0 .81 0 .58 Z"/></clipPath><linearGradient id="gb-membrane-tint" x1="0" x2="0.9" y1="0" y2="1"><stop stopColor="#cbd2cc" stopOpacity=".14"/><stop offset="1" stopColor="#67746b" stopOpacity=".15"/></linearGradient></defs>
+      <defs><clipPath id="gb-action-shape" clipPathUnits="objectBoundingBox"><path d="M .03 0 H .97 C .968 .23 .96 .44 .95 .64 Q .94 1 .91 1 H .09 Q .06 1 .05 .64 C .04 .44 .032 .23 .03 0 Z"/></clipPath><linearGradient id="gb-membrane-tint" x1="0" x2="0.9" y1="0" y2="1"><stop stopColor="#cbd2cc" stopOpacity=".14"/><stop offset="1" stopColor="#67746b" stopOpacity=".15"/></linearGradient></defs>
       <path ref={membranePath} fill="url(#gb-membrane-tint)" stroke="#d7dfd7" strokeOpacity=".35" strokeWidth="1.15" strokeLinejoin="round"><animate ref={membraneTween} attributeName="d" begin="indefinite" fill="remove" calcMode="spline" keyTimes="0;1" keySplines=".35 0 .65 1"/></path>
     </svg>
     <div className={styles.catalogToolbarSlot} data-toolbar-expanded={toolbarExpanded}>
