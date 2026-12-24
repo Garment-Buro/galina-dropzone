@@ -115,3 +115,65 @@
 .inlinePanel .placementPanel [data-placement-remove]{border:0;background:transparent;min-height:30px;color:#a14d42;justify-content:flex-start;padding:6px 1px}
 .inlinePanel .advanced button{background:#faf8f3;border:0;min-height:34px}
 @media(max-height:700px){.inlinePanel .inlineSheet{gap:4px;padding:6px 8px 0}.inlinePanel .inlineBody{gap:4px}.inlinePanel .inlineHeader .close{min-height:28px;height:28px;width:28px}.inlinePanel .canvasBox{height:clamp(72px,12dvh,100px)}.inlinePanel .tools button{min-height:36px}.inlinePanel .footer{min-height:34px;padding:2px 0 5px}}
+
+/* Atelier Collaba industrial palette. Inherit the same live tokens as the K52 dock. */
+.inlinePanel{
+    --editor-paper:var(--paper,#1d2023);
+    --editor-tile:var(--tile,#303438);
+    --editor-ink:var(--ink,#f4f6f7);
+    --editor-sub:var(--sub,#b6bcc2);
+    --editor-rule:var(--rule,#3a3f44);
+    --editor-accent:var(--yellow,#ffdb63);
+    background:var(--editor-paper);color:var(--editor-ink);
+    border:1px solid var(--editor-rule);border-radius:11px;
+}
+.inlinePanel .inlineSheet{background:transparent;color:var(--editor-ink);scrollbar-color:#555c61 transparent}
+.inlinePanel .inlineBody{scrollbar-color:#555c61 transparent}
+.inlinePanel .inlineHeader h2{color:var(--editor-ink);font-weight:680;letter-spacing:-.02em}
+.inlinePanel .name,.inlinePanel .liveLabel{color:var(--editor-sub)}
+.inlinePanel .liveLabel i{background:#78bb91}
+.inlinePanel .inlineHeader .close{background:var(--editor-tile);color:var(--editor-ink);border:0}
+.inlinePanel .editorTabs{background:#131619;border:1px solid #33383d;padding:2px;box-shadow:none}
+.inlinePanel .editorTabs button{background:transparent;color:var(--editor-sub);font-weight:620;box-shadow:none}
+.inlinePanel .editorTabs button[aria-pressed=true]{background:var(--editor-tile);color:var(--editor-accent);box-shadow:none;font-weight:720}
+.inlinePanel .qualityToggle{background:transparent;color:var(--editor-sub)}
+.inlinePanel .qualityToggle strong{font-weight:560}
+.inlinePanel .qualityToggle svg{color:#939ba2}
+.inlinePanel .qualityWrap .hint{color:var(--editor-sub);background:#262a2e}
+.inlinePanel .qualityWrap .dot[data-level=good]{background:#76b98b}
+.inlinePanel .qualityWrap .dot[data-level=warn]{background:#e5ad4e}
+.inlinePanel .qualityWrap .dot[data-level=bad]{background:#ee8176}
+.inlinePanel .shrink{background:#4b4128;color:#ffe29a}
+.inlinePanel .canvasBox{
+    border:1px solid #3d4247;box-shadow:none;
+    background-color:#53595e;
+    background-image:conic-gradient(#4c5257 25%,#60666a 0 50%,#4c5257 0 75%,#60666a 0);
+    background-size:14px 14px;
+}
+.inlinePanel .canvas{box-shadow:none}
+.inlinePanel .canvasBox .compare{background:#1b1e21ee;border:1px solid #444a4f;box-shadow:none}
+.inlinePanel .compare button{background:transparent;color:var(--editor-sub)}
+.inlinePanel .compare button[aria-pressed=true]{background:#41474d;color:var(--editor-ink)}
+.inlinePanel .tools button{background:var(--editor-tile);color:var(--editor-ink);border:1px solid transparent;letter-spacing:-.015em}
+.inlinePanel .tools button[aria-pressed=true]{background:var(--editor-accent);color:#1d2023;border-color:var(--editor-accent)}
+.inlinePanel .tools button:active{background:#41474d;color:var(--editor-ink)}
+.inlinePanel .tools button[aria-pressed=true]:active{background:var(--editor-accent);color:#1d2023}
+.inlinePanel .more{color:var(--editor-sub);background:transparent}
+.inlinePanel .more:not([aria-expanded=true]){border-bottom:1px solid #31363a}
+.inlinePanel .control{color:var(--editor-sub)}
+.inlinePanel .control input,.inlinePanel .placementPanel input[type=checkbox]{accent-color:var(--editor-accent)}
+.inlinePanel .advanced{background:#272c30;border:1px solid var(--editor-rule);gap:8px}
+.inlinePanel .advanced button{background:var(--editor-tile);color:var(--editor-ink)}
+.inlinePanel .advanced button[aria-pressed=true]{background:var(--editor-accent);color:#1d2023}
+.inlinePanel .hint{color:var(--editor-sub)}
+.inlinePanel .footer{background:var(--editor-paper)}
+.inlinePanel .footer .undo{background:var(--editor-tile);color:var(--editor-ink)}
+.inlinePanel .footer .apply{background:var(--editor-accent);color:#1d2023;font-weight:760}
+.inlinePanel .footer .apply:active{background:#e8c353;color:#1d2023}
+.inlinePanel .placementPanel [data-placement-size] label,.inlinePanel .placementPanel [data-placement-coords] label{color:var(--editor-sub)}
+.inlinePanel .placementPanel input:not([type=checkbox]){background:var(--editor-tile);color:var(--editor-ink)}
+.inlinePanel .placementPanel [data-placement-toggle],.inlinePanel .placementPanel summary{color:var(--editor-ink)}
+.inlinePanel .placementPanel details{border-color:var(--editor-rule)}
+.inlinePanel .placementPanel [data-placement-layer] button{background:var(--editor-tile);color:var(--editor-ink)}
+.inlinePanel .placementPanel [data-placement-remove]{color:#ee8176}
+.inlinePanel :is(button,input,canvas):focus-visible{outline:2px solid var(--editor-accent);outline-offset:1px}
