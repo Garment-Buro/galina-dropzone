@@ -298,3 +298,26 @@
 .anchorPrice { position:absolute;bottom:10px;left:10px;z-index:1;pointer-events:none;color:#fcfaf5;background:#24272575;border-radius:12px;padding:4px 8px;backdrop-filter:blur(8px);font-size:11px;font-weight:600;transition:bottom 180ms ease; }
 .feedEntry[data-actions=true] .anchorPrice { bottom:49px; }
 .anchorProduct .productName { overflow:hidden;text-overflow:ellipsis; }
+
+/* Thin glass perimeter, matching the dock without turning the feed into boxes. */
+.screen {
+  --feed-glass-rim:inset 0 0 0 1px #ffffff38,inset 0 1px 1.5px #ffffff4d,inset 0 -1px 2px #151c1955;
+}
+.screen[data-catalog-open=true] .catalog { border-radius:24px;border-color:#ffffff30;box-shadow:0 2px 6px #0002,inset 0 1px 2px #ffffff20; }
+.feed { gap:4px;padding:0 1px 2px; }
+.feedEntry { position:relative;isolation:isolate;border-radius:18px;border:0;box-shadow:0 1px 3px #0002; }
+.feedEntry::after,.gridEntry::after { content:"";position:absolute;inset:0;z-index:6;border-radius:inherit;pointer-events:none;box-shadow:var(--feed-glass-rim); }
+.feedVisual,.anchorVisual { border-radius:inherit; }
+.gridEntry { position:relative;border-radius:18px;margin-bottom:4px;border:0;box-shadow:0 1px 3px #0002; }
+.gridPhotoWrap { border-radius:14px; }
+.catalogClosed { transition:transform var(--catalog-motion),border-radius var(--catalog-motion),opacity 170ms ease,visibility 170ms; }
+.screen[data-catalog-open=true] .catalogClosed { border-radius:18px; }
+.screen[data-catalog-morph=true] .catalogClosed::after { content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:9;box-shadow:var(--feed-glass-rim); }
+/* Neighbor tiles move as the sheet expands, then fade; no visibility jump. */
+.grid { position:relative;visibility:visible;transition:opacity 190ms ease 90ms,transform var(--catalog-motion),visibility 0s linear; }
+.screen[data-catalog-open=true] .grid {
+  z-index:9;transform:translateY(calc(0px - var(--grid-counter,0px)));
+  opacity:0;visibility:hidden;pointer-events:none;
+  transition:opacity 195ms ease 90ms,transform var(--catalog-motion),visibility 0s linear 285ms;
+}
+@media(prefers-reduced-motion:reduce){.grid,.screen[data-catalog-open=true] .grid{transition:none}}

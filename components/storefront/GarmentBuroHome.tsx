@@ -109,7 +109,10 @@ export function GarmentBuroHome(){
     const rect=hero.current.getBoundingClientRect(),word=logo.current.getBoundingClientRect();
     const gap=rect.width<341?10:12;
     const targetY=word.top-20+word.height+12+42+gap;
-    setAnchor({file:campaign.file,imageHeight:campaign.height,imageTop:campaign.top,cover:slide===2,height:Math.round(rect.height-2),top:Math.round(rect.top+1),offset:Math.round(rect.top-targetY)});
+    const dockTop=hero.current.closest("[data-gb-home]")?.querySelector("."+styles.dockHandle)?.getBoundingClientRect().top??window.innerHeight-65;
+    const expandedBottom=Math.min(dockTop,window.innerHeight-65)-20;
+    const gridOffset=Math.max(0,expandedBottom-rect.bottom-32);
+    setAnchor({file:campaign.file,imageHeight:campaign.height,imageTop:campaign.top,cover:slide===2,height:Math.round(rect.height-2),top:Math.round(rect.top+1),offset:Math.round(rect.top-targetY),gridOffset:Math.round(gridOffset)});
     setMorph(true);setOpen(true);
     if(morphTimer.current)clearTimeout(morphTimer.current);
     morphTimer.current=setTimeout(()=>setMorph(false),430);
@@ -120,7 +123,7 @@ export function GarmentBuroHome(){
   const closeProduct=()=>{setSelected(null);requestAnimationFrame(()=>{const scroller=hero.current?.querySelector("[data-catalog-scroll]");if(scroller)scroller.scrollTop=productScroll.current;productTrigger.current?.focus({preventScroll:true});if(scroller)scroller.scrollTop=productScroll.current;});};
   useEffect(()=>{if(!open&&!selected)return;const key=(e:KeyboardEvent)=>{if(e.key==="Escape"){if(selected)closeProduct();else close()}};window.addEventListener("keydown",key);return ()=>window.removeEventListener("keydown",key)},[open,selected]);
   const showCommunities=communities.filter(c=>!query||c.name.toLowerCase().includes(query.toLowerCase()));
-  return <main className={styles.screen} data-gb-home data-catalog-open={open} data-catalog-morph={morph} data-product-open={Boolean(selected)}>
+  return <main className={styles.screen} data-gb-home data-catalog-open={open} data-catalog-morph={morph} data-product-open={Boolean(selected)} style={anchor?{"--grid-counter":anchor.gridOffset+"px"} as CSSProperties:undefined}>
     <div className={styles.backdrop} aria-hidden="true">
       <Picture file="wallpaper-original.png" className={styles.wallpaper}/>
       <Picture file="wallpaper.png" className={styles.wallpaperBlur}/>

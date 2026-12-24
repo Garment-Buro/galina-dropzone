@@ -12,7 +12,7 @@ export type GBEntry=(typeof catalog)[number]&{editorial:string;preview:string;is
 export const figmaSample:GBEntry={...catalog[0],slug:"figma-horse-community",name:"Майка Horse Community",description:"Авторский принт Horse Community",price:4300,image:"/gb-home/product.png",preview:"/gb-home/product.png",editorial:"/gb-home/campaign-snow.png",isFigma:true};
 const items:GBEntry[]=[figmaSample,...catalog.map((p,i)=>({...p,editorial:"/gb-home/"+photos[(i+1)%photos.length],preview:p.slug==="atelier-collaba"?"/storefront/product/atelier-source.webp":"/storefront/catalog/"+p.slug+"-400.webp"}))];
 type Entry=GBEntry;
-export type CatalogAnchor={file:string;imageHeight:string;imageTop:string;cover:boolean;height:number;top:number;offset:number};
+export type CatalogAnchor={file:string;imageHeight:string;imageTop:string;cover:boolean;height:number;top:number;offset:number;gridOffset:number};
 
 export function GarmentBuroCatalog({query,onClose,open,onProduct,anchor}:{query:string;onClose:()=>void;open:boolean;onProduct:(p:GBEntry)=>void;anchor:CatalogAnchor|null}){
   const [mode,setMode]=useState<"feed"|"grid">("feed");
