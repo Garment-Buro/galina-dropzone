@@ -78,6 +78,8 @@ export default function PatternWorkspace({ baseSelected=true,onChooseBase,active
     const [dockCollapsed, setDockCollapsed] = useState(!baseSelected);
     const [dockTransition,setDockTransition]=useState(false);
     const [orderReview,setOrderReview]=useState(false);
+    const [orderLayoutVersion,setOrderLayoutVersion]=useState(0);
+    const receiptDock=useRef<{previous:string;applied:string;sized:boolean}|null>(null);
     const [orderRequest,setOrderRequest]=useState<{intent:K52OrderIntent}>({intent:"checkout"});
     const [draftSaved,setDraftSaved]=useState(false);
     const [draftBusy,setDraftBusy]=useState(false);
@@ -193,7 +195,7 @@ export default function PatternWorkspace({ baseSelected=true,onChooseBase,active
             if(dockAnimation.current===animation){dockAnimation.current=null;finish();}
         };
         return()=>{if(dockAnimation.current===animation){dockAnimation.current=null;animation.cancel();finish();}};
-    },[designView,section,dockCollapsed,basePickerExpanded]);
+    },[designView,section,dockCollapsed,basePickerExpanded,orderLayoutVersion]);
     const hasCatalogLayers = frame.layers.length > 0 || isCustomZip(frame.zip);
 
     const changeQaArtwork = useCallback((print?: K52QaPng, image?: HTMLCanvasElement) => {
@@ -677,6 +679,28 @@ export default function PatternWorkspace({ baseSelected=true,onChooseBase,active
         setDockCollapsed(false);
     }
 
+    function restoreReceiptDock(){
+        const workspace=previewPane.current?.parentElement,prior=receiptDock.current;
+        receiptDock.current=null;
+        if(!workspace||!prior||workspace.style.getPropertyValue("--pattern-preview-dock")!==prior.applied)return;
+        if(prior.previous)workspace.style.setProperty("--pattern-preview-dock",prior.previous);
+        else workspace.style.removeProperty("--pattern-preview-dock");
+        if(!prior.sized)delete workspace.dataset.dividerSized;
+    }
+    function onReceiptToggle(expanded:boolean,count:number){
+        const node=previewPane.current,workspace=node?.parentElement;
+        if(!workspace||!node||matchMedia("(min-width:850px),(min-width:600px) and (orientation:landscape)").matches)return;
+        prepareDockChange();
+        if(expanded){
+            const available=workspace.clientHeight;
+            const target=Math.max(Math.min(142,available*.30),node.clientHeight-Math.min(155,count*54+12));
+            const applied=target/available*100+"%";
+            if(!receiptDock.current)receiptDock.current={previous:workspace.style.getPropertyValue("--pattern-preview-dock"),applied,sized:Boolean(workspace.dataset.dividerSized)};
+            else receiptDock.current.applied=applied;
+            workspace.style.setProperty("--pattern-preview-dock",applied);workspace.dataset.dividerSized="true";
+        }else restoreReceiptDock();
+        setOrderLayoutVersion(v=>v+1);
+    }
     function openOrder(intent:K52OrderIntent){
         setOrderRequest({intent});setOrderReview(false);selectSection("order");
     }
@@ -686,7 +710,7 @@ export default function PatternWorkspace({ baseSelected=true,onChooseBase,active
         setPanel(null);
         setEditingText(false);
         if (next === section && !dockCollapsed) return;
-        prepareDockChange();setSection(next);setOrderReview(false);
+        prepareDockChange();if(section==="order"&&next!=="order")restoreReceiptDock();setSection(next);setOrderReview(false);
         setDockCollapsed(false);
         if (next === "fit") focusDimension(fitAxis.current);
         else if (next === "design" && designView === "placement") focusPlacement();
@@ -897,10 +921,10 @@ export default function PatternWorkspace({ baseSelected=true,onChooseBase,active
         const variant=DEFAULT_DECORATION_CATALOG.find(v=>v.id===art.catalogId);
         const base=art.priceBaseMm??(variant?priceBaseMm(variant.defaultWidth,variant.defaultHeight??variant.defaultWidth):art.printSource?uploadPriceBase(art.printSource.original):null);
         const price=art.mark||base===null?null:constructorDecorationPrice(art.catalogId??"custom",Math.max(width,height)/base);
-        return {id:art.id,name:art.name,detail:art.mark?(art.mark.tool.kind==="rivets"?"Заклёпки":"Дистресс"):`${(width/10).toFixed(1)} × ${(height/10).toFixed(1)} см`,price};
+        return {id:art.id,name:art.name,kind:!art.mark&&!art.text&&(Boolean(art.printSource)||variant?.categoryId==="prints"||!art.catalogId)?"print":"decor",thumbnail:art.image,location:parts[art.part]?.label,detail:art.mark?(art.mark.tool.kind==="rivets"?"Заклёпки":"Дистресс"):`${(width/10).toFixed(1)} × ${(height/10).toFixed(1)} см`,price};
     }
     const costItems:K52CostItem[]=frame.layers.map(layerCost);
-    if(isCustomZip(frame.zip))costItems.push({id:"zip",name:"Молния / пуллер",detail:"Индивидуальная комплектация",price:null});
+    if(isCustomZip(frame.zip))costItems.push({id:"zip",kind:"decor",name:"Молния / пуллер",detail:"Индивидуальная комплектация",price:null});
     const selectedCost=selected?costItems.find(i=>i.id===selected.id):undefined;
     const costSubtotal=costItems.reduce((sum,i)=>sum+(i.price??0),0);
     const costPending=costItems.some(i=>i.price===null);
@@ -983,7 +1007,7 @@ export default function PatternWorkspace({ baseSelected=true,onChooseBase,active
                 </div>}
                 {ready && catalog && <>
                     <span className={styles.angleLabel}>{viewPart === 1 ? "Перед" : parts[viewPart].label}</span>
-                    {!editedPrint?.printSource&&<K52OrderPill total={orderTotal} partial={costPending} active={section==="order"&&!dockCollapsed} onOpen={openOrder}/>}
+                    {!editedPrint?.printSource&&(section!=="order"||dockCollapsed)&&<K52OrderPill total={orderTotal} partial={costPending} active={section==="order"&&!dockCollapsed} onOpen={openOrder}/>}
                     <button type="button" className={styles.cameraLock} aria-pressed={cameraLocked}
                         aria-label={cameraLocked ? "Включить автоповорот" : "Отключить автоповорот"}
                         title={cameraLocked ? "Ракурс закреплён" : "Камера следует за деталями"}
@@ -1100,8 +1124,8 @@ export default function PatternWorkspace({ baseSelected=true,onChooseBase,active
                 {notice && <p className={styles.notice} role="status">{notice}</p>}
             </section>}
             {catalog && section === "fabric" && <K52FabricPanel fabric={fabric} onChange={changeFabric} />}
-            {catalog&&section==="order"&&<K52OrderPanel catalog={catalog} items={costItems} localPreview={Boolean(draftScope)} draftSaved={draftSaved} draftBusy={draftBusy} message={orderMessage}
-                onSave={()=>void saveDesignDraft()} onRestore={()=>void restoreDesignDraft()} review={orderReview} onReview={()=>{setOrderReview(true);setOrderMessage("");}} onBack={()=>setOrderReview(false)} request={orderRequest}/>}
+            {catalog&&section==="order"&&<K52OrderPanel catalog={catalog} fabric={fabric} items={costItems} localPreview={Boolean(draftScope)} draftSaved={draftSaved} draftBusy={draftBusy} message={orderMessage}
+                onSave={()=>void saveDesignDraft()} onRestore={()=>void restoreDesignDraft()} review={orderReview} onReview={()=>{setOrderReview(true);setOrderMessage("");}} onBack={()=>setOrderReview(false)} request={orderRequest} onReceiptToggle={onReceiptToggle}/>}
 
             {baseSelected&&sizePreview && <K52SizePanel key={restoreVersion} catalog={catalog?{...catalog,sizeRequest:restoreVersion&&catalog.sizeRequest===ignoredSizeRequest.current?undefined:catalog.sizeRequest}:undefined} visible={showSizePanel && (!catalog || !dockCollapsed)} printMode={qaPrintMode}
                 active={active && (Boolean(catalog) || showSizePanel)}

@@ -1043,3 +1043,31 @@
     .workspace[data-native-print-scroll]:not([data-inline-print]) .sheet [data-native-base-body] [data-dock-horizontal],
     .workspace[data-native-print-scroll]:not([data-inline-print]) .sheet [data-native-base-body] [data-dock-horizontal] label{touch-action:pan-x pan-y;scroll-snap-type:x mandatory}
 }
+
+/* Composition, variant 01: a clean receipt rather than an extra product card. */
+.orderHeading{margin:0 0 10px}.orderHeading h2{font-size:20px;letter-spacing:-.04em}
+.orderCount{color:var(--sub);font-size:11px;white-space:nowrap}
+.orderProduct{padding:9px 0 12px;border-bottom:1px solid var(--rule);background:transparent;border-radius:0;align-items:center}
+.orderProduct h3{font-size:15px;margin-bottom:3px;font-weight:750}.orderProduct span{font-size:11px;line-height:1.35}.orderProduct b{font-size:15px;font-weight:760}
+.orderComposition{margin:0;padding:5px 0 6px;border-bottom:1px solid var(--rule)}
+.workspace .orderPanel .costToggle{display:grid;grid-template-columns:minmax(0,1fr) auto auto 15px;align-items:center;gap:6px;min-height:44px;text-align:left;white-space:nowrap}
+.orderPanel .costToggle>span.costGroupTitle{display:grid;gap:2px;min-width:0}
+.costGroupTitle strong{font-size:14px;color:var(--ink)}.costGroupTitle small{font-size:10px;color:var(--sub);font-weight:500;overflow:hidden;text-overflow:ellipsis}
+.orderPanel .costToggle b{font-size:14px;color:var(--ink);font-weight:740;white-space:nowrap}
+.costThumbs{display:flex;gap:4px;align-items:center}
+.orderThumb{display:grid;place-items:center;flex:none;width:32px;height:32px;background:#383d42;border-radius:7px;padding:3px;color:var(--sub)}
+.orderThumb canvas{width:100%;height:100%;display:block}
+.orderPanel .costDetails{padding:3px 0 2px;gap:0}
+.orderPanel .costDetails .costLine{display:grid;grid-template-columns:42px minmax(0,1fr) auto;gap:8px;align-items:center;padding:8px 0;border-top:1px solid #ffffff0f;color:var(--ink)}
+.costDetails .orderThumb{width:42px;height:42px;border-radius:8px;padding:4px}
+.costItemInfo{min-width:0}.costItemInfo strong{display:block;font-size:12px;line-height:1.2;font-weight:650;overflow-wrap:anywhere}
+.orderPanel .costItemInfo small{font-size:10px;color:var(--sub);line-height:1.3;margin-top:3px}.orderPanel .costLine b{font-size:13px;font-weight:730}
+.orderPanel .commentLabel{margin:8px 0 0;padding:9px 10px 6px;background:#303438;border:1px solid #42474c;border-radius:10px;gap:4px}
+.commentTitle{display:flex;gap:6px;align-items:center;font-size:12px;font-weight:650}.commentTitle svg{color:var(--sub);flex:none}
+.orderPanel .commentLabel textarea{background:transparent;border:0;border-radius:6px;padding:4px 0 2px;min-height:44px;line-height:1.2}
+.orderPanel .commentLabel textarea:focus{outline:none}.orderPanel .commentLabel:focus-within{border-color:var(--yellow)}
+.orderFooter .costTotal strong{font-size:22px}
+@media(max-height:745px){.orderHeading{margin-bottom:5px}.orderProduct{padding:6px 0 8px}.orderComposition{padding:3px 0}.orderPanel .commentLabel{padding:7px 9px 4px;margin-top:6px}.orderPanel .commentLabel textarea{min-height:37px}.workspace .orderPanel .costToggle{min-height:40px}}
+@media(max-width:355px){.costThumbs{gap:3px}.costThumbs .orderThumb{width:25px;height:25px;padding:2px}.costGroupTitle strong{font-size:13px}.workspace .orderPanel .costToggle{gap:4px}.orderPanel .costToggle b{font-size:13px}.orderProduct h3{font-size:14px}}
+
+@media(max-height:745px){.orderPanel .costDetails .costLine{grid-template-columns:34px minmax(0,1fr) auto;gap:7px;padding:5px 0}.costDetails .orderThumb{width:34px;height:34px;padding:3px}.costDetails .costItemInfo small{margin-top:2px}}

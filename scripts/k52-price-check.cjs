@@ -4,7 +4,7 @@ for(const [width,height] of [[390,844],[320,640]]){
 const page=await browser.newPage({viewport:{width,height},isMobile:true,hasTouch:true,deviceScaleFactor:1});
 let errors=[];page.on("pageerror",e=>errors.push(String(e)));
 await page.goto(process.env.K52_EDITOR_URL || "http://127.0.0.1:33659/constructor?mode=partner&productId=6&preview=k52",{waitUntil:"domcontentloaded",timeout:60000});
-if(new URL(page.url()).searchParams.has("chooseBlank")){const pickerDialog=page.getByRole("dialog");await pickerDialog.getByRole("radio",{name:/Худи оверсайз/}).check({force:true});await pickerDialog.getByRole("button",{name:"Далее"}).tap();}
+if(new URL(page.url()).searchParams.has("chooseBlank")){const root=page.locator("#constructor-patterns");await root.locator("[data-empty-base] button").tap();await root.locator("[data-base-gallery] label[class*=\"_fit__\"]").first().tap();await root.locator("[data-base-choice]").tap();}
 const e=page.locator("#constructor-patterns"),sheet=e.locator("#k52-bottom-sheet"),catalog=e.getByRole("button",{name:"Каталог",exact:true}),place=e.getByRole("button",{name:"Расположение",exact:true});
 await expect(catalog).toBeVisible({timeout:60000});
 await expect(e.locator("[data-compact-prints] button").filter({hasText:"от 220 ₽"}).first()).toBeVisible();
@@ -27,7 +27,7 @@ await cdp.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});awai
 await e.locator("[data-order-pill]").tap();const summary=e.getByRole("region",{name:"Ваш заказ"});await expect(summary).toBeVisible();
 const comment=summary.getByRole("textbox",{name:"Комментарий к заказу"});
 await comment.fill("Проверить расположение принта");await comment.blur();
-const toggle=summary.getByRole("button",{name:/Кастомизация/});if(await toggle.getAttribute("aria-expanded")!=="true")await toggle.tap();
+const toggle=summary.getByRole("button",{name:/Принты/});if(await toggle.getAttribute("aria-expanded")!=="true")await toggle.tap();
 await expect(summary.getByText(/sample-price/)).toBeVisible();assert.ok((await summary.innerText()).includes(changed+" ₽"));
 console.log("PRICE",width,"initial",initial,"floor",80,"changed",changed,"summary",await summary.innerText());
 await summary.scrollIntoViewIfNeeded();await page.screenshot({path:path.join(os.tmpdir(),"k52-composition-"+width+".png")});

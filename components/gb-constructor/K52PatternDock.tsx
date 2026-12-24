@@ -184,16 +184,42 @@ export function K52DesignCatalog({ catalog, finish, isText, onTextCategory, onTe
     </>;
 }
 
-export type K52CostItem={id:string;name:string;detail:string;price:number|null};
+export type K52CostItem={id:string;name:string;detail:string;price:number|null;kind:"print"|"decor";thumbnail?:HTMLCanvasElement;location?:string};
+function OrderThumb({source}:{source?:HTMLCanvasElement}){
+    const ref=useRef<HTMLCanvasElement>(null);
+    useEffect(()=>{
+        const canvas=ref.current,ctx=canvas?.getContext("2d");if(!canvas||!ctx||!source?.width||!source.height)return;
+        ctx.clearRect(0,0,canvas.width,canvas.height);
+        const scale=Math.min(canvas.width/source.width,canvas.height/source.height);
+        const w=source.width*scale,h=source.height*scale;
+        ctx.drawImage(source,(canvas.width-w)/2,(canvas.height-h)/2,w,h);
+    },[source]);
+    return <span className={styles.orderThumb}>{source?<canvas ref={ref} width={80} height={80} aria-hidden="true"/>:<ImageIcon size={20} aria-hidden="true"/>}</span>;
+}
+function OrderCostGroup({label,items,onToggle}:{label:string;items:readonly K52CostItem[];onToggle:(expanded:boolean,count:number)=>void}){
+    const [expanded,setExpanded]=useState(false);
+    const total=items.reduce((sum,item)=>sum+(item.price??0),0),pending=items.some(item=>item.price===null);
+    return <div className={styles.orderComposition} aria-label={label}>
+        <button type="button" data-dock-press className={styles.costToggle} aria-expanded={expanded} disabled={!items.length} onClick={()=>{onToggle(!expanded,items.length);setExpanded(!expanded);}}>
+            <span className={styles.costGroupTitle}><strong>{label} · {items.length}</strong><small>{items.length?(expanded?"Скрыть детали":"Посмотреть детали"):"Не добавлены"}</small></span>
+            <span className={styles.costThumbs}>{!expanded&&items.slice(0,2).map(item=><OrderThumb key={item.id} source={item.thumbnail}/>)}</span>
+            <b>{pending?"от ":""}{formatK52Money(total)}</b><ChevronDown size={16} aria-hidden="true"/>
+        </button>
+        {expanded&&<div className={styles.costDetails} data-order-receipt>
+            {items.map(item=><div key={item.id} className={styles.costLine} data-order-line>
+                <OrderThumb source={item.thumbnail}/><span className={styles.costItemInfo}><strong>{item.name}</strong><small>{[item.location,item.detail].filter(Boolean).join(" · ")}</small></span>
+                <b>{item.price===null?"Уточним":formatK52Money(item.price)}</b>
+            </div>)}
+        </div>}
+    </div>;
+}
 export const formatK52Money=(value:number)=>value.toLocaleString("ru-RU")+" ₽";
-export function K52OrderPanel({catalog,items,localPreview,draftSaved,draftBusy,message,onSave,onRestore,review,onReview,onBack,request}:{
-    catalog:K52Catalog;items:readonly K52CostItem[];localPreview:boolean;draftSaved:boolean;draftBusy:boolean;message:string;
-    onSave:()=>void;onRestore:()=>void;review:boolean;onReview:()=>void;onBack:()=>void;request:{intent:K52OrderIntent};
+export function K52OrderPanel({catalog,fabric,items,localPreview,draftSaved,draftBusy,message,onSave,onRestore,review,onReview,onBack,request,onReceiptToggle}:{
+    catalog:K52Catalog;fabric:K52FabricPreview;items:readonly K52CostItem[];localPreview:boolean;draftSaved:boolean;draftBusy:boolean;message:string;
+    onSave:()=>void;onRestore:()=>void;review:boolean;onReview:()=>void;onBack:()=>void;request:{intent:K52OrderIntent};onReceiptToggle:(expanded:boolean,count:number)=>void;
 }){
-    const [open,setOpen]=useState(request.intent==="composition");
     const commentRef=useRef<HTMLTextAreaElement>(null);
     useEffect(()=>{
-        if(request.intent==="composition")setOpen(true);
         if(request.intent==="comment"){
             const timer=window.setTimeout(()=>commentRef.current?.scrollIntoView({block:"nearest",behavior:"smooth"}),230);
             return()=>window.clearTimeout(timer);
@@ -204,25 +230,25 @@ export function K52OrderPanel({catalog,items,localPreview,draftSaved,draftBusy,m
     const total=catalog.basePrice===null?null:catalog.basePrice+subtotal;
     const value=(amount:number|null,partial=false)=>amount===null?"Уточняется":(partial?"от ":"")+formatK52Money(amount);
     const size=catalog.fit.selectedSize;
+    const productName=catalog.productName||"Изделие";
+    const onZip=productName.endsWith(" на молнии");
+    const colorName=fabricColors.find(c=>c.color===fabric.color)?.name;
+    const prints=items.filter(item=>item.kind==="print"),decor=items.filter(item=>item.kind==="decor");
+    const count=items.length+1;
+    const countLabel=count===1?"1 позиция":count<5?count+" позиции":count+" позиций";
     return <section className={styles.orderPanel} aria-label="Ваш заказ" data-order-panel>
         <div className={styles.orderScroll} data-dock-scroll>
-            <header className={styles.orderHeading}><h2>{review?"Проверьте заказ":"Ваш заказ"}</h2>
-                {!review&&draftSaved&&<button type="button" data-dock-press className={styles.restoreDraft} disabled={draftBusy} onClick={onRestore}>Открыть черновик</button>}
+            <header className={styles.orderHeading}><h2>{review?"Проверка заказа":"Комплектация"}</h2>
+                {!review&&draftSaved?<button type="button" data-dock-press className={styles.restoreDraft} disabled={draftBusy} onClick={onRestore}>Открыть черновик</button>:<span className={styles.orderCount}>{countLabel}</span>}
             </header>
             <div className={styles.orderProduct}>
-                <div><h3>{catalog.productName||"Изделие"}</h3><span>Индивидуальный пошив{size?" · Размер "+size:""}</span></div>
+                <div><h3>{onZip?productName.slice(0,-" на молнии".length):productName}</h3><span>{[onZip?"На молнии":undefined,size?"Размер "+size:undefined,colorName].filter(Boolean).join(" · ")}</span></div>
                 <b>{value(catalog.basePrice)}</b>
             </div>
-            <div className={styles.orderComposition} aria-label="Комплектация">
-                <button type="button" data-dock-press className={styles.costToggle} aria-expanded={open} onClick={()=>setOpen(!open)}>
-                    <span>Кастомизация · {items.length} шт. <ChevronDown size={16} aria-hidden="true"/></span><b>{value(subtotal,uncertain)}</b>
-                </button>
-                {open&&<div className={styles.costDetails}>
-                    {items.length?items.map(item=><div key={item.id} className={styles.costLine}><span>{item.name}<small>{item.detail}</small></span><b>{value(item.price)}</b></div>):<p>Пока ничего не добавлено.</p>}
-                </div>}
-            </div>
-            <label className={styles.commentLabel}><span>Комментарий к заказу <small>необязательно</small></span>
-                <textarea ref={commentRef} aria-label="Комментарий к заказу" placeholder="Например, пожелания по печати" maxLength={300} rows={2} value={catalog.comment} readOnly={review} onChange={event=>catalog.onComment(event.target.value)}/>
+            <OrderCostGroup label="Принты" items={prints} onToggle={onReceiptToggle}/>
+            {decor.length>0&&<OrderCostGroup label="Декор" items={decor} onToggle={onReceiptToggle}/>}
+            <label className={styles.commentLabel}><span><span className={styles.commentTitle}><MessageSquare size={15} strokeWidth={1.7}/>Комментарий к заказу</span><small>необязательно</small></span>
+                <textarea ref={commentRef} aria-label="Комментарий к заказу" placeholder="Например, пожелания по пошиву" maxLength={300} rows={2} value={catalog.comment} readOnly={review} onChange={event=>catalog.onComment(event.target.value)}/>
             </label>
             {review&&<div className={styles.orderReviewNote}><Check size={18}/><span>Комплектация готова к проверке. В предварительной версии заказ не отправляется и деньги не списываются.</span></div>}
             {message&&<p className={styles.orderMessage} role="status">{message}</p>}
