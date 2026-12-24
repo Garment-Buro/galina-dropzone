@@ -362,7 +362,7 @@
     --sub: #b6bcc2;
     --rule: #3a3f44;
     --nav: calc(74px + env(safe-area-inset-bottom));
-    --target: 217px;
+    --target: 232px;
     --minimum: var(--target);
     --model: var(--panel-height, calc(100% - var(--nav) - var(--target)));
     grid-template-areas: "preview" "sheet" "navigation";
@@ -705,7 +705,7 @@
 }
 @media (max-height: 745px) {
     .workspace[data-main-dock] { --nav: calc(64px + env(safe-area-inset-bottom)); }
-    .workspace[data-sheet="design"] { --target: 195px; }
+    .workspace[data-sheet="design"] { --target: 222px; }
     .catalogCategories { min-height: 44px; }
     .boardTools { gap: 3px; }
     .fabricPanel > h3, .fabricRow { margin-top: 9px; }
@@ -885,6 +885,12 @@
     .workspace[data-main-dock]:not([data-inline-print]) .sheet{touch-action:pan-x;overscroll-behavior:contain}
     /* Browsers stop touch-action inheritance at the closest scroll container. */
     .workspace[data-main-dock]:not([data-inline-print]) .sheet :is([data-dock-scroll],.catalogRail,.catalogCategories,.printFilters){touch-action:pan-x}
+    /* Control both axes on the rail, including Safari: horizontal scroll
+       and vertical sheet handoff share one pointer gesture and one tap guard. */
+    .workspace[data-main-dock]:not([data-inline-print]) .sheet [data-dock-horizontal]{touch-action:none}
+    .workspace[data-main-dock]:not([data-inline-print]) .sheet .catalogGrid{touch-action:none}
+    .workspace[data-main-dock]:not([data-inline-print]) .sheet [data-horizontal-dragging]{scroll-snap-type:none;scroll-behavior:auto}
+
 
     .workspace[data-main-dock]:not([data-inline-print]) .sheet .divider{touch-action:none}
     .workspace[data-main-dock]:not([data-inline-print]) .sheet textarea{touch-action:auto}
@@ -919,3 +925,8 @@
 @media(max-height:745px){
     @container k52sheet (min-height:315px){.printFilters{height:44px;min-height:44px}}
 }
+
+/* Upload is a square tile aligned with the printed artwork, not stretched
+   to the price row. Leave clear breathing room above the bottom navigation. */
+.catalogRail[data-compact-prints]{align-items:flex-start;padding-bottom:10px}
+.workspace .catalogRail[data-compact-prints]>button[aria-label]{align-self:flex-start;aspect-ratio:1;height:auto}

@@ -45,7 +45,7 @@ export function DecorationOptionCard({
 
     return (
         <button
-            type="button"
+            type="button" data-catalog-press
             onClick={() => onSelect(decoration.id)}
             className={styles.card}
             aria-pressed={selected}
@@ -84,7 +84,7 @@ export function UploadDecorationCard({
 
     return (
         <button
-            type="button"
+            type="button" data-catalog-press
             onClick={onUpload}
             className={styles.card}
             aria-label="Загрузить свое украшение"
@@ -105,7 +105,7 @@ export function UploadDecorationCard({
 export function TextOptionCards({ onAdd }: { onAdd: (fontId: TextDecoration["fontId"], editable: boolean) => void }) {
     return <>
         <button
-            type="button"
+            type="button" data-catalog-press
             onClick={() => onAdd("manrope", true)}
             className={styles.card}
             aria-label="Добавить поле для текста покупателя"

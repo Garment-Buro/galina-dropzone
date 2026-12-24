@@ -6,13 +6,13 @@ import {clamp} from "@/lib/gb-constructor/pattern-renderer/layout";
 import styles from "./PatternWorkspace.module.css";
 
 type DockGesture={
-    id:number; x:number; y:number; lastY:number; latestY:number; moved:boolean;
+    id:number; x:number; y:number; lastY:number; latestY:number; lastX:number;latestX:number;moved:boolean;axis:"x"|"y"|null;rail:HTMLElement|null;startLeft:number;press:HTMLButtonElement|null;
     height:number; available:number; min:number; max:number; footer:number;
     previous:string; priorSized:boolean; scroller:HTMLElement|null; startScroll:number;
     excess:number; resizing:boolean; raf:number;
 };
 const phoneLayout=()=>!matchMedia("(min-width:850px),(min-width:600px) and (orientation:landscape)").matches;
-const noDockDrag="canvas,input,textarea,select,[contenteditable=true],[role=slider],[data-delete-uploaded],[data-print-stage]";
+const noDockDrag="canvas,input,textarea,select,[contenteditable=true],[role=slider],[data-print-stage]";
 function dimensions(workspace:HTMLElement,preview:HTMLElement){
     const css=getComputedStyle(workspace),available=workspace.clientHeight-parseFloat(css.paddingTop)-parseFloat(css.paddingBottom);
     const footer=workspace.querySelector("nav")?.getBoundingClientRect().top??workspace.getBoundingClientRect().bottom;
@@ -55,26 +55,36 @@ export default function PatternDivider({preview,sheet,onCollapse}:{preview:RefOb
         if(!isDock)return;
         const node=preview.current,workspace=node?.parentElement,root=handle.current?.closest<HTMLElement>("#k52-bottom-sheet");
         if(!node||!workspace||!root)return;
-        let g:DockGesture|null=null,suppressClick=false;
+        let g:DockGesture|null=null,suppressClick=false,dispatchingTap=false;
         const setHeight=(height:number,available:number)=>{
             if(available<=0)return;
             workspace.dataset.dividerSized="true";
             workspace.style.setProperty("--pattern-preview-dock",`${clamp(height/available*100,0,100)}%`);
         };
         const down=(event:PointerEvent)=>{
-            suppressClick=false;
             if(g||event.button!==0||!event.isPrimary||!phoneLayout()||workspace.dataset.inlinePrint||workspace.dataset.dockCollapsed)return;
+            suppressClick=false;
             const target=event.target instanceof Element?event.target:null;
             if(!target||target.closest(noDockDrag))return;
             const scroller=scrollable(target instanceof HTMLElement?target:target.parentElement,root);
+            const rail=target.closest<HTMLElement>("[data-dock-horizontal]");
+            const press=target.closest<HTMLButtonElement>("button[data-catalog-press],button[data-delete-uploaded]");
+            // Cancel residual snap/scroll animation before deciding tap vs drag.
+            if(rail)rail.scrollTo({left:rail.scrollLeft,behavior:"auto"});
             const d=dimensions(workspace,node);
-            g={id:event.pointerId,x:event.clientX,y:event.clientY,lastY:event.clientY,latestY:event.clientY,moved:false,...d,
+            g={id:event.pointerId,x:event.clientX,y:event.clientY,lastY:event.clientY,latestY:event.clientY,lastX:event.clientX,latestX:event.clientX,moved:false,axis:null,rail,startLeft:rail?.scrollLeft??0,press,...d,
                 previous:workspace.style.getPropertyValue("--pattern-preview-dock"),priorSized:Boolean(workspace.dataset.dividerSized),
                 scroller,startScroll:scroller?.scrollTop??0,excess:0,resizing:false,raf:0};
         };
         const apply=()=>{
             const s=g;if(!s||!s.moved)return;
-            s.raf=0;let dy=s.latestY-s.lastY;s.lastY=s.latestY;
+            s.raf=0;
+            if(s.axis==="x"){
+                const dx=s.latestX-s.lastX;s.lastX=s.latestX;
+                if(s.rail&&dx)s.rail.scrollLeft-=dx;
+                return;
+            }
+            let dy=s.latestY-s.lastY;s.lastY=s.latestY;
             if(!dy)return;
             if(dy>0){
                 // Finger down: consume existing content scroll first.
@@ -106,10 +116,13 @@ export default function PatternDivider({preview,sheet,onCollapse}:{preview:RefOb
             if(!s.moved){
                 const dx=event.clientX-s.x,dy=event.clientY-s.y;
                 if(Math.max(Math.abs(dx),Math.abs(dy))<6)return;
-                if(Math.abs(dx)>Math.abs(dy)){g=null;return;}
+                // Lock direction once. A swipe (even at a rail edge) must
+                // never become a card click when the finger is released.
+                s.axis=Math.abs(dx)>Math.abs(dy)?"x":"y";
                 s.moved=true;suppressClick=true;
-                // Interrupt any in-progress tab animation at its displayed height.
-                if(workspace.dataset.dockAnimating){
+                if(s.axis==="x"&&s.rail)s.rail.dataset.horizontalDragging="true";
+                // Interrupt any in-progress tab animation only for a vertical drag.
+                if(s.axis==="y"&&workspace.dataset.dockAnimating){
                     const d=dimensions(workspace,node);Object.assign(s,d);
                     workspace.dataset.dividerDragging="true";s.resizing=true;
                     setHeight(s.height,s.available);
@@ -117,14 +130,30 @@ export default function PatternDivider({preview,sheet,onCollapse}:{preview:RefOb
                 }
                 try{root.setPointerCapture(event.pointerId);}catch{}
             }
-            event.preventDefault();s.latestY=event.clientY;
+            event.preventDefault();s.latestY=event.clientY;s.latestX=event.clientX;
             if(!s.raf)s.raf=requestAnimationFrame(apply);
         };
         const finish=(event:PointerEvent,cancel=false)=>{
             const s=g;if(!s||s.id!==event.pointerId)return;
             cancelAnimationFrame(s.raf);
-            if(s.moved&&!cancel){s.latestY=event.clientY;apply();}
+            if(s.moved&&!cancel){s.latestY=event.clientY;s.latestX=event.clientX;apply();}
             g=null;
+            if(s.rail)delete s.rail.dataset.horizontalDragging;
+            if(cancel&&s.press)suppressClick=true;
+            if(!cancel&&!s.moved&&s.press&&event.pointerType==="touch"){
+                // Only a stationary touch activates the catalogue button.
+                // Some mobile browsers omit click after a captured scroll.
+                const delta=Math.hypot(event.clientX-s.x,event.clientY-s.y);
+                suppressClick=true;
+                if(delta<6&&s.press.isConnected&&!s.press.disabled){dispatchingTap=true;try{s.press.click();}finally{dispatchingTap=false;}}
+                return;
+            }
+            if(s.axis==="x"){
+                // Only cancel restores its original position. Ordinary release
+                // leaves the rail where it was dragged and lets proximity snap settle.
+                if(cancel&&s.rail)s.rail.scrollLeft=s.startLeft;
+                return;
+            }
             if(cancel&&s.resizing){
                 if(s.previous)workspace.style.setProperty("--pattern-preview-dock",s.previous);else workspace.style.removeProperty("--pattern-preview-dock");
                 if(!s.priorSized)delete workspace.dataset.dividerSized;
@@ -138,18 +167,20 @@ export default function PatternDivider({preview,sheet,onCollapse}:{preview:RefOb
         const up=(e:PointerEvent)=>finish(e);
         const cancel=(e:PointerEvent)=>finish(e,true);
         const lost=(e:PointerEvent)=>{if(e.target===root)finish(e,true);};
-        const click=(e:MouseEvent)=>{if(suppressClick){suppressClick=false;e.preventDefault();e.stopImmediatePropagation();}};
+        const click=(e:MouseEvent)=>{if(suppressClick&&!dispatchingTap){suppressClick=false;e.preventDefault();e.stopImmediatePropagation();}};
         root.addEventListener("pointerdown",down);
         root.addEventListener("pointermove",move,{passive:false});
         root.addEventListener("pointerup",up);
         root.addEventListener("pointercancel",cancel);
         root.addEventListener("lostpointercapture",lost);
+        const keyboard=()=>{suppressClick=false;};
+        root.addEventListener("keydown",keyboard,true);
         root.addEventListener("click",click,true);
         return()=>{
-            if(g){cancelAnimationFrame(g.raf);delete workspace.dataset.dividerDragging;workspace.dispatchEvent(new Event("k52-dock-settled"));}
+            if(g){cancelAnimationFrame(g.raf);if(g.rail)delete g.rail.dataset.horizontalDragging;delete workspace.dataset.dividerDragging;workspace.dispatchEvent(new Event("k52-dock-settled"));}
             root.removeEventListener("pointerdown",down);root.removeEventListener("pointermove",move);
             root.removeEventListener("pointerup",up);root.removeEventListener("pointercancel",cancel);
-            root.removeEventListener("lostpointercapture",lost);root.removeEventListener("click",click,true);
+            root.removeEventListener("lostpointercapture",lost);root.removeEventListener("click",click,true);root.removeEventListener("keydown",keyboard,true);
         };
     },[isDock,preview]);
     function resize(height:number){

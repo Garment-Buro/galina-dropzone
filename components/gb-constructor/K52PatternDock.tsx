@@ -115,7 +115,7 @@ export function K52DesignCatalog({ catalog, finish, isText, onTextCategory, onTe
             onClick={()=>onRemoveUpload(id)}><X size={15} strokeWidth={2.2} aria-hidden="true"/></button>
     </div>;
     return <>
-        <div className={styles.catalogCategories} role="group" aria-label="Категории дизайна">
+        <div className={styles.catalogCategories} data-dock-horizontal role="group" aria-label="Категории дизайна">
             <button type="button" aria-pressed={isText} onClick={onTextCategory}>Текст</button>
             {CONSTRUCTOR_CATEGORIES.map(({ id, name }) => <button key={id} type="button"
                 aria-pressed={!isText && catalog.category === id} onClick={event => {
@@ -126,18 +126,18 @@ export function K52DesignCatalog({ catalog, finish, isText, onTextCategory, onTe
         {isPrints&&<div className={styles.expandedPrintCatalog}>
             {(catalog.canUpload||fileTiles.length>0)&&<div className={styles.uploadedPrints}>
                 <h3>Мои принты</h3>
-                <div className={fileTiles.length ? styles.catalogGrid : styles.catalogRail} data-uploaded-prints>
+                <div className={fileTiles.length ? styles.catalogGrid : styles.catalogRail} data-uploaded-prints data-dock-horizontal={fileTiles.length===0||undefined}>
                     {catalog.canUpload&&<UploadDecorationCard variant={fileTiles.length?"grid":"rail"} onUpload={onUpload}/>}
                     {fileTiles.map(file=>uploadCard(file,"grid"))}
                 </div>
             </div>}
             <h3>Готовые принты</h3>
-            <div className={styles.printFilters} role="group" aria-label="Категории принтов">
+            <div className={styles.printFilters} data-dock-horizontal role="group" aria-label="Категории принтов">
                 {printGroups.map(group=><button type="button" key={group.id} aria-pressed={printFilter===group.id} onClick={(event)=>{setPrintFilter(group.id);event.currentTarget.scrollIntoView({block:"nearest",inline:"nearest"});}}>{group.label}</button>)}
             </div>
             {ready.length?<div className={styles.catalogGrid} role="group" aria-label="Готовые принты">{ready.map(v=>card(v,"grid"))}</div>:<p className={styles.catalogEmpty}>В этой категории пока нет принтов.</p>}
         </div>}
-        {(!isText && finish) || <div key={isText ? "text" : catalog.category} className={styles.catalogRail} data-compact-prints={isPrints||undefined} data-text={isText || undefined} role="group" aria-label={isText ? "Шрифты" : "Элементы каталога"}>
+        {(!isText && finish) || <div key={isText ? "text" : catalog.category} className={styles.catalogRail} data-dock-horizontal data-compact-prints={isPrints||undefined} data-text={isText || undefined} role="group" aria-label={isText ? "Шрифты" : "Элементы каталога"}>
             {isText ? <TextOptionCards onAdd={onText} /> : <>
                 {catalog.canUpload && <UploadDecorationCard variant="rail" onUpload={onUpload} />}
                 {catalog.category === "prints" && fileTiles.map(file=>uploadCard(file,"rail"))}
