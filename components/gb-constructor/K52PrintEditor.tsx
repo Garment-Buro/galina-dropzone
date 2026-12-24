@@ -1,14 +1,14 @@
 "use client";
-import {useEffect,useRef,useState,type PointerEvent} from "react";
+import {useEffect,useRef,useState,type PointerEvent,type ReactNode} from "react";
 import {ChevronDown,ChevronUp,Crop,Eraser,RotateCcw,Undo2,WandSparkles,Brush,X,ScanLine} from "lucide-react";
 import {applyMask,blankMask,cleanFaintAlpha,connectedColorCut,copyCanvas,printQuality,type PrintSource} from "@/lib/gb-constructor/pattern-renderer/print-preflight";
 import styles from "./K52PrintEditor.module.css";
 
 type Tool="erase"|"restore"|"crop"|"wand";
 type Point={x:number;y:number};
-export function K52PrintEditor({source,name,widthMm,heightMm,onClose,onApply}:{
+export function K52PrintEditor({source,name,widthMm,heightMm,onClose,onApply,placement,onShrink}:{
     source:PrintSource;name:string;widthMm:number;heightMm:number;
-    onClose:()=>void;onApply:(source:PrintSource,image:HTMLCanvasElement)=>void;
+    placement?:ReactNode;onShrink?:()=>void;onClose:()=>void;onApply:(source:PrintSource,image:HTMLCanvasElement)=>void;
 }){
     const mask=useRef<HTMLCanvasElement|null>(null);
     if(!mask.current)mask.current=source.mask?copyCanvas(source.mask):blankMask(source.original);
@@ -17,6 +17,8 @@ export function K52PrintEditor({source,name,widthMm,heightMm,onClose,onApply}:{
     const past=useRef<HTMLCanvasElement[]>([]);
     const stroke=useRef<{id:number;start:Point;last:Point}|null>(null);
     const [mode,setMode]=useState<Tool|null>(null);
+    const [tab,setTab]=useState<"image"|"placement">("image");
+    const [qualityDetails,setQualityDetails]=useState(false);
     const [before,setBefore]=useState(false);
     const [advanced,setAdvanced]=useState(false);
     const [radius,setRadius]=useState(24);
@@ -28,14 +30,15 @@ export function K52PrintEditor({source,name,widthMm,heightMm,onClose,onApply}:{
     const [busy,setBusy]=useState(false);
     const [quality,setQuality]=useState(()=>printQuality(applyMask(source.original,mask.current!),source.pixels,widthMm,heightMm));
     const redraw=(updateQuality=false,selection?:{a:Point;b:Point})=>{
-        const target=preview.current, m=mask.current;if(!target||!m)return;
+        const target=preview.current, m=mask.current;if(!m)return;
+        if(updateQuality)setQuality(printQuality(applyMask(source.original,m),source.pixels,widthMm,heightMm));
+        if(!target)return;
         const result=before?source.original:applyMask(source.original,m);
         const ctx=target.getContext("2d")!;
         ctx.clearRect(0,0,target.width,target.height);ctx.drawImage(result,0,0);
         if(selection){const {a,b}=selection;ctx.save();ctx.strokeStyle="#d8ac5e";ctx.lineWidth=Math.max(2,target.width/240);ctx.setLineDash([6,4]);ctx.strokeRect(a.x,a.y,b.x-a.x,b.y-a.y);ctx.restore();}
-        if(updateQuality)setQuality(printQuality(applyMask(source.original,m),source.pixels,widthMm,heightMm));
     };
-    useEffect(()=>{redraw(true);},[before,version]);
+    useEffect(()=>{redraw(true);},[before,version,tab,widthMm,heightMm]);
     useEffect(()=>{const handler=(ev:KeyboardEvent)=>{if(ev.key==="Escape"){ev.stopPropagation();onClose();}};document.addEventListener("keydown",handler);return()=>document.removeEventListener("keydown",handler);},[onClose]);
     function saveHistory(){past.current=[...past.current.slice(-9),copyCanvas(mask.current!)];}
     function changed(){setBefore(false);setVersion(v=>v+1);}
@@ -88,10 +91,22 @@ export function K52PrintEditor({source,name,widthMm,heightMm,onClose,onApply}:{
         }finally{setBusy(false);}},20);
     }
     function cleanup(){saveHistory();const n=cleanFaintAlpha(source.original,mask.current!,faint);if(!n){past.current.pop();setNotice("Слабых полупрозрачных пикселей нет.");}else{changed();setNotice("Слабые полупрозрачные пиксели скрыты.");}}
-    return <div className={styles.overlay} onClick={e=>{if(e.target===e.currentTarget&&!busy)onClose();}} role="presentation">
+    return <div className={styles.overlay} data-tab={tab} onClick={e=>{if(e.target===e.currentTarget&&!busy)onClose();}} role="presentation">
         <section className={styles.sheet} role="dialog" aria-modal="true" aria-label="Редактирование принта">
             <div className={styles.handle}/>
-            <header className={styles.header}><div><h2>Редактирование принта</h2><p className={styles.name}>{name}</p></div><button autoFocus type="button" className={styles.close} aria-label="Закрыть редактор" onClick={onClose}><X size={19}/></button></header>
+            <header className={styles.header}><div><h2>Настройки принта</h2><p className={styles.name}>{name}</p></div><button autoFocus type="button" className={styles.close} aria-label="Закрыть редактор" onClick={onClose}><X size={19}/></button></header>
+            {placement && <div className={styles.editorTabs} role="group" aria-label="Раздел настроек принта">
+                <button type="button" aria-pressed={tab==="image"} onClick={()=>setTab("image")}>Изображение</button>
+                <button type="button" aria-pressed={tab==="placement"} onClick={()=>{setTab("placement");setMode(null);}}>Размер и положение</button>
+            </div>}
+            <div className={styles.qualityWrap} data-print-quality={quality.level}>
+                <button className={styles.qualityToggle} type="button" aria-expanded={qualityDetails} onClick={()=>setQualityDetails(v=>!v)}>
+                    <i className={styles.dot} data-level={quality.level}/><strong>{quality.level==="good"?"Чёткость достаточная":quality.level==="warn"?"Может быть нечётким":quality.level==="bad"?"Нужно исправить размер":quality.label}</strong><ChevronDown size={13}/>
+                </button>
+                {onShrink && quality.dpi!==null && quality.dpi<250 && <button className={styles.shrink} type="button" onClick={onShrink}>Уменьшить</button>}
+                {qualityDetails&&<p className={styles.hint}>{quality.dpi!==null? "Исходное разрешение: "+quality.dpi+" DPI. ":""}{quality.detail} Предварительная оценка, итоговая проверка перед печатью.</p>}
+            </div>
+            {tab==="placement"?<div className={styles.placementPanel}>{placement}</div>:<>
             <div className={styles.preview}>
                 <div ref={stage} className={styles.canvasBox}>
                     <canvas ref={preview} width={source.original.width} height={source.original.height} className={styles.canvas}
@@ -100,7 +115,6 @@ export function K52PrintEditor({source,name,widthMm,heightMm,onClose,onApply}:{
                 </div>
                 <div className={styles.compare} role="group" aria-label="Сравнить результат"><button type="button" aria-pressed={before} onClick={()=>setBefore(true)}>До</button><button type="button" aria-pressed={!before} onClick={()=>setBefore(false)}>После</button></div>
             </div>
-            <div className={styles.quality}><i className={styles.dot} data-level={quality.level}/><span>{quality.label}{quality.dpi!==null?" · "+quality.dpi+" DPI":""} · ориентир</span></div>
             <div className={styles.tools}>
                 <button type="button" disabled={busy} onClick={automatic}><WandSparkles size={20}/>{busy?"Обработка…":"Автофон"}</button>
                 <button type="button" aria-pressed={mode==="erase"} onClick={()=>choose("erase")}><Eraser size={20}/>Ластик</button>
@@ -118,10 +132,11 @@ export function K52PrintEditor({source,name,widthMm,heightMm,onClose,onApply}:{
                 <p className={styles.hint}>Мягкие переходы сохраняются до допечатной подготовки. Полная производственная проверка выполняется отдельно.</p>
             </div>}
             {notice&&<p className={styles.hint} role="status">{notice}</p>}
-            <footer className={styles.footer}><button type="button" className={styles.undo} aria-label="Отменить действие" disabled={!past.current.length||busy} onClick={undo}><Undo2 size={19}/></button>
-                <button type="button" className={styles.undo} aria-label="Восстановить исходник" disabled={busy} onClick={()=>{saveHistory();mask.current=blankMask(source.original);changed();setNotice("");}}><RotateCcw size={19}/></button>
+            </>}
+            {(tab==="image"||version>0)&&<footer className={styles.footer}>{tab==="image"&&<><button type="button" className={styles.undo} aria-label="Отменить действие" disabled={!past.current.length||busy} onClick={undo}><Undo2 size={19}/></button>
+                <button type="button" className={styles.undo} aria-label="Восстановить исходник" disabled={busy} onClick={()=>{saveHistory();mask.current=blankMask(source.original);changed();setNotice("");}}><RotateCcw size={19}/></button></>}
                 <button type="button" className={styles.apply} disabled={busy||quality.empty} onClick={()=>{const m=copyCanvas(mask.current!);onApply({...source,mask:m},applyMask(source.original,m));}}>Применить</button>
-            </footer>
+            </footer>}
         </section>
     </div>;
 }

@@ -29,3 +29,30 @@
 .dot{width:8px;height:8px;border-radius:50%;background:#a2a19d;flex:none}
 .dot[data-level=good]{background:#5b986d}.dot[data-level=warn]{background:#c19339}.dot[data-level=bad]{background:#c76a5d}
 @media(max-height:700px){.sheet{gap:8px;padding-top:7px;max-height:91dvh}.canvasBox{height:clamp(100px,21dvh,180px)}.tools button{min-height:44px;padding:5px 2px}.name{display:none}}
+/* Keep the settings in a single sheet and give each intent its own space. */
+.sheet{gap:10px}
+.editorTabs{display:grid;grid-template-columns:1fr 1.25fr;gap:3px;background:#e8e5de;padding:3px;border-radius:11px}
+.editorTabs button{border:0;border-radius:8px;background:transparent;color:#62635e;padding:9px 3px;white-space:nowrap;font-size:12px;font-weight:600;min-height:38px}
+.editorTabs button[aria-pressed=true]{background:#faf9f6;box-shadow:0 1px 3px #00000014;color:#252929}
+.qualityWrap{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-height:23px}
+.qualityToggle{display:flex;align-items:center;gap:6px;border:0;background:transparent;color:#434940;min-height:25px;padding:0 2px;font-size:11px;text-align:left}
+.qualityToggle strong{font-weight:550}
+.qualityToggle svg{color:#858980}
+.qualityWrap .hint{width:100%;padding:5px 8px;background:#ebe8e1;border-radius:7px}
+.shrink{margin-left:auto;border:0;border-radius:8px;background:#e8e3d9;color:#574d36;font-size:11px;font-weight:600;padding:6px 9px}
+.overlay[data-tab=placement]{background:#15191b65}
+.placementPanel>[data-print-placement]{display:grid;gap:12px}
+.placementPanel [data-placement-size],.placementPanel [data-placement-coords]{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.placementPanel [data-placement-coords]{grid-template-columns:repeat(3,minmax(0,1fr));margin-top:8px}
+.placementPanel [data-placement-size] label,.placementPanel [data-placement-coords] label{display:flex;flex-direction:column;gap:4px;font-size:11px;color:#686b64}
+.placementPanel input:not([type=checkbox]){min-width:0;width:100%;border:0;border-radius:9px;min-height:40px;padding:7px 10px;background:#eae7e0;color:#252929;font-size:16px;font-weight:550;font-variant-numeric:tabular-nums}
+.placementPanel [data-placement-toggle]{display:flex;align-items:center;gap:8px;color:#41463e;font-size:12px;min-height:30px}
+.placementPanel input[type=checkbox]{width:17px;height:17px;accent-color:#927037;margin:0}
+.placementPanel details{border-top:1px solid #dfdbd3;border-bottom:1px solid #dfdbd3;padding:4px 0}
+.placementPanel summary{padding:9px 0;cursor:pointer;font-size:12px;font-weight:600;color:#454942;min-height:34px}
+.placementPanel [data-placement-layer]{display:flex;align-items:center;gap:7px;font-size:12px;font-weight:600}
+.placementPanel [data-placement-layer] span{flex:1}
+.placementPanel [data-placement-layer] button{border:0;border-radius:9px;background:#ebe8e1;color:#272c27;width:40px;height:38px;display:grid;place-items:center}
+.placementPanel [data-placement-layer] button:disabled{opacity:.35}
+.placementPanel [data-placement-remove]{border:0;background:transparent;color:#a14d42;display:flex;align-items:center;gap:8px;font-size:12px;font-weight:550;padding:9px 1px;text-align:left}
+@media(max-height:700px){.sheet{gap:7px}.editorTabs button{min-height:33px;padding:7px 3px}.qualityWrap{min-height:20px}.canvasBox{height:clamp(100px,19dvh,170px)}}

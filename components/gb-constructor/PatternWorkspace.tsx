@@ -622,7 +622,41 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
         <ZipPanel zip={frame.zip} length={dimensions.current.lengthMm} pullers={category === "pullers"}
             onChange={zip => commit({ ...frame, zip })} /> : null;
 
-    const printSettings = selected?.mark ?
+    function shrinkPrint() {
+        if(!selected?.printSource)return;
+        const scale=Math.min(1,selected.printSource.pixels.width*25.4/(250*selected.width),selected.printSource.pixels.height*25.4/(250*selected.height));
+        if(Math.min(selected.width,selected.height)*scale>=1)adjust({width:Math.floor(selected.width*scale*10)/10,height:Math.floor(selected.height*scale*10)/10});
+    }
+    const placementControls = selected && <div data-print-placement>
+        <div data-placement-size>
+            <NumberField label="Ширина, см" value={formatCm(selected.width)} min={.1} max={120} onChange={(v)=>setDimension("width",v)} />
+            <NumberField label="Высота, см" value={formatCm(selected.height)} min={.1} max={120} onChange={(v)=>setDimension("height",v)} />
+        </div>
+        <label data-placement-toggle><input type="checkbox" checked={lockProportions} onChange={e=>setLockProportions(e.target.checked)}/> Сохранять пропорции</label>
+        <details data-placement-exact><summary>Точное положение</summary>
+            <div data-placement-coords>
+                <NumberField label="Угол, °" value={selected.angle} min={-180} max={180} onChange={(angle)=>adjust({angle})}/>
+                {selectedPiece&&<>
+                <NumberField label="X, см" value={formatCm(selected.x)} min={-40} max={formatCm(selectedPiece.size[0])+40} onChange={x=>adjust({x:x*10})}/>
+                <NumberField label="Y, см" value={formatCm(selected.y)} min={-40} max={formatCm(selectedPiece.size[1])+40} onChange={y=>adjust({y:y*10})}/>
+                </>}
+            </div>
+            <label data-placement-toggle><input type="checkbox" checked={snap} onChange={e=>setSnap(e.target.checked)}/> Привязка к сетке и центру</label>
+        </details>
+        {frame.layers.length>1&&<div data-placement-layer>
+            <span>Порядок слоёв</span>
+            <button type="button" disabled={selected.id===layerList[0]?.id} aria-label="Поднять слой" onClick={()=>reorder(1)}><ArrowUp size={18}/></button>
+            <button type="button" disabled={selected.id===layerList.at(-1)?.id} aria-label="Опустить слой" onClick={()=>reorder(-1)}><ArrowDown size={18}/></button>
+        </div>}
+        <button type="button" data-placement-remove onClick={()=>{remove();setEditingPrint(null);}}><Trash2 size={16}/> Удалить принт</button>
+    </div>;
+
+    const printSettings = selected?.printSource && !selected.mark ?
+        <button type="button" className={styles.printSettings+" "+styles.primaryPrintSettings}
+            data-print-editor aria-label="Настройки принта" title="Настройки принта" onClick={()=>{setPanel(null);setEditingPrint(selected.id);}}>
+            <SlidersHorizontal size={23}/><span>Принт</span>
+            {quality&&<i className={styles.printQualityDot} data-level={quality.level} aria-hidden="true"/>}
+        </button> : selected?.mark ?
         <EditorPopover {...panelControl("print")} title={selected.name} side="top" wide
             trigger={<button type="button" className={styles.printSettings} aria-label="Параметры декора">
                 <SlidersHorizontal size={19} />
@@ -636,22 +670,8 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
             }}><Trash2 size={17} /> Удалить слой</button>
         </EditorPopover> : selected && <EditorPopover {...panelControl("print")} title="Параметры принта" side="top" wide
         trigger={<button type="button" className={styles.printSettings} aria-label="Параметры принта">
-            <SlidersHorizontal size={catalog ? 19 : 15} /> {quality && <i className={styles.printQualityDot} data-level={quality.level} aria-hidden="true" />} {(!catalog || seamMode) && "Параметры"}
+            <SlidersHorizontal size={catalog ? 19 : 15} /> {(!catalog || seamMode) && "Параметры"}
         </button>}>
-        {quality && <div className={styles.preflightCard} data-print-quality={quality.level}>
-            <div className={styles.preflightTitle}><i data-level={quality.level}/><strong>{quality.label}</strong>{quality.dpi!==null && <span>{quality.dpi} DPI</span>}</div>
-            <p>{quality.detail}</p>
-            {quality.dpi!==null && quality.dpi<250 && selected.printSource && <button type="button" className={styles.editPrintAction}
-                onClick={()=>{
-                    if(!selected.printSource)return;
-                    const scale=Math.min(1,selected.printSource.pixels.width*25.4/(250*selected.width),selected.printSource.pixels.height*25.4/(250*selected.height));
-                    if(Math.min(selected.width,selected.height)*scale>=1)adjust({width:Math.floor(selected.width*scale*10)/10,height:Math.floor(selected.height*scale*10)/10});
-                }}>Уменьшить до чёткого размера</button>}
-
-            {quality.semi>0.015 && <p>Есть мягкие края · нужна допечатная обработка.</p>}
-            <button type="button" className={styles.editPrintAction} onClick={()=>{setPanel(null);setEditingPrint(selected.id);}}>Редактировать изображение <ChevronUp size={15}/></button>
-            <small>Предварительная проверка · профиль принтера ещё не подтверждён</small>
-        </div>}
         <div className={styles.printSizeFields} key={`size-${selected.id}`}>
             <NumberField label="Ширина, см" value={formatCm(selected.width)}
                 min={.1} max={120} onChange={(value) => setDimension("width", value)} />
@@ -1005,6 +1025,7 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
                 }} />
             {active && editedPrint?.printSource && createPortal(<K52PrintEditor key={editedPrint.id}
                 source={editedPrint.printSource} name={editedPrint.name} widthMm={editedPrint.width} heightMm={editedPrint.height}
+                placement={placementControls} onShrink={shrinkPrint}
                 onClose={()=>setEditingPrint(null)} onApply={(source,image)=>{
                     const now=current.current;
                     commit({...now,layers:now.layers.map(art=>art.id===editedPrint.id?{...art,image,printSource:source}:art)});
