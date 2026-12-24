@@ -16,25 +16,30 @@ type Entry=GBEntry;
 export type CatalogAnchor={file:string;imageHeight:string;imageTop:string;cover:boolean;height:number;top:number;offset:number;gridOffset:number;gridShift:number;logoShift:number;previousScroll:number;dockShift:number};
 
 // A single flexible glass membrane. Only the seams between cards change shape.
-type Seam={y:number;flapTop?:number};
+type Seam={y:number;flap?:{top:number;bottom:number;left:number;right:number}};
 function glassOutline(width:number,height:number,seams:Seam[],depth:number) {
   const x=.65,y=.65,w=width-.65,h=height-.65,r=Math.min(23,width/3,height/3),spread=19;
   const n=(v:number)=>Math.round(v*10)/10;
   let d=`M ${n(x+r)} ${y} H ${n(w-r)} Q ${w} ${y} ${w} ${n(y+r)}`;
   for(const joint of seams) {
-    const seam=joint.y,flap=joint.flapTop;
-    if(flap!==undefined){
-      const topInset=depth*width*.03/14,bottomInset=depth*width*.09/14,length=seam-flap;
-      d+=` V ${n(flap-14)} C ${w} ${n(flap-7)} ${n(w-topInset)} ${n(flap-3)} ${n(w-topInset)} ${n(flap)} C ${n(w-topInset)} ${n(flap+length*.30)} ${n(w-bottomInset)} ${n(seam-7)} ${n(w-bottomInset)} ${n(seam)} C ${n(w-bottomInset)} ${n(seam+7)} ${w} ${n(seam+8)} ${w} ${n(seam+spread)}`;continue;
+    const seam=joint.y,flap=joint.flap;
+    if(flap){
+      const fw=flap.right-flap.left,fh=flap.bottom-flap.top,f=flap.top,b=flap.bottom,t=depth/14;
+      // Use the very same normalized control points as the rendered action lip.
+      const right=(fraction:number)=>n(w+(Math.min(w,flap.right-fw*fraction+.8)-w)*t);
+      d+=` V ${n(f-14)} C ${w} ${n(f-7)} ${right(.03)} ${n(f-3)} ${right(.03)} ${n(f)} C ${right(.032)} ${n(f+fh*.23)} ${right(.04)} ${n(f+fh*.44)} ${right(.05)} ${n(f+fh*.64)} Q ${right(.06)} ${n(b)} ${right(.09)} ${n(b)} C ${right(.09)} ${n(b+3)} ${w} ${n(seam+8)} ${w} ${n(seam+spread)}`;
+      continue;
     }
     d+=` V ${n(seam-spread)} C ${w} ${n(seam-8)} ${n(w-depth)} ${n(seam-7)} ${n(w-depth)} ${n(seam)} C ${n(w-depth)} ${n(seam+7)} ${w} ${n(seam+8)} ${w} ${n(seam+spread)}`;
   }
   d+=` V ${n(h-r)} Q ${w} ${h} ${n(w-r)} ${h} H ${n(x+r)} Q ${x} ${h} ${x} ${n(h-r)}`;
   for(const joint of [...seams].reverse()) {
-    const seam=joint.y,flap=joint.flapTop;
-    if(flap!==undefined){
-      const topInset=depth*width*.03/14,bottomInset=depth*width*.09/14,length=seam-flap;
-      d+=` V ${n(seam+spread)} C ${x} ${n(seam+8)} ${n(x+bottomInset)} ${n(seam+7)} ${n(x+bottomInset)} ${n(seam)} C ${n(x+bottomInset)} ${n(seam-7)} ${n(x+topInset)} ${n(flap+length*.30)} ${n(x+topInset)} ${n(flap)} C ${n(x+topInset)} ${n(flap-3)} ${x} ${n(flap-7)} ${x} ${n(flap-14)}`;continue;
+    const seam=joint.y,flap=joint.flap;
+    if(flap){
+      const fw=flap.right-flap.left,fh=flap.bottom-flap.top,f=flap.top,b=flap.bottom,t=depth/14;
+      const left=(fraction:number)=>n(x+(Math.max(x,flap.left+fw*fraction-.8)-x)*t);
+      d+=` V ${n(seam+spread)} C ${x} ${n(seam+8)} ${left(.09)} ${n(b+3)} ${left(.09)} ${n(b)} Q ${left(.06)} ${n(b)} ${left(.05)} ${n(f+fh*.64)} C ${left(.04)} ${n(f+fh*.44)} ${left(.032)} ${n(f+fh*.23)} ${left(.03)} ${n(f)} C ${left(.03)} ${n(f-3)} ${x} ${n(f-7)} ${x} ${n(f-14)}`;
+      continue;
     }
     d+=` V ${n(seam+spread)} C ${x} ${n(seam+8)} ${n(x+depth)} ${n(seam+7)} ${n(x+depth)} ${n(seam)} C ${n(x+depth)} ${n(seam-7)} ${x} ${n(seam-8)} ${x} ${n(seam-spread)}`;
   }
@@ -101,9 +106,9 @@ export function GarmentBuroCatalog({query,onClose,open,morph,phase,onProduct,anc
         const bottom=rects[i].bottom,top=rects[i+1].top;
         const seam=(bottom+top)/2-b.top;
         if(seam>50&&seam<height-44){
-          const flap=rows[i].querySelector<HTMLElement>("[data-feed-social][data-open=true]");
+          const flap=rows[i].querySelector<HTMLElement>("[data-feed-social][data-open=true] ."+styles.socialSurface);
           const fr=flap?.getBoundingClientRect();
-          nextSeams.push({y:seam,flapTop:fr&&fr.height>12?Math.max(32,fr.top-b.top):undefined});
+          nextSeams.push({y:seam,flap:fr&&fr.height>12&&fr.top-b.top>38?{top:fr.top-b.top,bottom:fr.bottom-b.top,left:fr.left-b.left,right:fr.right-b.left}:undefined});
         }
       }
       seams=nextSeams;
@@ -119,7 +124,7 @@ export function GarmentBuroCatalog({query,onClose,open,morph,phase,onProduct,anc
       if(width<2||height<2)return;
       stopMotion();depth=value;
       membranePath.current?.setAttribute("d",glassOutline(width,height,seams,depth));
-      if(membrane.current){membrane.current.dataset.depth=String(Math.round(depth*10)/10);membrane.current.dataset.seams=String(seams.length);membrane.current.dataset.bending="false";}
+      if(membrane.current){membrane.current.dataset.depth=String(Math.round(depth*10)/10);membrane.current.dataset.seams=String(seams.length);membrane.current.dataset.flapJoints=String(seams.filter(s=>s.flap).length);membrane.current.dataset.bending="false";}
     };
     // Two compatible SVG paths and the browser's own interpolation. No React,
     // DOM measurement or JS attribute mutation on animation frames.
@@ -136,7 +141,7 @@ export function GarmentBuroCatalog({query,onClose,open,morph,phase,onProduct,anc
       tween.setAttribute("dur",duration+"ms");tween.setAttribute("keySplines",target===0?".35 0 .65 1":".33 1 .68 1");
       motion={start:performance.now(),from,target,duration};
       try{tween.beginElement()}catch{draw(target);return;}
-      if(membrane.current){membrane.current.dataset.depth=String(target);membrane.current.dataset.seams=String(seams.length);membrane.current.dataset.bending="true";}
+      if(membrane.current){membrane.current.dataset.depth=String(target);membrane.current.dataset.seams=String(seams.length);membrane.current.dataset.flapJoints=String(seams.filter(s=>s.flap).length);membrane.current.dataset.bending="true";}
       motionTimer=setTimeout(()=>{motion=null;depth=target;if(membrane.current)membrane.current.dataset.bending="false";},duration+20);
     };
     const restingDepth=mode==="feed"&&!reduced?14:0;

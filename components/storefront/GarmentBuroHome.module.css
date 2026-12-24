@@ -756,3 +756,8 @@
 .socialTools button{height:40px}
 .socialDetail{padding-inline:35px}
 @media(max-width:360px){.socialTools{padding-inline:24px}.socialDetail{padding-inline:28px}.socialTools button span{font-size:8px}}
+
+/* Do not leave a rectangular shadow behind the glass flap. The only visible
+   outside silhouette is the measured SVG membrane and actual glass edge. */
+.feedEntry[data-actions=true]{box-shadow:none}
+.feedEntry[data-actions=true] .socialOutline{opacity:.72}
