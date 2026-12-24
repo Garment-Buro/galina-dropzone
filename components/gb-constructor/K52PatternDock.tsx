@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Check, ChevronDown, X, Image as ImageIcon, Shirt, SwatchBook, ShoppingBag, MessageSquare, Bookmark, ArrowRight, LoaderCircle } from "lucide-react";
 import { CONSTRUCTOR_CATEGORIES } from "@/lib/gb-constructor/config/categories";
 import type { K52FabricPreview } from "@/lib/gb-constructor/pattern-renderer/layout";
@@ -219,6 +219,30 @@ export function K52OrderPanel({catalog,fabric,items,localPreview,draftSaved,draf
     onSave:()=>void;onRestore:()=>void;review:boolean;onReview:()=>void;onBack:()=>void;request:{intent:K52OrderIntent};onReceiptToggle:(expanded:boolean,count:number)=>void;
 }){
     const commentRef=useRef<HTMLTextAreaElement>(null);
+    const orderPanelRef=useRef<HTMLElement>(null);
+    useLayoutEffect(()=>{
+        const panel=orderPanelRef.current,workspace=panel?.closest<HTMLElement>("[data-main-dock]");
+        const scroll=panel?.querySelector<HTMLElement>("[data-dock-scroll]"),footer=panel?.querySelector<HTMLElement>("footer");
+        const sheetTop=workspace?.querySelector<HTMLElement>("#k52-bottom-sheet > [class*=sheetTop]");
+        if(!panel||!workspace||!scroll||!footer||!sheetTop)return;
+        // The collapsed summary should fit exactly, even after the customer
+        // previously dragged another section to its minimum height.
+        function measure(){
+            if(!panel!.getClientRects().length||panel!.querySelector("[data-order-receipt]"))return;
+            const last=scroll!.lastElementChild;
+            if(!last)return;
+            const end=last.getBoundingClientRect().bottom-scroll!.getBoundingClientRect().top+scroll!.scrollTop;
+            const needed=Math.ceil(sheetTop!.offsetHeight+end+footer!.offsetHeight+14);
+            const value=needed+"px";
+            if(workspace!.style.getPropertyValue("--order-min-height")!==value)
+                workspace!.style.setProperty("--order-min-height",value);
+        }
+        measure();
+        const observer=new ResizeObserver(measure);
+        observer.observe(footer);observer.observe(sheetTop);
+        for(const child of scroll.children)observer.observe(child);
+        return()=>{observer.disconnect();workspace.style.removeProperty("--order-min-height");};
+    },[items.length,draftSaved,review,message]);
     useEffect(()=>{
         if(request.intent==="comment"){
             const timer=window.setTimeout(()=>commentRef.current?.scrollIntoView({block:"nearest",behavior:"smooth"}),230);
@@ -236,7 +260,7 @@ export function K52OrderPanel({catalog,fabric,items,localPreview,draftSaved,draf
     const prints=items.filter(item=>item.kind==="print"),decor=items.filter(item=>item.kind==="decor");
     const count=items.length+1;
     const countLabel=count===1?"1 позиция":count<5?count+" позиции":count+" позиций";
-    return <section className={styles.orderPanel} aria-label="Ваш заказ" data-order-panel>
+    return <section ref={orderPanelRef} className={styles.orderPanel} aria-label="Ваш заказ" data-order-panel>
         <div className={styles.orderScroll} data-dock-scroll>
             <header className={styles.orderHeading}><h2>{review?"Проверка заказа":"Комплектация"}</h2>
                 {!review&&draftSaved?<button type="button" data-dock-press className={styles.restoreDraft} disabled={draftBusy} onClick={onRestore}>Открыть черновик</button>:<span className={styles.orderCount}>{countLabel}</span>}

@@ -22,7 +22,7 @@ function dimensions(workspace:HTMLElement,preview:HTMLElement){
     const gauge=document.createElement("div");
     gauge.style.cssText="position:absolute;visibility:hidden;pointer-events:none;width:0;height:var(--minimum);padding:0;border:0;";
     workspace.append(gauge);const minimum=gauge.getBoundingClientRect().height;gauge.remove();
-    const min=Math.min(142,available*.30);
+    const min=workspace.dataset.sheet==="order"?Math.min(96,available*.24):Math.min(142,available*.30);
     return {available,footer,min,max:Math.max(min,available-(nav?.offsetHeight??0)-minimum),height:preview.clientHeight};
 }
 function scrollable(el:HTMLElement|null,root:HTMLElement){

@@ -1077,3 +1077,13 @@
 .placementHint span{max-width:100%;padding:6px 9px;border-radius:12px;background:#171b20c9;color:#fff4c2;border:1px solid #ffdb6360;font-size:11px;font-weight:650;line-height:1.2;text-align:center;animation:k52PlacementCue 1.8s ease-in-out infinite}
 @keyframes k52PlacementCue{0%,100%{opacity:1}50%{opacity:.55}}
 @media(prefers-reduced-motion:reduce){.placementHint span{animation:none}}
+
+/* The checkout must initially contain its entire comment box plus 14px of
+   breathing room, regardless of the previous dock size or mobile safe area. */
+.workspace[data-main-dock][data-sheet="order"]:not([data-dock-collapsed]){
+    --target:max(clamp(365px,48dvh,415px),var(--order-min-height,0px));
+    --minimum:min(max(340px,var(--order-min-height,0px)),calc(100% - var(--nav) - min(96px,24%)));
+    grid-template-rows:clamp(min(96px,24%),var(--model),calc(100% - var(--minimum) - var(--nav))) minmax(0,1fr) var(--nav)
+}
+@media(max-height:745px){.workspace[data-main-dock][data-sheet="order"]:not([data-dock-collapsed]){--target:max(clamp(345px,59dvh,385px),var(--order-min-height,0px));--minimum:min(max(290px,var(--order-min-height,0px)),calc(100% - var(--nav) - min(96px,24%)))}}
+@media(min-width:850px),(min-width:600px) and (orientation:landscape){.workspace[data-main-dock][data-sheet="order"]:not([data-dock-collapsed]){grid-template-rows:minmax(0,1fr) var(--nav)}}
