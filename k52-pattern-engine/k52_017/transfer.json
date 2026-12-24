@@ -1,0 +1,19 @@
+{
+  "assigned_segments": 4567,
+  "unassigned_segments": 595,
+  "by_piece": {
+    "front": 774,
+    "cuff_1": 245,
+    "back": 588,
+    "sleeve_1": 477,
+    "cuff_2": 245,
+    "sleeve_2": 477,
+    "waistband": 294,
+    "hood_1": 571,
+    "pocket": 325,
+    "hood_2": 571
+  },
+  "variants": 3,
+  "excluded_quadratics": 12,
+  "reference_only": true
+}

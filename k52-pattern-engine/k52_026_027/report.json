@@ -1,0 +1,1275 @@
+{
+  "rows": [
+    {
+      "release": false,
+      "release_reason": "mounting notch correspondence and physical fit unverified",
+      "width": -100,
+      "length": -50,
+      "half_error": 9.094947017729282e-13,
+      "upper_error": 0.0002624190615279076,
+      "belt_length": 926.5860615474425,
+      "valid": true,
+      "params": [
+        [
+          -0.1322022863532055,
+          -0.15270579575037846
+        ],
+        [
+          -0.13218953155793486,
+          -0.15179517346761673
+        ]
+      ]
+    },
+    {
+      "release": false,
+      "release_reason": "mounting notch correspondence and physical fit unverified",
+      "width": -100,
+      "length": 0,
+      "half_error": 9.094947017729282e-13,
+      "upper_error": 0.0002624190615279076,
+      "belt_length": 926.5860615474425,
+      "valid": true,
+      "params": [
+        [
+          -0.1322022863532055,
+          -0.15270579575037846
+        ],
+        [
+          -0.13218953155793486,
+          -0.15179517346761673
+        ]
+      ]
+    },
+    {
+      "release": false,
+      "release_reason": "mounting notch correspondence and physical fit unverified",
+      "width": -100,
+      "length": 50,
+      "half_error": 9.094947017729282e-13,
+      "upper_error": 0.0002624190615279076,
+      "belt_length": 926.5860615474425,
+      "valid": true,
+      "params": [
+        [
+          -0.1322022863532055,
+          -0.15270579575037846
+        ],
+        [
+          -0.13218953155793486,
+          -0.15179517346761673
+        ]
+      ]
+    },
+    {
+      "release": false,
+      "release_reason": "mounting notch correspondence and physical fit unverified",
+      "width": -90,
+      "length": -50,
+      "half_error": 3.979039320256561e-13,
+      "upper_error": 0.0002361807523243442,
+      "belt_length": 933.409694762153,
+      "valid": true,
+      "params": [
+        [
+          -0.11970148696311338,
+          -0.13656730055732938
+        ],
+        [
+          -0.11969007213439613,
+          -0.13575533203426315
+        ]
+      ]
+    },
+    {
+      "release": false,
+      "release_reason": "mounting notch correspondence and physical fit unverified",
+      "width": -90,
+      "length": 0,
+      "half_error": 3.979039320256561e-13,
+      "upper_error": 0.0002361807523243442,
+      "belt_length": 933.409694762153,
+      "valid": true,
+      "params": [
+        [
+          -0.11970148696311338,
+          -0.13656730055732938
+        ],
+        [
+          -0.11969007213439613,
+          -0.13575533203426315
+        ]
+      ]
+    },
+    {
+      "release": false,
+      "release_reason": "mounting notch correspondence and physical fit unverified",
+      "width": -90,
+      "length": 50,
+      "half_error": 3.979039320256561e-13,
+      "upper_error": 0.0002361807523243442,
+      "belt_length": 933.409694762153,
+      "valid": true,
+      "params": [
+        [
+          -0.11970148696311338,
+          -0.13656730055732938
+        ],
+        [
+          -0.11969007213439613,
+          -0.13575533203426315
+        ]
+      ]
+    },
+    {
+      "release": false,
+      "release_reason": "mounting notch correspondence and physical fit unverified",
+      "width": -80,
+      "length": -50,
+      "half_error": 2.2737367544323206e-13,
+      "upper_error": 0.00020994164395915504,
+      "belt_length": 940.23386796547,
+      "valid": true,
+      "params": [
+        [
+          -0.10702330677993355,
+          -0.12061144719349592
+        ],
+        [
+          -0.10701321835653205,
+          -0.11989641018397447
+        ]
+      ]
+    },
+    {
+      "release": false,
+      "release_reason": "mounting notch correspondence and physical fit unverified",
+      "width": -80,
+      "length": 0,
+      "half_error": 2.2737367544323206e-13,
+      "upper_error": 0.00020994164395915504,
+      "belt_length": 940.23386796547,
+      "valid": true,
+      "params": [
+        [
+          -0.10702330677993355,
+          -0.12061144719349592
+        ],
+        [
+          -0.10701321835653205,
+          -0.11989641018397447
+        ]
+      ]
+    },
+    {
+      "release": false,
+      "release_reason": "mounting notch correspondence and physical fit unverified",
+      "width": -80,
+      "length": 50,
+      "half_error": 2.2737367544323206e-13,
+      "upper_error": 0.00020994164395915504,
+      "belt_length": 940.23386796547,
+      "valid": true,
+      "params": [
+        [
+          -0.10702330677993355,
+          -0.12061144719349592
+        ],
+        [
+          -0.10701321835653205,
+          -0.11989641018397447
+        ]
+      ]
+    },
+    {
+      "release": false,
+      "release_reason": "mounting notch correspondence and physical fit unverified",
+      "width": -70,
+      "length": -50,
+      "half_error": 1.7053025658242404e-13,
+      "upper_error": 0.00018370173626180986,
+      "belt_length": 947.0585697565134,
+      "valid": true,
+      "params": [
+        [
+          -0.09417479287107568,
+          -0.10484234219367754
+        ],
+        [
+          -0.09416601685143826,
+          -0.10422252889432311
+        ]
+      ]
+    },
+    {
+      "release": false,
+      "release_reason": "mounting notch correspondence and physical fit unverified",
+      "width": -70,
+      "length": 0,
+      "half_error": 1.7053025658242404e-13,
+      "upper_error": 0.00018370173626180986,
+      "belt_length": 947.0585697565134,
+      "valid": true,
+      "params": [
+        [
+          -0.09417479287107568,
+          -0.10484234219367754
+        ],
+        [
+          -0.09416601685143826,
+          -0.10422252889432311
+        ]
+      ]
+    },
+    {
+      "release": false,
+      "release_reason": "mounting notch correspondence and physical fit unverified",
+      "width": -70,
+      "length": 50,
+      "half_error": 1.7053025658242404e-13,
+      "upper_error": 0.00018370173626180986,
+      "belt_length": 947.0585697565134,
+      "valid": true,
+      "params": [
+        [
+          -0.09417479287107568,
+          -0.10484234219367754
+        ],
+        [
+          -0.09416601685143826,
+          -0.10422252889432311
+        ]
+      ]
+    },
+    {
+      "release": false,
+      "release_reason": "mounting notch correspondence and physical fit unverified",
+      "width": -60,
+      "length": -50,
+      "half_error": 3.9807446228223853e-10,
+      "upper_error": 0.00015746102934599548,
+      "belt_length": 953.883789050433,
+      "valid": true,
+      "params": [
+        [
+          -0.08116270736899402,
+          -0.08926394258459122
+        ],
+        [
+          -0.08115522940897343,
+          -0.08873765892839999
+        ]
+      ]
+    },
+    {
+      "release": false,
+      "release_reason": "mounting notch correspondence and physical fit unverified",
+      "width": -60,
+      "length": 0,
+      "half_error": 3.9807446228223853e-10,
+      "upper_error": 0.00015746102934599548,
+      "belt_length": 953.883789050433,
+      "valid": true,
+      "params": [
+        [
+          -0.08116270736899402,
+          -0.08926394258459122
+        ],
+        [
+          -0.08115522940897343,
+          -0.08873765892839999
+        ]
+      ]
+    },
+    {
+      "release": false,
+      "release_reason": "mounting notch correspondence and physical fit unverified",
+      "width": -60,
+      "length": 50,
+      "half_error": 3.9807446228223853e-10,
+      "upper_error": 0.00015746102934599548,
+      "belt_length": 953.883789050433,
+      "valid": true,
+      "params": [
+        [
+          -0.08116270736899402,
+          -0.08926394258459122
+        ],
+        [
+          -0.08115522940897343,
+          -0.08873765892839999
+        ]
+      ]
+    },
+    {
+      "release": false,
+      "release_reason": "mounting notch correspondence and physical fit unverified",
+      "width": -50,
+      "length": -50,
+      "half_error": 1.3227463568910025e-10,
+      "upper_error": 0.00013121952298433825,
+      "belt_length": 960.7095150676261,
+      "valid": true,
+      "params": [
+        [
+          -0.0679935351588004,
+          -0.073880049398004
+        ],
+        [
+          -0.067987340659755,
+          -0.07344561435523098
+        ]
+      ]
+    },
+    {
+      "release": false,
+      "release_reason": "mounting notch correspondence and physical fit unverified",
+      "width": -50,
+      "length": 0,
+      "half_error": 1.3227463568910025e-10,
+      "upper_error": 0.00013121952298433825,
+      "belt_length": 960.7095150676261,
+      "valid": true,
+      "params": [
+        [
+          -0.0679935351588004,
+          -0.073880049398004
+        ],
+        [
+          -0.067987340659755,
+          -0.07344561435523098
+        ]
+      ]
+    },
+    {
+      "release": false,
+      "release_reason": "mounting notch correspondence and physical fit unverified",
+      "width": -50,
+      "length": 50,
+      "half_error": 1.3227463568910025e-10,
+      "upper_error": 0.00013121952298433825,
+      "belt_length": 960.7095150676261,
+      "valid": true,
+      "params": [
+        [
+          -0.0679935351588004,
+          -0.073880049398004
+        ],
+        [
+          -0.067987340659755,
+          -0.07344561435523098
+        ]
+      ]
+    },
+    {
+      "release": false,
+      "release_reason": "mounting notch correspondence and physical fit unverified",
+      "width": -40,
+      "length": -50,
+      "half_error": 3.3935521059902385e-11,
+      "upper_error": 0.000104977217290525,
+      "belt_length": 967.5357373233862,
+      "valid": true,
+      "params": [
+        [
+          -0.05467349209260091,
+          -0.05869430739729131
+        ],
+        [
+          -0.05466856628044908,
+          -0.0583500522674528
+        ]
+      ]
+    },
+    {
+      "release": false,
+      "release_reason": "mounting notch correspondence and physical fit unverified",
+      "width": -40,
+      "length": 0,
+      "half_error": 3.3935521059902385e-11,
+      "upper_error": 0.000104977217290525,
+      "belt_length": 967.5357373233862,
+      "valid": true,
+      "params": [
+        [
+          -0.05467349209260091,
+          -0.05869430739729131
+        ],
+        [
+          -0.05466856628044908,
+          -0.0583500522674528
+        ]
+      ]
+    },
+    {
+      "release": false,
+      "release_reason": "mounting notch correspondence and physical fit unverified",
+      "width": -40,
+      "length": 50,
+      "half_error": 3.3935521059902385e-11,
+      "upper_error": 0.000104977217290525,
+      "belt_length": 967.5357373233862,
+      "valid": true,
+      "params": [
+        [
+          -0.05467349209260091,
+          -0.05869430739729131
+        ],
+        [
+          -0.05466856628044908,
+          -0.0583500522674528
+        ]
+      ]
+    },
+    {
+      "release": false,
+      "release_reason": "mounting notch correspondence and physical fit unverified",
+      "width": -30,
+      "length": -50,
+      "half_error": 5.6274984672199935e-12,
+      "upper_error": 7.873411220771231e-05,
+      "belt_length": 974.3624456179714,
+      "valid": true,
+      "params": [
+        [
+          -0.04120853358583848,
+          -0.0437101984445679
+        ],
+        [
+          -0.04120486158174327,
+          -0.04345446616432913
+        ]
+      ]
+    },
+    {
+      "release": false,
+      "release_reason": "mounting notch correspondence and physical fit unverified",
+      "width": -30,
+      "length": 0,
+      "half_error": 5.6274984672199935e-12,
+      "upper_error": 7.873411220771231e-05,
+      "belt_length": 974.3624456179714,
+      "valid": true,
+      "params": [
+        [
+          -0.04120853358583848,
+          -0.0437101984445679
+        ],
+        [
+          -0.04120486158174327,
+          -0.04345446616432913
+        ]
+      ]
+    },
+    {
+      "release": false,
+      "release_reason": "mounting notch correspondence and physical fit unverified",
+      "width": -30,
+      "length": 50,
+      "half_error": 5.6274984672199935e-12,
+      "upper_error": 7.873411220771231e-05,
+      "belt_length": 974.3624456179714,
+      "valid": true,
+      "params": [
+        [
+          -0.04120853358583848,
+          -0.0437101984445679
+        ],
+        [
+          -0.04120486158174327,
+          -0.04345446616432913
+        ]
+      ]
+    },
+    {
+      "release": false,
+      "release_reason": "mounting notch correspondence and physical fit unverified",
+      "width": -20,
+      "length": -50,
+      "half_error": 5.115907697472721e-13,
+      "upper_error": 5.249020762221335e-05,
+      "belt_length": 981.1896300270639,
+      "valid": true,
+      "params": [
+        [
+          -0.027604363473877676,
+          -0.028931039519124038
+        ],
+        [
+          -0.027601930357113804,
+          -0.028762183974661553
+        ]
+      ]
+    },
+    {
+      "release": false,
+      "release_reason": "mounting notch correspondence and physical fit unverified",
+      "width": -20,
+      "length": 0,
+      "half_error": 5.115907697472721e-13,
+      "upper_error": 5.249020762221335e-05,
+      "belt_length": 981.1896300270639,
+      "valid": true,
+      "params": [
+        [
+          -0.027604363473877676,
+          -0.028931039519124038
+        ],
+        [
+          -0.027601930357113804,
+          -0.028762183974661553
+        ]
+      ]
+    },
+    {
+      "release": false,
+      "release_reason": "mounting notch correspondence and physical fit unverified",
+      "width": -20,
+      "length": 50,
+      "half_error": 5.115907697472721e-13,
+      "upper_error": 5.249020762221335e-05,
+      "belt_length": 981.1896300270639,
+      "valid": true,
+      "params": [
+        [
+          -0.027604363473877676,
+          -0.028931039519124038
+        ],
+        [
+          -0.027601930357113804,
+          -0.028762183974661553
+        ]
+      ]
+    },
+    {
+      "release": false,
+      "release_reason": "mounting notch correspondence and physical fit unverified",
+      "width": -10,
+      "length": -50,
+      "half_error": 3.126388037344441e-12,
+      "upper_error": 2.6245503590871522e-05,
+      "belt_length": 988.0172808926114,
+      "valid": true,
+      "params": [
+        [
+          -0.01386644302212061,
+          -0.014359980095074418
+        ],
+        [
+          -0.013865233885770852,
+          -0.014276365442704586
+        ]
+      ]
+    },
+    {
+      "release": false,
+      "release_reason": "mounting notch correspondence and physical fit unverified",
+      "width": -10,
+      "length": 0,
+      "half_error": 3.126388037344441e-12,
+      "upper_error": 2.6245503590871522e-05,
+      "belt_length": 988.0172808926114,
+      "valid": true,
+      "params": [
+        [
+          -0.01386644302212061,
+          -0.014359980095074418
+        ],
+        [
+          -0.013865233885770852,
+          -0.014276365442704586
+        ]
+      ]
+    },
+    {
+      "release": false,
+      "release_reason": "mounting notch correspondence and physical fit unverified",
+      "width": -10,
+      "length": 50,
+      "half_error": 3.126388037344441e-12,
+      "upper_error": 2.6245503590871522e-05,
+      "belt_length": 988.0172808926114,
+      "valid": true,
+      "params": [
+        [
+          -0.01386644302212061,
+          -0.014359980095074418
+        ],
+        [
+          -0.013865233885770852,
+          -0.014276365442704586
+        ]
+      ]
+    },
+    {
+      "release": false,
+      "release_reason": "mounting notch correspondence and physical fit unverified",
+      "width": 0,
+      "length": -50,
+      "half_error": 5.684341886080802e-14,
+      "upper_error": 0.0,
+      "belt_length": 994.8453888140234,
+      "valid": true,
+      "params": [
+        [
+          -4.374424205256869e-16,
+          -3.2216028698669443e-14
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ]
+    },
+    {
+      "release": false,
+      "release_reason": "mounting notch correspondence and physical fit unverified",
+      "width": 0,
+      "length": 0,
+      "half_error": 5.684341886080802e-14,
+      "upper_error": 0.0,
+      "belt_length": 994.8453888140234,
+      "valid": true,
+      "params": [
+        [
+          -4.374424205256869e-16,
+          -3.2216028698669443e-14
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ]
+    },
+    {
+      "release": false,
+      "release_reason": "mounting notch correspondence and physical fit unverified",
+      "width": 0,
+      "length": 50,
+      "half_error": 5.684341886080802e-14,
+      "upper_error": 0.0,
+      "belt_length": 994.8453888140234,
+      "valid": true,
+      "params": [
+        [
+          -4.374424205256869e-16,
+          -3.2216028698669443e-14
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ]
+    },
+    {
+      "release": false,
+      "release_reason": "mounting notch correspondence and physical fit unverified",
+      "width": 10,
+      "length": -50,
+      "half_error": 3.183231456205249e-12,
+      "upper_error": 2.624630303671438e-05,
+      "belt_length": 1001.6739446397165,
+      "valid": true,
+      "params": [
+        [
+          0.01398996225699872,
+          0.014146092316311783
+        ],
+        [
+          0.013988767858876797,
+          0.014064094956103165
+        ]
+      ]
+    },
+    {
+      "release": false,
+      "release_reason": "mounting notch correspondence and physical fit unverified",
+      "width": 10,
+      "length": 0,
+      "half_error": 3.183231456205249e-12,
+      "upper_error": 2.624630303671438e-05,
+      "belt_length": 1001.6739446397165,
+      "valid": true,
+      "params": [
+        [
+          0.01398996225699872,
+          0.014146092316311783
+        ],
+        [
+          0.013988767858876797,
+          0.014064094956103165
+        ]
+      ]
+    },
+    {
+      "release": false,
+      "release_reason": "mounting notch correspondence and physical fit unverified",
+      "width": 10,
+      "length": 50,
+      "half_error": 3.183231456205249e-12,
+      "upper_error": 2.624630303671438e-05,
+      "belt_length": 1001.6739446397165,
+      "valid": true,
+      "params": [
+        [
+          0.01398996225699872,
+          0.014146092316311783
+        ],
+        [
+          0.013988767858876797,
+          0.014064094956103165
+        ]
+      ]
+    },
+    {
+      "release": false,
+      "release_reason": "mounting notch correspondence and physical fit unverified",
+      "width": 20,
+      "length": -50,
+      "half_error": 5.684341886080801e-13,
+      "upper_error": 5.2493405746645294e-05,
+      "belt_length": 1008.5029394589862,
+      "valid": true,
+      "params": [
+        [
+          0.028098655860272423,
+          0.02807566101596414
+        ],
+        [
+          0.02809628165900022,
+          0.027913275278561914
+        ]
+      ]
+    },
+    {
+      "release": false,
+      "release_reason": "mounting notch correspondence and physical fit unverified",
+      "width": 20,
+      "length": 0,
+      "half_error": 5.684341886080801e-13,
+      "upper_error": 5.2493405746645294e-05,
+      "belt_length": 1008.5029394589862,
+      "valid": true,
+      "params": [
+        [
+          0.028098655860272423,
+          0.02807566101596414
+        ],
+        [
+          0.02809628165900022,
+          0.027913275278561914
+        ]
+      ]
+    },
+    {
+      "release": false,
+      "release_reason": "mounting notch correspondence and physical fit unverified",
+      "width": 20,
+      "length": 50,
+      "half_error": 5.684341886080801e-13,
+      "upper_error": 5.2493405746645294e-05,
+      "belt_length": 1008.5029394589862,
+      "valid": true,
+      "params": [
+        [
+          0.028098655860272423,
+          0.02807566101596414
+        ],
+        [
+          0.02809628165900022,
+          0.027913275278561914
+        ]
+      ]
+    },
+    {
+      "release": false,
+      "release_reason": "mounting notch correspondence and physical fit unverified",
+      "width": 30,
+      "length": -50,
+      "half_error": 5.7411853049416095e-12,
+      "upper_error": 7.87413080161059e-05,
+      "belt_length": 1015.3323645941919,
+      "valid": true,
+      "params": [
+        [
+          0.042321499508000494,
+          0.04178624366087417
+        ],
+        [
+          0.042317959922946756,
+          0.0415450708445106
+        ]
+      ]
+    },
+    {
+      "release": false,
+      "release_reason": "mounting notch correspondence and physical fit unverified",
+      "width": 30,
+      "length": 0,
+      "half_error": 5.7411853049416095e-12,
+      "upper_error": 7.87413080161059e-05,
+      "belt_length": 1015.3323645941919,
+      "valid": true,
+      "params": [
+        [
+          0.042321499508000494,
+          0.04178624366087417
+        ],
+        [
+          0.042317959922946756,
+          0.0415450708445106
+        ]
+      ]
+    },
+    {
+      "release": false,
+      "release_reason": "mounting notch correspondence and physical fit unverified",
+      "width": 30,
+      "length": 50,
+      "half_error": 5.7411853049416095e-12,
+      "upper_error": 7.87413080161059e-05,
+      "belt_length": 1015.3323645941919,
+      "valid": true,
+      "params": [
+        [
+          0.042321499508000494,
+          0.04178624366087417
+        ],
+        [
+          0.042317959922946756,
+          0.0415450708445106
+        ]
+      ]
+    },
+    {
+      "release": false,
+      "release_reason": "mounting notch correspondence and physical fit unverified",
+      "width": 40,
+      "length": -50,
+      "half_error": 3.5413449950283393e-11,
+      "upper_error": 0.00010499000995878305,
+      "belt_length": 1022.1622115932433,
+      "valid": true,
+      "params": [
+        [
+          0.05665410979417019,
+          0.05527555161843935
+        ],
+        [
+          0.05664941904134975,
+          0.05495718594371744
+        ]
+      ]
+    },
+    {
+      "release": false,
+      "release_reason": "mounting notch correspondence and physical fit unverified",
+      "width": 40,
+      "length": 0,
+      "half_error": 3.5413449950283393e-11,
+      "upper_error": 0.00010499000995878305,
+      "belt_length": 1022.1622115932433,
+      "valid": true,
+      "params": [
+        [
+          0.05665410979417019,
+          0.05527555161843935
+        ],
+        [
+          0.05664941904134975,
+          0.05495718594371744
+        ]
+      ]
+    },
+    {
+      "release": false,
+      "release_reason": "mounting notch correspondence and physical fit unverified",
+      "width": 40,
+      "length": 50,
+      "half_error": 3.5413449950283393e-11,
+      "upper_error": 0.00010499000995878305,
+      "belt_length": 1022.1622115932433,
+      "valid": true,
+      "params": [
+        [
+          0.05665410979417019,
+          0.05527555161843935
+        ],
+        [
+          0.05664941904134975,
+          0.05495718594371744
+        ]
+      ]
+    },
+    {
+      "release": false,
+      "release_reason": "mounting notch correspondence and physical fit unverified",
+      "width": 50,
+      "length": -50,
+      "half_error": 1.4205170373315923e-10,
+      "upper_error": 0.00013123951168836356,
+      "belt_length": 1028.9924722223727,
+      "valid": true,
+      "params": [
+        [
+          0.07109229272035901,
+          0.06854146999955171
+        ],
+        [
+          0.07108646478887606,
+          0.0681474991980557
+        ]
+      ]
+    },
+    {
+      "release": false,
+      "release_reason": "mounting notch correspondence and physical fit unverified",
+      "width": 50,
+      "length": 0,
+      "half_error": 1.4205170373315923e-10,
+      "upper_error": 0.00013123951168836356,
+      "belt_length": 1028.9924722223727,
+      "valid": true,
+      "params": [
+        [
+          0.07109229272035901,
+          0.06854146999955171
+        ],
+        [
+          0.07108646478887606,
+          0.0681474991980557
+        ]
+      ]
+    },
+    {
+      "release": false,
+      "release_reason": "mounting notch correspondence and physical fit unverified",
+      "width": 50,
+      "length": 50,
+      "half_error": 1.4205170373315923e-10,
+      "upper_error": 0.00013123951168836356,
+      "belt_length": 1028.9924722223727,
+      "valid": true,
+      "params": [
+        [
+          0.07109229272035901,
+          0.06854146999955171
+        ],
+        [
+          0.07108646478887606,
+          0.0681474991980557
+        ]
+      ]
+    },
+    {
+      "release": false,
+      "release_reason": "mounting notch correspondence and physical fit unverified",
+      "width": 60,
+      "length": -50,
+      "half_error": 4.360458660812583e-10,
+      "upper_error": 0.0001574898130911606,
+      "belt_length": 1035.8231384591813,
+      "valid": true,
+      "params": [
+        [
+          0.08563203543659934,
+          0.08158205720673058
+        ],
+        [
+          0.08562508406885228,
+          0.08111406309086422
+        ]
+      ]
+    },
+    {
+      "release": false,
+      "release_reason": "mounting notch correspondence and physical fit unverified",
+      "width": 60,
+      "length": 0,
+      "half_error": 4.360458660812583e-10,
+      "upper_error": 0.0001574898130911606,
+      "belt_length": 1035.8231384591813,
+      "valid": true,
+      "params": [
+        [
+          0.08563203543659934,
+          0.08158205720673058
+        ],
+        [
+          0.08562508406885228,
+          0.08111406309086422
+        ]
+      ]
+    },
+    {
+      "release": false,
+      "release_reason": "mounting notch correspondence and physical fit unverified",
+      "width": 60,
+      "length": 50,
+      "half_error": 4.360458660812583e-10,
+      "upper_error": 0.0001574898130911606,
+      "belt_length": 1035.8231384591813,
+      "valid": true,
+      "params": [
+        [
+          0.08563203543659934,
+          0.08158205720673058
+        ],
+        [
+          0.08562508406885228,
+          0.08111406309086422
+        ]
+      ]
+    },
+    {
+      "release": false,
+      "release_reason": "mounting notch correspondence and physical fit unverified",
+      "width": 70,
+      "length": -50,
+      "half_error": 1.1368683772161603e-13,
+      "upper_error": 0.00018374091433770445,
+      "belt_length": 1042.654202485948,
+      "valid": true,
+      "params": [
+        [
+          0.10026949823131133,
+          0.09439554538356176
+        ],
+        [
+          0.10026143690661159,
+          0.09385510438645751
+        ]
+      ]
+    },
+    {
+      "release": false,
+      "release_reason": "mounting notch correspondence and physical fit unverified",
+      "width": 70,
+      "length": 0,
+      "half_error": 1.1368683772161603e-13,
+      "upper_error": 0.00018374091433770445,
+      "belt_length": 1042.654202485948,
+      "valid": true,
+      "params": [
+        [
+          0.10026949823131133,
+          0.09439554538356176
+        ],
+        [
+          0.10026143690661159,
+          0.09385510438645751
+        ]
+      ]
+    },
+    {
+      "release": false,
+      "release_reason": "mounting notch correspondence and physical fit unverified",
+      "width": 70,
+      "length": 50,
+      "half_error": 1.1368683772161603e-13,
+      "upper_error": 0.00018374091433770445,
+      "belt_length": 1042.654202485948,
+      "valid": true,
+      "params": [
+        [
+          0.10026949823131133,
+          0.09439554538356176
+        ],
+        [
+          0.10026143690661159,
+          0.09385510438645751
+        ]
+      ]
+    },
+    {
+      "release": false,
+      "release_reason": "mounting notch correspondence and physical fit unverified",
+      "width": 80,
+      "length": -50,
+      "half_error": 2.2737367544323206e-13,
+      "upper_error": 0.0002099928152006214,
+      "belt_length": 1049.4856566831895,
+      "valid": true,
+      "params": [
+        [
+          0.11500100678426625,
+          0.10698033565882475
+        ],
+        [
+          0.114991848705533,
+          0.10636901937894438
+        ]
+      ]
+    },
+    {
+      "release": false,
+      "release_reason": "mounting notch correspondence and physical fit unverified",
+      "width": 80,
+      "length": 0,
+      "half_error": 2.2737367544323206e-13,
+      "upper_error": 0.0002099928152006214,
+      "belt_length": 1049.4856566831895,
+      "valid": true,
+      "params": [
+        [
+          0.11500100678426625,
+          0.10698033565882475
+        ],
+        [
+          0.114991848705533,
+          0.10636901937894438
+        ]
+      ]
+    },
+    {
+      "release": false,
+      "release_reason": "mounting notch correspondence and physical fit unverified",
+      "width": 80,
+      "length": 50,
+      "half_error": 2.2737367544323206e-13,
+      "upper_error": 0.0002099928152006214,
+      "belt_length": 1049.4856566831895,
+      "valid": true,
+      "params": [
+        [
+          0.11500100678426625,
+          0.10698033565882475
+        ],
+        [
+          0.114991848705533,
+          0.10636901937894438
+        ]
+      ]
+    },
+    {
+      "release": false,
+      "release_reason": "mounting notch correspondence and physical fit unverified",
+      "width": 90,
+      "length": -50,
+      "half_error": 5.115907697472721e-13,
+      "upper_error": 0.000236245516020972,
+      "belt_length": 1056.317493623459,
+      "valid": true,
+      "params": [
+        [
+          0.12982304469365172,
+          0.11933500086596781
+        ],
+        [
+          0.12981280277683863,
+          0.11865437655870376
+        ]
+      ]
+    },
+    {
+      "release": false,
+      "release_reason": "mounting notch correspondence and physical fit unverified",
+      "width": 90,
+      "length": 0,
+      "half_error": 5.115907697472721e-13,
+      "upper_error": 0.000236245516020972,
+      "belt_length": 1056.317493623459,
+      "valid": true,
+      "params": [
+        [
+          0.12982304469365172,
+          0.11933500086596781
+        ],
+        [
+          0.12981280277683863,
+          0.11865437655870376
+        ]
+      ]
+    },
+    {
+      "release": false,
+      "release_reason": "mounting notch correspondence and physical fit unverified",
+      "width": 90,
+      "length": 50,
+      "half_error": 5.115907697472721e-13,
+      "upper_error": 0.000236245516020972,
+      "belt_length": 1056.317493623459,
+      "valid": true,
+      "params": [
+        [
+          0.12982304469365172,
+          0.11933500086596781
+        ],
+        [
+          0.12981280277683863,
+          0.11865437655870376
+        ]
+      ]
+    },
+    {
+      "release": false,
+      "release_reason": "mounting notch correspondence and physical fit unverified",
+      "width": 100,
+      "length": -50,
+      "half_error": 1.1937117960769683e-12,
+      "upper_error": 0.00026249901668506936,
+      "belt_length": 1063.149706065376,
+      "valid": true,
+      "params": [
+        [
+          0.14473224628181955,
+          0.13145828134556686
+        ],
+        [
+          0.14472093314779944,
+          0.13070991241287663
+        ]
+      ]
+    },
+    {
+      "release": false,
+      "release_reason": "mounting notch correspondence and physical fit unverified",
+      "width": 100,
+      "length": 0,
+      "half_error": 1.1937117960769683e-12,
+      "upper_error": 0.00026249901668506936,
+      "belt_length": 1063.149706065376,
+      "valid": true,
+      "params": [
+        [
+          0.14473224628181955,
+          0.13145828134556686
+        ],
+        [
+          0.14472093314779944,
+          0.13070991241287663
+        ]
+      ]
+    },
+    {
+      "release": false,
+      "release_reason": "mounting notch correspondence and physical fit unverified",
+      "width": 100,
+      "length": 50,
+      "half_error": 1.1937117960769683e-12,
+      "upper_error": 0.00026249901668506936,
+      "belt_length": 1063.149706065376,
+      "valid": true,
+      "params": [
+        [
+          0.14473224628181955,
+          0.13145828134556686
+        ],
+        [
+          0.14472093314779944,
+          0.13070991241287663
+        ]
+      ]
+    }
+  ],
+  "exports": [
+    "W-100_L-50.dxf",
+    "W-100_L+0.dxf",
+    "W-100_L+50.dxf",
+    "W+0_L-50.dxf",
+    "W+0_L+0.dxf",
+    "W+0_L+50.dxf",
+    "W+100_L-50.dxf",
+    "W+100_L+0.dxf",
+    "W+100_L+50.dxf"
+  ]
+}

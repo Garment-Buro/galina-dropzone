@@ -1,0 +1,50 @@
+[
+  {
+    "delta": -50,
+    "piece": "front",
+    "baseline_roundtrip_hausdorff_mm": 3.5722613289592407e-06,
+    "seam_height_change_mm": -50.0,
+    "cut_height_change_mm": -49.999999999999886,
+    "minimum_boundary_distance_mm": 7.999998384993584
+  },
+  {
+    "delta": -50,
+    "piece": "back",
+    "baseline_roundtrip_hausdorff_mm": 2.662501357157261e-06,
+    "seam_height_change_mm": -50.0,
+    "cut_height_change_mm": -50.0,
+    "minimum_boundary_distance_mm": 7.999997338875279
+  },
+  {
+    "delta": 0,
+    "piece": "front",
+    "baseline_roundtrip_hausdorff_mm": 3.5722613289592407e-06,
+    "seam_height_change_mm": 0.0,
+    "cut_height_change_mm": 1.1368683772161603e-13,
+    "minimum_boundary_distance_mm": 7.999996433327583
+  },
+  {
+    "delta": 0,
+    "piece": "back",
+    "baseline_roundtrip_hausdorff_mm": 2.662501357157261e-06,
+    "seam_height_change_mm": 0.0,
+    "cut_height_change_mm": 0.0,
+    "minimum_boundary_distance_mm": 7.999997338875279
+  },
+  {
+    "delta": 50,
+    "piece": "front",
+    "baseline_roundtrip_hausdorff_mm": 3.5722613289592407e-06,
+    "seam_height_change_mm": 50.0,
+    "cut_height_change_mm": 50.000000000000114,
+    "minimum_boundary_distance_mm": 7.999997751238103
+  },
+  {
+    "delta": 50,
+    "piece": "back",
+    "baseline_roundtrip_hausdorff_mm": 2.662501357157261e-06,
+    "seam_height_change_mm": 50.0,
+    "cut_height_change_mm": 50.0,
+    "minimum_boundary_distance_mm": 7.999997338875279
+  }
+]

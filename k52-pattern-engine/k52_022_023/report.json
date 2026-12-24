@@ -1,0 +1,50 @@
+{
+  "cases": 63,
+  "valid": 63,
+  "passed": 63,
+  "max_cap_error": 0.0035821576717580683,
+  "max_side_error": 0.007667013878801754,
+  "examples": [
+    {
+      "width": -100,
+      "length": 0,
+      "unchanged_cap_error": 10.412730014435283,
+      "adjusted_cap_error": 0.003047536350777591,
+      "cap_height_change": -11.630379237969558,
+      "side_error": 0.007572628434331818,
+      "valid": true,
+      "pass_1mm": true
+    },
+    {
+      "width": 0,
+      "length": 0,
+      "unchanged_cap_error": 0.02323397079271672,
+      "adjusted_cap_error": 0.0033030882281082086,
+      "cap_height_change": 0.02155116484124135,
+      "side_error": 0.007572628434331818,
+      "valid": true,
+      "pass_1mm": true
+    },
+    {
+      "width": 100,
+      "length": 0,
+      "unchanged_cap_error": 15.337633677645044,
+      "adjusted_cap_error": 0.0035821576717580683,
+      "cap_height_change": 15.913090268967066,
+      "side_error": 0.007572628434331818,
+      "valid": true,
+      "pass_1mm": true
+    }
+  ],
+  "exports": [
+    "W-100_L-50.dxf",
+    "W-100_L+0.dxf",
+    "W-100_L+50.dxf",
+    "W+0_L-50.dxf",
+    "W+0_L+0.dxf",
+    "W+0_L+50.dxf",
+    "W+100_L-50.dxf",
+    "W+100_L+0.dxf",
+    "W+100_L+50.dxf"
+  ]
+}

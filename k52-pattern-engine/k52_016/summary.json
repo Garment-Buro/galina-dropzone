@@ -1,0 +1,97 @@
+{
+  "cases": 101,
+  "valid": 101,
+  "max_side_difference_mm": 0.007675940191234076,
+  "max_upper_length_change_mm": 0,
+  "max_minimum_gap_error_mm": 3.9671653571105026e-06,
+  "baseline_path_comparison": [
+    {
+      "path": 177,
+      "max_distance_to_calculated_seam_mm": 0.03724256160732969
+    },
+    {
+      "path": 189,
+      "max_distance_to_calculated_seam_mm": 0.03004875344552629
+    },
+    {
+      "path": 124,
+      "max_distance_to_calculated_seam_mm": 0.03340282192145795
+    },
+    {
+      "path": 186,
+      "max_distance_to_calculated_seam_mm": 0.03160688068172473
+    },
+    {
+      "path": 176,
+      "max_distance_to_calculated_seam_mm": 5.0126263948887955
+    },
+    {
+      "path": 188,
+      "max_distance_to_calculated_seam_mm": 4.972960282457982
+    },
+    {
+      "path": 185,
+      "max_distance_to_calculated_seam_mm": 0.0382393317428923
+    },
+    {
+      "path": 255,
+      "max_distance_to_calculated_seam_mm": 0.032562917085152014
+    },
+    {
+      "path": 259,
+      "max_distance_to_calculated_seam_mm": 0.034532159987746065
+    },
+    {
+      "path": 253,
+      "max_distance_to_calculated_seam_mm": 0.021275095115075138
+    },
+    {
+      "path": 257,
+      "max_distance_to_calculated_seam_mm": 0.023351739393411584
+    },
+    {
+      "path": 256,
+      "max_distance_to_calculated_seam_mm": 0.042716242709932385
+    },
+    {
+      "path": 260,
+      "max_distance_to_calculated_seam_mm": 0.04314491575474692
+    },
+    {
+      "path": 254,
+      "max_distance_to_calculated_seam_mm": 0.04190087597997821
+    }
+  ],
+  "examples": [
+    {
+      "delta_mm": -50,
+      "side_pair_1_mm": 0.0048846839576413,
+      "side_pair_2_mm": 0.007398689721583196,
+      "front_side_mm": 356.625796437107,
+      "back_side_mm": 356.62091175314936,
+      "upper_length_change_mm": 0,
+      "minimum_gap_error_mm": 2.6611247205821087e-06,
+      "valid": true
+    },
+    {
+      "delta_mm": 0,
+      "side_pair_1_mm": 0.004521179783750995,
+      "side_pair_2_mm": 0.007572628434331818,
+      "front_side_mm": 406.3988646975605,
+      "back_side_mm": 406.39434351777675,
+      "upper_length_change_mm": 0,
+      "minimum_gap_error_mm": 3.5666724169658437e-06,
+      "valid": true
+    },
+    {
+      "delta_mm": 50,
+      "side_pair_1_mm": 0.004304687553315034,
+      "side_pair_2_mm": 0.007675940191234076,
+      "front_side_mm": 456.26520910757625,
+      "back_side_mm": 456.26090442002294,
+      "upper_length_change_mm": 0,
+      "minimum_gap_error_mm": 2.6611247205821087e-06,
+      "valid": true
+    }
+  ]
+}

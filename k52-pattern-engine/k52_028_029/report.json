@@ -1,0 +1,650 @@
+[
+  {
+    "base": "W+0_L+0",
+    "sleeve_delta": -40,
+    "sections": {
+      "0.5": 1420.0608098527514,
+      "0.7": 1442.0641699913451,
+      "0.95": 1172.636880386228
+    },
+    "checks": [
+      {
+        "sleeve": "sleeve1",
+        "cuff_direction": -1,
+        "span_delta": -40.0,
+        "valid": true
+      },
+      {
+        "sleeve": "sleeve2",
+        "cuff_direction": 1,
+        "span_delta": -40.0,
+        "valid": true
+      }
+    ],
+    "release": false
+  },
+  {
+    "base": "W+0_L+0",
+    "sleeve_delta": 0,
+    "sections": {
+      "0.5": 1420.0608098527514,
+      "0.7": 1442.0641699913451,
+      "0.95": 1172.636880386228
+    },
+    "checks": [
+      {
+        "sleeve": "sleeve1",
+        "cuff_direction": -1,
+        "span_delta": 0.0,
+        "valid": true
+      },
+      {
+        "sleeve": "sleeve2",
+        "cuff_direction": 1,
+        "span_delta": 0.0,
+        "valid": true
+      }
+    ],
+    "release": false
+  },
+  {
+    "base": "W+0_L+0",
+    "sleeve_delta": 40,
+    "sections": {
+      "0.5": 1420.0608098527514,
+      "0.7": 1442.0641699913451,
+      "0.95": 1172.636880386228
+    },
+    "checks": [
+      {
+        "sleeve": "sleeve1",
+        "cuff_direction": -1,
+        "span_delta": 40.0,
+        "valid": true
+      },
+      {
+        "sleeve": "sleeve2",
+        "cuff_direction": 1,
+        "span_delta": 40.0,
+        "valid": true
+      }
+    ],
+    "release": false
+  },
+  {
+    "base": "W+0_L+50",
+    "sleeve_delta": -40,
+    "sections": {
+      "0.5": 1422.6973456282653,
+      "0.7": 1440.5780742786105,
+      "0.95": 1348.7235817742396
+    },
+    "checks": [
+      {
+        "sleeve": "sleeve1",
+        "cuff_direction": -1,
+        "span_delta": -40.0,
+        "valid": true
+      },
+      {
+        "sleeve": "sleeve2",
+        "cuff_direction": 1,
+        "span_delta": -40.0,
+        "valid": true
+      }
+    ],
+    "release": false
+  },
+  {
+    "base": "W+0_L+50",
+    "sleeve_delta": 0,
+    "sections": {
+      "0.5": 1422.6973456282653,
+      "0.7": 1440.5780742786105,
+      "0.95": 1348.7235817742396
+    },
+    "checks": [
+      {
+        "sleeve": "sleeve1",
+        "cuff_direction": -1,
+        "span_delta": 0.0,
+        "valid": true
+      },
+      {
+        "sleeve": "sleeve2",
+        "cuff_direction": 1,
+        "span_delta": 0.0,
+        "valid": true
+      }
+    ],
+    "release": false
+  },
+  {
+    "base": "W+0_L+50",
+    "sleeve_delta": 40,
+    "sections": {
+      "0.5": 1422.6973456282653,
+      "0.7": 1440.5780742786105,
+      "0.95": 1348.7235817742396
+    },
+    "checks": [
+      {
+        "sleeve": "sleeve1",
+        "cuff_direction": -1,
+        "span_delta": 40.0,
+        "valid": true
+      },
+      {
+        "sleeve": "sleeve2",
+        "cuff_direction": 1,
+        "span_delta": 40.0,
+        "valid": true
+      }
+    ],
+    "release": false
+  },
+  {
+    "base": "W+0_L-50",
+    "sleeve_delta": -40,
+    "sections": {
+      "0.5": 1376.4368239150256,
+      "0.7": 1442.7568032584743,
+      "0.95": 1109.7755723823286
+    },
+    "checks": [
+      {
+        "sleeve": "sleeve1",
+        "cuff_direction": -1,
+        "span_delta": -40.0,
+        "valid": true
+      },
+      {
+        "sleeve": "sleeve2",
+        "cuff_direction": 1,
+        "span_delta": -40.0,
+        "valid": true
+      }
+    ],
+    "release": false
+  },
+  {
+    "base": "W+0_L-50",
+    "sleeve_delta": 0,
+    "sections": {
+      "0.5": 1376.4368239150256,
+      "0.7": 1442.7568032584743,
+      "0.95": 1109.7755723823286
+    },
+    "checks": [
+      {
+        "sleeve": "sleeve1",
+        "cuff_direction": -1,
+        "span_delta": 0.0,
+        "valid": true
+      },
+      {
+        "sleeve": "sleeve2",
+        "cuff_direction": 1,
+        "span_delta": 0.0,
+        "valid": true
+      }
+    ],
+    "release": false
+  },
+  {
+    "base": "W+0_L-50",
+    "sleeve_delta": 40,
+    "sections": {
+      "0.5": 1376.4368239150256,
+      "0.7": 1442.7568032584743,
+      "0.95": 1109.7755723823286
+    },
+    "checks": [
+      {
+        "sleeve": "sleeve1",
+        "cuff_direction": -1,
+        "span_delta": 40.0,
+        "valid": true
+      },
+      {
+        "sleeve": "sleeve2",
+        "cuff_direction": 1,
+        "span_delta": 40.0,
+        "valid": true
+      }
+    ],
+    "release": false
+  },
+  {
+    "base": "W+100_L+0",
+    "sleeve_delta": -40,
+    "sections": {
+      "0.5": 1518.4812047702703,
+      "0.7": 1542.009555523174,
+      "0.95": 1253.9094132305613
+    },
+    "checks": [
+      {
+        "sleeve": "sleeve1",
+        "cuff_direction": -1,
+        "span_delta": -40.0,
+        "valid": true
+      },
+      {
+        "sleeve": "sleeve2",
+        "cuff_direction": 1,
+        "span_delta": -40.0,
+        "valid": true
+      }
+    ],
+    "release": false
+  },
+  {
+    "base": "W+100_L+0",
+    "sleeve_delta": 0,
+    "sections": {
+      "0.5": 1518.4812047702703,
+      "0.7": 1542.009555523174,
+      "0.95": 1253.9094132305613
+    },
+    "checks": [
+      {
+        "sleeve": "sleeve1",
+        "cuff_direction": -1,
+        "span_delta": 0.0,
+        "valid": true
+      },
+      {
+        "sleeve": "sleeve2",
+        "cuff_direction": 1,
+        "span_delta": 0.0,
+        "valid": true
+      }
+    ],
+    "release": false
+  },
+  {
+    "base": "W+100_L+0",
+    "sleeve_delta": 40,
+    "sections": {
+      "0.5": 1518.4812047702703,
+      "0.7": 1542.009555523174,
+      "0.95": 1253.9094132305613
+    },
+    "checks": [
+      {
+        "sleeve": "sleeve1",
+        "cuff_direction": -1,
+        "span_delta": 40.0,
+        "valid": true
+      },
+      {
+        "sleeve": "sleeve2",
+        "cuff_direction": 1,
+        "span_delta": 40.0,
+        "valid": true
+      }
+    ],
+    "release": false
+  },
+  {
+    "base": "W+100_L+50",
+    "sleeve_delta": -40,
+    "sections": {
+      "0.5": 1521.3004713799714,
+      "0.7": 1540.4204627283025,
+      "0.95": 1442.19979540569
+    },
+    "checks": [
+      {
+        "sleeve": "sleeve1",
+        "cuff_direction": -1,
+        "span_delta": -40.0,
+        "valid": true
+      },
+      {
+        "sleeve": "sleeve2",
+        "cuff_direction": 1,
+        "span_delta": -40.0,
+        "valid": true
+      }
+    ],
+    "release": false
+  },
+  {
+    "base": "W+100_L+50",
+    "sleeve_delta": 0,
+    "sections": {
+      "0.5": 1521.3004713799714,
+      "0.7": 1540.4204627283025,
+      "0.95": 1442.19979540569
+    },
+    "checks": [
+      {
+        "sleeve": "sleeve1",
+        "cuff_direction": -1,
+        "span_delta": 0.0,
+        "valid": true
+      },
+      {
+        "sleeve": "sleeve2",
+        "cuff_direction": 1,
+        "span_delta": 0.0,
+        "valid": true
+      }
+    ],
+    "release": false
+  },
+  {
+    "base": "W+100_L+50",
+    "sleeve_delta": 40,
+    "sections": {
+      "0.5": 1521.3004713799714,
+      "0.7": 1540.4204627283025,
+      "0.95": 1442.19979540569
+    },
+    "checks": [
+      {
+        "sleeve": "sleeve1",
+        "cuff_direction": -1,
+        "span_delta": 40.0,
+        "valid": true
+      },
+      {
+        "sleeve": "sleeve2",
+        "cuff_direction": 1,
+        "span_delta": 40.0,
+        "valid": true
+      }
+    ],
+    "release": false
+  },
+  {
+    "base": "W+100_L-50",
+    "sleeve_delta": -40,
+    "sections": {
+      "0.5": 1471.8155862846497,
+      "0.7": 1542.7501933078122,
+      "0.95": 1186.6915026109334
+    },
+    "checks": [
+      {
+        "sleeve": "sleeve1",
+        "cuff_direction": -1,
+        "span_delta": -40.0,
+        "valid": true
+      },
+      {
+        "sleeve": "sleeve2",
+        "cuff_direction": 1,
+        "span_delta": -40.0,
+        "valid": true
+      }
+    ],
+    "release": false
+  },
+  {
+    "base": "W+100_L-50",
+    "sleeve_delta": 0,
+    "sections": {
+      "0.5": 1471.8155862846497,
+      "0.7": 1542.7501933078122,
+      "0.95": 1186.6915026109334
+    },
+    "checks": [
+      {
+        "sleeve": "sleeve1",
+        "cuff_direction": -1,
+        "span_delta": 0.0,
+        "valid": true
+      },
+      {
+        "sleeve": "sleeve2",
+        "cuff_direction": 1,
+        "span_delta": 0.0,
+        "valid": true
+      }
+    ],
+    "release": false
+  },
+  {
+    "base": "W+100_L-50",
+    "sleeve_delta": 40,
+    "sections": {
+      "0.5": 1471.8155862846497,
+      "0.7": 1542.7501933078122,
+      "0.95": 1186.6915026109334
+    },
+    "checks": [
+      {
+        "sleeve": "sleeve1",
+        "cuff_direction": -1,
+        "span_delta": 40.0,
+        "valid": true
+      },
+      {
+        "sleeve": "sleeve2",
+        "cuff_direction": 1,
+        "span_delta": 40.0,
+        "valid": true
+      }
+    ],
+    "release": false
+  },
+  {
+    "base": "W-100_L+0",
+    "sleeve_delta": -40,
+    "sections": {
+      "0.5": 1321.6404149352327,
+      "0.7": 1342.1187844595165,
+      "0.95": 1091.3643475418944
+    },
+    "checks": [
+      {
+        "sleeve": "sleeve1",
+        "cuff_direction": -1,
+        "span_delta": -40.0,
+        "valid": true
+      },
+      {
+        "sleeve": "sleeve2",
+        "cuff_direction": 1,
+        "span_delta": -40.0,
+        "valid": true
+      }
+    ],
+    "release": false
+  },
+  {
+    "base": "W-100_L+0",
+    "sleeve_delta": 0,
+    "sections": {
+      "0.5": 1321.6404149352327,
+      "0.7": 1342.1187844595165,
+      "0.95": 1091.3643475418944
+    },
+    "checks": [
+      {
+        "sleeve": "sleeve1",
+        "cuff_direction": -1,
+        "span_delta": 0.0,
+        "valid": true
+      },
+      {
+        "sleeve": "sleeve2",
+        "cuff_direction": 1,
+        "span_delta": 0.0,
+        "valid": true
+      }
+    ],
+    "release": false
+  },
+  {
+    "base": "W-100_L+0",
+    "sleeve_delta": 40,
+    "sections": {
+      "0.5": 1321.6404149352327,
+      "0.7": 1342.1187844595165,
+      "0.95": 1091.3643475418944
+    },
+    "checks": [
+      {
+        "sleeve": "sleeve1",
+        "cuff_direction": -1,
+        "span_delta": 40.0,
+        "valid": true
+      },
+      {
+        "sleeve": "sleeve2",
+        "cuff_direction": 1,
+        "span_delta": 40.0,
+        "valid": true
+      }
+    ],
+    "release": false
+  },
+  {
+    "base": "W-100_L+50",
+    "sleeve_delta": -40,
+    "sections": {
+      "0.5": 1324.0942198765588,
+      "0.7": 1340.7356858289181,
+      "0.95": 1255.247368142789
+    },
+    "checks": [
+      {
+        "sleeve": "sleeve1",
+        "cuff_direction": -1,
+        "span_delta": -40.0,
+        "valid": true
+      },
+      {
+        "sleeve": "sleeve2",
+        "cuff_direction": 1,
+        "span_delta": -40.0,
+        "valid": true
+      }
+    ],
+    "release": false
+  },
+  {
+    "base": "W-100_L+50",
+    "sleeve_delta": 0,
+    "sections": {
+      "0.5": 1324.0942198765588,
+      "0.7": 1340.7356858289181,
+      "0.95": 1255.247368142789
+    },
+    "checks": [
+      {
+        "sleeve": "sleeve1",
+        "cuff_direction": -1,
+        "span_delta": 0.0,
+        "valid": true
+      },
+      {
+        "sleeve": "sleeve2",
+        "cuff_direction": 1,
+        "span_delta": 0.0,
+        "valid": true
+      }
+    ],
+    "release": false
+  },
+  {
+    "base": "W-100_L+50",
+    "sleeve_delta": 40,
+    "sections": {
+      "0.5": 1324.0942198765588,
+      "0.7": 1340.7356858289181,
+      "0.95": 1255.247368142789
+    },
+    "checks": [
+      {
+        "sleeve": "sleeve1",
+        "cuff_direction": -1,
+        "span_delta": 40.0,
+        "valid": true
+      },
+      {
+        "sleeve": "sleeve2",
+        "cuff_direction": 1,
+        "span_delta": 40.0,
+        "valid": true
+      }
+    ],
+    "release": false
+  },
+  {
+    "base": "W-100_L-50",
+    "sleeve_delta": -40,
+    "sections": {
+      "0.5": 1281.0580615454012,
+      "0.7": 1342.7634132091366,
+      "0.95": 1032.859642153724
+    },
+    "checks": [
+      {
+        "sleeve": "sleeve1",
+        "cuff_direction": -1,
+        "span_delta": -40.0,
+        "valid": true
+      },
+      {
+        "sleeve": "sleeve2",
+        "cuff_direction": 1,
+        "span_delta": -40.0,
+        "valid": true
+      }
+    ],
+    "release": false
+  },
+  {
+    "base": "W-100_L-50",
+    "sleeve_delta": 0,
+    "sections": {
+      "0.5": 1281.0580615454012,
+      "0.7": 1342.7634132091366,
+      "0.95": 1032.859642153724
+    },
+    "checks": [
+      {
+        "sleeve": "sleeve1",
+        "cuff_direction": -1,
+        "span_delta": 0.0,
+        "valid": true
+      },
+      {
+        "sleeve": "sleeve2",
+        "cuff_direction": 1,
+        "span_delta": 0.0,
+        "valid": true
+      }
+    ],
+    "release": false
+  },
+  {
+    "base": "W-100_L-50",
+    "sleeve_delta": 40,
+    "sections": {
+      "0.5": 1281.0580615454012,
+      "0.7": 1342.7634132091366,
+      "0.95": 1032.859642153724
+    },
+    "checks": [
+      {
+        "sleeve": "sleeve1",
+        "cuff_direction": -1,
+        "span_delta": 40.0,
+        "valid": true
+      },
+      {
+        "sleeve": "sleeve2",
+        "cuff_direction": 1,
+        "span_delta": 40.0,
+        "valid": true
+      }
+    ],
+    "release": false
+  }
+]

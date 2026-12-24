@@ -1,0 +1,1 @@
+Research only. 5162 straight segments retained, 12 PDF quad primitives excluded. Assignment by containment within clean polygon buffered 0.05 mm. Unassigned lines retained. Styles are not seam semantics. Nominal scale unverified. DXF reread count checked. Not for production.

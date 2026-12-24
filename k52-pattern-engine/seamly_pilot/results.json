@@ -1,0 +1,24 @@
+{
+  "rectangle_600x700.dxf": {
+    "width_mm": 600.0,
+    "height_mm": 700.0,
+    "area_mm2": 420000.0,
+    "perimeter_mm": 2600.0,
+    "closed": true
+  },
+  "rectangle_600x750.dxf": {
+    "width_mm": 600.0,
+    "height_mm": 750.0,
+    "area_mm2": 450000.0,
+    "perimeter_mm": 2700.0,
+    "closed": true
+  },
+  "rectangle_600x835.dxf": {
+    "width_mm": 600.0,
+    "height_mm": 835.0,
+    "area_mm2": 501000.0,
+    "perimeter_mm": 2870.0,
+    "closed": true
+  },
+  "negative_test": "PASS: incorrect expected length rejected"
+}

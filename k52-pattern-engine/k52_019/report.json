@@ -1,0 +1,44 @@
+[
+  {
+    "delta": -50,
+    "entities": 15,
+    "split_area_error": 5.820766091346741e-11,
+    "center_seam_length": 574.9686279296875,
+    "mirror_hausdorff": 0.043678481519695944,
+    "waistband_seam_bounds": [
+      29.378270890977646,
+      1883.4917236328124,
+      1024.2128777398002,
+      2003.5092610677082
+    ],
+    "waistband_cut_unchanged": true
+  },
+  {
+    "delta": 0,
+    "entities": 15,
+    "split_area_error": 5.820766091346741e-11,
+    "center_seam_length": 624.9686279296875,
+    "mirror_hausdorff": 0.043678481519695944,
+    "waistband_seam_bounds": [
+      29.378270890977646,
+      1883.4917236328124,
+      1024.2128777398002,
+      2003.5092610677082
+    ],
+    "waistband_cut_unchanged": true
+  },
+  {
+    "delta": 50,
+    "entities": 15,
+    "split_area_error": 1.1641532182693481e-10,
+    "center_seam_length": 674.9686279296875,
+    "mirror_hausdorff": 0.043678481519695944,
+    "waistband_seam_bounds": [
+      29.378270890977646,
+      1883.4917236328124,
+      1024.2128777398002,
+      2003.5092610677082
+    ],
+    "waistband_cut_unchanged": true
+  }
+]

@@ -1,0 +1,1 @@
+Experimental only. Run python generate.py diagnostic.dxf (input from iteration 008). Dependencies: ezdxf, numpy, shapely. Front/back seam is inferred by inward 8 mm buffer, not extracted actual seam. Other eight pieces unchanged. Miter joins; minimum distance is not uniform allowance proof at corners. No seam matching, zipper, notches or nesting verification. Not for production.

@@ -1,0 +1,102 @@
+[
+  {
+    "name": "front",
+    "path": 123,
+    "vertices": 260,
+    "width_mm": 737.45,
+    "height_mm": 785.58,
+    "perimeter_mm": 2931.95,
+    "area_mm2": 455570.95,
+    "valid": false
+  },
+  {
+    "name": "back",
+    "path": 252,
+    "vertices": 204,
+    "width_mm": 737.4,
+    "height_mm": 783.04,
+    "perimeter_mm": 2802.48,
+    "area_mm2": 485364.94,
+    "valid": false
+  },
+  {
+    "name": "cuff_1",
+    "path": 264,
+    "vertices": 28,
+    "width_mm": 213.99,
+    "height_mm": 136.02,
+    "perimeter_mm": 780.23,
+    "area_mm2": 29107.65,
+    "valid": false
+  },
+  {
+    "name": "sleeve_1",
+    "path": 313,
+    "vertices": 135,
+    "width_mm": 632.25,
+    "height_mm": 666.62,
+    "perimeter_mm": 2171.44,
+    "area_mm2": 311663.69,
+    "valid": false
+  },
+  {
+    "name": "cuff_2",
+    "path": 426,
+    "vertices": 28,
+    "width_mm": 214.0,
+    "height_mm": 135.98,
+    "perimeter_mm": 779.92,
+    "area_mm2": 29099.05,
+    "valid": false
+  },
+  {
+    "name": "sleeve_2",
+    "path": 427,
+    "vertices": 135,
+    "width_mm": 632.25,
+    "height_mm": 666.62,
+    "perimeter_mm": 2171.44,
+    "area_mm2": 311660.88,
+    "valid": false
+  },
+  {
+    "name": "waistband",
+    "path": 549,
+    "vertices": 22,
+    "width_mm": 1010.83,
+    "height_mm": 136.02,
+    "perimeter_mm": 2353.68,
+    "area_mm2": 137491.23,
+    "valid": false
+  },
+  {
+    "name": "hood_1",
+    "path": 550,
+    "vertices": 183,
+    "width_mm": 609.34,
+    "height_mm": 419.86,
+    "perimeter_mm": 1855.49,
+    "area_mm2": 222296.98,
+    "valid": false
+  },
+  {
+    "name": "hood_2",
+    "path": 668,
+    "vertices": 183,
+    "width_mm": 609.35,
+    "height_mm": 419.86,
+    "perimeter_mm": 1855.54,
+    "area_mm2": 222297.1,
+    "valid": false
+  },
+  {
+    "name": "pocket",
+    "path": 676,
+    "vertices": 68,
+    "width_mm": 272.75,
+    "height_mm": 469.31,
+    "perimeter_mm": 1412.52,
+    "area_mm2": 92751.62,
+    "valid": false
+  }
+]
