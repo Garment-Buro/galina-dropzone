@@ -887,7 +887,7 @@
     .workspace[data-main-dock]:not([data-inline-print]) .sheet :is([data-dock-scroll],.catalogRail,.catalogCategories,.printFilters){touch-action:pan-x}
     /* Control both axes on the rail, including Safari: horizontal scroll
        and vertical sheet handoff share one pointer gesture and one tap guard. */
-    .workspace[data-main-dock]:not([data-inline-print]) .sheet [data-dock-horizontal]{touch-action:none}
+    .workspace[data-main-dock]:not([data-inline-print]) .sheet [data-dock-horizontal]{touch-action:none;scroll-snap-type:none;scroll-behavior:auto}
     .workspace[data-main-dock]:not([data-inline-print]) .sheet .catalogGrid{touch-action:none}
     .workspace[data-main-dock]:not([data-inline-print]) .sheet [data-horizontal-dragging]{scroll-snap-type:none;scroll-behavior:auto}
 

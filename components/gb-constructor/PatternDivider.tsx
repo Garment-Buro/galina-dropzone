@@ -3,13 +3,14 @@
 import {useEffect,useRef,useState,type RefObject} from "react";
 import {GripHorizontal} from "lucide-react";
 import {clamp} from "@/lib/gb-constructor/pattern-renderer/layout";
+import {coast,motionSample,releaseVelocity,updateMotion,type MotionSample} from "@/lib/gb-constructor/pattern-renderer/gesture-motion";
 import styles from "./PatternWorkspace.module.css";
 
 type DockGesture={
     id:number; x:number; y:number; lastY:number; latestY:number; lastX:number;latestX:number;moved:boolean;axis:"x"|"y"|null;rail:HTMLElement|null;startLeft:number;press:HTMLButtonElement|null;
     height:number; available:number; min:number; max:number; footer:number;
     previous:string; priorSized:boolean; scroller:HTMLElement|null; startScroll:number;
-    excess:number; resizing:boolean; raf:number;
+    excess:number; resizing:boolean; raf:number;motion:MotionSample;surface:"rail"|"body"|"dock"|null;
 };
 const phoneLayout=()=>!matchMedia("(min-width:850px),(min-width:600px) and (orientation:landscape)").matches;
 const noDockDrag="canvas,input,textarea,select,[contenteditable=true],[role=slider],[data-print-stage]";
@@ -57,6 +58,12 @@ export default function PatternDivider({preview,sheet,onCollapse}:{preview:RefOb
         const node=preview.current,workspace=node?.parentElement,root=handle.current?.closest<HTMLElement>("#k52-bottom-sheet");
         if(!node||!workspace||!root)return;
         let g:DockGesture|null=null,suppressClick=false,dispatchingTap=false;
+        let momentumStop:(()=>void)|null=null;
+        const stopMomentum=()=>{
+            const stop=momentumStop;momentumStop=null;
+            if(stop){stop();return true;}return false;
+        };
+        const settle=()=>{delete workspace.dataset.dividerDragging;requestAnimationFrame(()=>workspace.dispatchEvent(new Event("k52-dock-settled")));};
         const setHeight=(height:number,available:number)=>{
             if(available<=0)return;
             workspace.dataset.dividerSized="true";
@@ -64,56 +71,93 @@ export default function PatternDivider({preview,sheet,onCollapse}:{preview:RefOb
         };
         const down=(event:PointerEvent)=>{
             if(g||event.button!==0||!event.isPrimary||!phoneLayout()||workspace.dataset.inlinePrint||workspace.dataset.dockCollapsed)return;
-            suppressClick=false;
+            const interrupted=stopMomentum();
+            suppressClick=interrupted;
             const target=event.target instanceof Element?event.target:null;
             if(!target||target.closest(noDockDrag))return;
             const scroller=scrollable(target instanceof HTMLElement?target:target.parentElement,root);
             const rail=target.closest<HTMLElement>("[data-dock-horizontal]");
-            const press=target.closest<HTMLButtonElement>("button[data-catalog-press],button[data-delete-uploaded],button[data-dock-press]");
+            const press=interrupted?null:target.closest<HTMLButtonElement>("button[data-catalog-press],button[data-delete-uploaded],button[data-dock-press]");
             // Cancel residual snap/scroll animation before deciding tap vs drag.
             if(rail)rail.scrollTo({left:rail.scrollLeft,behavior:"auto"});
             const d=dimensions(workspace,node);
             g={id:event.pointerId,x:event.clientX,y:event.clientY,lastY:event.clientY,latestY:event.clientY,lastX:event.clientX,latestX:event.clientX,moved:false,axis:null,rail,startLeft:rail?.scrollLeft??0,press,...d,
                 previous:workspace.style.getPropertyValue("--pattern-preview-dock"),priorSized:Boolean(workspace.dataset.dividerSized),
-                scroller,startScroll:scroller?.scrollTop??0,excess:0,resizing:false,raf:0};
+                scroller,startScroll:scroller?.scrollTop??0,excess:0,resizing:false,raf:0,motion:motionSample(event.clientX,event.clientY,event.timeStamp),surface:null};
         };
-        const apply=()=>{
-            const s=g;if(!s||!s.moved)return;
-            s.raf=0;
-            if(s.axis==="x"){
-                const dx=s.latestX-s.lastX;s.lastX=s.latestX;
-                if(s.rail&&dx)s.rail.scrollLeft-=dx;
-                return;
-            }
-            let dy=s.latestY-s.lastY;s.lastY=s.latestY;
-            if(!dy)return;
+        const scrollRail=(s:DockGesture,dx:number)=>{
+            if(!s.rail||!dx)return false;
+            const before=s.rail.scrollLeft;s.rail.scrollLeft-=dx;
+            s.surface="rail";return Math.abs(s.rail.scrollLeft-before)>.01;
+        };
+        const scrollBody=(s:DockGesture,dy:number)=>{
+            if(!s.scroller||!dy)return false;
+            const before=s.scroller.scrollTop;s.scroller.scrollTop-=dy;
+            s.surface="body";return Math.abs(s.scroller.scrollTop-before)>.01;
+        };
+        const moveVertical=(s:DockGesture,dy:number,trackOverpull:boolean)=>{
+            let changed=false;
             if(dy>0){
                 // Finger down: consume existing content scroll first.
                 if(s.scroller&&s.scroller.scrollTop>0){
                     const consume=Math.min(dy,s.scroller.scrollTop);
-                    s.scroller.scrollTop-=consume;dy-=consume;
+                    changed=scrollBody(s,consume)||changed;dy-=consume;
                 }
                 if(dy>0){
                     const next=clamp(s.height+dy,s.min,s.max),used=next-s.height;
-                    s.excess=Math.max(0,s.excess+dy-used);
+                    if(trackOverpull)s.excess=Math.max(0,s.excess+dy-used);
                     if(Math.abs(used)>.01){
                         s.resizing=true;workspace.dataset.dividerDragging="true";s.height=next;setHeight(next,s.available);
+                        s.surface="dock";changed=true;
                     }
                 }
-            }else{
-                // Finger up: undo the below-minimum overpull, then expand panel.
+            }else if(dy<0){
                 let amount=-dy;
                 const undo=Math.min(amount,s.excess);s.excess-=undo;amount-=undo;
                 const next=clamp(s.height-amount,s.min,s.max),used=s.height-next;
                 if(used>.01){
                     s.resizing=true;workspace.dataset.dividerDragging="true";s.height=next;setHeight(next,s.available);
+                    s.surface="dock";changed=true;
                 }
                 const remain=amount-used;
-                if(remain>0&&s.scroller)s.scroller.scrollTop+=remain;
+                if(remain>0)changed=scrollBody(s,-remain)||changed;
             }
+            return changed;
+        };
+        const apply=()=>{
+            const s=g;if(!s||!s.moved)return;
+            s.raf=0;
+            if(s.axis==="x"){
+                const dx=s.latestX-s.lastX;s.lastX=s.latestX;scrollRail(s,dx);return;
+            }
+            const dy=s.latestY-s.lastY;s.lastY=s.latestY;moveVertical(s,dy,true);
+        };
+        const startMomentum=(s:DockGesture,releasedAt:number)=>{
+            const axis=s.axis;if(!axis||!s.surface)return false;
+            const velocity=releaseVelocity(s.motion,axis,releasedAt);
+            // Slow repositioning stays exactly where the finger left it.
+            if(Math.abs(velocity)<.12)return false;
+            const surface=s.surface;
+            if(surface==="body"&&s.resizing){settle();s.resizing=false;}
+            if(axis==="x"&&s.rail)s.rail.dataset.horizontalDragging="true";
+            s.excess=0;
+            workspace.dataset.dockCoasting=surface;
+            momentumStop=coast(velocity,delta=>{
+                if(!root?.isConnected||!workspace||workspace.dataset.dockAnimating||workspace.dataset.inlinePrint||workspace.dataset.dockCollapsed)return false;
+                if(surface==="rail")return scrollRail(s,delta);
+                if(surface==="body")return scrollBody(s,delta);
+                // Only an intentional panel drag can coast the panel. Content
+                // momentum ending at its top never accidentally collapses it.
+                return moveVertical(s,delta,false);
+            },()=>{
+                momentumStop=null;delete workspace.dataset.dockCoasting;if(s.rail)delete s.rail.dataset.horizontalDragging;
+                if(s.resizing)settle();
+            },surface==="dock"?165:250);
+            return true;
         };
         const move=(event:PointerEvent)=>{
             const s=g;if(!s||s.id!==event.pointerId)return;
+            updateMotion(s.motion,event.clientX,event.clientY,event.timeStamp);
             if(!s.moved){
                 const dx=event.clientX-s.x,dy=event.clientY-s.y;
                 if(Math.max(Math.abs(dx),Math.abs(dy))<6)return;
@@ -139,7 +183,6 @@ export default function PatternDivider({preview,sheet,onCollapse}:{preview:RefOb
             cancelAnimationFrame(s.raf);
             if(s.moved&&!cancel){s.latestY=event.clientY;s.latestX=event.clientX;apply();}
             g=null;
-            if(s.rail)delete s.rail.dataset.horizontalDragging;
             if(cancel&&s.press)suppressClick=true;
             if(!cancel&&!s.moved&&s.press&&event.pointerType==="touch"){
                 // Only a stationary touch activates the catalogue button.
@@ -150,20 +193,22 @@ export default function PatternDivider({preview,sheet,onCollapse}:{preview:RefOb
                 return;
             }
             if(s.axis==="x"){
-                // Only cancel restores its original position. Ordinary release
-                // leaves the rail where it was dragged and lets proximity snap settle.
+                if(!cancel&&startMomentum(s,event.timeStamp))return;
+                if(s.rail)delete s.rail.dataset.horizontalDragging;
                 if(cancel&&s.rail)s.rail.scrollLeft=s.startLeft;
                 return;
             }
+            if(s.rail)delete s.rail.dataset.horizontalDragging;
             if(cancel&&s.resizing){
                 if(s.previous)workspace.style.setProperty("--pattern-preview-dock",s.previous);else workspace.style.removeProperty("--pattern-preview-dock");
                 if(!s.priorSized)delete workspace.dataset.dividerSized;
             }
             if(cancel&&s.scroller)s.scroller.scrollTop=s.startScroll;
             const hide=!cancel&&s.moved&&s.excess>=24&&s.height>=s.max-1&&event.clientY>=s.footer-36;
+            if(!cancel&&!hide&&s.moved&&startMomentum(s,event.timeStamp))return;
             delete workspace.dataset.dividerDragging;
             if(hide)collapseRef.current?.();
-            if(s.resizing||hide||cancel)requestAnimationFrame(()=>workspace.dispatchEvent(new Event("k52-dock-settled")));
+            if(s.resizing||hide||cancel)settle();
         };
         const up=(e:PointerEvent)=>finish(e);
         const cancel=(e:PointerEvent)=>finish(e,true);
@@ -174,10 +219,15 @@ export default function PatternDivider({preview,sheet,onCollapse}:{preview:RefOb
         root.addEventListener("pointerup",up);
         root.addEventListener("pointercancel",cancel);
         root.addEventListener("lostpointercapture",lost);
-        const keyboard=()=>{suppressClick=false;};
+        const keyboard=()=>{stopMomentum();suppressClick=false;};
+        const stopOnOutside=(event:PointerEvent)=>{if(!root.contains(event.target as Node))stopMomentum();};
+        const stopOnWheel=()=>stopMomentum();
+        workspace.addEventListener("pointerdown",stopOnOutside,true);
+        root.addEventListener("wheel",stopOnWheel,{passive:true});
         root.addEventListener("keydown",keyboard,true);
         root.addEventListener("click",click,true);
         return()=>{
+            stopMomentum();workspace.removeEventListener("pointerdown",stopOnOutside,true);root.removeEventListener("wheel",stopOnWheel);
             if(g){cancelAnimationFrame(g.raf);if(g.rail)delete g.rail.dataset.horizontalDragging;delete workspace.dataset.dividerDragging;workspace.dispatchEvent(new Event("k52-dock-settled"));}
             root.removeEventListener("pointerdown",down);root.removeEventListener("pointermove",move);
             root.removeEventListener("pointerup",up);root.removeEventListener("pointercancel",cancel);

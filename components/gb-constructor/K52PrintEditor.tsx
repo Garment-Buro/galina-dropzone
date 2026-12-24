@@ -2,6 +2,7 @@
 import {useEffect,useLayoutEffect,useRef,useState,type PointerEvent} from "react";
 import {ArrowLeft,ChevronDown,Crop,Eraser,Redo2,Undo2,WandSparkles,Brush,Scan} from "lucide-react";
 import {applyMask,blankMask,connectedColorCut,copyCanvas,hasUniformPrintBorder,printQuality,segmentPrintMask,type PrintSource,type PrintQuality} from "@/lib/gb-constructor/pattern-renderer/print-preflight";
+import {coast,motionSample,releaseVelocity,updateMotion,type MotionSample} from "@/lib/gb-constructor/pattern-renderer/gesture-motion";
 import {colorRangeMap} from "@/lib/gb-constructor/pattern-renderer/color-range";
 import {printTextures,textureCanvas,texturePixels,textureMask,type PrintTexture} from "@/lib/gb-constructor/pattern-renderer/print-textures";
 import styles from "./K52PrintEditor.module.css";
@@ -36,7 +37,9 @@ export function K52PrintEditor({source,name,widthMm,heightMm,onClose,onApply,onS
     const pending=useRef<AbortController|null>(null);
     const alive=useRef(true);
     const pointers=useRef(new Map<number,Point>());
-    const single=useRef<{id:number;start:Point;last:Point;initial:Point;before:HTMLCanvasElement|null;eligible:boolean;scrollStart:number;scrolling:boolean}|null>(null);
+    const single=useRef<{id:number;start:Point;last:Point;initial:Point;before:HTMLCanvasElement|null;eligible:boolean;scrollStart:number;scrolling:boolean;motion:MotionSample}|null>(null);
+    const scrollCoast=useRef<(()=>void)|null>(null);
+    const stopScroll=()=>{const stop=scrollCoast.current;scrollCoast.current=null;stop?.();};
     const pinch=useRef<{distance:number;mid:Point;view:View}|null>(null);
     const pinched=useRef(false);
     const viewRef=useRef<View>(startView);
@@ -90,7 +93,7 @@ export function K52PrintEditor({source,name,widthMm,heightMm,onClose,onApply,onS
     useEffect(()=>{
         alive.current=true;
         const timer=window.setTimeout(()=>backButton.current?.focus({preventScroll:true}),230);
-        return()=>{alive.current=false;window.clearTimeout(timer);pending.current?.abort();worker.current?.terminate();textureWorker.current?.terminate();window.clearTimeout(textureTimer.current);window.clearTimeout(colorTimer.current);cancelAnimationFrame(colorRaf.current);};
+        return()=>{alive.current=false;stopScroll();window.clearTimeout(timer);pending.current?.abort();worker.current?.terminate();textureWorker.current?.terminate();window.clearTimeout(textureTimer.current);window.clearTimeout(colorTimer.current);cancelAnimationFrame(colorRaf.current);};
     },[]);
     useEffect(()=>{const handler=(ev:KeyboardEvent)=>{if(ev.key==="Escape"){ev.stopPropagation();close();}};document.addEventListener("keydown",handler);return()=>document.removeEventListener("keydown",handler);},[onClose]);
     useLayoutEffect(()=>{
@@ -244,7 +247,7 @@ export function K52PrintEditor({source,name,widthMm,heightMm,onClose,onApply,onS
     function close(){
         // Closing cancels an uncompleted stroke or in-flight automatic inference,
         // while preserving completed edits. No global apply button is needed.
-        alive.current=false;pending.current?.abort();pending.current=null;cancelTextureJob();
+        alive.current=false;stopScroll();pending.current?.abort();pending.current=null;cancelTextureJob();
         if(single.current?.before)mask.current=single.current.before;
         single.current=null;flushColor();cancelColorJob();color.current=null;
         if(edited.current||resized.current){
@@ -306,13 +309,13 @@ export function K52PrintEditor({source,name,widthMm,heightMm,onClose,onApply,onS
     }
     function start(event:PointerEvent<HTMLDivElement>){
         if(event.button!==0||busy||pointers.current.size>=2)return;
-        event.preventDefault();event.currentTarget.setPointerCapture(event.pointerId);
+        stopScroll();event.preventDefault();event.currentTarget.setPointerCapture(event.pointerId);
         const p={x:event.clientX,y:event.clientY};pointers.current.set(event.pointerId,p);
         if(pointers.current.size===2){
             cancelSingle();pinched.current=true;const [a,b]=Array.from(pointers.current.values());
             pinch.current={distance:Math.max(1,dist(a,b)),mid:midpoint(a,b),view:viewRef.current};return;
         }
-        pinched.current=false;single.current={id:event.pointerId,start:p,last:position(p),initial:position(p),before:null,eligible:eligible(p),scrollStart:body.current?.scrollTop??0,scrolling:false};
+        pinched.current=false;single.current={id:event.pointerId,start:p,last:position(p),initial:position(p),before:null,eligible:eligible(p),scrollStart:body.current?.scrollTop??0,scrolling:false,motion:motionSample(p.x,p.y,event.timeStamp)};
     }
     function move(event:PointerEvent<HTMLDivElement>){
         if(!pointers.current.has(event.pointerId))return;
@@ -328,6 +331,7 @@ export function K52PrintEditor({source,name,widthMm,heightMm,onClose,onApply,onS
         // Active raster tools keep exclusive control of the image for drawing/crop.
         const drawing=mode==="erase"||mode==="restore"||mode==="crop";
         if(!drawing){
+            updateMotion(s.motion,p.x,p.y,event.timeStamp);
             if(!s.scrolling&&Math.abs(p.y-s.start.y)>6&&Math.abs(p.y-s.start.y)>=Math.abs(p.x-s.start.x)*.8)s.scrolling=true;
             if(s.scrolling&&body.current)body.current.scrollTop=s.scrollStart-(p.y-s.start.y);
             return;
@@ -347,7 +351,14 @@ export function K52PrintEditor({source,name,widthMm,heightMm,onClose,onApply,onS
         if(pinched.current){if(pointers.current.size<2)pinch.current=null;if(!pointers.current.size)pinched.current=false;return;}
         const s=single.current;if(!s||s.id!==event.pointerId)return;single.current=null;
         if(cancel){if(s.before){mask.current=s.before;render();}else render(false,false);return;}
-        if(s.scrolling||!s.eligible||!mode)return;
+        if(s.scrolling){
+            const scroll=body.current,velocity=releaseVelocity(s.motion,"y",event.timeStamp);
+            if(scroll&&Math.abs(velocity)>=.12)scrollCoast.current=coast(velocity,delta=>{
+                const old=scroll.scrollTop;scroll.scrollTop-=delta;return Math.abs(scroll.scrollTop-old)>.01;
+            },()=>{scrollCoast.current=null},250);
+            return;
+        }
+        if(!s.eligible||!mode)return;
         const p=position({x:event.clientX,y:event.clientY});
         if(mode==="background"&&backgroundMode==="color"&&dist(s.start,{x:event.clientX,y:event.clientY})<10){chooseColor(p);return;}
         if(mode==="erase"||mode==="restore"){
@@ -377,7 +388,7 @@ export function K52PrintEditor({source,name,widthMm,heightMm,onClose,onApply,onS
                 </div>
             </header>
             {qualityDetails&&<p className={styles.qualityDetail}>{quality.dpi!==null?"Исходное разрешение: "+quality.dpi+" DPI. ":""}{quality.detail} Предварительная оценка, итоговая проверка перед печатью.</p>}
-            <div className={styles.inlineBody} ref={body}>
+            <div className={styles.inlineBody} ref={body} onPointerDownCapture={stopScroll} onWheelCapture={stopScroll}>
             <div className={styles.preview}>
                 <div ref={stage} className={styles.canvasBox} data-print-stage
                     onPointerDown={start} onPointerMove={move} onPointerUp={finish as (e:PointerEvent<HTMLDivElement>)=>void}
