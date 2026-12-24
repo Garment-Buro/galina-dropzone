@@ -5,6 +5,7 @@ import {ArrowLeft,ArrowDownUp,Heart,LayoutGrid,List,Plus,Check,Share2,BookmarkPl
 import {catalog} from "@/lib/catalog";
 import {formatMoney} from "@/lib/utils";
 import styles from "./GarmentBuroHome.module.css";
+import {gbSquirclePath,gbSquircleSideInset,gbCorner} from "@/lib/gb-squircle";
 
 const emojiReactions=[{emoji:"🔥",label:"Реакция огонь"},{emoji:"❤️",label:"Лайк"},{emoji:"😍",label:"Влюблён"},{emoji:"👀",label:"Интересно"},{emoji:"🤯",label:"Вау"}];
 const photos=["campaign-snow.webp","campaign-dark.webp","campaign-blue.webp","campaign-underlay.webp","horse.webp","campaign-snow.webp"];
@@ -16,7 +17,8 @@ type Entry=GBEntry;
 export type CatalogAnchor={file:string;imageHeight:string;imageTop:string;cover:boolean;height:number;top:number;offset:number;gridOffset:number;gridShift:number;logoShift:number;previousScroll:number;dockShift:number};
 
 // A single flexible glass membrane. Only the seams between cards change shape.
-type Seam={y:number;flap?:{top:number;bottom:number;left:number;right:number}};
+type CardRect={top:number;bottom:number;left:number;right:number};
+type Seam={y:number;prev?:CardRect;next?:CardRect;flap?:{top:number;bottom:number;left:number;right:number;fullHeight:number;nextTop:number;nextLeft:number;nextRight:number;nextHeight:number}};
 function glassOutline(width:number,height:number,seams:Seam[],depth:number) {
   const x=.65,y=.65,w=width-.65,h=height-.65,r=Math.min(23,width/3,height/3),spread=19;
   const n=(v:number)=>Math.round(v*10)/10;
@@ -25,10 +27,25 @@ function glassOutline(width:number,height:number,seams:Seam[],depth:number) {
     const seam=joint.y,flap=joint.flap;
     if(flap){
       const fw=flap.right-flap.left,fh=flap.bottom-flap.top,f=flap.top,b=flap.bottom,t=depth/14;
-      // Use the very same normalized control points as the rendered action lip.
-      const right=(fraction:number)=>n(w+(Math.min(w,flap.right-fw*fraction+.8)-w)*t);
-      d+=` V ${n(f-14)} C ${w} ${n(f-7)} ${right(.055)} ${n(f-3)} ${right(.055)} ${n(f)} C ${right(.055)} ${n(f+fh*.12)} ${right(.025)} ${n(f+fh*.13)} ${right(.025)} ${n(f+fh*.30)} V ${n(f+fh*.60)} Q ${right(.025)} ${n(b)} ${right(.09)} ${n(b)} C ${right(.09)} ${n(b+3)} ${w} ${n(seam+8)} ${w} ${n(seam+spread)}`;
+      const right=(val:number)=>n(w+(Math.min(w,val+.8)-w)*t);
+      const side=(localY:number)=>flap.right-gbSquircleSideInset(fw,flap.fullHeight,flap.fullHeight-fh+localY);
+      d+=` V ${n(f-14)} C ${w} ${n(f-7)} ${right(side(0))} ${n(f-3)} ${right(side(0))} ${n(f)}`;
+      for(let j=1;j<=32;j++){const v=fh*j/32;d+=` L ${right(side(v))} ${n(f+v)}`;}
+      const nw=flap.nextRight-flap.nextLeft,p=gbCorner(nw,flap.nextHeight).p;
+      d+=` L ${right(flap.nextRight-gbSquircleSideInset(nw,flap.nextHeight,0))} ${n(flap.nextTop)}`;
+      const end=Math.min(p,Math.max(1,h-r-flap.nextTop));
+      for(let j=1;j<=24;j++){const v=end*j/24;d+=` L ${right(flap.nextRight-gbSquircleSideInset(nw,flap.nextHeight,v))} ${n(flap.nextTop+v)}`;}
       continue;
+    }
+    if(joint.prev&&joint.next){
+      const prev=joint.prev,next=joint.next,pc=gbCorner(prev.right-prev.left,prev.bottom-prev.top),nc=gbCorner(next.right-next.left,next.bottom-next.top),t=depth/14;
+      if(prev.bottom-pc.p>r&&next.top+nc.p<h-r){
+        const pr=(inset:number)=>n(w+(Math.min(w,prev.right-inset+.8)-w)*t);
+        const nr=(inset:number)=>n(w+(Math.min(w,next.right-inset+.8)-w)*t);
+        const a=prev.bottom-pc.p,b=next.top;
+        d+=` V ${n(a)} C ${pr(0)} ${n(a+pc.a)} ${pr(0)} ${n(a+pc.a+pc.b)} ${pr(pc.c)} ${n(prev.bottom-pc.c)} C ${pr(2*pc.c)} ${n(prev.bottom)} ${pr(pc.b+2*pc.c)} ${n(prev.bottom)} ${pr(pc.p)} ${n(prev.bottom)} L ${nr(nc.p)} ${n(b)} C ${nr(nc.p-nc.a)} ${n(b)} ${nr(nc.p-nc.a-nc.b)} ${n(b)} ${nr(nc.c)} ${n(b+nc.c)} C ${nr(0)} ${n(b+2*nc.c)} ${nr(0)} ${n(b+nc.b+2*nc.c)} ${nr(0)} ${n(b+nc.p)}`;
+        continue;
+      }
     }
     d+=` V ${n(seam-spread)} C ${w} ${n(seam-8)} ${n(w-depth)} ${n(seam-7)} ${n(w-depth)} ${n(seam)} C ${n(w-depth)} ${n(seam+7)} ${w} ${n(seam+8)} ${w} ${n(seam+spread)}`;
   }
@@ -36,10 +53,25 @@ function glassOutline(width:number,height:number,seams:Seam[],depth:number) {
   for(const joint of [...seams].reverse()) {
     const seam=joint.y,flap=joint.flap;
     if(flap){
-      const fw=flap.right-flap.left,fh=flap.bottom-flap.top,f=flap.top,b=flap.bottom,t=depth/14;
-      const left=(fraction:number)=>n(x+(Math.max(x,flap.left+fw*fraction-.8)-x)*t);
-      d+=` V ${n(seam+spread)} C ${x} ${n(seam+8)} ${left(.09)} ${n(b+3)} ${left(.09)} ${n(b)} Q ${left(.025)} ${n(b)} ${left(.025)} ${n(f+fh*.60)} V ${n(f+fh*.30)} C ${left(.025)} ${n(f+fh*.13)} ${left(.055)} ${n(f+fh*.12)} ${left(.055)} ${n(f)} C ${left(.055)} ${n(f-3)} ${x} ${n(f-7)} ${x} ${n(f-14)}`;
+      const fw=flap.right-flap.left,fh=flap.bottom-flap.top,f=flap.top,t=depth/14;
+      const left=(val:number)=>n(x+(Math.max(x,val-.8)-x)*t);
+      const side=(localY:number)=>flap.left+gbSquircleSideInset(fw,flap.fullHeight,flap.fullHeight-fh+localY);
+      const nw=flap.nextRight-flap.nextLeft,p=gbCorner(nw,flap.nextHeight).p,end=Math.min(p,Math.max(1,h-r-flap.nextTop));
+      d+=` V ${n(flap.nextTop+end)}`;
+      for(let j=24;j>=0;j--){const v=end*j/24;d+=` L ${left(flap.nextLeft+gbSquircleSideInset(nw,flap.nextHeight,v))} ${n(flap.nextTop+v)}`;}
+      for(let j=32;j>=0;j--){const v=fh*j/32;d+=` L ${left(side(v))} ${n(f+v)}`;}
+      d+=` C ${left(side(0))} ${n(f-3)} ${x} ${n(f-7)} ${x} ${n(f-14)}`;
       continue;
+    }
+    if(joint.prev&&joint.next){
+      const prev=joint.prev,next=joint.next,pc=gbCorner(prev.right-prev.left,prev.bottom-prev.top),nc=gbCorner(next.right-next.left,next.bottom-next.top),t=depth/14;
+      if(prev.bottom-pc.p>r&&next.top+nc.p<h-r){
+        const pl=(inset:number)=>n(x+(Math.max(x,prev.left+inset-.8)-x)*t);
+        const nl=(inset:number)=>n(x+(Math.max(x,next.left+inset-.8)-x)*t);
+        const a=prev.bottom-pc.p,b=next.top;
+        d+=` V ${n(b+nc.p)} C ${nl(0)} ${n(b+nc.b+2*nc.c)} ${nl(0)} ${n(b+2*nc.c)} ${nl(nc.c)} ${n(b+nc.c)} C ${nl(nc.p-nc.a-nc.b)} ${n(b)} ${nl(nc.p-nc.a)} ${n(b)} ${nl(nc.p)} ${n(b)} L ${pl(pc.p)} ${n(prev.bottom)} C ${pl(pc.b+2*pc.c)} ${n(prev.bottom)} ${pl(2*pc.c)} ${n(prev.bottom)} ${pl(pc.c)} ${n(prev.bottom-pc.c)} C ${pl(0)} ${n(a+pc.a+pc.b)} ${pl(0)} ${n(a+pc.a)} ${pl(0)} ${n(a)}`;
+        continue;
+      }
     }
     d+=` V ${n(seam+spread)} C ${x} ${n(seam+8)} ${n(x+depth)} ${n(seam+7)} ${n(x+depth)} ${n(seam)} C ${n(x+depth)} ${n(seam-7)} ${x} ${n(seam-8)} ${x} ${n(seam-spread)}`;
   }
@@ -77,6 +109,33 @@ export function GarmentBuroCatalog({query,onClose,open,morph,phase,onProduct,anc
   const userScrolling=useRef(false);
   const markPanelLayout=useRef<(()=>void)|null>(null);
   const membrane=useRef<SVGSVGElement>(null),membranePath=useRef<SVGPathElement>(null),membraneTween=useRef<SVGAnimateElement>(null);
+  const shapeRows=()=>{
+    const el=scroll.current;if(!el)return;
+    for(const row of el.querySelectorAll<HTMLElement>("[data-feed-product]")){
+      const visual=row.querySelector<HTMLElement>("[data-squircle-visual]");
+      const surface=row.querySelector<HTMLElement>("."+styles.socialSurface);
+      if(!visual)continue;
+      const w=visual.clientWidth,h=visual.clientHeight;
+      if(w<2||h<2)continue;
+      const key=w+":"+h;
+      if(visual.dataset.shapeKey!==key){
+        const path=gbSquirclePath(w,h);
+        visual.style.clipPath=`path("${path}")`;visual.dataset.shapeKey=key;
+        const svg=visual.querySelector<SVGSVGElement>("[data-squircle-rim]");
+        svg?.setAttribute("viewBox",`0 0 ${w} ${h}`);svg?.querySelector("path")?.setAttribute("d",path);
+      }
+      if(surface&&surface.clientHeight>0){
+        const sw=surface.clientWidth,sh=surface.clientHeight,inset=9,fullHeight=Math.max(h,sh+76);
+        const flapKey=sw+":"+sh+":"+fullHeight;
+        if(surface.dataset.shapeKey!==flapKey){
+          const path=gbSquirclePath(sw-inset*2,fullHeight,38,inset,sh-fullHeight);
+          surface.style.clipPath=`path("${path}")`;surface.dataset.shapeKey=flapKey;surface.dataset.fullHeight=String(fullHeight);
+          const outline=surface.querySelector<SVGSVGElement>("."+styles.socialOutline);
+          outline?.setAttribute("viewBox",`0 0 ${sw} ${sh}`);outline?.querySelector("path")?.setAttribute("d",path);
+        }
+      }
+    }
+  };
   const filteredStyle=favoriteOnly?fav:null;
   useEffect(()=>{
     const el=scroll.current;
@@ -95,6 +154,7 @@ export function GarmentBuroCatalog({query,onClose,open,morph,phase,onProduct,anc
     };
     const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
     const measure=()=>{
+      shapeRows();
       const svg=membrane.current;if(!svg)return;
       const b=svg.getBoundingClientRect();
       width=b.width;height=b.height;
@@ -103,6 +163,8 @@ export function GarmentBuroCatalog({query,onClose,open,morph,phase,onProduct,anc
       const rows=Array.from(el.querySelectorAll<HTMLElement>("[data-feed-product]"));
       const nextSeams:Seam[]=[];
       const rects=rows.map(row=>row.getBoundingClientRect());
+      const visuals=rows.map(row=>row.querySelector<HTMLElement>("[data-squircle-visual]")?.getBoundingClientRect()??row.getBoundingClientRect());
+      const local=(r:DOMRect)=>({top:r.top-b.top,bottom:r.bottom-b.top,left:r.left-b.left,right:r.right-b.left});
       for(let i=0;i<rows.length-1;i++){
         const bottom=rects[i].bottom,top=rects[i+1].top;
         const seam=(bottom+top)/2-b.top;
@@ -110,7 +172,7 @@ export function GarmentBuroCatalog({query,onClose,open,morph,phase,onProduct,anc
           const flap=rows[i].querySelector<HTMLElement>("."+styles.socialSurface);
           const fr=flap?.getBoundingClientRect(),rr=flap?.closest("[data-feed-social]")?.getBoundingClientRect();
           const visible=fr&&rr?Math.max(0,Math.min(fr.bottom,rr.bottom)-Math.max(fr.top,rr.top)):0;
-          nextSeams.push({y:seam,flap:fr&&visible>1&&fr.top-b.top>38?{top:fr.top-b.top,bottom:Math.min(fr.bottom,rr!.bottom)-b.top,left:fr.left-b.left,right:fr.right-b.left}:undefined});
+          nextSeams.push({y:seam,prev:local(visuals[i]),next:local(visuals[i+1]),flap:fr&&flap?.dataset.fullHeight&&visible>1&&fr.top-b.top>38?{top:fr.top-b.top,bottom:Math.min(fr.bottom,rr!.bottom)-b.top,left:fr.left-b.left+9,right:fr.right-b.left-9,fullHeight:Number(flap.dataset.fullHeight),nextTop:rects[i+1].top-b.top,nextLeft:rects[i+1].left-b.left,nextRight:rects[i+1].right-b.left,nextHeight:rects[i+1].height}:undefined});
         }
       }
       seams=nextSeams;
@@ -241,6 +303,7 @@ export function GarmentBuroCatalog({query,onClose,open,morph,phase,onProduct,anc
   // search row resize. A preceding feed item occupies the space revealed above it.
   const anchored=Boolean(anchor&&mode==="feed"&&sort===0&&!favoriteOnly&&!query.trim()&&list.length>1);
   const feedList=anchored?[list[list.length-1],...list.slice(0,-1)]:list;
+  useLayoutEffect(()=>{shapeRows();},[open,phase,mode,query,sort,favoriteOnly]);
   useLayoutEffect(()=>{
     if(phase!=="prepare"||!anchor||!anchored)return;
     const row=anchorRow.current,container=scroll.current;
@@ -309,7 +372,7 @@ export function GarmentBuroCatalog({query,onClose,open,morph,phase,onProduct,anc
     const messages=comments[p.slug]??[];
     return <div className={styles.socialReveal} data-feed-social={p.slug} data-open={show} inert={!show} aria-hidden={!show}>
       <div className={styles.socialRevealInner}>
-        <div className={styles.socialSurface} style={{clipPath:"url(#gb-action-shape)"}}>
+        <div className={styles.socialSurface}>
           <svg className={styles.socialOutline} viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true"><path d="M 945 0 C 945 120 975 130 975 300 V 600 Q 975 1000 910 1000 H 90 Q 25 1000 25 600 V 300 C 25 130 55 120 55 0" fill="none" stroke="#fff" strokeOpacity=".64" strokeWidth="1.25" vectorEffect="non-scaling-stroke"/></svg>
           <div className={styles.socialArt} style={{backgroundImage:`url(${p.editorial})`}} aria-hidden="true"/>
           <div className={styles.socialContent}><div className={styles.socialTools}>
@@ -365,13 +428,15 @@ export function GarmentBuroCatalog({query,onClose,open,morph,phase,onProduct,anc
     <div className={styles.catalogScroll} data-catalog-scroll data-flow="rest" ref={scroll} onPointerDown={()=>setToolbarExpanded(false)} onWheel={()=>setToolbarExpanded(false)}>
       {!list.length?<div className={styles.noProducts}>Ничего не найдено</div>:mode==="feed"?<div className={styles.feed}>
         {feedList.map((p,index)=><article ref={anchored&&p.isFigma?anchorRow:undefined} key={p.slug} className={styles.feedEntry} data-feed-product={p.slug} data-bud={anchored?(index===0?"above":p.isFigma?"source":"below"):"below"} data-actions={activeFeed===p.slug} data-figma={Boolean(p.isFigma)} data-anchor={anchored&&Boolean(p.isFigma)}>
-          {anchored&&p.isFigma&&anchor?<div className={styles.anchorVisual} style={{height:anchor.height}}>
+          {anchored&&p.isFigma&&anchor?<div className={styles.anchorVisual} data-squircle-visual style={{height:anchor.height}}>
+            <svg className={styles.squircleRim} data-squircle-rim aria-hidden="true"><path fill="none" stroke="#fff" strokeOpacity=".35" strokeWidth="1.25"/></svg>
             <img className={styles.anchorImage} src={"/gb-home/"+anchor.file.replace(/\.png$/,".webp")} alt="" draggable={false} onLoad={()=>{if(activeFeed===p.slug)samplePanelTint(p.slug)}} style={{height:anchor.imageHeight,top:anchor.imageTop,objectFit:anchor.cover?"cover":"fill"}}/>
             <button type="button" className={styles.feedHit} aria-label={p.name+" — реакции и действия"} aria-expanded={activeFeed===p.slug} onClick={()=>toggleActiveFeed(p)}/>
             <button type="button" className={styles.product+" "+styles.anchorProduct} aria-label={"Открыть "+p.name} onClick={()=>onProduct(p)}>
               <img src="/gb-home/lens.svg" className={styles.lens} alt=""/><div className={styles.productSurface}/><div className={styles.productImage}><img src={p.preview} alt=""/></div><span className={styles.productName}>Майка Horse Community</span>
             </button><span className={styles.anchorPrice}>{formatMoney(p.price)}</span>{activeFeed===p.slug&&feedActions(p)}
-          </div>:<div className={styles.feedVisual}>
+          </div>:<div className={styles.feedVisual} data-squircle-visual>
+            <svg className={styles.squircleRim} data-squircle-rim aria-hidden="true"><path fill="none" stroke="#fff" strokeOpacity=".35" strokeWidth="1.25"/></svg>
             <img className={styles.editorial} src={anchor&&p.editorial==="/gb-home/"+anchor.file.replace(/\.png$/,".webp")?"/gb-home/campaign-underlay.webp":p.editorial} alt="" draggable={false} loading="eager" decoding="async" onLoad={()=>{if(activeFeed===p.slug)samplePanelTint(p.slug)}}/>
             <div className={styles.feedGradient}/>
             <div className={styles.editorialTitle}><span>GARMENT BURO</span><strong>{p.name}</strong></div>

@@ -6,6 +6,7 @@ import {Search,ChevronDown,ChevronUp} from "lucide-react";
 import {GarmentBuroCatalog,figmaSample,type GBEntry,type CatalogAnchor} from "./GarmentBuroCatalog";
 import {GarmentBuroProduct} from "./GarmentBuroProduct";
 import styles from "./GarmentBuroHome.module.css";
+import {gbSquirclePath} from "@/lib/gb-squircle";
 
 const asset=(file:string)=>"/gb-home/"+file.replace(/\.png$/,".webp");
 const constructor="/constructor?mode=partner&productId=6&preview=k52&chooseBlank=1";
@@ -40,15 +41,24 @@ export function GarmentBuroHome(){
   const lowerScroll=useRef<HTMLDivElement>(null);
   const lowerGesture=useRef<{id:number;x:number;y:number;base:number;progress:number;drag:boolean}|null>(null);
   const lowerSuppressClick=useRef(0);
+  const lowerProgress=useRef(0),lowerAnimation=useRef(0);
+  const writeBentoProgress=(value:number)=>{lowerProgress.current=value;lowerScroll.current?.style.setProperty("--bento-progress",String(value));};
   const switchBento=(page:number)=>{
     const el=lowerScroll.current;if(!el)return;
-    el.dataset.bentoDragging="false";el.style.setProperty("--bento-progress",String(page));
-    setBentoPage(page);
-    if(page===0)setEventsExpanded(false);
+    cancelAnimationFrame(lowerAnimation.current);
+    const from=lowerProgress.current;
+    el.dataset.bentoDragging="true";setBentoPage(page);
+    if(page===1)setEventsExpanded(true);
+    const finish=()=>{writeBentoProgress(page);el.dataset.bentoDragging="false";if(page===0)setEventsExpanded(false);};
+    if(matchMedia("(prefers-reduced-motion: reduce)").matches||Math.abs(page-from)<.005){finish();return;}
+    const start=performance.now(),duration=280+Math.abs(page-from)*100;
+    const tick=(now:number)=>{const t=Math.min(1,(now-start)/duration),ease=1-Math.pow(1-t,3);writeBentoProgress(from+(page-from)*ease);if(t<1)lowerAnimation.current=requestAnimationFrame(tick);else finish();};
+    lowerAnimation.current=requestAnimationFrame(tick);
   };
+  useEffect(()=>()=>cancelAnimationFrame(lowerAnimation.current),[]);
   const bentoPointerDown=(e:ReactPointerEvent<HTMLDivElement>)=>{
     if(e.button!==0||!e.isPrimary)return;
-    lowerGesture.current={id:e.pointerId,x:e.clientX,y:e.clientY,base:bentoPage,progress:bentoPage,drag:false};
+    cancelAnimationFrame(lowerAnimation.current);lowerGesture.current={id:e.pointerId,x:e.clientX,y:e.clientY,base:lowerProgress.current,progress:lowerProgress.current,drag:false};
   };
   const bentoPointerMove=(e:ReactPointerEvent<HTMLDivElement>)=>{
     const g=lowerGesture.current,el=lowerScroll.current;
@@ -56,10 +66,10 @@ export function GarmentBuroHome(){
     const dx=e.clientX-g.x,dy=e.clientY-g.y;
     if(!g.drag){
       if(Math.abs(dx)<9||Math.abs(dx)<Math.abs(dy)*1.25)return;
-      g.drag=true;el.dataset.bentoDragging="true";el.setPointerCapture(e.pointerId);
+      g.drag=true;el.dataset.bentoDragging="true";el.setPointerCapture(e.pointerId);if(dx<0&&g.base<.5)setEventsExpanded(true);
     }
     const progress=Math.max(0,Math.min(1,g.base-dx/(el.clientWidth*.68)));
-    g.progress=progress;el.style.setProperty("--bento-progress",String(progress));
+    g.progress=progress;writeBentoProgress(progress);
   };
   const bentoPointerEnd=(e:ReactPointerEvent<HTMLDivElement>,cancel=false)=>{
     const g=lowerGesture.current,el=lowerScroll.current;
@@ -69,7 +79,7 @@ export function GarmentBuroHome(){
     lowerSuppressClick.current=Date.now()+320;
     if(el.hasPointerCapture(e.pointerId))el.releasePointerCapture(e.pointerId);
     const dx=e.clientX-g.x;
-    const target=cancel?g.base:Math.abs(dx)>45?(dx<0?1:0):g.progress>.5?1:0;
+    const target=cancel?Math.round(g.base):Math.abs(dx)>45?(dx<0?1:0):g.progress>.5?1:0;
     switchBento(target);
   };
 
@@ -89,10 +99,23 @@ export function GarmentBuroHome(){
   const edgeFrames=useRef(new Map<HTMLCanvasElement,number>());
   const motionLock=useRef(false);
   const [query,setQuery]=useState("");
-  const hero=useRef<HTMLDivElement>(null),heroImage=useRef<HTMLImageElement>(null);
+  const hero=useRef<HTMLDivElement>(null),heroImage=useRef<HTMLImageElement>(null),previewShape=useRef<HTMLDivElement>(null);
   const left=useRef<HTMLCanvasElement>(null),right=useRef<HTMLCanvasElement>(null),eventsEdge=useRef<HTMLCanvasElement>(null);
   const touch=useRef<{x:number;y:number}|null>(null);
   const campaign=campaigns[slide];
+  useLayoutEffect(()=>{
+    const el=previewShape.current;if(!el)return;
+    const update=()=>{
+      const w=el.clientWidth,h=el.clientHeight;
+      if(w<1||h<1)return;
+      const path=gbSquirclePath(w,h);
+      el.style.clipPath=`path("${path}")`;
+      const svg=el.querySelector<SVGSVGElement>("[data-squircle-rim]");
+      svg?.setAttribute("viewBox",`0 0 ${w} ${h}`);
+      svg?.querySelector("path")?.setAttribute("d",path);
+    };
+    update();const ro=new ResizeObserver(update);ro.observe(el);return()=>ro.disconnect();
+  },[]);
   useEffect(()=>{
     // Pre-decode just the first visible cells while the home page is idle.
     const files=["campaign-underlay.webp","campaign-dark.webp","campaign-blue.webp","product.webp","horse.webp"];
@@ -213,7 +236,7 @@ export function GarmentBuroHome(){
       <section ref={hero} className={styles.catalog} data-gb-catalog aria-label="Каталог" style={anchor?{"--morph-offset":anchor.offset+"px","--morph-height":anchor.height+"px"} as CSSProperties:undefined}
         onTouchStart={e=>{if(!open)touch.current={x:e.touches[0].clientX,y:e.touches[0].clientY}}}
         onTouchEnd={e=>{const t=touch.current;touch.current=null;if(!t)return;const x=e.changedTouches[0].clientX-t.x,y=e.changedTouches[0].clientY-t.y;if(!open&&Math.max(Math.abs(x),Math.abs(y))>42){suppressClick.current=Date.now()+450;advance((Math.abs(x)>Math.abs(y)?x:y)<0?1:-1);}}}>
-        <div className={styles.catalogClosed} aria-hidden={open} inert={open}>
+        <div ref={previewShape} className={styles.catalogClosed} data-squircle-visual aria-hidden={open} inert={open}>
         <Picture file="campaign-underlay.png" className={styles.catalogUnderlay}/>
         {campaigns.map((c,i)=><img key={c.file} ref={i===slide?heroImage:undefined} data-cover={i===2} data-active={i===slide} src={asset(c.file)} alt="" className={styles.campaign} style={{height:c.height,top:c.top,objectFit:i===2?"cover":"fill"}} onLoad={i===slide?paintContinuation:undefined} draggable={false}/>)}
         <CardHeader title="Каталог"/>
@@ -227,6 +250,7 @@ export function GarmentBuroHome(){
           <div className={styles.productImage}><Picture file="product.png"/></div>
           <div className={styles.productName}>Майка Horse Community</div>
         </button>
+        <svg className={styles.squircleRim} data-squircle-rim aria-hidden="true"><path fill="none" stroke="#fff" strokeOpacity=".35" strokeWidth="1.25"/></svg>
         <button ref={trigger} type="button" className={styles.catalogOpenTrigger} aria-label="Открыть каталог" aria-expanded={open} onClick={()=>{if(Date.now()>suppressClick.current)openCatalog()}}/>
         </div>
         <GarmentBuroCatalog query={query} onClose={close} open={open} morph={morph} phase={phase} onProduct={openProduct} anchor={anchor}/>

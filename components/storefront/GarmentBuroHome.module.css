@@ -859,3 +859,46 @@
 .socialTools button[aria-pressed=true],.socialTools button[aria-expanded=true],.socialTools button:active {background:#ffffff20;box-shadow:inset 0 1px 1px #ffffff24}
 .socialDetail{border-top-color:#ffffff22;text-shadow:0 1px 2px #0008}
 .socialDetail small {color:#eeeeeeab}
+
+/* Figma 38 px / 100% smoothing: actual two-cubic continuous corners.
+   The glass action block is the exposed lower edge of a second full-size
+   squircle under the card, not a short trapezoid. */
+.squircleRim{position:absolute;inset:0;width:100%;height:100%;z-index:6;pointer-events:none}
+.feedEntry{border-radius:0;box-shadow:none;background:transparent}
+.feedVisual,.anchorVisual{border-radius:0}
+.feedEntry::after,.feedEntry[data-actions=true] .feedVisual::after,.feedEntry[data-actions=true] .anchorVisual::after{display:none}
+.screen[data-catalog-phase=closed] .catalog{background:transparent;border-color:transparent;box-shadow:none}
+.screen[data-catalog-phase=closed] .catalog::after,.screen[data-catalog-morph=true] .catalogClosed::after{box-shadow:none;display:none}
+.socialSurface{clip-path:none}
+.socialOutline{opacity:.82}
+.socialTools{padding-inline:47px}
+.socialDetail{padding-inline:35px}
+@media(max-width:360px){.socialTools{padding-inline:35px}.socialDetail{padding-inline:28px}.socialTools button span{font-size:7.8px}}
+/* Two-stage widget swipe: no diagonal travel. The space is carved out first,
+   then the already-expanded calendar moves horizontally into that fixed slot. */
+.bentoStage {
+  --squeeze:clamp(0,calc(var(--bento-progress) * 2),1);
+  --calendar-slide:clamp(0,calc((var(--bento-progress) - .5) * 2),1);
+}
+.bentoTop{height:calc(var(--bento-height) - (var(--bento-height) - var(--mini-height)) * var(--squeeze));grid-template-rows:minmax(0,1fr) calc(var(--create-height) * (1 - var(--squeeze)));row-gap:calc(6px * (1 - var(--squeeze)))}
+.bentoTop .create{opacity:calc(1 - var(--squeeze));padding-block:calc(8px * (1 - var(--squeeze)))}
+.bentoTop .rows{transform:translateY(calc(-13px * var(--squeeze)))}
+.bentoTop .row:nth-child(n+2),.bentoTop .personName{opacity:calc(1 - var(--squeeze))}
+.bentoTop .avatars{transform:translateY(calc(-12px * var(--squeeze))) scale(calc(1 - .29 * var(--squeeze)))}
+.eventArrival{height:calc((var(--bento-height) - var(--mini-height) - var(--bento-gap)) * var(--squeeze));margin-top:calc(var(--bento-gap) * var(--squeeze))}
+.eventArrival .eventsTile{transform:translateX(calc((1 - var(--calendar-slide)) * 105%))}
+.bentoStage[data-bento-dragging=true] .bentoTop,.bentoStage[data-bento-dragging=true] .eventArrival{transition:none!important}
+@media(max-width:360px){
+  .bentoTop{row-gap:calc(10px * (1 - var(--squeeze)))}
+  .bentoTop .rows{transform:translateY(calc(-20px * var(--squeeze)))}
+  .bentoTop .avatars{transform:translateY(calc(-14px * var(--squeeze))) scale(calc(1 - .37 * var(--squeeze)))}
+}
+
+.socialTools {grid-template-columns:repeat(4,minmax(0,1fr)) 22px;gap:4px;padding-inline:42px}
+.socialTools button span{font-size:9px}
+@media(max-width:360px){.socialTools{grid-template-columns:repeat(4,minmax(0,1fr)) 18px;gap:2px;padding-inline:30px}.socialTools button span{font-size:8px}}
+
+/* The wallpaper is already frosted. Sampling it through the 35% tint keeps
+   the glass look without a rectangular live backdrop-filter leaking outside
+   the SVG clip on mobile browsers. */
+.socialSurface{backdrop-filter:none;-webkit-backdrop-filter:none}
