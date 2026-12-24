@@ -321,3 +321,111 @@
   transition:opacity 195ms ease 90ms,transform var(--catalog-motion),visibility 0s linear 285ms;
 }
 @media(prefers-reduced-motion:reduce){.grid,.screen[data-catalog-open=true] .grid{transition:none}}
+
+/* Viscous cell division: the visible campaign is the nucleus, not a new
+   panel sliding in. Its neighbours emerge from the two horizontal seams. */
+.screen { --catalog-motion:540ms cubic-bezier(.36,.02,.17,1); }
+.screen[data-catalog-morph=true] .catalogClosed {
+  animation:cellSourceRelease 600ms linear both;
+}
+@keyframes cellSourceRelease {
+  0%,72% {opacity:1}
+  100% {opacity:0}
+}
+.screen[data-catalog-morph=true] .catalogClosed .cardHeader,
+.screen[data-catalog-morph=true] .catalogClosed .pagination {
+  animation:cellControlsRelease 200ms ease-out both;
+}
+@keyframes cellControlsRelease {to{opacity:0;transform:translateY(-5px)}}
+.screen[data-catalog-open=true] .expandedCatalog {transition:opacity 100ms linear,visibility 100ms}
+.screen[data-catalog-morph=true] .catalogToolbar {
+  animation:cellToolbarBloom 510ms cubic-bezier(.24,.02,.17,1) both;
+}
+@keyframes cellToolbarBloom {
+  0%,12% {opacity:0;transform:translateY(18px) scale(.96)}
+  100% {opacity:1;transform:none}
+}
+.screen[data-catalog-morph=true] .feedEntry[data-bud=above] {
+  animation:cellBudAbove 540ms cubic-bezier(.3,.02,.18,1) both;
+  transform-origin:50% 100%;
+}
+.screen[data-catalog-morph=true] .feedEntry[data-bud=below] {
+  animation:cellBudBelow 540ms cubic-bezier(.3,.02,.18,1) both;
+  transform-origin:50% 0%;
+}
+@keyframes cellBudAbove {
+  0%,9% {clip-path:inset(99% 7% 0 round 38px);opacity:.2;transform:translateY(4px)}
+  50% {clip-path:inset(26% 1% 0 round 30px);opacity:1;transform:translateY(1px)}
+  100% {clip-path:inset(0 round 18px);opacity:1;transform:none}
+}
+@keyframes cellBudBelow {
+  0%,9% {clip-path:inset(0 7% 99% round 38px);opacity:.2;transform:translateY(-4px)}
+  50% {clip-path:inset(0 1% 26% round 30px);opacity:1;transform:translateY(-1px)}
+  100% {clip-path:inset(0 round 18px);opacity:1;transform:none}
+}
+.screen[data-catalog-open=true] .grid {
+  transition:opacity 245ms ease 155ms,transform var(--catalog-motion),visibility 0s linear 400ms;
+}
+/* The browser owns momentum. A passive scroll signal only changes the skin,
+   never scrollTop, layout, or gesture handling. The seam nearly closes at speed. */
+.feedEntry {
+  transition:border-radius 340ms cubic-bezier(.2,.8,.2,1),transform 340ms cubic-bezier(.2,.8,.2,1);
+  transform-origin:center;
+}
+.feedEntry::after {transition:opacity 340ms ease;}
+.catalogScroll[data-flow=moving] .feedEntry {
+  border-radius:2px;transform:scaleY(1.014);
+  transition-duration:150ms;
+}
+.catalogScroll[data-flow=moving] .feedEntry::after {opacity:.26;transition-duration:150ms}
+/* Avoid live per-card background sampling while the native scroll layer moves;
+   preserve the tinted glass and its silhouette with a fixed translucent tint. */
+.feedProduct {backdrop-filter:none;-webkit-backdrop-filter:none;background:#242725b8}
+.anchorPrice,.feedQuickOverlay {backdrop-filter:none;-webkit-backdrop-filter:none;background:#242725c4}
+@media (prefers-reduced-motion:reduce) {
+  .screen {--catalog-motion:0ms}
+  .screen[data-catalog-morph=true] .catalogClosed {animation:none;opacity:0;visibility:hidden}
+  .screen[data-catalog-morph=true] .catalogToolbar,
+  .screen[data-catalog-morph=true] .feedEntry,
+  .screen[data-catalog-morph=true] .catalogClosed .cardHeader,
+  .screen[data-catalog-morph=true] .catalogClosed .pagination {animation:none}
+  .feedEntry,.feedEntry::after {transition:none}
+  .catalogScroll[data-flow=moving] .feedEntry {border-radius:18px;transform:none}
+  .catalogScroll[data-flow=moving] .feedEntry::after {opacity:1}
+  .screen[data-catalog-open=true] .grid {transition:none}
+}
+
+/* A compact translucent header; growing the tools does not reflow the feed. */
+.catalogToolbarSlot {position:relative;flex:none;height:30px;z-index:8;margin:3px 4px 2px}
+.catalogToolbarCompact {
+  height:28px;display:flex;align-items:center;padding:0 6px;gap:3px;
+  background:#272a2780;border-radius:12px;border:1px solid #ffffff20;
+  box-shadow:inset 0 1px 1px #ffffff18;transition:opacity 170ms ease,transform 260ms cubic-bezier(.2,.8,.2,1);
+}
+.catalogToolbarCompact button {color:inherit;border:0;background:none;padding:0;display:flex;align-items:center;height:28px;cursor:pointer}
+.compactBack {width:31px;justify-content:center;flex:none}
+.compactTools {flex:1;gap:13px;justify-content:flex-end;padding-right:6px!important}
+.compactTools span {margin-right:2px;letter-spacing:.025em;font-size:10px;font-weight:600;white-space:nowrap;opacity:.85}
+.catalogToolbarSlot .catalogToolbar {
+  position:absolute;top:0;left:0;right:0;margin:0;height:44px;
+  border-radius:15px;opacity:0;visibility:hidden;transform:scaleY(.7) translateY(-2px);transform-origin:top;
+  pointer-events:none;transition:transform 270ms cubic-bezier(.2,.8,.2,1),opacity 170ms ease,visibility 170ms;
+  background:#242725ed;
+}
+.catalogToolbarSlot[data-toolbar-expanded=true] .catalogToolbarCompact {opacity:0;transform:scaleY(.84);pointer-events:none}
+.catalogToolbarSlot[data-toolbar-expanded=true] .catalogToolbar {opacity:1;visibility:visible;transform:none;pointer-events:auto}
+.screen[data-catalog-morph=true] .catalogToolbar {animation:none}
+.screen[data-catalog-morph=true] .catalogToolbarSlot {animation:cellToolbarBloom 510ms cubic-bezier(.24,.02,.17,1) both}
+@media (prefers-reduced-motion:reduce) {
+  .screen[data-catalog-morph=true] .catalogToolbarSlot{animation:none}
+  .catalogToolbarSlot .catalogToolbar,.catalogToolbarCompact{transition:none}
+}
+
+/* Never show two copies of the nucleus while layout settles under it. */
+.screen[data-catalog-morph=true] .feedEntry[data-bud=source] {
+  animation:cellSourceReceive 600ms linear both;
+}
+@keyframes cellSourceReceive {0%,72%{opacity:0}100%{opacity:1}}
+@media(prefers-reduced-motion:reduce) {
+  .screen[data-catalog-morph=true] .feedEntry[data-bud=source]{animation:none;opacity:1}
+}

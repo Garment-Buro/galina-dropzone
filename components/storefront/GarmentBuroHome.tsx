@@ -115,7 +115,7 @@ export function GarmentBuroHome(){
     setAnchor({file:campaign.file,imageHeight:campaign.height,imageTop:campaign.top,cover:slide===2,height:Math.round(rect.height-2),top:Math.round(rect.top+1),offset:Math.round(rect.top-targetY),gridOffset:Math.round(gridOffset)});
     setMorph(true);setOpen(true);
     if(morphTimer.current)clearTimeout(morphTimer.current);
-    morphTimer.current=setTimeout(()=>setMorph(false),430);
+    morphTimer.current=setTimeout(()=>setMorph(false),600);
   };
   const close=()=>{if(morphTimer.current)clearTimeout(morphTimer.current);setMorph(false);setOpen(false);requestAnimationFrame(()=>trigger.current?.focus({preventScroll:true}));};
   useEffect(()=>()=>{if(morphTimer.current)clearTimeout(morphTimer.current)},[]);
@@ -151,7 +151,7 @@ export function GarmentBuroHome(){
         </button>
         <button ref={trigger} type="button" className={styles.catalogOpenTrigger} aria-label="Открыть каталог" aria-expanded={open} onClick={()=>{if(Date.now()>suppressClick.current)openCatalog()}}/>
         </div>
-        <GarmentBuroCatalog query={query} onClose={close} open={open} onProduct={openProduct} anchor={anchor}/>
+        <GarmentBuroCatalog query={query} onClose={close} open={open} morph={morph} onProduct={openProduct} anchor={anchor}/>
       </section>
       <div className={styles.grid} aria-hidden={open} inert={open}>
         <section className={styles.communities} aria-label="Сообщества">

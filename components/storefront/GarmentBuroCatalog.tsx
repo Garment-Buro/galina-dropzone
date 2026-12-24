@@ -14,8 +14,9 @@ const items:GBEntry[]=[figmaSample,...catalog.map((p,i)=>({...p,editorial:"/gb-h
 type Entry=GBEntry;
 export type CatalogAnchor={file:string;imageHeight:string;imageTop:string;cover:boolean;height:number;top:number;offset:number;gridOffset:number};
 
-export function GarmentBuroCatalog({query,onClose,open,onProduct,anchor}:{query:string;onClose:()=>void;open:boolean;onProduct:(p:GBEntry)=>void;anchor:CatalogAnchor|null}){
+export function GarmentBuroCatalog({query,onClose,open,morph,onProduct,anchor}:{query:string;onClose:()=>void;open:boolean;morph:boolean;onProduct:(p:GBEntry)=>void;anchor:CatalogAnchor|null}){
   const [mode,setMode]=useState<"feed"|"grid">("feed");
+  const [toolbarExpanded,setToolbarExpanded]=useState(false);
   const [fav,setFav]=useState<Set<string>>(()=>new Set());
   const [saved,setSaved]=useState<Set<string>>(()=>new Set());
   const [favoriteOnly,setFavoriteOnly]=useState(false);
@@ -28,7 +29,47 @@ export function GarmentBuroCatalog({query,onClose,open,onProduct,anchor}:{query:
   const scroll=useRef<HTMLDivElement>(null);
   const back=useRef<HTMLButtonElement>(null);
   const anchorRow=useRef<HTMLElement>(null);
-  useEffect(()=>{if(open){setMode("feed");back.current?.focus({preventScroll:true})}},[open]);
+  const userScrolling=useRef(false);
+  useEffect(()=>{
+    const el=scroll.current;
+    if(!el||!open||mode!=="feed")return;
+    if(!morph)userScrolling.current=false;
+    let idle:ReturnType<typeof setTimeout>|undefined;
+    let touchOrigin:number|null=null, fingerMoving=false;
+    const intentional=()=>{userScrolling.current=true;};
+    const settle=()=>{el.dataset.flow="rest";};
+    const moved=()=>{
+      if(morph&&!userScrolling.current)return;
+      if(el.dataset.flow!=="moving")el.dataset.flow="moving";
+      if(idle)clearTimeout(idle);
+      if(!fingerMoving)idle=setTimeout(settle,160);
+    };
+    const touchStart=(event:TouchEvent)=>{intentional();touchOrigin=event.touches[0]?.clientY??null;fingerMoving=false;};
+    const touchMove=(event:TouchEvent)=>{
+      if(touchOrigin===null||event.touches.length!==1)return;
+      if(Math.abs(event.touches[0].clientY-touchOrigin)>6){fingerMoving=true;moved();}
+    };
+    const touchEnd=()=>{touchOrigin=null;if(fingerMoving){fingerMoving=false;moved();}};
+
+    el.addEventListener("scroll",moved,{passive:true});
+    el.addEventListener("pointerdown",intentional,{passive:true});
+    el.addEventListener("touchstart",touchStart,{passive:true});
+    el.addEventListener("touchmove",touchMove,{passive:true});
+    el.addEventListener("touchend",touchEnd,{passive:true});
+    el.addEventListener("touchcancel",touchEnd,{passive:true});
+    el.addEventListener("wheel",intentional,{passive:true});
+    return ()=>{
+      el.removeEventListener("scroll",moved);
+      el.removeEventListener("pointerdown",intentional);
+      el.removeEventListener("touchstart",touchStart);
+      el.removeEventListener("touchmove",touchMove);
+      el.removeEventListener("touchend",touchEnd);
+      el.removeEventListener("touchcancel",touchEnd);
+      el.removeEventListener("wheel",intentional);
+      if(idle)clearTimeout(idle);settle();
+    };
+  },[open,mode,morph]);
+  useEffect(()=>{if(open){userScrolling.current=false;setMode("feed");setToolbarExpanded(false);back.current?.focus({preventScroll:true})}},[open]);
   useEffect(()=>{scroll.current?.scrollTo({top:0});},[mode,query,sort,favoriteOnly]);
   useEffect(()=>()=>{if(timer.current)clearTimeout(timer.current)},[]);
   const list=useMemo(()=>{
@@ -44,9 +85,10 @@ export function GarmentBuroCatalog({query,onClose,open,onProduct,anchor}:{query:
     if(!open||!anchor||!anchored)return;
     const start=performance.now();let id=0;
     const align=(now:number)=>{
+      if(userScrolling.current)return;
       const row=anchorRow.current,container=scroll.current;
       if(row&&container){const delta=row.getBoundingClientRect().top-anchor.top;if(Math.abs(delta)>.5)container.scrollTop+=delta;}
-      if(now-start<450)id=requestAnimationFrame(align);
+      if(now-start<570)id=requestAnimationFrame(align);
     };
     id=requestAnimationFrame(align);return()=>cancelAnimationFrame(id);
   },[open,anchor,anchored]);
@@ -77,16 +119,24 @@ export function GarmentBuroCatalog({query,onClose,open,onProduct,anchor}:{query:
     </div>;
   }
   return <section className={styles.expandedCatalog} aria-label="Каталог изделий" data-expanded-catalog data-view={mode} aria-hidden={!open} inert={!open}>
-    <div className={styles.catalogToolbar}>
-      <button type="button" ref={back} className={styles.catalogBack} aria-label="Закрыть каталог" onClick={onClose}><ArrowLeft size={22} strokeWidth={1.7}/></button>
+    <div className={styles.catalogToolbarSlot} data-toolbar-expanded={toolbarExpanded}>
+      <div className={styles.catalogToolbarCompact} aria-hidden={toolbarExpanded} inert={toolbarExpanded}>
+        <button type="button" ref={back} className={styles.compactBack} aria-label="Закрыть каталог" onClick={onClose}><ArrowLeft size={15} strokeWidth={1.8}/></button>
+        <button type="button" className={styles.compactTools} aria-label="Открыть инструменты каталога" aria-expanded={toolbarExpanded} onClick={()=>setToolbarExpanded(true)}>
+          <span>Все изделия</span><ArrowDownUp size={13}/><Heart size={13}/>{mode==="feed"?<LayoutGrid size={14}/>:<List size={14}/>}
+        </button>
+      </div>
+      <div className={styles.catalogToolbar} aria-hidden={!toolbarExpanded} inert={!toolbarExpanded}>
+      <button type="button" className={styles.catalogBack} aria-label="Закрыть каталог" onClick={onClose}><ArrowLeft size={22} strokeWidth={1.7}/></button>
       <span className={styles.catalogTitle}>Все изделия</span>
       <button type="button" aria-label={sort===0?"Сортировать по цене":sort===1?"Цена по убыванию":"Сбросить сортировку"} aria-pressed={sort!==0} onClick={()=>setSort(n=>((n+1)%3) as 0|1|2)}><ArrowDownUp size={18}/></button>
       <button type="button" aria-label="Только избранное" aria-pressed={favoriteOnly} onClick={()=>setFavoriteOnly(v=>!v)}><Heart size={18} fill={favoriteOnly?"currentColor":"none"}/></button>
       <button type="button" aria-label={mode==="feed"?"Сетка товаров":"Лента товаров"} onClick={()=>setMode(v=>v==="feed"?"grid":"feed")}>{mode==="feed"?<LayoutGrid size={21}/>:<List size={22}/>}</button>
     </div>
-    <div className={styles.catalogScroll} data-catalog-scroll ref={scroll}>
+    </div>
+    <div className={styles.catalogScroll} data-catalog-scroll data-flow="rest" ref={scroll} onPointerDown={()=>setToolbarExpanded(false)} onWheel={()=>setToolbarExpanded(false)}>
       {!list.length?<div className={styles.noProducts}>Ничего не найдено</div>:mode==="feed"?<div className={styles.feed}>
-        {feedList.map(p=><article ref={anchored&&p.isFigma?anchorRow:undefined} key={p.slug} className={styles.feedEntry} data-feed-product={p.slug} data-actions={activeFeed===p.slug} data-figma={Boolean(p.isFigma)} data-anchor={anchored&&Boolean(p.isFigma)}>
+        {feedList.map((p,index)=><article ref={anchored&&p.isFigma?anchorRow:undefined} key={p.slug} className={styles.feedEntry} data-feed-product={p.slug} data-bud={anchored?(index===0?"above":p.isFigma?"source":"below"):"below"} data-actions={activeFeed===p.slug} data-figma={Boolean(p.isFigma)} data-anchor={anchored&&Boolean(p.isFigma)}>
           {anchored&&p.isFigma&&anchor?<div className={styles.anchorVisual} style={{height:anchor.height}}>
             <img className={styles.anchorImage} src={"/gb-home/"+anchor.file} alt="" draggable={false} style={{height:anchor.imageHeight,top:anchor.imageTop,objectFit:anchor.cover?"cover":"fill"}}/>
             <button type="button" className={styles.feedHit} aria-label={p.name+" — реакции и действия"} aria-expanded={activeFeed===p.slug} onClick={()=>setActiveFeed(a=>a===p.slug?null:p.slug)}/>
