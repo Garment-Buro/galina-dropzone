@@ -815,7 +815,11 @@ async function launch() {
     const work=path.join(home,"app"), file=path.join(home,"isolated.sqlite");
     assert(qaDb.test(file));
     fs.closeSync(fs.openSync(file,"wx"));
+    const segmentRoot=path.join(process.env.LOCALAPPDATA || "", "Collaba-K52-QA-segmentation");
+    const segmentPython=path.join(segmentRoot,"venv","Scripts","python.exe"),segmentModel=path.join(segmentRoot,"u2netp.onnx");
+    const segment=fs.existsSync(segmentPython)&&fs.existsSync(segmentModel)?{K52_QA_SEGMENT_PYTHON:segmentPython,K52_QA_SEGMENT_MODEL:segmentModel}:{};
     const env=childEnv({
+        ...segment,
         DROPZONE_DB_PATH:file,DROPZONE_CHECKOUT_MODE:"demo",DROPZONE_K52_CUT_QA:"1",DROPZONE_K52_PREPAY_QA:"1",
         DROPZONE_K52_PNG_QA:opt.ownedPng ? "1" : "0",
         K52_PREVIEW_PORT:String(opt.patternPort),K52_QA_APP_PORT:String(opt.appPort),

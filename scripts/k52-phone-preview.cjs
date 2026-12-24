@@ -1,4 +1,4 @@
-/* QA-only, read-only private LAN preview. Never routes orders, admin or payments. */
+/* QA-only private LAN preview. One stateless image mask POST, never orders, admin or payments. */
 const http=require("node:http");
 const os=require("node:os");
 const {randomBytes,timingSafeEqual}=require("node:crypto");
@@ -31,9 +31,11 @@ const server=http.createServer((req,res)=>{
     const cookies=(req.headers.cookie||"").split(";").map(x=>x.trim());
     const auth=cookies.find(x=>x.startsWith(cookieKey+"="))?.slice(cookieKey.length+1);
     if(!equal(auth,token)){res.writeHead(403,{"Content-Type":"text/plain; charset=utf-8","Cache-Control":"no-store"});res.end("Open the private preview link again.");return;}
+    const maskPost=req.method==="POST"&&url.pathname==="/api/k52/print-mask"&&url.search===""&&req.headers.origin===origin&&
+        req.headers["content-type"]==="image/png"&&/^\d+$/.test(req.headers["content-length"]||"")&&Number(req.headers["content-length"])<=4*1024*1024;
     if(url.origin!==origin || (url.pathname==="/_next/image" && !/^\/(?!\/)/.test(url.searchParams.get("url")||"")) ||
        (url.pathname==="/constructor"&&(url.searchParams.get("preview")!=="k52"||url.searchParams.get("productId")!=="6")) ||
-       !["GET","HEAD"].includes(req.method)||!allowPath(url.pathname)||(req.headers.origin&&req.headers.origin!==origin)||
+       (!maskPost&&(!["GET","HEAD"].includes(req.method)||!allowPath(url.pathname)))||(req.headers.origin&&req.headers.origin!==origin)||
        (req.headers["sec-fetch-site"]==="cross-site"&&url.pathname!=="/constructor")){
        res.writeHead(403,{"Cache-Control":"no-store"});res.end("This preview is read-only.");return;
     }
@@ -50,7 +52,7 @@ const server=http.createServer((req,res)=>{
     });
     request.on("timeout",()=>request.destroy(Error("upstream timeout")));
     request.on("error",()=>{if(!res.headersSent)res.writeHead(502);res.end("Local QA server unavailable");});
-    request.end();
+    if(maskPost){req.on("aborted",()=>request.destroy());req.pipe(request);}else request.end();
 });
 // Only Next's development HMR WebSocket is proxied, with the same private-network gate.
 server.on("upgrade",(req,socket,head)=>{

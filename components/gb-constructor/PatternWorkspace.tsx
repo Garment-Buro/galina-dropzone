@@ -64,6 +64,8 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
     const [editingText, setEditingText] = useState(false);
     const [editingPrint, setEditingPrint] = useState<string | null>(null);
     const livePrint = useRef<{id:string;image:HTMLCanvasElement}|null>(null);
+    const editorResize=useRef<{id:string;width:number;height:number}|null>(null);
+    const [editorSize,setEditorSize]=useState<{id:string;width:number;height:number}|null>(null);
     const livePrintTimer=useRef<number|null>(null);
     const [draftPrintSize, setDraftPrintSize] = useState<{id:string;width:number;height:number}|null>(null);
     const [text, setText] = useState("");
@@ -209,15 +211,16 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
     }
 
     function liveLayers(layers:Artwork[]) {
-        const draft=livePrint.current;
-        return draft?layers.map(art=>art.id===draft.id?{...art,image:draft.image}:art):layers;
+        const draft=livePrint.current,resize=editorResize.current;
+        return draft||resize?layers.map(art=>({...art,...(art.id===draft?.id?{image:draft.image}:{}),...(art.id===resize?.id?{width:resize.width,height:resize.height}:{})})):layers;
     }
     function clearPrintPreview() {
         livePrint.current=null;
+        editorResize.current=null;setEditorSize(null);
         if(livePrintTimer.current!==null){window.clearTimeout(livePrintTimer.current);livePrintTimer.current=null;}
     }
     function closePrintEditor() {
-        const hadPreview=Boolean(livePrint.current);
+        const hadPreview=Boolean(livePrint.current||editorResize.current);
         clearPrintPreview();
         setEditingPrint(null);
         if(hadPreview){
@@ -661,7 +664,10 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
     function shrinkPrint() {
         if(!selected?.printSource)return;
         const scale=Math.min(1,selected.printSource.pixels.width*25.4/(250*selected.width),selected.printSource.pixels.height*25.4/(250*selected.height));
-        if(Math.min(selected.width,selected.height)*scale>=1)adjust({width:Math.floor(selected.width*scale*10)/10,height:Math.floor(selected.height*scale*10)/10});
+        if(Math.min(selected.width,selected.height)*scale>=1){
+            const next={id:selected.id,width:Math.floor(selected.width*scale*10)/10,height:Math.floor(selected.height*scale*10)/10};
+            editorResize.current=next;setEditorSize(next);preview.current?.update(liveLayers(current.current.layers));
+        }
     }
     const placementControls = selected && <div data-print-placement>
         <div data-placement-size>
@@ -1035,14 +1041,15 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
                             </div>
                         </form>}
                         {active && editedPrint?.printSource && <K52PrintEditor key={editedPrint.id}
-                            source={editedPrint.printSource} name={editedPrint.name} widthMm={editedPrint.width} heightMm={editedPrint.height}
+                            source={editedPrint.printSource} name={editedPrint.name} widthMm={editorSize?.id===editedPrint.id?editorSize.width:editedPrint.width} heightMm={editorSize?.id===editedPrint.id?editorSize.height:editedPrint.height}
                             initialImage={editedPrint.image} initialQuality={quality ?? undefined}
                             onShrink={shrinkPrint}
                             onPreview={image=>updatePrintPreview(editedPrint.id,image)}
                             onClose={closePrintEditor} onApply={(source,image)=>{
+                                const size=editorResize.current;
                                 clearPrintPreview();
                                 const now=current.current;
-                                commit({...now,layers:now.layers.map(art=>art.id===editedPrint.id?{...art,image,printSource:source}:art)});
+                                commit({...now,layers:now.layers.map(art=>art.id===editedPrint.id?{...art,image,printSource:source,...(size?.id===art.id?{width:size.width,height:size.height}:{})}:art)});
                                 setEditingPrint(null);
                             }}/>}
                     </div>

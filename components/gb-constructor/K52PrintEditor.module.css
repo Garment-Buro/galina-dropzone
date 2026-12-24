@@ -202,3 +202,31 @@
 .inlinePanel .footer .apply{min-height:44px;font-size:14px}
 .inlinePanel .footer .undo{min-height:44px;height:44px;width:44px}
 @media(max-height:700px){.inlinePanel .inlineBody .canvasBox{height:clamp(150px,30dvh,220px)}.inlinePanel .tools button{min-height:42px;font-size:10px}.inlinePanel .inlineSheet{gap:5px}}
+
+/* One compact contextual tray per tool. No fading/reflow animation. */
+.inlinePanel .inlineBody{overflow-anchor:none;scrollbar-gutter:stable;scroll-behavior:auto}
+.inlinePanel .canvasBox{touch-action:none;user-select:none;-webkit-user-select:none;isolation:isolate}
+.inlinePanel .canvas{transform-origin:center;flex:none;will-change:transform}
+.inlinePanel .zoomBadge{position:absolute;bottom:7px;right:7px;z-index:3;display:flex;align-items:center;gap:2px;background:#1b1e21ee;border:1px solid #444a4f;border-radius:10px;padding:2px}
+.inlinePanel .zoomBadge button{min-height:33px;padding:0 7px;border:0;border-radius:6px;display:flex;align-items:center;justify-content:center;gap:5px;color:var(--editor-ink);background:transparent;font:600 10px/1 inherit}
+.inlinePanel .zoomBadge button:active{color:var(--editor-accent);background:var(--editor-tile)}
+.inlinePanel .zoomBadge span{font-variant-numeric:tabular-nums}
+.inlinePanel .contextPanel{display:grid;flex:none;gap:7px;padding:8px 0 3px;border-top:1px solid var(--editor-rule);animation:none!important;transition:none!important;overflow-anchor:none}
+.inlinePanel .contextPanel[hidden]{display:none}
+.inlinePanel .backgroundModes{display:grid;grid-template-columns:1fr 1fr;gap:3px;background:#101215;padding:3px;border-radius:10px}
+.inlinePanel .backgroundModes button{background:transparent;color:var(--editor-sub);border:0;border-radius:7px;min-height:34px;padding:3px 4px;font-weight:650;font-size:12px}
+.inlinePanel .backgroundModes button[aria-pressed=true]{background:var(--editor-accent);color:#1d2023}
+.inlinePanel .backgroundModes button:disabled{opacity:.6}
+.inlinePanel .contextNote{font-size:11px;line-height:1.35;color:var(--editor-sub);margin:0;padding:0 2px}
+.inlinePanel .contextSlider{display:grid;gap:3px;color:var(--editor-ink);padding:3px 3px 4px}
+.inlinePanel .contextSlider>span{display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:12px}
+.inlinePanel .contextSlider strong{font-weight:620}
+.inlinePanel .contextSlider b{color:var(--editor-accent);font-weight:650;font-variant-numeric:tabular-nums}
+.inlinePanel .contextSlider input{margin:0;width:100%;height:27px;accent-color:var(--editor-accent);touch-action:pan-x}
+.inlinePanel .contextSlider small{color:var(--editor-sub);font-size:10px;line-height:1.2}
+.inlinePanel .cropReset{display:flex;align-items:center;gap:7px;justify-content:center;min-height:37px;border:0;border-radius:8px;color:var(--editor-ink);background:var(--editor-tile);font-size:12px}
+.inlinePanel .cropReset:disabled{opacity:.4}
+@media(max-height:700px){.inlinePanel .contextPanel{gap:4px;padding-top:5px}.inlinePanel .contextSlider{gap:0;padding:2px}.inlinePanel .contextSlider input{height:25px}.inlinePanel .contextSlider small{font-size:10px}}
+
+.inlinePanel .colorInstruction{display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:22px}
+.inlinePanel .colorInstruction button{border:0;background:transparent;color:var(--editor-accent);padding:3px 1px;min-height:26px;font-size:11px;font-weight:650;white-space:nowrap}
