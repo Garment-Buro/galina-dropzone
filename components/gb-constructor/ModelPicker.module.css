@@ -203,3 +203,5 @@
   .header, .footer { padding-block: 3px; }
   .film, .track img { max-height: 48dvh; }
 }
+
+.standalonePicker{position:fixed;inset:0;background:#f2f2f2}

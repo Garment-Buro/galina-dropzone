@@ -3,7 +3,7 @@
 import {useEffect,useRef,useState,type RefObject} from "react";
 import {GripHorizontal} from "lucide-react";
 import {clamp} from "@/lib/gb-constructor/pattern-renderer/layout";
-import {coast,motionSample,releaseVelocity,updateMotion,type MotionSample} from "@/lib/gb-constructor/pattern-renderer/gesture-motion";
+import {coast,nativeGlide,motionSample,releaseVelocity,updateMotion,type MotionSample} from "@/lib/gb-constructor/pattern-renderer/gesture-motion";
 import styles from "./PatternWorkspace.module.css";
 
 type DockGesture={
@@ -142,17 +142,22 @@ export default function PatternDivider({preview,sheet,onCollapse}:{preview:RefOb
             if(axis==="x"&&s.rail)s.rail.dataset.horizontalDragging="true";
             s.excess=0;
             workspace.dataset.dockCoasting=surface;
+            const finish=()=>{
+                momentumStop=null;delete workspace.dataset.dockCoasting;if(s.rail)delete s.rail.dataset.horizontalDragging;
+                if(s.resizing)settle();
+            };
+            const native=surface==="rail"?s.rail:surface==="body"?s.scroller:null;
+            if(native){
+                const stop=nativeGlide(native,surface==="rail"?"x":"y",velocity,finish,280);
+                if(stop){momentumStop=stop;return true;}
+                finish();return false;
+            }
             momentumStop=coast(velocity,delta=>{
                 if(!root?.isConnected||!workspace||workspace.dataset.dockAnimating||workspace.dataset.inlinePrint||workspace.dataset.dockCollapsed)return false;
-                if(surface==="rail")return scrollRail(s,delta);
-                if(surface==="body")return scrollBody(s,delta);
                 // Only an intentional panel drag can coast the panel. Content
                 // momentum ending at its top never accidentally collapses it.
                 return moveVertical(s,delta,false);
-            },()=>{
-                momentumStop=null;delete workspace.dataset.dockCoasting;if(s.rail)delete s.rail.dataset.horizontalDragging;
-                if(s.resizing)settle();
-            },surface==="dock"?165:250);
+            },finish,180);
             return true;
         };
         const move=(event:PointerEvent)=>{

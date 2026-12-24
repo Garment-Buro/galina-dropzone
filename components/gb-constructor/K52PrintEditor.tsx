@@ -2,7 +2,7 @@
 import {useEffect,useLayoutEffect,useRef,useState,type PointerEvent} from "react";
 import {ArrowLeft,ChevronDown,Crop,Eraser,Redo2,Undo2,WandSparkles,Brush,Scan} from "lucide-react";
 import {applyMask,blankMask,connectedColorCut,copyCanvas,hasUniformPrintBorder,printQuality,segmentPrintMask,type PrintSource,type PrintQuality} from "@/lib/gb-constructor/pattern-renderer/print-preflight";
-import {coast,motionSample,releaseVelocity,updateMotion,type MotionSample} from "@/lib/gb-constructor/pattern-renderer/gesture-motion";
+import {nativeGlide,motionSample,releaseVelocity,updateMotion,type MotionSample} from "@/lib/gb-constructor/pattern-renderer/gesture-motion";
 import {colorRangeMap} from "@/lib/gb-constructor/pattern-renderer/color-range";
 import {printTextures,textureCanvas,texturePixels,textureMask,type PrintTexture} from "@/lib/gb-constructor/pattern-renderer/print-textures";
 import styles from "./K52PrintEditor.module.css";
@@ -353,9 +353,7 @@ export function K52PrintEditor({source,name,widthMm,heightMm,onClose,onApply,onS
         if(cancel){if(s.before){mask.current=s.before;render();}else render(false,false);return;}
         if(s.scrolling){
             const scroll=body.current,velocity=releaseVelocity(s.motion,"y",event.timeStamp);
-            if(scroll&&Math.abs(velocity)>=.12)scrollCoast.current=coast(velocity,delta=>{
-                const old=scroll.scrollTop;scroll.scrollTop-=delta;return Math.abs(scroll.scrollTop-old)>.01;
-            },()=>{scrollCoast.current=null},250);
+            if(scroll&&Math.abs(velocity)>=.12)scrollCoast.current=nativeGlide(scroll,"y",velocity,()=>{scrollCoast.current=null},280);
             return;
         }
         if(!s.eligible||!mode)return;

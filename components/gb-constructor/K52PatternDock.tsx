@@ -1,7 +1,7 @@
 "use client";
 
-import { useRef, useState, type ReactNode } from "react";
-import { Check, ChevronDown, X, Image as ImageIcon, Shirt, SwatchBook, ShoppingBag, Bookmark, ArrowRight, LoaderCircle } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Check, ChevronDown, X, Image as ImageIcon, Shirt, SwatchBook, ShoppingBag, MessageSquare, Bookmark, ArrowRight, LoaderCircle } from "lucide-react";
 import { CONSTRUCTOR_CATEGORIES } from "@/lib/gb-constructor/config/categories";
 import type { K52FabricPreview } from "@/lib/gb-constructor/pattern-renderer/layout";
 import type { GarmentFit, HardwareCategory, HardwareVariant, TextDecoration } from "@/lib/gb-constructor/types";
@@ -12,23 +12,21 @@ const sections = [
     { key: "design", label: "Дизайн", Icon: ImageIcon },
     { key: "fit", label: "Посадка", Icon: Shirt },
     { key: "fabric", label: "Ткань", Icon: SwatchBook },
-    { key: "order", label: "Заказ", Icon: ShoppingBag },
 ] as const;
 
-export type K52Section = typeof sections[number]["key"];
+export type K52Section = typeof sections[number]["key"]|"order";
+export type K52OrderIntent="composition"|"comment"|"checkout";
 
-export function K52Navigation({ current, expanded, onSelect, total, partial }: {
+export function K52Navigation({ current, expanded, onSelect }: {
     current: K52Section;
     expanded: boolean;
-    total: number | null;
-    partial?: boolean;
     onSelect: (section: K52Section) => void;
 }) {
     const tap=useRef<{id:number;key:K52Section;x:number;y:number}|null>(null);
     const activated=useRef<{key:K52Section;at:number}|null>(null);
     return <nav className={styles.mainNav} aria-label="Разделы конструктора К52">
         {sections.map(({ key, label, Icon }) => <button key={key} type="button" data-selected={current === key || undefined}
-            aria-pressed={expanded && current === key} aria-controls="k52-bottom-sheet" data-order-nav={key==="order"||undefined}
+            aria-pressed={expanded && current === key} aria-controls="k52-bottom-sheet"
             onPointerDown={event=>{
                 activated.current=null;
                 if(event.pointerType==="touch")tap.current={id:event.pointerId,key,x:event.clientX,y:event.clientY};
@@ -45,12 +43,30 @@ export function K52Navigation({ current, expanded, onSelect, total, partial }: {
                 if(event.detail!==0&&activated.current?.key===key&&performance.now()-activated.current.at<500)return;
                 onSelect(key);
             }}>
-            {key==="order"?<span className={styles.orderNavCard}>
-                <span><Icon size={16} strokeWidth={1.8} aria-hidden="true"/>{label}</span>
-                <strong>{total===null?"—":(partial?"от ":"")+formatK52Money(total)}</strong>
-            </span>:<><Icon size={22} strokeWidth={1.65} aria-hidden="true" /><span>{label}</span></>}
+            <Icon size={22} strokeWidth={1.65} aria-hidden="true" /><span>{label}</span>
         </button>)}
     </nav>;
+}
+
+export function K52OrderPill({total,partial,active,onOpen}:{total:number|null;partial:boolean;active:boolean;onOpen:(intent:K52OrderIntent)=>void}){
+    const touch=useRef<{id:number;x:number;y:number}|null>(null);
+    const last=useRef(0);
+    const price=total===null?"-":(partial?"от ":"")+formatK52Money(total);
+    return <button type="button" className={styles.orderPill} data-order-pill data-active={active||undefined}
+        aria-label={"Комплектация и заказ, "+price} aria-expanded={active}
+        onPointerDown={event=>{last.current=0;if(event.pointerType==="touch")touch.current={id:event.pointerId,x:event.clientX,y:event.clientY};}}
+        onPointerCancel={()=>{touch.current=null;}}
+        onPointerUp={event=>{
+            const start=touch.current;touch.current=null;
+            if(start?.id!==event.pointerId)return;
+            last.current=performance.now();
+            if(Math.hypot(event.clientX-start.x,event.clientY-start.y)<=8)onOpen("composition");
+        }}
+        onClick={event=>{if(event.detail!==0&&last.current&&performance.now()-last.current<500)return;onOpen("composition");}}>
+        <span className={styles.pillComposition}>Комплектация</span>
+        <MessageSquare className={styles.pillComment} size={14} strokeWidth={1.7} aria-hidden="true"/>
+        <span className={styles.pillPrice}><ShoppingBag size={15} strokeWidth={1.8} aria-hidden="true"/><strong>{price}</strong></span>
+    </button>;
 }
 
 export type K52Catalog = {
@@ -156,11 +172,19 @@ export function K52DesignCatalog({ catalog, finish, isText, onTextCategory, onTe
 
 export type K52CostItem={id:string;name:string;detail:string;price:number|null};
 export const formatK52Money=(value:number)=>value.toLocaleString("ru-RU")+" ₽";
-export function K52OrderPanel({catalog,items,localPreview,draftSaved,draftBusy,message,onSave,onRestore,review,onReview,onBack}:{
+export function K52OrderPanel({catalog,items,localPreview,draftSaved,draftBusy,message,onSave,onRestore,review,onReview,onBack,request}:{
     catalog:K52Catalog;items:readonly K52CostItem[];localPreview:boolean;draftSaved:boolean;draftBusy:boolean;message:string;
-    onSave:()=>void;onRestore:()=>void;review:boolean;onReview:()=>void;onBack:()=>void;
+    onSave:()=>void;onRestore:()=>void;review:boolean;onReview:()=>void;onBack:()=>void;request:{intent:K52OrderIntent};
 }){
-    const [open,setOpen]=useState(false);
+    const [open,setOpen]=useState(request.intent==="composition");
+    const commentRef=useRef<HTMLTextAreaElement>(null);
+    useEffect(()=>{
+        if(request.intent==="composition")setOpen(true);
+        if(request.intent==="comment"){
+            const timer=window.setTimeout(()=>commentRef.current?.scrollIntoView({block:"nearest",behavior:"smooth"}),230);
+            return()=>window.clearTimeout(timer);
+        }
+    },[request]);
     const subtotal=items.reduce((sum,item)=>sum+(item.price??0),0);
     const uncertain=items.some(item=>item.price===null);
     const total=catalog.basePrice===null?null:catalog.basePrice+subtotal;
@@ -184,7 +208,7 @@ export function K52OrderPanel({catalog,items,localPreview,draftSaved,draftBusy,m
                 </div>}
             </div>
             <label className={styles.commentLabel}><span>Комментарий к заказу <small>необязательно</small></span>
-                <textarea aria-label="Комментарий к заказу" placeholder="Например, пожелания по печати" maxLength={300} rows={2} value={catalog.comment} readOnly={review} onChange={event=>catalog.onComment(event.target.value)}/>
+                <textarea ref={commentRef} aria-label="Комментарий к заказу" placeholder="Например, пожелания по печати" maxLength={300} rows={2} value={catalog.comment} readOnly={review} onChange={event=>catalog.onComment(event.target.value)}/>
             </label>
             {review&&<div className={styles.orderReviewNote}><Check size={18}/><span>Комплектация готова к проверке. В предварительной версии заказ не отправляется и деньги не списываются.</span></div>}
             {message&&<p className={styles.orderMessage} role="status">{message}</p>}
@@ -194,7 +218,7 @@ export function K52OrderPanel({catalog,items,localPreview,draftSaved,draftBusy,m
             {uncertain&&<p className={styles.orderMessage}>Стоимость некоторых элементов ещё уточняется.</p>}
             {review?<button type="button" data-dock-press className={styles.orderPrimary} onClick={onBack}>Вернуться к заказу</button>:<div className={styles.orderActions}>
                 <button type="button" data-dock-press className={styles.orderDraft} disabled={draftBusy} onClick={onSave}>{draftBusy?<LoaderCircle size={17} className={styles.draftSpinner}/>:<Bookmark size={17}/>}<span>В черновик</span></button>
-                <button type="button" data-dock-press className={styles.orderPrimary} disabled={!size||total===null||uncertain||draftBusy} onClick={onReview}><span>Заказать</span><ArrowRight size={18}/></button>
+                <button type="button" data-dock-press className={styles.orderPrimary} disabled={!size||total===null||uncertain||draftBusy} onClick={onReview}><span>К оформлению</span><ArrowRight size={18}/></button>
             </div>}
             <p className={styles.orderDisclaimer}>{localPreview?"Локальный предпросмотр · без списания":"Предварительный расчёт"}</p>
         </footer>

@@ -931,15 +931,6 @@
 .catalogRail[data-compact-prints]{align-items:flex-start;padding-bottom:10px}
 .workspace .catalogRail[data-compact-prints]>button[aria-label]{align-self:flex-start;aspect-ratio:1;height:auto}
 
-/* Checkout is a fourth, visually distinct destination, not a fourth editing tool. */
-.workspace[data-main-dock] .mainNav{grid-template-columns:repeat(3,minmax(0,1fr)) minmax(0,1.22fr);gap:1px}
-.workspace .mainNav button[data-order-nav]{padding:6px 5px 6px 2px;min-width:0}
-.workspace .mainNav button[data-order-nav]::before{display:none}
-.orderNavCard{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:4px;width:100%;height:100%;min-height:44px;background:var(--yellow);border-radius:11px;color:#1b1e20;overflow:hidden}
-.orderNavCard>span{display:flex;gap:4px;align-items:center;font-size:12px;font-weight:720;line-height:1.1}
-.orderNavCard strong{font-size:13px;font-weight:800;line-height:1.1;white-space:nowrap;font-variant-numeric:tabular-nums}
-.workspace .mainNav button[data-order-nav][aria-pressed=true] .orderNavCard{box-shadow:inset 0 0 0 2px #fff3bd}
-.workspace .mainNav button[data-order-nav]:active .orderNavCard{background:#e8c353}
 .workspace[data-sheet="order"]{--target:clamp(365px,48dvh,415px);--minimum:min(340px,50dvh)}
 .orderPanel{display:flex;flex-direction:column;flex:1;min-height:0;min-width:0;color:var(--ink);gap:0}
 .orderScroll{min-height:0;flex:1;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:3px 1px 5px}
@@ -980,6 +971,26 @@
 .draftSpinner{animation:draftSpin .8s linear infinite}
 @keyframes draftSpin{to{transform:rotate(360deg)}}
 @media(max-height:745px){.workspace[data-sheet="order"]{--target:clamp(345px,59dvh,385px);--minimum:min(290px,47dvh)}.orderHeading{margin-bottom:7px}.orderHeading h2{font-size:18px}.orderFooter{gap:6px;padding:6px 1px}.orderFooter .costTotal strong{font-size:19px}}
-@media(max-width:355px){.orderNavCard>span{font-size:11px}.orderNavCard strong{font-size:11px}.workspace .mainNav button[data-order-nav]{padding-right:2px}.workspace .mainNav button{font-size:12px}.orderActions{gap:6px}.workspace .orderActions button{font-size:12px}}
+@media(max-width:355px){.workspace .mainNav button{font-size:12px}.orderActions{gap:6px}.workspace .orderActions button{font-size:12px}}
 
 @media(max-height:745px){.orderHeading{margin-bottom:5px}.orderProduct{padding:10px}.orderComposition{padding:6px 1px;margin:2px 0}.orderPanel .commentLabel{padding:3px 1px}}
+
+/* Avoid re-running the expensive canvas compositing blur during camera motion. */
+.workspace[data-main-dock] .model[data-camera-moving]{filter:none}
+/* Checkout is a discreet overlay between the angle label and the turn control. */
+.workspace[data-main-dock] .mainNav{grid-template-columns:repeat(3,minmax(0,1fr))}
+.workspace[data-main-dock] .preview .angleLabel{max-width:calc(clamp(80px,26%,108px) - 13px);line-height:1.15;white-space:normal;overflow-wrap:normal;z-index:2}
+.workspace[data-main-dock] .preview .angleLabel::before{flex:none}
+/* One compact glass action, not three separate controls. */
+.workspace .orderPill{position:absolute;z-index:3;right:63px;bottom:15px;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:35px;height:35px;width:max-content;max-width:calc(100% - 155px);padding:0 10px;background:linear-gradient(145deg,#45484b9c,#232629b8);color:#fff;border:1px solid #ffffff36;border-radius:20px;box-shadow:inset 0 1px 0 #ffffff17,0 2px 9px #11141825;backdrop-filter:blur(8px) saturate(115%);-webkit-backdrop-filter:blur(8px) saturate(115%);white-space:nowrap;touch-action:manipulation;transition:opacity 140ms ease,background-color 140ms ease}
+.workspace .orderPill::after{content:"";position:absolute;inset:-5px 0}
+.orderPill .pillComposition{font-size:11px;font-weight:650;line-height:1;letter-spacing:-.15px}
+.orderPill .pillComment{flex:none;color:#f0f0f0}
+.orderPill .pillPrice{display:inline-flex;align-items:center;gap:3px;color:var(--yellow);font-variant-numeric:tabular-nums;flex:none}
+.pillPrice strong{font-size:11px;font-weight:750}
+.workspace .orderPill:active,.workspace .orderPill[data-active]{background-color:#24282b72;border-color:#ffffff60}
+.workspace .preview:has(.model[data-camera-moving]) .orderPill{backdrop-filter:none;-webkit-backdrop-filter:none;background:#34373ad9}
+.workspace[data-main-dock][data-dock-collapsed] .cameraShortcuts{bottom:59px}
+@media(max-width:355px){.workspace .orderPill{right:59px;gap:5px;padding:0 8px;max-width:calc(100% - 139px)}.orderPill .pillComposition{font-size:10px}.orderPill .pillPrice strong{font-size:10px}.orderPill svg{width:13px;height:13px}}
+@media(max-height:745px){.workspace .orderPill{bottom:10px}}
+@media(min-width:850px),(min-width:600px) and (orientation:landscape){.workspace .orderPill{right:63px;max-width:calc(100% - 180px)}}

@@ -10,7 +10,7 @@ const config=Object.values(os.networkInterfaces()).flat().find(x=>x?.address===h
 if(config.netmask!=="255.255.255.0")throw Error("Expected a /24 private network.");
 const subnet=host.split(".").slice(0,3).join(".")+".";
 const origin="http://"+host+":"+port, upstream="http://127.0.0.1:"+upstreamPort;
-const target="/constructor?mode=partner&productId=6&preview=k52";
+const target="/constructor?mode=partner&productId=6&preview=k52&chooseBlank=1";
 const token=randomBytes(24).toString("base64url");
 const cookieKey="collaba_phone_preview";
 const expires=Date.now()+3*60*60*1000;
@@ -48,7 +48,10 @@ const server=http.createServer(async(req,res)=>{
     const maskPost=candidate&&sameOrigin&&req.headers["content-type"]==="image/png"&&acceptableLength;
     if(candidate&&!maskPost)console.log("MASK POST rejected: origin, content type or length");
     if(url.origin!==origin || (url.pathname==="/_next/image" && !/^\/(?!\/)/.test(url.searchParams.get("url")||"")) ||
-       (url.pathname==="/constructor"&&(url.searchParams.get("preview")!=="k52"||url.searchParams.get("productId")!=="6")) ||
+       (url.pathname==="/constructor"&&!(
+          (url.searchParams.get("productId")==="6"&&url.searchParams.get("preview")==="k52")||
+          (["7","8"].includes(url.searchParams.get("productId"))&&url.searchParams.get("preview")==="classic")
+       )) ||
        (!maskPost&&(!["GET","HEAD"].includes(req.method)||!allowPath(url.pathname)))||(req.headers.origin&&req.headers.origin!==origin)||
        (req.headers["sec-fetch-site"]==="cross-site"&&url.pathname!=="/constructor")){
        res.writeHead(403,{"Cache-Control":"no-store"});res.end("This preview is read-only.");return;

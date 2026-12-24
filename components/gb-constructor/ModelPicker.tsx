@@ -12,7 +12,6 @@ import { constructorCatalog } from "@/lib/gb-constructor/catalog";
 import { constructorImageUrls } from "@/lib/gb-constructor/product";
 import { constructorSizeOptions } from "@/lib/gb-constructor/selection";
 import { formatMoney } from "@/lib/utils";
-import { useK52Entry } from "./K52Entry";
 import styles from "./ModelPicker.module.css";
 
 const models = constructorCatalog.map(product => {
@@ -44,8 +43,6 @@ export function ModelPickerLink({ partner = false, ...props }: {
   children: ReactNode;
   id?: string;
 }) {
-  const direct = useK52Entry();
-  if (direct) return <Link {...props} href={routes.newItem(6, partner)} prefetch={false} />;
   return (
     <Link {...props} href={partner ? routes.partnerChooseModel : routes.chooseModel}
       aria-haspopup="dialog" prefetch={false} onNavigate={event => {
@@ -61,7 +58,11 @@ export function ModelPicker({ partner = false }: { partner?: boolean }) {
   return <PickerDialog partner={partner} focusText={params.get("focus") === "inscription"} />;
 }
 
-function PickerDialog({ partner, focusText }: { partner: boolean; focusText: boolean }) {
+export function K52BlankPicker({partner=true}:{partner?:boolean}){
+  return <main className={styles.standalonePicker}><PickerDialog partner={partner} focusText={false} standalone /></main>;
+}
+
+function PickerDialog({ partner, focusText, standalone=false }: { partner: boolean; focusText: boolean; standalone?:boolean }) {
   const router = useRouter();
   const group = useId();
   const [pending, startTransition] = useTransition();
@@ -72,13 +73,16 @@ function PickerDialog({ partner, focusText }: { partner: boolean; focusText: boo
   const selected = visible.find(model => model.id === selectedId);
 
   function close() {
+    if(standalone)return;
     if (window.history.state?.[pickerEntry]) window.history.back();
     else window.history.replaceState(null, "", partner ? routes.partner : routes.home);
   }
 
   function proceed() {
     if (!selected) return;
-    startTransition(() => router.replace(routes.newItem(selected.id, partner) + (focusText ? "&focus=inscription" : "")));
+    if(standalone){
+      startTransition(()=>router.push(routes.newItem(selected.id,partner)+(selected.id===6?"&preview=k52":"&preview=classic")));
+    }else startTransition(() => router.replace(routes.newItem(selected.id, partner) + (focusText ? "&focus=inscription" : "")));
   }
 
   return (
@@ -88,9 +92,9 @@ function PickerDialog({ partner, focusText }: { partner: boolean; focusText: boo
         <Dialog.Viewport className={styles.viewport}>
           <Dialog.Popup className={styles.popup} aria-modal="true">
             <header className={styles.header}>
-              <Dialog.Close aria-label="Закрыть выбор основы" render={<Button variant="ghost" size="icon-xl" className={styles.back} />}>
+              {!standalone&&<Dialog.Close aria-label="Закрыть выбор основы" render={<Button variant="ghost" size="icon-xl" className={styles.back} />}>
                 <ArrowLeft aria-hidden />
-              </Dialog.Close>
+              </Dialog.Close>}
               <Dialog.Title className={styles.title}>Выбор основы</Dialog.Title>
               <label className={styles.filter}>
                 <select aria-label="Крой худи" value={filter} onChange={event => setFilter(event.target.value)}>

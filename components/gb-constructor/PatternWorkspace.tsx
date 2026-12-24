@@ -24,7 +24,7 @@ import { FinishControls, MarkPanel, ZipPanel } from "./K52FinishPanel";
 import PatternBoard from "./PatternBoard";
 import PatternDivider from "./PatternDivider";
 import K52SizePanel from "./K52SizePanel";
-import { K52DesignCatalog, K52OrderPanel, formatK52Money, K52FabricPanel, K52Navigation, type K52CostItem, type K52Catalog, type K52Section } from "./K52PatternDock";
+import { K52DesignCatalog, K52OrderPanel, K52OrderPill, formatK52Money, K52FabricPanel, K52Navigation, type K52CostItem, type K52Catalog, type K52Section, type K52OrderIntent } from "./K52PatternDock";
 import { TextDecorationEditor } from "./TextDecorationEditor";
 import { K52PrintEditor } from "./K52PrintEditor";
 import { inspectPrintSource, readPrintFile, printQuality, type PrintSource } from "@/lib/gb-constructor/pattern-renderer/print-preflight";
@@ -78,6 +78,7 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
     const [dockCollapsed, setDockCollapsed] = useState(false);
     const [dockTransition,setDockTransition]=useState(false);
     const [orderReview,setOrderReview]=useState(false);
+    const [orderRequest,setOrderRequest]=useState<{intent:K52OrderIntent}>({intent:"checkout"});
     const [draftSaved,setDraftSaved]=useState(false);
     const [draftBusy,setDraftBusy]=useState(false);
     const [orderMessage,setOrderMessage]=useState("");
@@ -661,6 +662,9 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
         setDockCollapsed(false);
     }
 
+    function openOrder(intent:K52OrderIntent){
+        setOrderRequest({intent});setOrderReview(false);selectSection("order");
+    }
     function selectSection(next: K52Section) {
         if(editingPrint)closePrintEditor();
         setPanel(null);
@@ -961,7 +965,8 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
                     }}>Повторить</button>}
                 </div>}
                 {ready && catalog && <>
-                    {!dockCollapsed && <span className={styles.angleLabel}>{viewPart === 1 ? "Перед" : parts[viewPart].label}</span>}
+                    <span className={styles.angleLabel}>{viewPart === 1 ? "Перед" : parts[viewPart].label}</span>
+                    {!editedPrint?.printSource&&<K52OrderPill total={orderTotal} partial={costPending} active={section==="order"&&!dockCollapsed} onOpen={openOrder}/>}
                     <button type="button" className={styles.cameraLock} aria-pressed={cameraLocked}
                         aria-label={cameraLocked ? "Включить автоповорот" : "Отключить автоповорот"}
                         title={cameraLocked ? "Ракурс закреплён" : "Камера следует за деталями"}
@@ -1077,7 +1082,7 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
             </section>}
             {catalog && section === "fabric" && <K52FabricPanel fabric={fabric} onChange={changeFabric} />}
             {catalog&&section==="order"&&<K52OrderPanel catalog={catalog} items={costItems} localPreview={Boolean(draftScope)} draftSaved={draftSaved} draftBusy={draftBusy} message={orderMessage}
-                onSave={()=>void saveDesignDraft()} onRestore={()=>void restoreDesignDraft()} review={orderReview} onReview={()=>{setOrderReview(true);setOrderMessage("");}} onBack={()=>setOrderReview(false)}/>}
+                onSave={()=>void saveDesignDraft()} onRestore={()=>void restoreDesignDraft()} review={orderReview} onReview={()=>{setOrderReview(true);setOrderMessage("");}} onBack={()=>setOrderReview(false)} request={orderRequest}/>}
 
             {sizePreview && <K52SizePanel key={restoreVersion} catalog={catalog?{...catalog,sizeRequest:restoreVersion&&catalog.sizeRequest===ignoredSizeRequest.current?undefined:catalog.sizeRequest}:undefined} visible={showSizePanel && (!catalog || !dockCollapsed)} printMode={qaPrintMode}
                 active={active && (Boolean(catalog) || showSizePanel)}
@@ -1214,7 +1219,7 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
 
             </section>
             </div>
-            {catalog && !editedPrint?.printSource && <K52Navigation current={section} expanded={!dockCollapsed} onSelect={selectSection} total={orderTotal} partial={costPending} />}
+            {catalog && !editedPrint?.printSource && <K52Navigation current={section} expanded={!dockCollapsed} onSelect={selectSection} />}
             <input ref={input} type="file" hidden multiple={Boolean(catalog)} aria-label={catalog ? "Загрузить дизайн" : undefined}
                 accept="image/png,image/jpeg,image/webp" onChange={(event) => {
                     const files = Array.from(event.currentTarget.files ?? []);

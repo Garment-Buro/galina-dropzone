@@ -26,11 +26,37 @@ export function coast(velocity:number,move:(delta:number)=>boolean,finish:()=>vo
     const stop=()=>{if(done)return;done=true;cancelAnimationFrame(frame);finish();};
     function step(now:number){
         if(done||document.hidden){stop();return;}
-        const dt=Math.min(40,Math.max(1,now-last));last=now;elapsed+=dt;
+        const dt=Math.min(160,Math.max(1,now-last));last=now;elapsed+=dt;
         const result=decayStep(velocity,dt,constant);velocity=result.velocity;
         if(!move(result.delta)||Math.abs(velocity)<.035||elapsed>1100){stop();return;}
         frame=requestAnimationFrame(step);
     }
     if(Math.abs(velocity)<.10){stop();return ()=>{};}
     frame=requestAnimationFrame(step);return stop;
+}
+
+// Let the browser animate an actual overflow scroller rather than issuing
+// dozens of main-thread scrollTop/scrollLeft mutations after release.
+export function nativeGlide(el:HTMLElement,axis:"x"|"y",velocity:number,finish:()=>void,constant=250):(()=>void)|null{
+    const horizontal=axis==="x",position=()=>horizontal?el.scrollLeft:el.scrollTop;
+    const max=horizontal?el.scrollWidth-el.clientWidth:el.scrollHeight-el.clientHeight;
+    const from=position(),to=Math.max(0,Math.min(max,from-velocity*constant));
+    if(Math.abs(to-from)<4)return null;
+    let done=false,timer=0,limit=0;
+    const complete=()=>{
+        if(done)return;done=true;
+        window.clearTimeout(timer);window.clearTimeout(limit);
+        el.removeEventListener("scroll",onScroll);el.removeEventListener("scrollend",complete);
+        finish();
+    };
+    const onScroll=()=>{window.clearTimeout(timer);timer=window.setTimeout(complete,110);};
+    el.addEventListener("scroll",onScroll,{passive:true});el.addEventListener("scrollend",complete);
+    limit=window.setTimeout(complete,1300);
+    el.scrollTo(horizontal?{left:to,behavior:"smooth"}:{top:to,behavior:"smooth"});
+    return ()=>{
+        if(done)return;
+        // Freeze at the current, actually displayed scroll position on a new touch.
+        const current=position();el.scrollTo(horizontal?{left:current,behavior:"instant"}:{top:current,behavior:"instant"});
+        complete();
+    };
 }

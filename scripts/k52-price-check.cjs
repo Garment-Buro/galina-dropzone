@@ -4,6 +4,7 @@ for(const [width,height] of [[390,844],[320,640]]){
 const page=await browser.newPage({viewport:{width,height},isMobile:true,hasTouch:true,deviceScaleFactor:1});
 let errors=[];page.on("pageerror",e=>errors.push(String(e)));
 await page.goto(process.env.K52_EDITOR_URL || "http://127.0.0.1:33659/constructor?mode=partner&productId=6&preview=k52",{waitUntil:"domcontentloaded",timeout:60000});
+if(new URL(page.url()).searchParams.has("chooseBlank")){const pickerDialog=page.getByRole("dialog");await pickerDialog.getByRole("radio",{name:/Худи оверсайз/}).check({force:true});await pickerDialog.getByRole("button",{name:"Далее"}).tap();}
 const e=page.locator("#constructor-patterns"),sheet=e.locator("#k52-bottom-sheet"),catalog=e.getByRole("button",{name:"Каталог",exact:true}),place=e.getByRole("button",{name:"Расположение",exact:true});
 await expect(catalog).toBeVisible({timeout:60000});
 await expect(e.locator("[data-compact-prints] button").filter({hasText:"от 220 ₽"}).first()).toBeVisible();
@@ -23,12 +24,12 @@ const divider=e.getByRole("separator"),cdp=await page.context().newCDPSession(pa
 await cdp.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[{x,y}]});
 for(let i=1;i<=8;i++)await cdp.send("Input.dispatchTouchEvent",{type:"touchMove",touchPoints:[{x,y:y-200*i/8}]});
 await cdp.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});await page.waitForTimeout(350);
-await e.locator("nav [data-order-nav]").tap();const summary=e.getByRole("region",{name:"Ваш заказ"});await expect(summary).toBeVisible();
+await e.locator("[data-order-pill]").tap();const summary=e.getByRole("region",{name:"Ваш заказ"});await expect(summary).toBeVisible();
 const comment=summary.getByRole("textbox",{name:"Комментарий к заказу"});
 await comment.fill("Проверить расположение принта");await comment.blur();
-const toggle=summary.getByRole("button",{name:/Кастомизация/});await toggle.tap();
+const toggle=summary.getByRole("button",{name:/Кастомизация/});if(await toggle.getAttribute("aria-expanded")!=="true")await toggle.tap();
 await expect(summary.getByText(/sample-price/)).toBeVisible();assert.ok((await summary.innerText()).includes(changed+" ₽"));
 console.log("PRICE",width,"initial",initial,"floor",80,"changed",changed,"summary",await summary.innerText());
 await summary.scrollIntoViewIfNeeded();await page.screenshot({path:path.join(os.tmpdir(),"k52-composition-"+width+".png")});
-await e.getByRole("button",{name:"Дизайн",exact:true}).tap();await e.locator("nav [data-order-nav]").tap();await expect(comment).toHaveValue("Проверить расположение принта");assert.deepEqual(errors,[]);await page.close();
+await e.getByRole("button",{name:"Дизайн",exact:true}).tap();await e.locator("[data-order-pill]").tap();await expect(comment).toHaveValue("Проверить расположение принта");assert.deepEqual(errors,[]);await page.close();
 }}finally{await browser.close()}})().catch(e=>{console.error(e);process.exit(1)})
