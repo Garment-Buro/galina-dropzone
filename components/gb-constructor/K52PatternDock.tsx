@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { Check, ChevronDown, X, Image as ImageIcon, Shirt, SwatchBook } from "lucide-react";
 import { CONSTRUCTOR_CATEGORIES } from "@/lib/gb-constructor/config/categories";
 import type { K52FabricPreview } from "@/lib/gb-constructor/pattern-renderer/layout";
@@ -21,9 +21,27 @@ export function K52Navigation({ current, expanded, onSelect }: {
     expanded: boolean;
     onSelect: (section: K52Section) => void;
 }) {
+    const tap=useRef<{id:number;key:K52Section;x:number;y:number}|null>(null);
+    const activated=useRef<{key:K52Section;at:number}|null>(null);
     return <nav className={styles.mainNav} aria-label="Разделы конструктора К52">
         {sections.map(({ key, label, Icon }) => <button key={key} type="button" data-selected={current === key || undefined}
-            aria-pressed={expanded && current === key} aria-controls="k52-bottom-sheet" onClick={() => onSelect(key)}>
+            aria-pressed={expanded && current === key} aria-controls="k52-bottom-sheet"
+            onPointerDown={event=>{
+                activated.current=null;
+                if(event.pointerType==="touch")tap.current={id:event.pointerId,key,x:event.clientX,y:event.clientY};
+            }}
+            onPointerCancel={()=>tap.current=null}
+            onPointerUp={event=>{
+                const start=tap.current;tap.current=null;
+                if(start?.id!==event.pointerId||start.key!==key||Math.hypot(event.clientX-start.x,event.clientY-start.y)>8)return;
+                // Some mobile browsers suppress the click immediately after
+                // a captured sheet drag. Activate a real touch tap exactly once.
+                activated.current={key,at:performance.now()};onSelect(key);
+            }}
+            onClick={event=>{
+                if(event.detail!==0&&activated.current?.key===key&&performance.now()-activated.current.at<500)return;
+                onSelect(key);
+            }}>
             <Icon size={22} strokeWidth={1.65} aria-hidden="true" />
             <span>{label}</span>
         </button>)}
