@@ -842,3 +842,40 @@
     .catalogGrid button[aria-pressed=true]>span:first-child{border:2px solid var(--yellow);padding:calc(6% - 1px)}
     .catalogEmpty{font-size:12px;color:var(--sub);margin:7px 0}
 }
+
+/* A compact pre-order summary; only visible when the catalogue is expanded. */
+.composition{display:none}
+.workspace .catalogRail[data-compact-prints] button:not([aria-label]){
+    background:transparent;padding:0 0 2px;gap:3px;aspect-ratio:auto;justify-content:flex-start;box-shadow:none
+}
+.catalogRail[data-compact-prints] button:not([aria-label])>span:first-child{
+    width:100%;height:auto;aspect-ratio:1;background:var(--tile);border-radius:8px;position:relative
+}
+.catalogRail[data-compact-prints] button:not([aria-label])>span:last-child{
+    display:block;color:var(--sub);font-size:10px;width:100%;text-align:center;line-height:1.2
+}
+.catalogRail[data-compact-prints] button[aria-pressed=true]>span:first-child{box-shadow:inset 0 0 0 1.5px var(--yellow)}
+.livePrice{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:4px 2px 0;font-size:11px;color:var(--sub);font-variant-numeric:tabular-nums}
+.livePrice>span:first-child{color:var(--yellow);font-weight:650}
+@container k52sheet (min-height:315px){
+    .composition{display:flex;flex-direction:column;gap:9px;margin:9px 2px 12px;padding:13px 0 4px;border-top:1px solid var(--rule);color:var(--ink)}
+    .composition h3{margin:0 0 3px;font-size:14px;font-weight:730}
+    .costLine,.costToggle,.costTotal{display:flex;justify-content:space-between;gap:12px;align-items:baseline;font-size:13px}
+    .costLine span{min-width:0;white-space:normal;overflow-wrap:anywhere}
+    .costLine b,.costToggle b{font-weight:650;flex:none;white-space:nowrap;font-variant-numeric:tabular-nums}
+    .workspace .composition .costToggle{min-height:29px;display:flex;justify-content:space-between;align-items:center;gap:8px;border:0;background:transparent;color:var(--ink);padding:2px 0;font-weight:620;font-size:13px}
+    .costToggle>span{display:flex;align-items:center;gap:4px}
+    .costToggle svg{color:var(--sub);transition:transform 150ms ease}
+    .costToggle[aria-expanded=true] svg{transform:rotate(180deg)}
+    .costDetails{display:grid;gap:8px;border-top:1px solid var(--rule);padding:8px 0 2px;color:var(--sub)}
+    .costDetails small{display:block;color:var(--sub);font-size:10px;margin-top:2px}
+    .composition .commentLabel{display:grid;gap:5px;margin:2px 0;color:var(--ink);font-size:12px}
+    .commentLabel>span{display:flex;justify-content:space-between;align-items:center;gap:4px}
+    .commentLabel small{font-size:10px;color:var(--sub)}
+    .commentLabel textarea{display:block;min-width:0;width:100%;min-height:48px;resize:vertical;border:1px solid #44494d;border-radius:8px;background:var(--tile);color:var(--ink);padding:9px;font:400 16px/1.3 var(--font-manrope),sans-serif}
+    .commentLabel textarea::placeholder{color:var(--sub);font-size:12px}
+    .commentLabel textarea:focus{outline:1px solid var(--yellow);outline-offset:1px}
+    .costTotal{border-top:1px solid var(--rule);padding-top:12px;font-size:16px;font-weight:740}
+    .composition p{margin:0;color:var(--sub);font-size:10px}
+    .catalogGrid[data-uploaded-prints] button[aria-label]>span:first-child{display:grid;place-items:center;border:1px dashed #7e8489;background:transparent;color:var(--yellow)}
+}

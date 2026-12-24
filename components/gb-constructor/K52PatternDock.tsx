@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { Check, Image as ImageIcon, Shirt, SwatchBook } from "lucide-react";
+import { Check, ChevronDown, Image as ImageIcon, Shirt, SwatchBook } from "lucide-react";
 import { CONSTRUCTOR_CATEGORIES } from "@/lib/gb-constructor/config/categories";
 import type { K52FabricPreview } from "@/lib/gb-constructor/pattern-renderer/layout";
 import type { GarmentFit, HardwareCategory, HardwareVariant, TextDecoration } from "@/lib/gb-constructor/types";
@@ -41,6 +41,11 @@ export type K52Catalog = {
     onCategory: (category: HardwareCategory) => void;
     price: (variant: HardwareVariant) => string;
     canUpload: boolean;
+    productName: string;
+    basePrice: number | null;
+    pixelsPerCm: {x:number;y:number};
+    comment: string;
+    onComment: (value:string)=>void;
 };
 
 const printGroups=[
@@ -66,7 +71,7 @@ function printGroup(variant:HardwareVariant):PrintGroup{
     if(/природ|mountain|nature|горы|ландшафт/.test(name)||/^\/gb-constructor\/decorations\/prints\/[1-7]\.webp$/.test(variant.src))return "nature";
     return "all";
 }
-export function K52DesignCatalog({ catalog, finish, isText, onTextCategory, onText, fileTiles, selected, canAdd, onAdd, onUpload }: {
+export function K52DesignCatalog({ catalog, finish, isText, onTextCategory, onText, fileTiles, selected, canAdd, onAdd, onUpload, printPrice }: {
     catalog: K52Catalog;
     finish?: ReactNode;
     isText: boolean;
@@ -77,12 +82,13 @@ export function K52DesignCatalog({ catalog, finish, isText, onTextCategory, onTe
     canAdd: boolean;
     onAdd: (id: string) => void;
     onUpload: () => void;
+    printPrice: (id:string)=>string;
 }) {
     const [printFilter,setPrintFilter]=useState<PrintGroup>("all");
     const isPrints=!isText&&catalog.category==="prints";
     const ready=catalog.variants.filter(v=>printFilter==="all"||printGroup(v)===printFilter);
     const card=(variant:HardwareVariant,variantMode:"rail"|"grid")=><DecorationOptionCard key={variant.id} variant={variantMode} decoration={variant}
-        priceLabel={catalog.price(variant)} selected={selected.has(variant.id)} disabled={!canAdd&&!selected.has(variant.id)} onSelect={onAdd}/>;
+        priceLabel={variant.categoryId==="prints"?printPrice(variant.id):catalog.price(variant)} selected={selected.has(variant.id)} disabled={!canAdd&&!selected.has(variant.id)} onSelect={onAdd}/>;
     return <>
         <div className={styles.catalogCategories} role="group" aria-label="Категории дизайна">
             <button type="button" aria-pressed={isText} onClick={onTextCategory}>Текст</button>
@@ -95,9 +101,9 @@ export function K52DesignCatalog({ catalog, finish, isText, onTextCategory, onTe
         {isPrints&&<div className={styles.expandedPrintCatalog}>
             {(catalog.canUpload||fileTiles.length>0)&&<div className={styles.uploadedPrints}>
                 <h3>Мои принты</h3>
-                <div className={styles.catalogRail}>
-                    {catalog.canUpload&&<UploadDecorationCard variant="rail" onUpload={onUpload}/>}
-                    {fileTiles.map(({id,name,image})=><DecorationOptionCard key={id} variant="rail" priceLabel="Ваш файл" selected={selected.has(id)} disabled={!canAdd&&!selected.has(id)} onSelect={onAdd}
+                <div className={fileTiles.length ? styles.catalogGrid : styles.catalogRail} data-uploaded-prints>
+                    {catalog.canUpload&&<UploadDecorationCard variant={fileTiles.length?"grid":"rail"} onUpload={onUpload}/>}
+                    {fileTiles.map(({id,name,image})=><DecorationOptionCard key={id} variant="grid" priceLabel={printPrice(id)} selected={selected.has(id)} disabled={!canAdd&&!selected.has(id)} onSelect={onAdd}
                         decoration={{id,name,src:image,categoryId:"prints",price:0,defaultWidth:92}}/>)}
                 </div>
             </div>}
@@ -111,17 +117,41 @@ export function K52DesignCatalog({ catalog, finish, isText, onTextCategory, onTe
             {isText ? <TextOptionCards onAdd={onText} /> : <>
                 {catalog.canUpload && <UploadDecorationCard variant="rail" onUpload={onUpload} />}
                 {catalog.category === "prints" && fileTiles.map(({ id, name, image }) =>
-                    <DecorationOptionCard key={id} variant="rail" priceLabel="Свой файл" selected={selected.has(id)}
+                    <DecorationOptionCard key={id} variant="rail" priceLabel={printPrice(id)} selected={selected.has(id)}
                         disabled={!canAdd && !selected.has(id)} onSelect={onAdd}
                         decoration={{ id, name, src: image, categoryId: "prints", price: 0, defaultWidth: 92 }} />)}
                 {catalog.variants.map((variant) => <DecorationOptionCard key={variant.id} variant="rail" decoration={variant}
-                    priceLabel={catalog.price(variant)} selected={selected.has(variant.id)}
+                    priceLabel={variant.categoryId==="prints"?printPrice(variant.id):catalog.price(variant)} selected={selected.has(variant.id)}
                     disabled={!canAdd && !selected.has(variant.id)} onSelect={onAdd} />)}
             </>}
         </div>}
     </>;
 }
 
+export type K52CostItem={id:string;name:string;detail:string;price:number|null};
+export const formatK52Money=(value:number)=>value.toLocaleString("ru-RU")+" ₽";
+export function K52Composition({catalog,items}:{catalog:K52Catalog;items:readonly K52CostItem[]}){
+    const [open,setOpen]=useState(false);
+    const subtotal=items.reduce((sum,item)=>sum+(item.price??0),0);
+    const uncertain=items.some(item=>item.price===null);
+    const total=catalog.basePrice===null?null:catalog.basePrice+subtotal;
+    const value=(amount:number|null,partial=false)=>amount===null?"Уточняется":(partial?"от ":"")+formatK52Money(amount);
+    return <section className={styles.composition} aria-label="Комплектация">
+        <h3>Комплектация</h3>
+        <div className={styles.costLine}><span>{catalog.productName||"Изделие"}</span><b>{value(catalog.basePrice)}</b></div>
+        <button type="button" className={styles.costToggle} aria-expanded={open} onClick={()=>setOpen(!open)}>
+            <span>Кастомизация · {items.length} шт. <ChevronDown size={16} aria-hidden="true"/></span><b>{value(subtotal,uncertain)}</b>
+        </button>
+        {open&&<div className={styles.costDetails}>
+            {items.length?items.map(item=><div key={item.id} className={styles.costLine}><span>{item.name}<small>{item.detail}</small></span><b>{value(item.price)}</b></div>):<p>Пока ничего не добавлено.</p>}
+        </div>}
+        <label className={styles.commentLabel}><span>Комментарий к заказу <small>необязательно</small></span>
+            <textarea aria-label="Комментарий к заказу" placeholder="Например, пожелания по печати" maxLength={300} rows={2} value={catalog.comment} onChange={event=>catalog.onComment(event.target.value)}/>
+        </label>
+        <div className={styles.costTotal}><span>Итого</span><strong>{value(total,uncertain)}</strong></div>
+        <p>Предварительный расчёт{uncertain?"; часть декора требует уточнения цены":""}.</p>
+    </section>;
+}
 const fabricColors = [
     { color: null, name: "Чёрный" },
     { color: "#555753", name: "Графит" },

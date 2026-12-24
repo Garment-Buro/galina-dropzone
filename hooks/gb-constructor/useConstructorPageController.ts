@@ -57,6 +57,7 @@ export const useConstructorPageController = ({ restored, guestDraft, guest: init
         getPlacedItemsFromCustomization(initialDraft?.customization),
     );
     const [selectedItemUid, setSelectedItemUid] = useState<string | null>(null);
+    const [comment, setComment] = useState(initialDraft?.customization.comment ?? "");
     const [customDecorations, setCustomDecorations] = useState<HardwareVariant[]>(() =>
         getCustomDecorationsFromCustomization(initialDraft?.customization,
             resolveConstructorGeometry(constructorProduct(productId) ?? null, initialDraft?.customization.selectedSize ?? "", initialDraft).pixelsPerCm),
@@ -431,7 +432,7 @@ export const useConstructorPageController = ({ restored, guestDraft, guest: init
             frontImage,
             backImage,
             totalPrice,
-            comment: initialDraft?.customization.comment ?? "",
+            comment,
             geometry,
             decorationPrices,
         });
@@ -546,6 +547,7 @@ export const useConstructorPageController = ({ restored, guestDraft, guest: init
         toHome,
         guest,
         initialK52: initialDraft?.customization.k52,
+        comment, setComment,
         hasExistingDraft:Boolean(initialDraft || item),
         signInOpen: loginDraft !== null,
         dismissSignIn: () => setLoginDraft(null),

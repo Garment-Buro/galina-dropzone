@@ -24,10 +24,12 @@ import { FinishControls, MarkPanel, ZipPanel } from "./K52FinishPanel";
 import PatternBoard from "./PatternBoard";
 import PatternDivider from "./PatternDivider";
 import K52SizePanel from "./K52SizePanel";
-import { K52DesignCatalog, K52FabricPanel, K52Navigation, type K52Catalog, type K52Section } from "./K52PatternDock";
+import { K52DesignCatalog, K52Composition, formatK52Money, K52FabricPanel, K52Navigation, type K52CostItem, type K52Catalog, type K52Section } from "./K52PatternDock";
 import { TextDecorationEditor } from "./TextDecorationEditor";
 import { K52PrintEditor } from "./K52PrintEditor";
 import { inspectPrintSource, readPrintFile, printQuality, type PrintSource } from "@/lib/gb-constructor/pattern-renderer/print-preflight";
+import {constructorDecorationPrice} from "@/lib/gb-constructor/pricing";
+import {DEFAULT_DECORATION_CATALOG} from "@/lib/gb-constructor/config/defaultDecorations";
 import { DEFAULT_TEXT_DECORATION } from "@/lib/gb-constructor/utils/textDecoration";
 import type { TextDecoration } from "@/lib/gb-constructor/types";
 import styles from "./PatternWorkspace.module.css";
@@ -410,8 +412,16 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
         }
     }
 
+    function priceBaseMm(width:number,height:number){
+        const px=catalog?.pixelsPerCm??{x:10,y:10};
+        return Math.max(1,width*10/Math.max(1,px.x),height*10/Math.max(1,px.y));
+    }
+    function uploadPriceBase(image:HTMLCanvasElement){
+        const longest=Math.max(image.width,image.height)||1;
+        return priceBaseMm(Math.max(24,Math.round(image.width/longest*72)),Math.max(24,Math.round(image.height/longest*72)));
+    }
     function placeCatalogArtwork(image: HTMLCanvasElement, name: string, preferredSize: number,
-        catalogId?: string, textValue?: string, printSource?: PrintSource) {
+        catalogId?: string, textValue?: string, printSource?: PrintSource, baseMm?:number) {
         const now = current.current;
         if (!layout || now.layers.length >= MAX_LAYERS) return;
         const ratio = image.width / image.height;
@@ -427,7 +437,7 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
             Math.abs(art.x - x) >= (art.width + width) / 2 + 8 || Math.abs(art.y - y) >= (art.height + height) / 2 + 8))
             ?? slots[now.layers.length];
         const artwork: Artwork = { id: clientId(), name, image, ...position, width, height,
-            angle: 0, wrap: false, text: textValue, catalogId, printSource };
+            angle: 0, wrap: false, text: textValue, catalogId, printSource, priceBaseMm:baseMm };
         commit({ ...now, part: artwork.part, layers: [...now.layers, artwork], selected: artwork.id });
         setHandlesVisible(false);
         setTechnicalPlacement(false);
@@ -452,12 +462,12 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
                 setNotice(`Доступно до ${MAX_LAYERS} элементов.`);
                 return;
             }
-            if (upload) placeCatalogArtwork(upload.canvas, upload.name, 132, upload.id, undefined, upload.printSource);
+            if (upload) placeCatalogArtwork(upload.canvas, upload.name, 132, upload.id, undefined, upload.printSource,uploadPriceBase(upload.canvas));
             else if (variant) {
                 const printSource = await inspectPrintSource(variant.src);
                 const image = printSource.original;
                 const size = clamp(variant.defaultWidth * 1.4, 48, 132);
-                placeCatalogArtwork(image, variant.name, size, id, undefined, printSource);
+                placeCatalogArtwork(image, variant.name, size, id, undefined, printSource,priceBaseMm(variant.defaultWidth,variant.defaultHeight??variant.defaultWidth));
             }
         }).catch(() => setNotice("Не удалось загрузить элемент. Попробуйте ещё раз."));
     }
@@ -481,7 +491,7 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
                     const entry = { id: clientId(), name: file.name.replace(/\.[^.]+$/, ""),
                         image: thumbnail.toDataURL(), canvas, printSource };
                     setCatalogFiles((list) => [...list, entry]);
-                    placeCatalogArtwork(canvas, entry.name, 132, entry.id, undefined, printSource);
+                    placeCatalogArtwork(canvas, entry.name, 132, entry.id, undefined, printSource,uploadPriceBase(canvas));
                 } catch { failures++; }
             }
             if (failures) setNotice("Часть файлов не удалось открыть. Выберите PNG, JPG или WebP.");
@@ -492,10 +502,10 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
         }
     }
 
-    async function addCatalogText(src: string, value: TextDecoration) {
+    async function addCatalogText(src: string, value: TextDecoration,width:number,height:number) {
         try {
             const image = await artworkImage(src);
-            placeCatalogArtwork(image, value.content, 145, undefined, value.content);
+            placeCatalogArtwork(image, value.content, 145, undefined, value.content,undefined,priceBaseMm(width,height));
         } catch { setNotice("Не удалось добавить текст на худи."); }
         finally { setCatalogText(undefined); }
     }
@@ -821,6 +831,25 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
         preview.current?.update(layers);
     }
 
+    function layerCost(art:Artwork):K52CostItem {
+        const resized=editorSize?.id===art.id?editorSize:draftPrintSize?.id===art.id?draftPrintSize:art;
+        const {width,height}=resized;
+        const variant=DEFAULT_DECORATION_CATALOG.find(v=>v.id===art.catalogId);
+        const base=art.priceBaseMm??(variant?priceBaseMm(variant.defaultWidth,variant.defaultHeight??variant.defaultWidth):art.printSource?uploadPriceBase(art.printSource.original):null);
+        const price=art.mark||base===null?null:constructorDecorationPrice(art.catalogId??"custom",Math.max(width,height)/base);
+        return {id:art.id,name:art.name,detail:art.mark?(art.mark.tool.kind==="rivets"?"Заклёпки":"Дистресс"):`${(width/10).toFixed(1)} × ${(height/10).toFixed(1)} см`,price};
+    }
+    const costItems:K52CostItem[]=frame.layers.map(layerCost);
+    if(isCustomZip(frame.zip))costItems.push({id:"zip",name:"Молния / пуллер",detail:"Индивидуальная комплектация",price:null});
+    const selectedCost=selected?costItems.find(i=>i.id===selected.id):undefined;
+    const costSubtotal=costItems.reduce((sum,i)=>sum+(i.price??0),0);
+    const costPending=costItems.some(i=>i.price===null);
+    function printPrice(id:string){
+        const art=frame.layers.find(a=>a.catalogId===id);
+        const price=art?layerCost(art).price:null;
+        return price===null?"от "+formatK52Money(constructorDecorationPrice(id,1)):formatK52Money(price);
+    }
+
     return (
         <main className={styles.workspace} hidden={!active} aria-label="Лекала" id="constructor-patterns"
             data-dock-collapsed={dockCollapsed || undefined} data-main-dock={catalog ? true : undefined}
@@ -920,6 +949,10 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
                         setPanel(null);
                     }}>Расположение</button>
                 </div>}
+                {placementOpen&&selectedCost&&catalog&&!riveting&&<div className={styles.livePrice} data-selected-cost>
+                    <span>{selectedCost.price===null?"Цена уточняется":"Принт · "+formatK52Money(selectedCost.price)}</span>
+                    {catalog.basePrice!==null&&<span>Итого · {costPending?"от ":""}{formatK52Money(catalog.basePrice+costSubtotal)}</span>}
+                </div>}
             </div>}
 
             {catalog && placementOpen && riveting && <>
@@ -966,11 +999,12 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
                     onText={(fontId, editable) => {
                         if (canAdd) setCatalogText({ ...DEFAULT_TEXT_DECORATION, fontId, ...(editable ? { editable, maxLength: 12 } : {}) });
                     }} fileTiles={catalogFiles} selected={new Set(frame.layers.flatMap(({ catalogId }) => catalogId ? [catalogId] : []))}
-                    canAdd={canAdd} onAdd={chooseCatalogArtwork} onUpload={() => {
+                    printPrice={printPrice} canAdd={canAdd} onAdd={chooseCatalogArtwork} onUpload={() => {
                         if (canAdd) input.current?.click();
                         else if (frame.layers.length >= MAX_LAYERS) setNotice(`Доступно до ${MAX_LAYERS} элементов.`);
                     }} />
                 {notice && <p className={styles.notice} role="status">{notice}</p>}
+                <K52Composition catalog={catalog} items={costItems}/>
             </section>}
             {catalog && section === "fabric" && <K52FabricPanel fabric={fabric} onChange={changeFabric} />}
 
@@ -1118,7 +1152,7 @@ export default function PatternWorkspace({ active, onClose, sizePreview, onSaveS
                     else void upload(files[0]);
                 }} />
             {active && catalogText && createPortal(<TextDecorationEditor initialValue={catalogText} editing={false}
-                onClose={() => setCatalogText(undefined)} onSave={({ src, text }) => void addCatalogText(src, text)} />, document.body)}
+                onClose={() => setCatalogText(undefined)} onSave={({ src, text, width,height }) => void addCatalogText(src, text,width,height)} />, document.body)}
         </main>
     );
 }

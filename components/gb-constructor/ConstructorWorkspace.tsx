@@ -463,6 +463,8 @@ export const ConstructorWorkspace = ({ controller, k52Preview, k52OrderEnabled, 
                 {hasOpenedPatterns && <PatternWorkspace active={patterns} sizePreview={k52Preview === "technical" ? "open" : k52Preview}
                     catalog={k52Preview && k52Preview !== "technical" ? { category: selectedCategory, variants: currentVariants,
                         onCategory: setSelectedCategory, price: getDecorationPanelPrice, canUpload: canUploadCustomDecoration,
+                        productName: product?.title ?? "", basePrice: product?.price ?? null, pixelsPerCm: controller.pixelsPerCm,
+                        comment: controller.comment, onComment: controller.setComment,
                         sizes: constructorSizeOptions(product), pickSize, sizeRequest,
                         fit, onFit: next => handleSaveFit(next, controller.selectedColor) } : undefined}
                     onSaveSample={k52OrderEnabled ? handleSaveDraft : undefined}
