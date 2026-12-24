@@ -761,3 +761,27 @@
    outside silhouette is the measured SVG membrane and actual glass edge. */
 .feedEntry[data-actions=true]{box-shadow:none}
 .feedEntry[data-actions=true] .socialOutline{opacity:.72}
+
+/* One liquid extension, with a dock-like waist and frosted neutral gradient.
+   Its actual clip box grows with the reveal, so the membrane sees the exact
+   intermediate silhouette, not an already-full shape under a hidden mask. */
+.socialSurface {
+  height:100%;min-height:0;margin:0;
+  background:linear-gradient(180deg,#f9f9f95e 0%,#f3f3f3a6 24%,#dcdcdc8c 76%,#e0e0e099);
+  box-shadow:inset 0 2px 6px #38383828,inset 0 -2px 4px #ffffff65;
+}
+.socialTools {padding-inline:26px}
+.socialDetail{padding-inline:30px}
+@media(max-width:360px){.socialTools{padding-inline:19px}.socialDetail{padding-inline:25px}}
+
+/* A single real height controls both the reveal and the action glass.
+   This avoids multiplying two fractional grid heights during the transition. */
+.socialReveal {
+  display:block;height:0;overflow:hidden;
+  transition:height 310ms cubic-bezier(.24,.02,.17,1),opacity 190ms ease
+}
+.socialReveal[data-open=true]{height:var(--flap-height,48px)}
+.socialRevealInner {height:100%;overflow:hidden}
+.socialSurface{height:100%}
+.socialContent{position:relative;z-index:1}
+@media(prefers-reduced-motion:reduce){.socialReveal{transition:none}}

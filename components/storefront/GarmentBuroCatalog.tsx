@@ -27,7 +27,7 @@ function glassOutline(width:number,height:number,seams:Seam[],depth:number) {
       const fw=flap.right-flap.left,fh=flap.bottom-flap.top,f=flap.top,b=flap.bottom,t=depth/14;
       // Use the very same normalized control points as the rendered action lip.
       const right=(fraction:number)=>n(w+(Math.min(w,flap.right-fw*fraction+.8)-w)*t);
-      d+=` V ${n(f-14)} C ${w} ${n(f-7)} ${right(.03)} ${n(f-3)} ${right(.03)} ${n(f)} C ${right(.032)} ${n(f+fh*.23)} ${right(.04)} ${n(f+fh*.44)} ${right(.05)} ${n(f+fh*.64)} Q ${right(.06)} ${n(b)} ${right(.09)} ${n(b)} C ${right(.09)} ${n(b+3)} ${w} ${n(seam+8)} ${w} ${n(seam+spread)}`;
+      d+=` V ${n(f-14)} C ${w} ${n(f-7)} ${right(.055)} ${n(f-3)} ${right(.055)} ${n(f)} C ${right(.055)} ${n(f+fh*.12)} ${right(.025)} ${n(f+fh*.13)} ${right(.025)} ${n(f+fh*.30)} V ${n(f+fh*.60)} Q ${right(.025)} ${n(b)} ${right(.09)} ${n(b)} C ${right(.09)} ${n(b+3)} ${w} ${n(seam+8)} ${w} ${n(seam+spread)}`;
       continue;
     }
     d+=` V ${n(seam-spread)} C ${w} ${n(seam-8)} ${n(w-depth)} ${n(seam-7)} ${n(w-depth)} ${n(seam)} C ${n(w-depth)} ${n(seam+7)} ${w} ${n(seam+8)} ${w} ${n(seam+spread)}`;
@@ -38,7 +38,7 @@ function glassOutline(width:number,height:number,seams:Seam[],depth:number) {
     if(flap){
       const fw=flap.right-flap.left,fh=flap.bottom-flap.top,f=flap.top,b=flap.bottom,t=depth/14;
       const left=(fraction:number)=>n(x+(Math.max(x,flap.left+fw*fraction-.8)-x)*t);
-      d+=` V ${n(seam+spread)} C ${x} ${n(seam+8)} ${left(.09)} ${n(b+3)} ${left(.09)} ${n(b)} Q ${left(.06)} ${n(b)} ${left(.05)} ${n(f+fh*.64)} C ${left(.04)} ${n(f+fh*.44)} ${left(.032)} ${n(f+fh*.23)} ${left(.03)} ${n(f)} C ${left(.03)} ${n(f-3)} ${x} ${n(f-7)} ${x} ${n(f-14)}`;
+      d+=` V ${n(seam+spread)} C ${x} ${n(seam+8)} ${left(.09)} ${n(b+3)} ${left(.09)} ${n(b)} Q ${left(.025)} ${n(b)} ${left(.025)} ${n(f+fh*.60)} V ${n(f+fh*.30)} C ${left(.025)} ${n(f+fh*.13)} ${left(.055)} ${n(f+fh*.12)} ${left(.055)} ${n(f)} C ${left(.055)} ${n(f-3)} ${x} ${n(f-7)} ${x} ${n(f-14)}`;
       continue;
     }
     d+=` V ${n(seam+spread)} C ${x} ${n(seam+8)} ${n(x+depth)} ${n(seam+7)} ${n(x+depth)} ${n(seam)} C ${n(x+depth)} ${n(seam-7)} ${x} ${n(seam-8)} ${x} ${n(seam-spread)}`;
@@ -75,6 +75,7 @@ export function GarmentBuroCatalog({query,onClose,open,morph,phase,onProduct,anc
   const back=useRef<HTMLButtonElement>(null);
   const anchorRow=useRef<HTMLElement>(null);
   const userScrolling=useRef(false);
+  const markPanelLayout=useRef<(()=>void)|null>(null);
   const membrane=useRef<SVGSVGElement>(null),membranePath=useRef<SVGPathElement>(null),membraneTween=useRef<SVGAnimateElement>(null);
   const filteredStyle=favoriteOnly?fav:null;
   useEffect(()=>{
@@ -106,9 +107,10 @@ export function GarmentBuroCatalog({query,onClose,open,morph,phase,onProduct,anc
         const bottom=rects[i].bottom,top=rects[i+1].top;
         const seam=(bottom+top)/2-b.top;
         if(seam>50&&seam<height-44){
-          const flap=rows[i].querySelector<HTMLElement>("[data-feed-social][data-open=true] ."+styles.socialSurface);
-          const fr=flap?.getBoundingClientRect();
-          nextSeams.push({y:seam,flap:fr&&fr.height>12&&fr.top-b.top>38?{top:fr.top-b.top,bottom:fr.bottom-b.top,left:fr.left-b.left,right:fr.right-b.left}:undefined});
+          const flap=rows[i].querySelector<HTMLElement>("."+styles.socialSurface);
+          const fr=flap?.getBoundingClientRect(),rr=flap?.closest("[data-feed-social]")?.getBoundingClientRect();
+          const visible=fr&&rr?Math.max(0,Math.min(fr.bottom,rr.bottom)-Math.max(fr.top,rr.top)):0;
+          nextSeams.push({y:seam,flap:fr&&visible>1&&fr.top-b.top>38?{top:fr.top-b.top,bottom:Math.min(fr.bottom,rr!.bottom)-b.top,left:fr.left-b.left,right:fr.right-b.left}:undefined});
         }
       }
       seams=nextSeams;
@@ -154,9 +156,25 @@ export function GarmentBuroCatalog({query,onClose,open,morph,phase,onProduct,anc
     const initialFrame=requestAnimationFrame(initial);
 
     let touchOrigin:number|null=null, fingerMoving=false,releasedAt=0,lastTop=el.scrollTop,lastTime=performance.now(),velocity=0;
+    let layoutActive=false,layoutTimer:ReturnType<typeof setTimeout>|undefined,lastWheel=0;
+    const finishLayout=()=>{layoutActive=false;measure();draw(restingDepth);};
+    const reshape=()=>{
+      if(fingerMoving||el.dataset.flow==="moving"&&!layoutActive)return;
+      if(idle)clearTimeout(idle);
+      if(layoutTimer)clearTimeout(layoutTimer);
+      layoutActive=true;releasedAt=0;
+      el.dataset.flow="rest";if(shell)shell.dataset.shellFlow="rest";
+      measure();draw(restingDepth);
+      layoutTimer=setTimeout(finishLayout,90);
+    };
+    markPanelLayout.current=()=>{
+      layoutActive=true;releasedAt=0;reshape();
+    };
+    const stopLayout=()=>{layoutActive=false;if(layoutTimer)clearTimeout(layoutTimer);};
+    const wheelInput=()=>{lastWheel=performance.now();stopLayout();intentional();};
     const intentional=()=>{userScrolling.current=true;};
     const settle=()=>{
-      if(fingerMoving||el.dataset.flow==="rest")return;
+      if(layoutActive||fingerMoving||el.dataset.flow==="rest")return;
       if(idle)clearTimeout(idle);
       // The seam coordinates change during scrolling. First reach a straight
       // outline; then update the joints at zero depth, never teleport a dent.
@@ -165,7 +183,7 @@ export function GarmentBuroCatalog({query,onClose,open,morph,phase,onProduct,anc
       stopMotion();draw(0);el.dataset.flow="rest";if(shell)shell.dataset.shellFlow="rest";bend(restingDepth,true);
     };
     const moved=()=>{
-      if(morph&&!userScrolling.current)return;
+      if(layoutActive||morph&&!userScrolling.current)return;
       if(el.dataset.flow!=="moving"){el.dataset.flow="moving";if(shell)shell.dataset.shellFlow="moving";if(!morph)bend(0);}
       if(idle)clearTimeout(idle);
       if(!fingerMoving)idle=setTimeout(settle,135);
@@ -174,6 +192,7 @@ export function GarmentBuroCatalog({query,onClose,open,morph,phase,onProduct,anc
       const now=performance.now(),top=el.scrollTop,dt=now-lastTime;
       if(dt>0){const speed=Math.abs(top-lastTop)/Math.max(8,dt);velocity=velocity*.35+speed*.65;}
       lastTop=top;lastTime=now;
+      if(layoutActive&&!fingerMoving&&now-lastWheel>150)return;
       // Preserve direct manipulation and native momentum. Shorten only its slow tail once.
       if(releasedAt&&!fingerMoving&&now-releasedAt>320&&velocity<.105){
         releasedAt=0;el.scrollTo({top,behavior:"instant"});
@@ -183,12 +202,12 @@ export function GarmentBuroCatalog({query,onClose,open,morph,phase,onProduct,anc
     const touchStart=(event:TouchEvent)=>{intentional();releasedAt=0;lastTop=el.scrollTop;lastTime=performance.now();velocity=0;touchOrigin=event.touches[0]?.clientY??null;fingerMoving=false;};
     const touchMove=(event:TouchEvent)=>{
       if(touchOrigin===null||event.touches.length!==1)return;
-      if(Math.abs(event.touches[0].clientY-touchOrigin)>6){fingerMoving=true;moved();}
+      if(Math.abs(event.touches[0].clientY-touchOrigin)>6){stopLayout();fingerMoving=true;moved();}
     };
     const touchEnd=()=>{touchOrigin=null;if(fingerMoving){fingerMoving=false;releasedAt=performance.now();moved();}};
 
     let layoutInitialized=false;
-    const layoutObserver=new ResizeObserver(()=>{if(!layoutInitialized){layoutInitialized=true;return;}if(!morph)moved();});
+    const layoutObserver=new ResizeObserver(()=>{if(!layoutInitialized){layoutInitialized=true;return;}if(!morph)reshape();});
     if(el.firstElementChild)layoutObserver.observe(el.firstElementChild);
     el.addEventListener("scroll",scrollMotion,{passive:true});
     el.addEventListener("scrollend",settle,{passive:true});
@@ -197,7 +216,7 @@ export function GarmentBuroCatalog({query,onClose,open,morph,phase,onProduct,anc
     el.addEventListener("touchmove",touchMove,{passive:true});
     el.addEventListener("touchend",touchEnd,{passive:true});
     el.addEventListener("touchcancel",touchEnd,{passive:true});
-    el.addEventListener("wheel",intentional,{passive:true});
+    el.addEventListener("wheel",wheelInput,{passive:true});
     return ()=>{
       el.removeEventListener("scroll",scrollMotion);
       el.removeEventListener("scrollend",settle);
@@ -206,7 +225,7 @@ export function GarmentBuroCatalog({query,onClose,open,morph,phase,onProduct,anc
       el.removeEventListener("touchmove",touchMove);
       el.removeEventListener("touchend",touchEnd);
       el.removeEventListener("touchcancel",touchEnd);
-      el.removeEventListener("wheel",intentional);
+      el.removeEventListener("wheel",wheelInput);markPanelLayout.current=null;if(layoutTimer)clearTimeout(layoutTimer);
       if(idle)clearTimeout(idle);stopMotion();cancelAnimationFrame(initialFrame);resize.disconnect();layoutObserver.disconnect();el.dataset.flow="rest";if(shell)shell.dataset.shellFlow="rest";
     };
   },[open,mode,morph,query,sort,favoriteOnly,filteredStyle]);
@@ -230,6 +249,11 @@ export function GarmentBuroCatalog({query,onClose,open,morph,phase,onProduct,anc
       if(Math.abs(delta)>.5)container.scrollTop+=delta;
     }
   },[phase,anchor,anchored]);
+  useLayoutEffect(()=>{
+    const rail=scroll.current?.querySelector<HTMLElement>("[data-feed-social][data-open=true]");
+    const content=rail?.querySelector<HTMLElement>("."+styles.socialContent);
+    if(rail&&content)rail.style.setProperty("--flap-height",content.getBoundingClientRect().height+"px");
+  },[activeFeed,socialPanel,comments]);
   function notify(message:string){setToast(message);if(timer.current)clearTimeout(timer.current);timer.current=setTimeout(()=>setToast(""),1800);}
   function toggleFav(p:Entry){setFav(before=>{const next=new Set(before);if(next.has(p.slug))next.delete(p.slug);else next.add(p.slug);return next;});}
   function toggleSave(p:Entry){const has=saved.has(p.slug);setSaved(before=>{const next=new Set(before);if(has)next.delete(p.slug);else next.add(p.slug);return next;});notify(has?"Убрано из подборки":"Добавлено в подборку");}
@@ -239,7 +263,7 @@ export function GarmentBuroCatalog({query,onClose,open,morph,phase,onProduct,anc
     notify(text);
   }
   function toggleActiveFeed(p:Entry){
-    setActiveFeed(a=>a===p.slug?null:p.slug);setSocialPanel(null);setDraft("");
+    markPanelLayout.current?.();setActiveFeed(a=>a===p.slug?null:p.slug);setSocialPanel(null);setDraft("");
   }
   function toggleReaction(p:Entry,emoji:string){
     setReactions(before=>{
@@ -255,14 +279,14 @@ export function GarmentBuroCatalog({query,onClose,open,morph,phase,onProduct,anc
   }
   function socialActions(p:Entry){
     const show=activeFeed===p.slug,liked=fav.has(p.slug);
-    const select=(panel:typeof socialPanel)=>{setSocialPanel(value=>value===panel?null:panel);setDraft("");};
+    const select=(panel:typeof socialPanel)=>{markPanelLayout.current?.();setSocialPanel(value=>value===panel?null:panel);setDraft("");};
     const messages=comments[p.slug]??[];
     return <div className={styles.socialReveal} data-feed-social={p.slug} data-open={show} inert={!show} aria-hidden={!show}>
       <div className={styles.socialRevealInner}>
         <div className={styles.socialSurface} style={{clipPath:"url(#gb-action-shape)"}}>
-          <svg className={styles.socialOutline} viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true"><path d="M 970 0 C 968 230 960 440 950 640 Q 940 1000 910 1000 H 90 Q 60 1000 50 640 C 40 440 32 230 30 0" fill="none" stroke="#fff" strokeOpacity=".64" strokeWidth="1.25" vectorEffect="non-scaling-stroke"/></svg>
+          <svg className={styles.socialOutline} viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true"><path d="M 945 0 C 945 120 975 130 975 300 V 600 Q 975 1000 910 1000 H 90 Q 25 1000 25 600 V 300 C 25 130 55 120 55 0" fill="none" stroke="#fff" strokeOpacity=".64" strokeWidth="1.25" vectorEffect="non-scaling-stroke"/></svg>
           <div className={styles.socialArt} style={{backgroundImage:`url(${p.editorial})`}} aria-hidden="true"/>
-          <div className={styles.socialTools}>
+          <div className={styles.socialContent}><div className={styles.socialTools}>
             <button type="button" aria-label={liked?"Убрать из моего стиля":"В мой стиль"} aria-pressed={liked} onClick={()=>toggleFav(p)}>{liked?<Check size={18}/>:<BookmarkPlus size={18}/>}<span>{liked?"В моём стиле":"В мой стиль"}</span></button>
             <button type="button" aria-label="Обсудить" aria-expanded={socialPanel==="discussion"&&show} onClick={()=>select("discussion")}><MessageCircle size={18}/><span>Обсудить{messages.length>0&&" · "+messages.length}</span></button>
             <button type="button" aria-label="Сообщество" aria-expanded={socialPanel==="community"&&show} onClick={()=>select("community")}><UsersRound size={18}/><span>Сообщество</span></button>
@@ -279,7 +303,7 @@ export function GarmentBuroCatalog({query,onClose,open,morph,phase,onProduct,anc
           </div>}
           {show&&socialPanel==="community"&&<div className={styles.socialDetail}><strong>Сообщество</strong>{p.isFigma?<div className={styles.miniCommunity}><img src="/gb-home/horse.webp" alt=""/><div><b>Horse Community</b><small>Сообщество · пример из макета</small></div></div>:<p>Сообщество пока не привязано к этой вещи.</p>}</div>}
           {show&&socialPanel==="looks"&&<div className={styles.socialDetail}><strong>Образы с вещью</strong><p>Здесь появятся образы участников. Пока их нет.</p>{p.slug==="atelier-collaba"&&<a href="/constructor?mode=partner&productId=6&preview=k52&chooseBlank=1">Создать свой образ</a>}</div>}
-          {show&&socialPanel==="more"&&<div className={styles.socialDetail}><button className={styles.socialShare} type="button" onClick={()=>void share(p)}><Share2 size={16}/> Поделиться</button></div>}
+          {show&&socialPanel==="more"&&<div className={styles.socialDetail}><button className={styles.socialShare} type="button" onClick={()=>void share(p)}><Share2 size={16}/> Поделиться</button></div>}</div>
         </div>
       </div>
     </div>;
@@ -294,7 +318,7 @@ export function GarmentBuroCatalog({query,onClose,open,morph,phase,onProduct,anc
   }
   return <section className={styles.expandedCatalog} aria-label="Каталог изделий" data-expanded-catalog data-view={mode} aria-hidden={!open} inert={!open}>
     <svg ref={membrane} className={styles.catalogMembrane} data-catalog-membrane aria-hidden="true" focusable="false" preserveAspectRatio="none">
-      <defs><clipPath id="gb-action-shape" clipPathUnits="objectBoundingBox"><path d="M .03 0 H .97 C .968 .23 .96 .44 .95 .64 Q .94 1 .91 1 H .09 Q .06 1 .05 .64 C .04 .44 .032 .23 .03 0 Z"/></clipPath><linearGradient id="gb-membrane-tint" x1="0" x2="0.9" y1="0" y2="1"><stop stopColor="#cbd2cc" stopOpacity=".14"/><stop offset="1" stopColor="#67746b" stopOpacity=".15"/></linearGradient></defs>
+      <defs><clipPath id="gb-action-shape" clipPathUnits="objectBoundingBox"><path d="M .055 0 H .945 C .945 .12 .975 .13 .975 .30 V .60 Q .975 1 .91 1 H .09 Q .025 1 .025 .60 V .30 C .025 .13 .055 .12 .055 0 Z"/></clipPath><linearGradient id="gb-membrane-tint" x1="0" x2="0.9" y1="0" y2="1"><stop stopColor="#cbd2cc" stopOpacity=".14"/><stop offset="1" stopColor="#67746b" stopOpacity=".15"/></linearGradient></defs>
       <path ref={membranePath} fill="url(#gb-membrane-tint)" stroke="#d7dfd7" strokeOpacity=".35" strokeWidth="1.15" strokeLinejoin="round"><animate ref={membraneTween} attributeName="d" begin="indefinite" fill="remove" calcMode="spline" keyTimes="0;1" keySplines=".35 0 .65 1"/></path>
     </svg>
     <div className={styles.catalogToolbarSlot} data-toolbar-expanded={toolbarExpanded}>
