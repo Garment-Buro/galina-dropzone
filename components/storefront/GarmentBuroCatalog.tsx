@@ -262,8 +262,34 @@ export function GarmentBuroCatalog({query,onClose,open,morph,phase,onProduct,anc
     try{if(navigator.share){await navigator.share({title:p.name,text});return;}if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(text);notify("Название и цена скопированы");return;}}catch(e){if(e instanceof Error&&e.name==="AbortError")return;}
     notify(text);
   }
+  // Read the underlying displayed editorial image, not its overlay or the garment.
+  // Map the centre / 10px-above-bottom point through the real cover/fill crop.
+  function samplePanelTint(slug:string){
+    const row=Array.from(scroll.current?.querySelectorAll<HTMLElement>("[data-feed-product]")??[]).find(el=>el.dataset.feedProduct===slug);
+    const visual=row?.querySelector<HTMLElement>("."+styles.feedVisual+",."+styles.anchorVisual);
+    const img=visual?.querySelector<HTMLImageElement>("img."+styles.editorial+",img."+styles.anchorImage);
+    if(!row||!visual||!img||!img.complete||!img.naturalWidth)return;
+    const box=visual.getBoundingClientRect(),r=img.getBoundingClientRect();
+    if(r.width<1||r.height<1)return;
+    let left=r.left,top=r.top,w=r.width,h=r.height;
+    if(getComputedStyle(img).objectFit==="cover"){
+      const scale=Math.max(r.width/img.naturalWidth,r.height/img.naturalHeight);
+      w=img.naturalWidth*scale;h=img.naturalHeight*scale;
+      left+=(r.width-w)/2;top+=(r.height-h)/2;
+    }
+    const sx=Math.max(0,Math.min(img.naturalWidth-1,Math.floor((box.left+box.width/2-left)*img.naturalWidth/w)));
+    const sy=Math.max(0,Math.min(img.naturalHeight-1,Math.floor((box.bottom-10-top)*img.naturalHeight/h)));
+    try {
+      const canvas=document.createElement("canvas");canvas.width=1;canvas.height=1;
+      const ctx=canvas.getContext("2d",{willReadFrequently:true});if(!ctx)return;
+      ctx.drawImage(img,sx,sy,1,1,0,0,1,1);
+      const [red,green,blue]=ctx.getImageData(0,0,1,1).data;
+      const tint=`${red} ${green} ${blue}`;
+      row.style.setProperty("--flap-tint",tint);row.dataset.flapTint=tint;row.dataset.tintSample=`${sx},${sy}`;
+    }catch{}
+  }
   function toggleActiveFeed(p:Entry){
-    markPanelLayout.current?.();setActiveFeed(a=>a===p.slug?null:p.slug);setSocialPanel(null);setDraft("");
+    samplePanelTint(p.slug);markPanelLayout.current?.();setActiveFeed(a=>a===p.slug?null:p.slug);setSocialPanel(null);setDraft("");
   }
   function toggleReaction(p:Entry,emoji:string){
     setReactions(before=>{
@@ -340,13 +366,13 @@ export function GarmentBuroCatalog({query,onClose,open,morph,phase,onProduct,anc
       {!list.length?<div className={styles.noProducts}>Ничего не найдено</div>:mode==="feed"?<div className={styles.feed}>
         {feedList.map((p,index)=><article ref={anchored&&p.isFigma?anchorRow:undefined} key={p.slug} className={styles.feedEntry} data-feed-product={p.slug} data-bud={anchored?(index===0?"above":p.isFigma?"source":"below"):"below"} data-actions={activeFeed===p.slug} data-figma={Boolean(p.isFigma)} data-anchor={anchored&&Boolean(p.isFigma)}>
           {anchored&&p.isFigma&&anchor?<div className={styles.anchorVisual} style={{height:anchor.height}}>
-            <img className={styles.anchorImage} src={"/gb-home/"+anchor.file.replace(/\.png$/,".webp")} alt="" draggable={false} style={{height:anchor.imageHeight,top:anchor.imageTop,objectFit:anchor.cover?"cover":"fill"}}/>
+            <img className={styles.anchorImage} src={"/gb-home/"+anchor.file.replace(/\.png$/,".webp")} alt="" draggable={false} onLoad={()=>{if(activeFeed===p.slug)samplePanelTint(p.slug)}} style={{height:anchor.imageHeight,top:anchor.imageTop,objectFit:anchor.cover?"cover":"fill"}}/>
             <button type="button" className={styles.feedHit} aria-label={p.name+" — реакции и действия"} aria-expanded={activeFeed===p.slug} onClick={()=>toggleActiveFeed(p)}/>
             <button type="button" className={styles.product+" "+styles.anchorProduct} aria-label={"Открыть "+p.name} onClick={()=>onProduct(p)}>
               <img src="/gb-home/lens.svg" className={styles.lens} alt=""/><div className={styles.productSurface}/><div className={styles.productImage}><img src={p.preview} alt=""/></div><span className={styles.productName}>Майка Horse Community</span>
             </button><span className={styles.anchorPrice}>{formatMoney(p.price)}</span>{activeFeed===p.slug&&feedActions(p)}
           </div>:<div className={styles.feedVisual}>
-            <img className={styles.editorial} src={anchor&&p.editorial==="/gb-home/"+anchor.file.replace(/\.png$/,".webp")?"/gb-home/campaign-underlay.webp":p.editorial} alt="" draggable={false} loading="eager" decoding="async"/>
+            <img className={styles.editorial} src={anchor&&p.editorial==="/gb-home/"+anchor.file.replace(/\.png$/,".webp")?"/gb-home/campaign-underlay.webp":p.editorial} alt="" draggable={false} loading="eager" decoding="async" onLoad={()=>{if(activeFeed===p.slug)samplePanelTint(p.slug)}}/>
             <div className={styles.feedGradient}/>
             <div className={styles.editorialTitle}><span>GARMENT BURO</span><strong>{p.name}</strong></div>
             <button type="button" className={styles.feedHit} aria-label={p.name+" — реакции и действия"} aria-expanded={activeFeed===p.slug} onClick={()=>toggleActiveFeed(p)}/>

@@ -844,3 +844,18 @@
   .eventArrival[data-events-expanded=true] .eventWeek button{min-height:36px}
 }
 @media(prefers-reduced-motion:reduce){.bentoTop,.bentoTop *,.eventArrival,.eventArrival .eventsTile{transition:none}}
+
+/* One sampled pixel gives the glass its own campaign tint. The color layer
+   has exactly 35% alpha; the remaining material is transparent frost. */
+.socialSurface {
+  color:#fafbf8;
+  background-color:rgb(var(--flap-tint,125 125 125) / .35);
+  background-image:linear-gradient(180deg,#ffffff10,transparent 36%,#ffffff07 79%,#00000012);
+  backdrop-filter:blur(9px);-webkit-backdrop-filter:blur(9px);
+  box-shadow:inset 0 1px 3px #ffffff42,inset 0 -3px 7px #00000028;
+}
+.socialArt{display:none}
+.socialTools button{text-shadow:0 1px 2px #0008}
+.socialTools button[aria-pressed=true],.socialTools button[aria-expanded=true],.socialTools button:active {background:#ffffff20;box-shadow:inset 0 1px 1px #ffffff24}
+.socialDetail{border-top-color:#ffffff22;text-shadow:0 1px 2px #0008}
+.socialDetail small {color:#eeeeeeab}
