@@ -170,7 +170,7 @@ export default function PatternWorkspace({ baseSelected=true,onChooseBase,active
         prepareDockChange();
         const workspace=previewPane.current?.parentElement;
         if(workspace){workspace.style.removeProperty("--pattern-preview-dock");delete workspace.dataset.dividerSized;}
-        onChooseBase?.();setBasePickerExpanded(false);setBaseCategory(true);setDockCollapsed(false);
+        onChooseBase?.();catalog?.onCategory("prints");setBasePickerExpanded(false);setBaseCategory(false);setTextCategory(false);setDockCollapsed(false);
     }
     function collapseDock(){
         if(dockCollapsed)return;
