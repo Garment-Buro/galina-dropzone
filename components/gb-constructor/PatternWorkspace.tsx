@@ -75,7 +75,7 @@ export default function PatternWorkspace({ baseSelected=true,onChooseBase,active
     const [uploading, setUploading] = useState(false);
     const [sizeMode, setSizeMode] = useState(sizePreview === "open");
     const [sketchMode, setSketchMode] = useState(false);
-    const [dockCollapsed, setDockCollapsed] = useState(false);
+    const [dockCollapsed, setDockCollapsed] = useState(!baseSelected);
     const [dockTransition,setDockTransition]=useState(false);
     const [orderReview,setOrderReview]=useState(false);
     const [orderRequest,setOrderRequest]=useState<{intent:K52OrderIntent}>({intent:"checkout"});
@@ -98,6 +98,7 @@ export default function PatternWorkspace({ baseSelected=true,onChooseBase,active
     const [handlesVisible, setHandlesVisible] = useState(false);
     const [technicalPlacement, setTechnicalPlacement] = useState(Boolean(initialK52?.qaPng));
     const [baseCategory,setBaseCategory]=useState(!baseSelected);
+    const [basePickerExpanded,setBasePickerExpanded]=useState(false);
     const [textCategory, setTextCategory] = useState(false);
     const [catalogFiles, setCatalogFiles] = useState<CatalogFile[]>([]);
     const visibleCatalogFiles=catalogFiles.filter(file=>!frame.removedCatalogIds?.includes(file.id));
@@ -159,8 +160,20 @@ export default function PatternWorkspace({ baseSelected=true,onChooseBase,active
     function prepareDesignTab(next:"catalog"|"placement"){
         if(section!=="design"||designView!==next||dockCollapsed)prepareDockChange();
     }
+    function openBasePicker(){
+        prepareDockChange();
+        const workspace=previewPane.current?.parentElement;
+        if(workspace){workspace.dataset.dividerSized="true";workspace.style.setProperty("--pattern-preview-dock","0%");}
+        setSection("design");setDesignView("catalog");setBaseCategory(true);setTextCategory(false);setBasePickerExpanded(true);setDockCollapsed(false);
+    }
+    function chooseBase(){
+        prepareDockChange();
+        const workspace=previewPane.current?.parentElement;
+        if(workspace){workspace.style.removeProperty("--pattern-preview-dock");delete workspace.dataset.dividerSized;}
+        onChooseBase?.();setBasePickerExpanded(false);setBaseCategory(true);setDockCollapsed(false);
+    }
     function collapseDock(){
-        if(dockCollapsed||!baseSelected)return;
+        if(dockCollapsed)return;
         prepareDockChange();setDockCollapsed(true);
     }
     useLayoutEffect(()=>{
@@ -180,7 +193,7 @@ export default function PatternWorkspace({ baseSelected=true,onChooseBase,active
             if(dockAnimation.current===animation){dockAnimation.current=null;finish();}
         };
         return()=>{if(dockAnimation.current===animation){dockAnimation.current=null;animation.cancel();finish();}};
-    },[designView,section,dockCollapsed]);
+    },[designView,section,dockCollapsed,basePickerExpanded]);
     const hasCatalogLayers = frame.layers.length > 0 || isCustomZip(frame.zip);
 
     const changeQaArtwork = useCallback((print?: K52QaPng, image?: HTMLCanvasElement) => {
@@ -668,7 +681,7 @@ export default function PatternWorkspace({ baseSelected=true,onChooseBase,active
         setOrderRequest({intent});setOrderReview(false);selectSection("order");
     }
     function selectSection(next: K52Section) {
-        if(!baseSelected&&next!=="design")return;
+        if(!baseSelected){if(next==="design"&&dockCollapsed)openBasePicker();return;}
         if(editingPrint)closePrintEditor();
         setPanel(null);
         setEditingText(false);
@@ -929,7 +942,7 @@ export default function PatternWorkspace({ baseSelected=true,onChooseBase,active
 
     return (
         <main className={styles.workspace} hidden={!active} aria-label="Лекала" id="constructor-patterns"
-            data-base-empty={!baseSelected||undefined} data-dock-collapsed={dockCollapsed || undefined} data-main-dock={catalog ? true : undefined}
+            data-base-empty={!baseSelected||undefined} data-base-picker={basePickerExpanded&&baseCategory&&!dockCollapsed||undefined} data-dock-collapsed={dockCollapsed || undefined} data-main-dock={catalog ? true : undefined}
             data-sheet={catalog ? sheetKind : undefined} data-inline-print={Boolean(editedPrint?.printSource) || undefined}
             onKeyDown={(event) => {
                 if(editingPrint)return;
@@ -955,7 +968,7 @@ export default function PatternWorkspace({ baseSelected=true,onChooseBase,active
                         }
                         event.preventDefault();
                     }} />}
-                {!baseSelected&&<div className={styles.emptyBase} data-empty-base><Shirt size={36} strokeWidth={1.2}/><h2>Выберите основу</h2><p>Начните с модели в каталоге ниже</p></div>}
+                {!baseSelected&&<div className={styles.emptyBase} data-empty-base><button type="button" className={styles.chooseBaseCta} aria-expanded={!dockCollapsed} onClick={openBasePicker}><Shirt size={32} strokeWidth={1.4}/><strong>Выберите основу</strong><span>Открыть каталог</span></button></div>}
                 {!catalog && <div className={styles.previewHeader}>
                     <button className={styles.back} type="button" ref={back} onClick={onClose}>
                         <ArrowLeft size={16} /> Украшения
@@ -1063,18 +1076,18 @@ export default function PatternWorkspace({ baseSelected=true,onChooseBase,active
                 </button>
                 <button type="button" onClick={() => { setDrawing(undefined); setHandlesVisible(true); }}><Check size={17} /> Готово</button>
             </div>}
-            {catalog && catalogOpen && <section className={styles.catalogPanel} data-dock-scroll aria-label="Каталог дизайна">
-                <K52DesignCatalog baseCategory={baseCategory} baseSelected={baseSelected} onBaseCategory={()=>{setBaseCategory(true);setTextCategory(false);}} onChooseBase={()=>{onChooseBase?.();setBaseCategory(true);}} finish={finish} catalog={{ ...catalog, onCategory: (category) => {
+            {catalog && catalogOpen && (!baseCategory||!dockCollapsed) && <section className={styles.catalogPanel} data-dock-scroll aria-label="Каталог дизайна">
+                <K52DesignCatalog baseCategory={baseCategory} basePickerExpanded={basePickerExpanded} baseSelected={baseSelected} onBaseCategory={openBasePicker} onChooseBase={chooseBase} finish={finish} catalog={{ ...catalog, onCategory: (category) => {
                     if (category === "rivets" && canAdd) startDrawing(stud);
                     else if (category === "zippers" || category === "pullers") focusPart(category === "zippers" ? 5 : 6);
                     else if (catalog.category === "zippers" || catalog.category === "pullers") focusPart(frame.part);
-                    setBaseCategory(false);
+                    setBaseCategory(false);setBasePickerExpanded(false);
                     catalog.onCategory(category);
                     setNotice("");
                     setTextCategory(false);
                 } }} isText={textCategory} onTextCategory={() => {
                     if (category === "zippers" || category === "pullers") focusPart(frame.part);
-                    setBaseCategory(false);
+                    setBaseCategory(false);setBasePickerExpanded(false);
                     setTextCategory(true);
                 }}
                     onText={(fontId, editable) => {

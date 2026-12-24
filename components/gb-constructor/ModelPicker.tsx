@@ -152,7 +152,7 @@ function mostVisiblePreview(list: HTMLElement, clips: NodeListOf<HTMLVideoElemen
   return best;
 }
 
-function ModelList({ grid, filter, children }: { grid: boolean; filter: string; children: ReactNode }) {
+function ModelList({ grid, filter, children,inline=false }: { grid: boolean; filter: string; children: ReactNode; inline?:boolean }) {
   const list = useRef<HTMLDivElement>(null);
 
   useLayoutEffect(() => {
@@ -202,29 +202,42 @@ function ModelList({ grid, filter, children }: { grid: boolean; filter: string; 
     };
   }, [grid, filter]);
 
-  return <div className={styles.list} data-grid={grid} ref={list} role="radiogroup" aria-label="Модели">{children}</div>;
+  return <div className={styles.list} data-grid={grid} data-inline-base={inline||undefined} data-dock-scroll={inline||undefined} ref={list} role="radiogroup" aria-label="Модели">{children}</div>;
+}
+
+/** Same real fit clips and garment slider as Dropzone, embedded in the K52 sheet. */
+export function K52InlineBasePicker({selected,onSelect}:{selected:boolean;onSelect:()=>void}){
+  const group=useId();
+  return <div className={styles.inlineBasePicker} data-base-gallery>
+    <ModelList grid={false} filter="all" inline>
+      {models.map(model=><ModelOption key={model.id} model={model} group={group} grid={false}
+        unavailable={model.id!==6} checked={selected&&model.id===6} onSelect={model.id===6?onSelect:()=>{}}/>)}
+    </ModelList>
+    <button type="button" className={styles.inlineChoose} data-dock-press data-base-choice onClick={onSelect}>{selected?"Использовать основу":"Выбрать худи оверсайз"}</button>
+  </div>;
 }
 
 type Model = (typeof models)[number];
 
-function ModelOption({ model, group, grid, checked, onSelect }: {
+function ModelOption({ model, group, grid, checked, onSelect,unavailable=false }: {
   model: Model;
   group: string;
   grid: boolean;
   checked: boolean;
   onSelect: () => void;
+  unavailable?:boolean;
 }) {
   const id = useId();
   return (
-    <div className={styles.model}>
-      <input id={id} type="radio" name={group} value={model.id} checked={checked} disabled={!model.sizes.length}
+    <div className={styles.model} data-unavailable={unavailable||undefined}>
+      <input id={id} type="radio" name={group} value={model.id} checked={checked} disabled={unavailable||!model.sizes.length}
         aria-labelledby={id + "-caption"} onChange={onSelect} />
       <span className={styles.mark} aria-hidden><Check size={17} /></span>
       {!grid && <FitPreview model={model} inputId={id} />}
       <GarmentSlider model={model} inputId={id} />
       <label id={id + "-caption"} htmlFor={id} className={styles.caption}>
         <span className={styles.name}>{model.title}</span>
-        <strong>{model.price}</strong>
+        <strong>{unavailable?"Скоро":model.price}</strong>
         <span className={styles.sizes}>{model.sizes.length ? model.sizes.join(" · ") : "Нет в наличии"}</span>
       </label>
     </div>
@@ -258,7 +271,7 @@ function GarmentSlider({ model, inputId }: { model: Model; inputId: string }) {
 
   return (
     <div className={styles.gallery} role="group" aria-label={"Фото · " + model.cut}>
-      <div ref={track} className={styles.track} onScroll={event => {
+      <div ref={track} data-dock-horizontal className={styles.track} onScroll={event => {
         const rail = event.currentTarget;
         setBack(rail.scrollLeft > rail.clientWidth / 2);
       }}>

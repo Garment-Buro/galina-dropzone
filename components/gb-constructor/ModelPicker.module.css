@@ -205,3 +205,17 @@
 }
 
 .standalonePicker{position:fixed;inset:0;background:#f2f2f2}
+
+/* Reuse the Dropzone film + image composition, within the dark K52 dock. */
+.inlineBasePicker{display:flex;flex-direction:column;gap:8px;min-height:0;flex:1}
+.inlineBasePicker .list{min-height:0;flex:1;overflow:auto;padding:0;scrollbar-width:none;gap:10px;grid-auto-rows:max-content;align-content:start}
+.inlineBasePicker .model{background:#f2f2f2;color:#292b2e;border-radius:12px;padding:12px 10px 10px;overflow:hidden;border:0;min-height:max-content}
+.inlineBasePicker .model:has(input:disabled){opacity:1}
+.inlineBasePicker .model[data-unavailable] .mark{display:none}
+.inlineBasePicker .model[data-unavailable] .caption strong{color:#757575}
+.inlineBasePicker .model[data-unavailable] .caption,.inlineBasePicker .model[data-unavailable] .fit,.inlineBasePicker .model[data-unavailable] .track label{cursor:default}
+.inlineBasePicker .model .film,.inlineBasePicker .model .track img{max-height:225px}
+.inlineBasePicker .controls button{border:0;background:transparent;color:#4d5053;min-height:38px}
+.inlineBasePicker .caption{margin-top:5px}.inlineBasePicker .mark{right:7px;top:8px}
+.inlineBasePicker .inlineChoose{display:flex;flex:none;min-height:44px;background:#ffdb63;color:#202326;border:0;border-radius:10px;font-weight:720;font-size:13px;width:100%;margin-bottom:5px}
+@media(max-height:700px){.inlineBasePicker .model .film,.inlineBasePicker .model .track img{max-height:170px}}

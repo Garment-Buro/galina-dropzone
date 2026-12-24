@@ -7,6 +7,7 @@ import type { K52FabricPreview } from "@/lib/gb-constructor/pattern-renderer/lay
 import type { GarmentFit, HardwareCategory, HardwareVariant, TextDecoration } from "@/lib/gb-constructor/types";
 import { DecorationOptionCard, TextOptionCards, UploadDecorationCard } from "./DecorationOptionCard";
 import styles from "./PatternWorkspace.module.css";
+import { K52InlineBasePicker } from "./ModelPicker";
 
 const sections = [
     { key: "design", label: "Дизайн", Icon: ImageIcon },
@@ -111,8 +112,9 @@ function printGroup(variant:HardwareVariant):PrintGroup{
     if(/природ|mountain|nature|горы|ландшафт/.test(name)||/^\/gb-constructor\/decorations\/prints\/[1-7]\.webp$/.test(variant.src))return "nature";
     return "all";
 }
-export function K52DesignCatalog({ catalog, finish, isText, onTextCategory, onText, fileTiles, selected, canAdd, onAdd, onUpload, printPrice, onRemoveUpload,baseCategory,baseSelected,onBaseCategory,onChooseBase }: {
+export function K52DesignCatalog({ catalog, finish, isText, onTextCategory, onText, fileTiles, selected, canAdd, onAdd, onUpload, printPrice, onRemoveUpload,baseCategory,baseSelected,basePickerExpanded,onBaseCategory,onChooseBase }: {
     baseCategory:boolean;
+    basePickerExpanded:boolean;
     baseSelected:boolean;
     onBaseCategory:()=>void;
     onChooseBase:()=>void;
@@ -150,12 +152,12 @@ export function K52DesignCatalog({ catalog, finish, isText, onTextCategory, onTe
                     catalog.onCategory(id);
                 }}>{id === "rivets" ? "Заклёпки" : name}</button>)}
         </div>
-        {baseCategory&&<div className={styles.baseCatalog} data-base-catalog>
-            <button type="button" data-dock-press data-base-choice aria-pressed={baseSelected} className={styles.baseChoice} onClick={onChooseBase}>
+        {baseCategory&&(basePickerExpanded?<K52InlineBasePicker selected={baseSelected} onSelect={onChooseBase}/>:<div className={styles.baseCatalog} data-base-catalog>
+            <button type="button" data-dock-press data-base-choice aria-pressed={baseSelected} className={styles.baseChoice} onClick={onBaseCategory}>
                 <span className={styles.basePhoto}><img src="/gb-constructor/models/oversize-front.jpeg" alt="" draggable={false}/>{baseSelected&&<i><Check size={14} strokeWidth={2.5}/></i>}</span>
                 <span className={styles.baseInfo}><strong>{catalog.productName||"Худи оверсайз на молнии"}</strong><small>{catalog.basePrice===null?"Цена уточняется":formatK52Money(catalog.basePrice)}</small></span>
             </button>
-        </div>}
+        </div>)}
         {isPrints&&<div className={styles.expandedPrintCatalog}>
             {(catalog.canUpload||fileTiles.length>0)&&<div className={styles.uploadedPrints}>
                 <h3>Мои принты</h3>
