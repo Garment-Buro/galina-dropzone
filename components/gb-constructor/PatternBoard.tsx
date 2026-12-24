@@ -106,12 +106,10 @@ export default function PatternBoard(props: Props) {
         draw();
     }
 
-    function draw() {
-        if (animation.current) return;
-        animation.current = requestAnimationFrame(() => {
-            animation.current = 0;
+    function drawFrame() {
             const node = canvas.current;
-            if (!node || node.closest("[data-divider-dragging],[data-dock-animating]")) return;
+            if(!node?.clientWidth||!node.clientHeight)return;
+            const moving=Boolean(node.closest("[data-divider-dragging],[data-dock-animating]"));
             const { layers, layout, part, selectedId, mode, paper } = latest.current;
             if (stroke.current?.dirty) previewMark();
             const layer = draft.current;
@@ -119,11 +117,11 @@ export default function PatternBoard(props: Props) {
                 layers.map((art) => art.id === layer.id ? layer : art);
             const selected = layer ?? layers.find(({ id }) => id === selectedId);
             const edge = paper && selected ? nearbyEdge(layout.pieces[selected.part], selected) : undefined;
-            setWarning(edge);
+            if(!moving)setWarning(edge);
             const board = measure(node);
-            paintBoard(node, layout, board, layer?.part ?? part, rendered, selected, guides.current, mode, paper);
+            paintBoard(node, layout, board, layer?.part ?? part, rendered, selected, guides.current, mode, paper,moving);
             const button = deleteCorner.current;
-            if (button) {
+            if (button&&!moving) {
                 const slot = selected && board.slots.find(s => s.piece.index === selected.part);
                 if (!selected?.printSource || !slot || latest.current.tool || !paper) button.hidden = true;
                 else {
@@ -135,7 +133,11 @@ export default function PatternBoard(props: Props) {
                     button.style.top = String(node.offsetTop + clamp(y, 16, node.clientHeight-16)) + "px";
                 }
             }
-        });
+    }
+
+    function draw() {
+        if(animation.current)return;
+        animation.current=requestAnimationFrame(()=>{animation.current=0;drawFrame()});
     }
 
     useLayoutEffect(() => {
@@ -169,7 +171,15 @@ export default function PatternBoard(props: Props) {
         if (!node) return;
         const dock = node.closest("[data-main-dock]");
         const measureAfterResize = () => {
-            if (dock?.matches("[data-divider-dragging],[data-dock-animating]")) return;
+            if(dock?.matches("[data-divider-dragging],[data-dock-animating]")){
+                // ResizeObserver runs before paint. Draw the new scale now,
+                // reusing the backing bitmap instead of waiting for release.
+                cancelAnimationFrame(animation.current);animation.current=0;
+                const target=latest.current.target;
+                if(autoFit.current&&target&&node.clientWidth&&node.clientHeight)
+                    view.current=areaView(node.clientWidth,node.clientHeight,measure(node,initialView),target.part);
+                drawFrame();return;
+            }
             if (autoFit.current) centerArea();
             draw();
         };

@@ -137,7 +137,7 @@ function outlineFor(piece: Piece) {
 
 export function paintBoard(
     canvas: HTMLCanvasElement, layout: PatternLayout, board: Board, activePart: number,
-    layers: Artwork[], selected: Artwork | undefined, guides: Guides | null, mode: Mode, paper?: boolean,
+    layers: Artwork[], selected: Artwork | undefined, guides: Guides | null, mode: Mode, paper?: boolean, reuseBacking=false,
 ) {
     const width = canvas.clientWidth;
     const height = canvas.clientHeight;
@@ -145,12 +145,14 @@ export function paintBoard(
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const w = Math.round(width * dpr);
     const h = Math.round(height * dpr);
-    if (canvas.width !== w || canvas.height !== h) {
+    if (!reuseBacking&&(canvas.width !== w || canvas.height !== h)) {
         canvas.width = w;
         canvas.height = h;
     }
     const ctx = canvas.getContext("2d")!;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    // Refit geometry to the live viewport, without allocating a new bitmap
+    // for every pixel of a sheet drag. CSS fills the current viewport.
+    ctx.setTransform(canvas.width/width, 0, 0, canvas.height/height, 0, 0);
     ctx.clearRect(0, 0, width, height);
     const px = 1 / board.scale;
     if (paper) {

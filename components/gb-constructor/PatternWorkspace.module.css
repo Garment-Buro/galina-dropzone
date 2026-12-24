@@ -797,8 +797,8 @@
     .workspace[data-main-dock][data-inline-print]{grid-template-areas:"preview sheet" "preview sheet";grid-template-rows:minmax(0,1fr) 0}
 }
 
-/* During a drag, only CSS geometry changes. Canvas buffers refresh at release. */
-.workspace[data-divider-dragging] .board,.workspace[data-dock-animating] .board{object-fit:contain}
+/* Geometry refits every frame; the old pixel buffer is reused until release. */
+.workspace[data-divider-dragging] .board,.workspace[data-dock-animating] .board{object-fit:fill}
 .workspace[data-divider-dragging] .boardRegion,.workspace[data-dock-animating] .boardRegion{overflow:hidden}
 .workspace[data-divider-dragging] .deletePrintCorner,.workspace[data-dock-animating] .deletePrintCorner{visibility:hidden}
 .sheetTabs[data-design-view]{position:relative;isolation:isolate}
