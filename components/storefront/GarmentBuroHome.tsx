@@ -1,6 +1,6 @@
 "use client";
 
-import {useCallback,useEffect,useLayoutEffect,useRef,useState, type CSSProperties} from "react";
+import {useCallback,useEffect,useLayoutEffect,useRef,useState, type CSSProperties,type PointerEvent as ReactPointerEvent} from "react";
 import Link from "next/link";
 import {Search,ChevronDown,ChevronUp} from "lucide-react";
 import {GarmentBuroCatalog,figmaSample,type GBEntry,type CatalogAnchor} from "./GarmentBuroCatalog";
@@ -38,15 +38,39 @@ export function GarmentBuroHome(){
   const [eventDay,setEventDay]=useState(11);
   const [eventsExpanded,setEventsExpanded]=useState(false);
   const lowerScroll=useRef<HTMLDivElement>(null);
+  const lowerGesture=useRef<{id:number;x:number;y:number;base:number;progress:number;drag:boolean}|null>(null);
+  const lowerSuppressClick=useRef(0);
   const switchBento=(page:number)=>{
     const el=lowerScroll.current;if(!el)return;
-    const target=el.querySelector<HTMLElement>(`[data-bento-page="${page}"]`);
-    if(!target)return;
-    el.scrollTo({left:target.offsetLeft,behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth"});
+    el.dataset.bentoDragging="false";el.style.setProperty("--bento-progress",String(page));
+    setBentoPage(page);
+    if(page===0)setEventsExpanded(false);
   };
-  const bentoScrolled=()=>{
-    const el=lowerScroll.current;
-    if(el)setBentoPage(el.scrollLeft>el.clientWidth/2?1:0);
+  const bentoPointerDown=(e:ReactPointerEvent<HTMLDivElement>)=>{
+    if(e.button!==0||!e.isPrimary)return;
+    lowerGesture.current={id:e.pointerId,x:e.clientX,y:e.clientY,base:bentoPage,progress:bentoPage,drag:false};
+  };
+  const bentoPointerMove=(e:ReactPointerEvent<HTMLDivElement>)=>{
+    const g=lowerGesture.current,el=lowerScroll.current;
+    if(!g||!el||e.pointerId!==g.id)return;
+    const dx=e.clientX-g.x,dy=e.clientY-g.y;
+    if(!g.drag){
+      if(Math.abs(dx)<9||Math.abs(dx)<Math.abs(dy)*1.25)return;
+      g.drag=true;el.dataset.bentoDragging="true";el.setPointerCapture(e.pointerId);
+    }
+    const progress=Math.max(0,Math.min(1,g.base-dx/(el.clientWidth*.68)));
+    g.progress=progress;el.style.setProperty("--bento-progress",String(progress));
+  };
+  const bentoPointerEnd=(e:ReactPointerEvent<HTMLDivElement>,cancel=false)=>{
+    const g=lowerGesture.current,el=lowerScroll.current;
+    if(!g||!el||e.pointerId!==g.id)return;
+    lowerGesture.current=null;
+    if(!g.drag)return;
+    lowerSuppressClick.current=Date.now()+320;
+    if(el.hasPointerCapture(e.pointerId))el.releasePointerCapture(e.pointerId);
+    const dx=e.clientX-g.x;
+    const target=cancel?g.base:Math.abs(dx)>45?(dx<0?1:0):g.progress>.5?1:0;
+    switchBento(target);
   };
 
   const [phase,setPhase]=useState<"closed"|"prepare"|"opening"|"open"|"closing">("closed");
@@ -100,7 +124,7 @@ export function GarmentBuroHome(){
       const ctx=canvas.getContext("2d");if(!ctx)continue;
       // The crop is taken at the logical x position of the tile on its page,
       // not at its temporarily offset position during a horizontal swipe.
-      const pageRect=canvas.closest("[data-bento-page]")?.getBoundingClientRect();
+      const pageRect=(canvas===eventsEdge.current?canvas.closest("."+styles.eventsTile):canvas.closest("[data-bento-page]"))?.getBoundingClientRect();
       const logicalX=pageRect?h.left+(cr.left-pageRect.left):cr.left;
       const x=Math.max(0,Math.min(image.naturalWidth-1,(logicalX-rx)*sx));
       const sw=Math.max(1,Math.min(cr.width*sx,image.naturalWidth-x));
@@ -208,9 +232,11 @@ export function GarmentBuroHome(){
         <GarmentBuroCatalog query={query} onClose={close} open={open} morph={morph} phase={phase} onProduct={openProduct} anchor={anchor}/>
       </section>
       <div className={styles.grid} aria-hidden={open} inert={open} data-bento-active={bentoPage}>
-        <div className={styles.bentoScroll} ref={lowerScroll} onScroll={bentoScrolled} data-bento-scroll role="region" aria-label="Листайте разделы" tabIndex={0}
+        <div className={styles.bentoStage} ref={lowerScroll} data-bento-scroll data-bento-dragging="false" data-events-expanded={eventsExpanded}
+          onPointerDown={bentoPointerDown} onPointerMove={bentoPointerMove} onPointerUp={e=>bentoPointerEnd(e)} onPointerCancel={e=>bentoPointerEnd(e,true)}
+          onClickCapture={e=>{if(Date.now()<lowerSuppressClick.current){e.preventDefault();e.stopPropagation();}}} role="region" aria-label="Листайте разделы" tabIndex={0}
           onKeyDown={e=>{if(e.target!==e.currentTarget)return;if(e.key==="ArrowLeft"||e.key==="ArrowRight"){e.preventDefault();switchBento(e.key==="ArrowRight"?1:0);}}}>
-        <div className={styles.bentoPage} data-bento-page="0" inert={bentoPage!==0} aria-hidden={bentoPage!==0}>
+        <div className={styles.bentoTop} data-bento-page="0">
         <section className={styles.communities} aria-label="Сообщества">
           <Picture file="horse.png" className={styles.communityBackground}/>
           <div className={styles.communityTone}/>
@@ -233,13 +259,9 @@ export function GarmentBuroHome(){
           </div>
           <div className={styles.personName}>Liza Kukharskaia</div>
         </section>
-        <Link href={constructor} className={styles.create} data-gb-create><Picture file="add.svg"/><span>Создай образ</span></Link>
+        <Link href={constructor} className={styles.create} data-gb-create aria-hidden={bentoPage===1} tabIndex={bentoPage===1?-1:undefined}><Picture file="add.svg"/><span>Создай образ</span></Link>
         </div>
-        <section className={styles.bentoPage+" "+styles.eventsPage} data-bento-page="1" data-events-expanded={eventsExpanded} inert={bentoPage!==1} aria-hidden={bentoPage!==1} aria-label="События сообществ, демонстрационный календарь">
-          <div className={styles.eventsMiniBentos}>
-            <button type="button" className={styles.eventsMiniCommunity} onClick={()=>switchBento(0)}><Picture file="horse.png" className={styles.eventMiniBackdrop}/><span>Сообщества <Picture file="open.svg"/></span><div className={styles.eventsMiniContent}><Picture file="light-running.png"/><div><b>Light Running</b><small>Сообщество</small></div></div></button>
-            <button type="button" className={styles.eventsMiniPeople} onClick={()=>switchBento(0)}><Picture file="avatar-liza.png" className={styles.eventMiniBackdrop}/><span>Люди <Picture file="open.svg"/></span><div className={styles.eventsMiniAvatars}>{avatars.map(file=><Picture key={file} file={file}/>)}</div></button>
-          </div>
+        <section className={styles.eventArrival} data-bento-page="1" data-events-expanded={eventsExpanded} inert={bentoPage!==1} aria-hidden={bentoPage!==1} aria-label="События сообществ, демонстрационный календарь">
           <div className={styles.eventsTile}>
             <canvas ref={eventsEdge} className={styles.continuation} data-edge="events" aria-hidden="true"/>
             <div className={styles.eventsContent}>
