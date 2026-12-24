@@ -902,3 +902,19 @@
    the glass look without a rectangular live backdrop-filter leaking outside
    the SVG clip on mobile browsers. */
 .socialSurface{backdrop-filter:none;-webkit-backdrop-filter:none}
+
+
+/* The Figma lower glass is a second complete squircle BEHIND the card.
+   A clipped strip starting at the photo's bottom creates a square corner.
+   The 36px overlap exposes the real continuous side, never a cut top edge. */
+.feedEntry{--flap-overlap:36px}
+.feedVisual,.anchorVisual{z-index:2}
+.socialReveal{position:relative;z-index:1;overflow:visible}
+.socialRevealInner{position:relative;overflow:visible}
+.socialSurface{
+  position:absolute;top:calc(-1 * var(--flap-overlap));bottom:0;left:0;right:0;
+  height:auto;padding-top:var(--flap-overlap);
+  box-shadow:inset 0 -3px 7px #00000028,inset 0 0 8px #ffffff18;
+}
+.socialReveal[data-open=false]{pointer-events:none}
+.socialContent{height:auto}

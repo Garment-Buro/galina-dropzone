@@ -19,7 +19,7 @@ export type CatalogAnchor={file:string;imageHeight:string;imageTop:string;cover:
 // One continuous exterior envelope, with a fixed, monotonic path topology.
 // Each y has exactly one left and one right edge. Clipped cards and an
 // animating action flap cannot send the path backwards or draw a stray line.
-type MembraneShape={top:number;bottom:number;left:number;right:number;fullHeight:number;offset:number};
+type MembraneShape={top:number;bottom:number;left:number;right:number;fullHeight:number;offset:number;isFlap?:boolean};
 function prepareGlassOutline(width:number,height:number,shapes:MembraneShape[]) {
   const x=.65,y=.65,w=width-.65,h=height-.65,r=Math.min(23,width/3,height/3);
   const n=(v:number)=>Math.round(v*10)/10;
@@ -39,8 +39,17 @@ function prepareGlassOutline(width:number,height:number,shapes:MembraneShape[]) 
       const inset=gbSquircleSideInset(s.right-s.left,s.fullHeight,yyLocal);
       l=Math.min(l,s.left+inset-1.6);rr=Math.max(rr,s.right-inset+1.6);found=true;
     }
-    lefts.push(found?Math.max(x,Math.min(x+42,l)):x);
-    rights.push(found?Math.min(w,Math.max(w-42,rr)):w);
+    // No pinched needle between the drop-down glass and the next card.
+    // The overlap gives the glass its own curve; the continuous outer wrap
+    // bridges the lower junction with a shallower, wide rounded shoulder.
+    let cap=42;
+    for(const shape of shapes)if(shape.isFlap){
+      const distance=Math.abs(yy-shape.bottom);
+      const u=Math.max(0,Math.min(1,distance/44));
+      cap=Math.min(cap,18+24*u*u*(3-2*u));
+    }
+    lefts.push(found?Math.max(x,Math.min(x+cap,l)):x);
+    rights.push(found?Math.min(w,Math.max(w-cap,rr)):w);
   }
   // An outward-only smoothing/bridge, also safe in gaps and at partially
   // visible first/last rows. Two passes constrain slopes without ever moving
@@ -181,9 +190,9 @@ export function GarmentBuroCatalog({query,onClose,open,morph,phase,onProduct,anc
         const flap=row.querySelector<HTMLElement>("."+styles.socialSurface);
         const fr=flap?.getBoundingClientRect(),rr=flap?.closest("[data-feed-social]")?.getBoundingClientRect();
         if(fr&&rr&&flap?.dataset.fullHeight){
-          const top=Math.max(fr.top,rr.top),bottom=Math.min(fr.bottom,rr.bottom),fullHeight=Number(flap.dataset.fullHeight);
-          if(bottom-top>1&&bottom>b.top-6&&top<b.bottom+6&&Number.isFinite(fullHeight)){
-            nextShapes.push({top:top-b.top,bottom:bottom-b.top,left:fr.left-b.left+9,right:fr.right-b.left-9,fullHeight,offset:fullHeight-fr.height+top-fr.top});
+          const top=fr.top,bottom=Math.min(fr.bottom,rr.bottom),fullHeight=Number(flap.dataset.fullHeight);
+          if(rr.height>1&&bottom-top>1&&bottom>b.top-6&&top<b.bottom+6&&Number.isFinite(fullHeight)){
+            nextShapes.push({top:top-b.top,bottom:bottom-b.top,left:fr.left-b.left+9,right:fr.right-b.left-9,fullHeight,offset:fullHeight-fr.height+top-fr.top,isFlap:true});
             flapCount++;
           }
         }

@@ -12,7 +12,7 @@ const engine=process.env.GB_WEBKIT==='1'?'webkit':'edge';
    await expect(page.locator('[data-edge=left]')).toHaveAttribute('data-source','campaign-snow.png',{timeout:30000});
    await page.locator('[class*="_catalogOpenTrigger__"]').tap({position:{x:50,y:80}});
    await expect(page.locator('[data-gb-home]')).toHaveAttribute('data-catalog-phase','open');
-   const card=page.locator('[data-feed-product="cropped-zip-hoodie"]'),scroll=page.locator('[data-catalog-scroll]'),membrane=page.locator('[data-catalog-membrane]');
+   const slug=process.env.GB_AUDIT_SLUG||'cropped-zip-hoodie';const card=page.locator('[data-feed-product="'+slug+'"]'),scroll=page.locator('[data-catalog-scroll]'),membrane=page.locator('[data-catalog-membrane]');
    const inspect=async(label)=>{
     await expect(membrane).toHaveAttribute('data-depth','14');
     await expect(membrane).toHaveAttribute('data-bending','false');
@@ -40,8 +40,8 @@ const engine=process.env.GB_WEBKIT==='1'?'webkit':'edge';
    const box=await card.locator('[data-squircle-visual]').boundingBox();
    await page.touchscreen.tap(box.x+40,box.y+55);
    await expect(card.locator('[data-feed-social]')).toHaveAttribute('data-open','true');
-   await page.waitForTimeout(600);await inspect('expanded');
-   await page.screenshot({path:path.join(os.tmpdir(),'gb-membrane-audit-'+engine+'-'+width+'-'+height+'.png')});
+   await page.waitForTimeout(600);await inspect('expanded');const overlap=await card.evaluate(e=>{const a=e.querySelector('[data-squircle-visual]').getBoundingClientRect(),b=e.querySelector('[class*="_socialSurface__"]').getBoundingClientRect();return a.bottom-b.top});assert(overlap>=34&&overlap<=38,'underlying full shape overlaps photo, no cut corner');
+   await page.screenshot({path:path.join(os.tmpdir(),'gb-membrane-audit-'+engine+'-'+slug+'-'+width+'-'+height+'.png')});
    // Move the seam through the lower and upper clipping boundaries.
    for(const shift of [55,91,112,-238,-180]){
     await scroll.evaluate((e,shift)=>e.scrollTop+=shift,shift);
