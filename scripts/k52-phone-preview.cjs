@@ -10,7 +10,8 @@ const config=Object.values(os.networkInterfaces()).flat().find(x=>x?.address===h
 if(config.netmask!=="255.255.255.0")throw Error("Expected a /24 private network.");
 const subnet=host.split(".").slice(0,3).join(".")+".";
 const origin="http://"+host+":"+port, upstream="http://127.0.0.1:"+upstreamPort;
-const target="/constructor?mode=partner&productId=6&preview=k52&chooseBlank=1";
+const constructor="/constructor?mode=partner&productId=6&preview=k52&chooseBlank=1";
+const target=process.argv.includes("--home")?"/gb-home":constructor;
 const token=randomBytes(24).toString("base64url");
 const cookieKey="collaba_phone_preview_"+port;
 const expires=Date.now()+3*60*60*1000;
@@ -26,7 +27,7 @@ const deviceActive=req=>{
 const allowedApi=new Set(["/api/partner/session","/api/customer","/api/k52/pattern","/api/health","/api/delivery/config"]);
 function equal(a,b){if(typeof a!=="string")return false;const x=Buffer.from(a),y=Buffer.from(b);return x.length===y.length&&timingSafeEqual(x,y);}
 function allowPath(p){
-    return p==="/constructor" || allowedApi.has(p) || p.startsWith("/_next/static/") ||
+    return p==="/constructor" || p==="/gb-home" || allowedApi.has(p) || p.startsWith("/_next/static/") ||
        p.startsWith("/_next/image") || p.startsWith("/gb-constructor/") ||
        (!p.startsWith("/api/")&&!p.startsWith("/admin")&&!p.startsWith("/production")&&!p.startsWith("/checkout")&&/\.(?:png|jpe?g|webp|svg|ico|woff2?|ttf|bin|gltf|glb|mp4|json|css|js)$/i.test(p));
 }
@@ -51,9 +52,7 @@ const server=http.createServer(async(req,res)=>{
         res.end('<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ателье Коллаба</title><body style="background:#202326;color:#fff;font:16px system-ui;display:grid;place-items:center;min-height:90vh;margin:0"><a style="color:#ffdc68;padding:18px" href="'+target+'">Открыть конструктор</a><script>setTimeout(()=>location.replace('+JSON.stringify(target)+'),220)</script></body></html>');return;
     }
     // Direct constructor entry: do not redirect before Safari actually opens the page.
-    const directEntry=req.method==="GET"&&url.pathname==="/constructor"&&
-        url.searchParams.get("productId")==="6"&&url.searchParams.get("preview")==="k52"&&
-        equal(url.searchParams.get("key"),token);
+    const directEntry=req.method==="GET"&&(url.pathname==="/gb-home"||(url.pathname==="/constructor"&&url.searchParams.get("productId")==="6"&&url.searchParams.get("preview")==="k52"))&&equal(url.searchParams.get("key"),token);
     if(directEntry){
         deviceSessions.set(deviceKey(req),Math.min(expires,Date.now()+30*60*1000));
         url.searchParams.delete("key");
@@ -129,6 +128,6 @@ server.on("upgrade",(req,socket,head)=>{
     request.on("error",()=>socket.destroy());request.end();
 });
 server.on("error",e=>{console.error(e.message);process.exitCode=1;});
-server.listen(port,host,()=>console.log("PHONE PREVIEW "+origin+target+"&key="+token+" (3h; private network only; no order submission)"));
+server.listen(port,host,()=>console.log("PHONE PREVIEW "+origin+target+(target.includes("?")?"&":"?")+"key="+token+" (3h; private network only; no order submission)"));
 const timer=setTimeout(()=>server.close(()=>process.exit(0)),3*60*60*1000);timer.unref();
 for(const sig of ["SIGINT","SIGTERM"])process.on(sig,()=>server.close(()=>process.exit(0)));

@@ -296,3 +296,5 @@ html:has([data-page-surface="cabinet"]) { --page-surface: var(--cabinet-surface)
     transition-duration: 0s;
   }
 }
+
+html:has([data-gb-home]) { --page-surface:#1f1f1f; --page-top-inset:0px; --page-left-inset:0px; --page-right-inset:0px; }

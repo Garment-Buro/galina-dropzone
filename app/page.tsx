@@ -1,5 +1,7 @@
 import { StorefrontHome } from "@/components/storefront/home";
+import { GarmentBuroHome } from "@/components/storefront/GarmentBuroHome";
+import { k52TestOrdersAvailable } from "@/lib/server/k52-preview";
 
 export default function HomePage() {
-  return <StorefrontHome />;
+  return k52TestOrdersAvailable() ? <GarmentBuroHome /> : <StorefrontHome />;
 }
