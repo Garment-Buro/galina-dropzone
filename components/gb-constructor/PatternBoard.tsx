@@ -18,6 +18,7 @@ type Props = {
     mode: Mode;
     side: SeamSide;
     paper?: boolean;
+    focusVersion?:number;
     tool?: Tool;
     target?: { part: number };
     navigating?: boolean;
@@ -82,6 +83,7 @@ export default function PatternBoard(props: Props) {
     const draft = useRef<Artwork | null>(null);
     const guides = useRef<Guides | null>(null);
     const animation = useRef(0);
+    const focusAnimation=useRef(0),lastPainted=useRef<Board|null>(null),lastFocus=useRef(props.focusVersion);
     const fitKey = mode === "piece" ? `piece-${part}` : mode === "seam" ? `seam-${side}` : mode;
 
     function measure(node: HTMLCanvasElement, value = view.current) {
@@ -99,6 +101,7 @@ export default function PatternBoard(props: Props) {
     }
 
     function userView(value: View) {
+        cancelFocus();
         autoFit.current = false;
         view.current = value;
         setZoomed(value.zoom > 1 || Math.abs(value.x) + Math.abs(value.y) > 0.1);
@@ -119,6 +122,10 @@ export default function PatternBoard(props: Props) {
             const edge = paper && selected ? nearbyEdge(layout.pieces[selected.part], selected) : undefined;
             if(!moving)setWarning(edge);
             const board = measure(node);
+            lastPainted.current=board;
+            node.dataset.k52BoardMode=mode;node.dataset.k52BoardPart=String(part);node.dataset.k52BoardScale=board.scale.toFixed(5);node.dataset.k52BoardSlots=String(board.slots.length);
+            node.dataset.k52BoardGeometry=JSON.stringify(board.slots.map(({piece,x,y})=>({part:piece.index,x:board.x+x*board.scale,y:board.y+y*board.scale,w:piece.size[0]*board.scale,h:piece.size[1]*board.scale})));
+            node.dataset.k52BoardArtwork=JSON.stringify(rendered.flatMap(art=>{const slot=board.slots.find(s=>s.piece.index===art.part);return slot?[{part:art.part,x:board.x+(slot.x+art.x)*board.scale,y:board.y+(slot.y+art.y)*board.scale}]:[]}));
             paintBoard(node, layout, board, layer?.part ?? part, rendered, selected, guides.current, mode, paper,moving);
             const button = deleteCorner.current;
             if (button&&!moving) {
@@ -145,12 +152,34 @@ export default function PatternBoard(props: Props) {
         draw();
     });
 
+    function cancelFocus(){
+        if(focusAnimation.current){cancelAnimationFrame(focusAnimation.current);focusAnimation.current=0;view.current=initialView;}
+    }
     useLayoutEffect(() => {
-        view.current = initialView;
-        setHint("");
-        setZoomed(false);
-        draw();
-    }, [fitKey]);
+        cancelFocus();
+        const focused=lastFocus.current!==props.focusVersion;
+        lastFocus.current=props.focusVersion;
+        const before=lastPainted.current,node=canvas.current;
+        const slot=before?.slots.find(item=>item.piece.index===part);
+        view.current=initialView;
+        setHint("");setZoomed(false);
+        if(focused&&mode==="piece"&&node&&before&&slot&&!matchMedia("(prefers-reduced-motion: reduce)").matches){
+            const fitted=measure(node,initialView);
+            const z=before.scale/fitted.scale;
+            const startBoard=measure(node,{x:0,y:0,zoom:z});
+            const startView={zoom:z,x:before.x+slot.x*before.scale-startBoard.x,y:before.y+slot.y*before.scale-startBoard.y};
+            const start=performance.now();
+            const tick=(now:number)=>{
+                const t=Math.min(1,(now-start)/280),ease=1-Math.pow(1-t,3);
+                view.current={zoom:startView.zoom+(1-startView.zoom)*ease,x:startView.x*(1-ease),y:startView.y*(1-ease)};
+                drawFrame();
+                if(t<1)focusAnimation.current=requestAnimationFrame(tick);
+                else {focusAnimation.current=0;view.current=initialView;}
+            };
+            view.current=startView;focusAnimation.current=requestAnimationFrame(tick);
+        }else draw();
+        return ()=>cancelFocus();
+    }, [fitKey,props.focusVersion]);
 
     useLayoutEffect(() => {
         autoFit.current = Boolean(props.target);
@@ -238,6 +267,7 @@ export default function PatternBoard(props: Props) {
     }
 
     function start(event: PointerEvent<HTMLCanvasElement>) {
+        cancelFocus();
         if (event.button !== 0 || pointers.current.size >= 2) return;
         const node = event.currentTarget;
         const screen = screenPoint(event);
@@ -458,6 +488,7 @@ export default function PatternBoard(props: Props) {
     }
 
     function fit() {
+        cancelFocus();
         autoFit.current = false;
         view.current = initialView;
         setZoomed(false);

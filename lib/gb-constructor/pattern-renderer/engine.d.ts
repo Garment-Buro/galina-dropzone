@@ -11,6 +11,7 @@ export function createPreview(canvas: HTMLCanvasElement, seams: Seam[], signal: 
     setZipper(value: import("./finishing").Zipper): void;
     stopCamera(): void;
     focus(part: number): void;
+    focusRegion(part: number): void;
     focusSeam(side: SeamSide, reveal: boolean): void;
     revealSeam(side: SeamSide | null): void;
     turn(amount: number): void;

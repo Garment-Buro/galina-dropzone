@@ -60,6 +60,7 @@ export default function PatternWorkspace({ baseSelected=true,onChooseBase,active
     const [retry, setRetry] = useState(0);
     const [snap, setSnap] = useState(true);
     const [mode, setMode] = useState<Mode>("all");
+    const [layerFocusVersion,setLayerFocusVersion]=useState(0);
     const [seamSide, setSeamSide] = useState<SeamSide>(1);
     const [revealSide, setRevealSide] = useState(true);
     const [lockProportions, setLockProportions] = useState(true);
@@ -112,6 +113,7 @@ export default function PatternWorkspace({ baseSelected=true,onChooseBase,active
     const catalogQueue = useRef(Promise.resolve());
     const viewer = useRef<HTMLCanvasElement>(null);
     const previewPane = useRef<HTMLElement>(null);
+    const editAreaRef=useRef<HTMLDivElement>(null);
     const sheet = useRef<HTMLDivElement>(null);
     const back = useRef<HTMLButtonElement>(null);
     const input = useRef<HTMLInputElement>(null);
@@ -122,7 +124,7 @@ export default function PatternWorkspace({ baseSelected=true,onChooseBase,active
     const [qaBicepActive,setQaBicepActive]=useState(Boolean(initialDimensions.bicepMm));
     const [qaHemActive,setQaHemActive]=useState(Boolean(initialDimensions.hemMm));
     const fitAxis = useRef<K52Axis>("lengthMm");
-    const cameraTarget = useRef<{ part: number } | { side: SeamSide; reveal: boolean }>({ part: frontPart });
+    const cameraTarget = useRef<{ part: number; region?:boolean } | { side: SeamSide; reveal: boolean }>({ part: frontPart });
     const current = useRef(frame);
     const draftPart = useRef<number | null>(null);
     const qaArtwork = useRef<Artwork[]>([]);
@@ -242,6 +244,7 @@ export default function PatternWorkspace({ baseSelected=true,onChooseBase,active
                 preview.current = mountedPreview;
                 const target = cameraTarget.current;
                 if ("side" in target) mountedPreview.focusSeam(target.side, target.reveal);
+                else if(target.region)mountedPreview.focusRegion(target.part);
                 else mountedPreview.focus(target.part);
                 mountedPreview.update(current.current.layers.length ? current.current.layers : qaArtwork.current);
                 mountedPreview.setDimensions(dimensions.current);
@@ -277,6 +280,17 @@ export default function PatternWorkspace({ baseSelected=true,onChooseBase,active
         if (cameraLocked && !manual) return;
         cameraTarget.current = { part };
         preview.current?.focus(part);
+    }
+
+    function focusLayerRegion(art:Artwork) {
+        if(!catalog || !placementOpen || art.mark || drawing)return;
+        setHandlesVisible(true);
+        setPlacementHintDismissed(true);
+        setMode("piece");
+        setLayerFocusVersion(v=>v+1);
+        const now=current.current;
+        if(now.part!==art.part||now.selected!==art.id)show({...now,part:art.part,selected:art.id});
+        if(!cameraLocked){cameraTarget.current={part:art.part,region:true};preview.current?.focusRegion(art.part);}
     }
 
     function focusSeam(side: SeamSide) {
@@ -613,6 +627,7 @@ export default function PatternWorkspace({ baseSelected=true,onChooseBase,active
         setPanel(null);
         setEditingText(false);
         show({ ...current.current, part: art.part, selected: art.id });
+        focusLayerRegion(art);
     }
 
     function editText(value?: string) {
@@ -879,7 +894,13 @@ export default function PatternWorkspace({ baseSelected=true,onChooseBase,active
         }}><Trash2 size={17} /> Удалить принт</button>
     </EditorPopover>;
 
-    const tools = <EditorPopover {...panelControl("tools")} title="Инструменты" side="top"
+    const tools = <EditorPopover {...panelControl("tools")} onOpenChange={open=>{
+        if(open&&catalog&&placementOpen&&!drawing){
+            const now=current.current,art=now.layers.find(layer=>layer.id===now.selected);
+            if(art)focusLayerRegion(art);
+        }
+        setPanel(current=>open?"tools":current==="tools"?null:current);
+    }} title="Инструменты" side={catalog?"left":"top"} align={catalog?"center":"end"} boundary={catalog?editAreaRef.current??undefined:undefined}
         trigger={<button type="button" className={styles.moreAction} aria-label={catalog ? "Слои и инструменты" : undefined}>
             {catalog ? <><Layers3 size={21} /></> : <><MoreHorizontal size={17} /> Ещё</>}
         </button>}>
@@ -1178,10 +1199,10 @@ export default function PatternWorkspace({ baseSelected=true,onChooseBase,active
                             preview.current?.revealSeam(revealSide ? null : seamSide);
                         }}>{revealSide ? "Показать рукав" : "Просветить рукав"}</button>
                     </div>}
-                    <div className={styles.editArea}>
+                    <div ref={editAreaRef} className={styles.editArea}>
                         <div className={styles.patternInertWrapper} inert={Boolean(editedPrint?.printSource)}>
                         {layout && <PatternBoard
-                            layout={layout} part={frame.part} mode={mode} side={seamSide} paper={Boolean(catalog)}
+                            layout={layout} part={frame.part} mode={mode} side={seamSide} paper={Boolean(catalog)} focusVersion={layerFocusVersion}
                             layers={frame.layers} selectedId={!catalog || handlesVisible ? frame.selected : null} snap={snap}
                             tool={drawing}
                             target={riveting ? rivetTarget : undefined} navigating={riveting && panning}
@@ -1287,11 +1308,12 @@ export default function PatternWorkspace({ baseSelected=true,onChooseBase,active
     );
 }
 
-function EditorPopover({ trigger, title, side, align = "end", wide, children, open, onOpenChange, industrial }: {
+function EditorPopover({ trigger, title, side, align = "end", wide, children, open, onOpenChange, industrial,boundary }: {
     industrial: boolean;
     trigger: ReactElement;
     title: string;
-    side: "top" | "bottom";
+    side: "top" | "bottom" | "left";
+    boundary?:Element;
     align?: "start" | "center" | "end";
     wide?: boolean;
     children: ReactNode;
@@ -1301,7 +1323,7 @@ function EditorPopover({ trigger, title, side, align = "end", wide, children, op
     return <Popover.Root open={open} onOpenChange={onOpenChange}>
         <Popover.Trigger render={trigger} />
         <Popover.Portal>
-            <Popover.Positioner className={styles.popoverPositioner} side={side} align={align} sideOffset={7} collisionPadding={9}>
+            <Popover.Positioner className={styles.popoverPositioner} side={side} align={align} sideOffset={7} collisionPadding={9} collisionBoundary={boundary} collisionAvoidance={boundary?{side:"none",align:"shift",fallbackAxisSide:"none"}:undefined}>
                 <Popover.Popup data-industrial={industrial || undefined} className={wide ? styles.popup + " " + styles.popupWide : styles.popup}>
                     <Popover.Title className={styles.popupTitle}>{title}</Popover.Title>
                     {children}

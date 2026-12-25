@@ -1,0 +1,13 @@
+name: garment-buro-preview
+services:
+  preview:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: garment-buro-preview:local
+    init: true
+    ports:
+      - "127.0.0.1:${GB_PORT:-33673}:8080"
+    environment:
+      GB_PUBLIC_PORT: "${GB_PORT:-33673}"
+    restart: "no"

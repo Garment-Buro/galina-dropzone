@@ -29,8 +29,19 @@ with ZipFile(BytesIO(git("show","0c97cb8:releases/K52-macOS.zip"))) as old:
     engine=next(x for x in version.splitlines() if x.startswith("Engine:"))
     run=old.read(P+"run.cjs").decode().replace("\r\n","\n")
     run=run.replace('"/constructor?mode=partner&productId=6&preview=k52"','"/constructor?mode=partner&productId=6&preview=k52&chooseBlank=1"')
+    # The partner should start in Garment Buro, not the old isolated editor.
+    # Keep both entry URLs visible and create only a fresh local QA database.
+    run=run.replace('const previewUrl = origin + "/constructor?mode=partner&productId=6&preview=k52&chooseBlank=1";','const previewUrl = origin + "/gb-home";\n    const constructorUrl = origin + "/constructor?mode=partner&productId=6&preview=k52&chooseBlank=1";')
+    run=run.replace('const data = fs.mkdtempSync(path.join(os.tmpdir(), "dot-k52-cutter-"));','const data = fs.mkdtempSync(path.join(os.tmpdir(), "dot-k52-cutter-"));\n    fs.closeSync(fs.openSync(path.join(data,"isolated.sqlite"),"wx"));')
+    run=run.replace('console.log("\\nК52 готов: " + previewUrl','console.log("\\nGarment Buro готов: " + previewUrl + "\\nКонструктор К52: " + constructorUrl')
+    # Docker uses a fixed container port and a user-selected loopback host port.
+    run=run.replace('const root = __dirname;','const docker = process.env.GB_DOCKER === "1";\nconst root = __dirname;')
+    run=run.replace('const port = await freePort();\n    const origin = `http://${host}:${port}`;','const port = docker ? 8080 : await freePort();\n    const publicPort = docker ? Number(process.env.GB_PUBLIC_PORT || 33673) : port;\n    if (!Number.isInteger(publicPort) || publicPort < 1024 || publicPort > 65535) throw new Error("Invalid local port");\n    const origin = `http://${host}:${publicPort}`;\n    const allowedHosts = new Set([`${host}:${publicPort}`,`localhost:${publicPort}`,`${host}:${port}`]);')
+    run=run.replace('req.headers.host !== `'+ '${host}:${port}' +'` || (req.headers.origin && req.headers.origin !== origin)','!allowedHosts.has(req.headers.host) || (req.headers.origin && req.headers.origin !== "http://" + req.headers.host)')
+    run=run.replace('server.listen(port, host);','server.listen(port, docker ? "0.0.0.0" : host);')
+    run=run.replace('if (process.platform === "darwin") {','if (!docker && process.platform === "darwin") {')
     if 'K52_PORTABLE_UPDATED' not in run:
-        run=run.replace('if (process.argv.includes("--check")) {','if (process.argv.includes("--check")) {\n        // K52_PORTABLE_UPDATED\n        for (const input of ["web/components/gb-constructor/K52PrintEditor.tsx", "web/lib/gb-constructor/pattern-renderer/distress-texture.ts", "web/public/gb-constructor/k52-preview/wear-fade.png", "web/app/api/k52/print-mask/route.ts"]) {\n            if (!fs.statSync(path.join(root, input)).size) throw new Error("Missing current editor: " + input);\n        }')
+        run=run.replace('if (process.argv.includes("--check")) {','if (process.argv.includes("--check")) {\n        // K52_PORTABLE_UPDATED\n        for (const input of ["web/app/gb-home/page.tsx", "web/components/storefront/GarmentBuroHome.tsx", "web/components/storefront/GarmentBuroEventChat.tsx", "web/public/gb-home/event-hyro.webp", "web/components/gb-constructor/K52PrintEditor.tsx", "web/lib/gb-constructor/pattern-renderer/distress-texture.ts", "web/public/gb-constructor/k52-preview/wear-fade.png", "web/app/api/k52/print-mask/route.ts"]) {\n            if (!fs.statSync(path.join(root, input)).size) throw new Error("Missing current editor: " + input);\n        }')
     start=old.read(P+"Start-K52.command").decode().replace("\r\n","\n")
     helper=r'''
 # Optional foreground segmentation. Model downloads only once; no prints leave this Mac.
@@ -63,10 +74,25 @@ fi
     doc=doc.replace('тот же веб-конструктор из коммита 6f38f55','актуальный веб-конструктор из коммита '+commit[:7]).replace('предыдущую переносимую версию веб-конструктора из коммита 6f38f55','актуальный веб-конструктор из коммита '+commit[:7])
     doc=doc.replace('## Что доступно','## Что доступно\n\n- Новый выбор основы, каталог и размещение, редактор принта (удаление фона, обрезка, текстуры), комплектация и три текстурные кисти дистресса.\n- На первом запуске дополнительно устанавливаются ONNX Runtime и Pillow и скачивается проверенная модель U2NETP (4,6 МБ). При недоступности загрузки остальной конструктор и ручные инструменты продолжают работать. Обработка принтов локальная; изображения не отправляются на серверы. Для автоматического выделения нужен macOS 13+ (Intel или Apple Silicon).\n')
     doc=doc.replace('Исходный конструктор проверен в Edge на мобильных разрешениях 320, 390 и 430 px.','Новый конструктор проверен в Edge на мобильных разрешениях 320 и 390 px.')
+    doc=doc.replace("Конструктор автоматически откроется в браузере.","Главная Garment Buro автоматически откроется в браузере. Нажмите «Создай образ» для запуска К52.")
+    doc=doc.replace("## Что доступно","## Что доступно\n\n- Главная Garment Buro, каталог с мембраной, карточки изделий, календарь и локальные демочаты событий.\n- Переход «Создай образ» в новый конструктор К52.\n")
+    partner_doc=(ROOT/"portable-docker/START-DOCKER.md").read_text(encoding="utf-8")
+    # Include the exact tested public model; the partner never needs a path to this machine.
+    model=Path(os.environ.get("LOCALAPPDATA",""))/"Collaba-K52-QA-segmentation/u2netp.onnx"
+    if model.is_file(): model_bytes=model.read_bytes()
+    else:
+        import urllib.request
+        with urllib.request.urlopen("https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2netp.onnx",timeout=120) as response:
+            model_bytes=response.read(5_000_000)
+    assert hashlib.sha256(model_bytes).hexdigest()=="309c8469258dda742793dce0ebea8e6dd393174f89934733ecc8b14c76f4ddd8","Unexpected U2NETP model digest"
     with ZipFile(OUT,"w",compression=ZIP_DEFLATED,compresslevel=6) as result:
         entry(result,"Start-K52.command",start.encode(),0o755)
         entry(result,"run.cjs",run.encode())
         entry(result,"README-MAC.md",doc.encode())
+        entry(result,"FOR-CODEX.md",partner_doc.encode())
+        for name in ["Dockerfile","compose.yaml","requirements-segmentation.txt",".dockerignore","START-DOCKER.md"]:
+            entry(result,name,(ROOT/"portable-docker"/name).read_bytes())
+        entry(result,"engine/models/u2netp.onnx",model_bytes)
         entry(result,"VERSION.txt",f"Web: {commit}\n{engine}\n".encode())
         for item in old.infolist():
             if item.filename.startswith(P+"engine/") and not item.is_dir():
@@ -85,6 +111,8 @@ with ZipFile(OUT) as z:
     assert z.getinfo(P+"Start-K52.command").external_attr>>16==0o100755
     assert b"\r" not in z.read(P+"Start-K52.command")
     assert b"chooseBlank=1" in z.read(P+"run.cjs")
+    assert b'const previewUrl = origin + "/gb-home"' in z.read(P+"run.cjs")
+    for fname in ["Dockerfile","compose.yaml","engine/models/u2netp.onnx","web/app/gb-home/page.tsx","web/components/storefront/GarmentBuroEventChat.tsx","web/public/gb-home/event-hyro.webp","FOR-CODEX.md"]:assert z.getinfo(P+fname).file_size>0
     assert z.read(P+"VERSION.txt").decode().startswith("Web: "+commit)
     for name in z.namelist(): assert safe(name),name
     print(json.dumps({"zip":str(OUT),"files":len(z.namelist()),"bytes":OUT.stat().st_size,"source":commit,"sha256":hashlib.sha256(OUT.read_bytes()).hexdigest()}))

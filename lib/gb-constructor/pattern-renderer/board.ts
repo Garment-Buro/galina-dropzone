@@ -75,10 +75,10 @@ export function makeBoard(width: number, height: number, pieces: Piece[], { part
     const span = (items: Slot[]) => Math.max(...items.map(({ x, piece }) => x + piece.size[0]));
     const totalWidth = span(slots);
     const topHeight = Math.max(...slots.map(({ y, piece }) => y + piece.size[1]));
-    const paddingX = mode === "piece" ? 68 : 34;
+    const paddingX = mode === "piece" ? (paper ? 24 : 68) : 34;
     const scaleFor = (clothHeight: number, labels: number) =>
         Math.max(.01, Math.min((width - paddingX) / totalWidth, (height - labels) / clothHeight));
-    let fitted = scaleFor(topHeight, paper ? 42 : 48);
+    let fitted = scaleFor(topHeight, paper ? (mode === "piece" ? 32 : 42) : 48);
     if (mode === "all") {
         const sleeves = row(pieces, [4, 3], 0);
         const bottomHeight = Math.max(...sleeves.map(({ y, piece }) => y + piece.size[1]));
