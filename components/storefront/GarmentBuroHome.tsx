@@ -8,6 +8,7 @@ import {GarmentBuroProduct} from "./GarmentBuroProduct";
 import {GarmentBuroEventChat,type GBEvent} from "./GarmentBuroEventChat";
 import styles from "./GarmentBuroHome.module.css";
 import {gbSquirclePath} from "@/lib/gb-squircle";
+import {bentoStages,bentoTarget,bentoSpring,bentoGestureVelocity,clamp01} from "@/lib/gb-swipe-motion";
 
 const asset=(file:string)=>"/gb-home/"+file.replace(/\.png$/,".webp");
 const constructor="/constructor?mode=partner&productId=6&preview=k52&chooseBlank=1";
@@ -43,26 +44,40 @@ export function GarmentBuroHome(){
   const [chatOrigin,setChatOrigin]=useState(474);
   const eventTrigger=useRef<HTMLElement|null>(null);
   const lowerScroll=useRef<HTMLDivElement>(null);
-  const lowerGesture=useRef<{id:number;x:number;y:number;base:number;progress:number;drag:boolean}|null>(null);
+  const lowerGesture=useRef<{id:number;x:number;y:number;base:number;progress:number;drag:boolean;samples:{p:number;t:number}[];interrupted:boolean;resumePage:number}|null>(null);
   const lowerSuppressClick=useRef(0);
-  const lowerProgress=useRef(0),lowerAnimation=useRef(0);
-  const writeBentoProgress=(value:number)=>{lowerProgress.current=value;lowerScroll.current?.style.setProperty("--bento-progress",String(value));};
-  const switchBento=(page:number)=>{
+  const lowerProgress=useRef(0),lowerAnimation=useRef(0),lowerVelocity=useRef(0),lowerTarget=useRef(0);
+  const writeBentoProgress=(value:number)=>{
+    const p=clamp01(value),el=lowerScroll.current,stages=bentoStages(p);
+    lowerProgress.current=p;
+    if(el){el.style.setProperty("--bento-progress",String(p));el.style.setProperty("--squeeze",String(stages.squeeze));el.style.setProperty("--calendar-slide",String(stages.slide));}
+  };
+  const cancelBentoMotion=()=>{if(lowerAnimation.current)cancelAnimationFrame(lowerAnimation.current);lowerAnimation.current=0;};
+  const switchBento=(page:number,initialVelocity=lowerVelocity.current)=>{
     const el=lowerScroll.current;if(!el)return;
-    cancelAnimationFrame(lowerAnimation.current);
+    cancelBentoMotion();lowerTarget.current=page;
     const from=lowerProgress.current;
     el.dataset.bentoDragging="true";setBentoPage(page);
     if(page===1)setEventsExpanded(true);
-    const finish=()=>{writeBentoProgress(page);el.dataset.bentoDragging="false";if(page===0)setEventsExpanded(false);};
-    if(matchMedia("(prefers-reduced-motion: reduce)").matches||Math.abs(page-from)<.005){finish();return;}
-    const start=performance.now(),duration=280+Math.abs(page-from)*100;
-    const tick=(now:number)=>{const t=Math.min(1,(now-start)/duration),ease=1-Math.pow(1-t,3);writeBentoProgress(from+(page-from)*ease);if(t<1)lowerAnimation.current=requestAnimationFrame(tick);else finish();};
+    const finish=()=>{writeBentoProgress(page);lowerAnimation.current=0;lowerVelocity.current=0;el.dataset.bentoDragging="false";if(page===0)setEventsExpanded(false);};
+    if(matchMedia("(prefers-reduced-motion: reduce)").matches||Math.abs(page-from)<.002){finish();return;}
+    const start=performance.now();
+    const tick=(now:number)=>{
+      const state=bentoSpring(from,page,initialVelocity,(now-start)/1000);
+      lowerVelocity.current=state.velocity;writeBentoProgress(state.position);
+      if(state.done)finish();else lowerAnimation.current=requestAnimationFrame(tick);
+    };
     lowerAnimation.current=requestAnimationFrame(tick);
   };
   useEffect(()=>()=>cancelAnimationFrame(lowerAnimation.current),[]);
   const bentoPointerDown=(e:ReactPointerEvent<HTMLDivElement>)=>{
     if(e.button!==0||!e.isPrimary)return;
-    cancelAnimationFrame(lowerAnimation.current);lowerGesture.current={id:e.pointerId,x:e.clientX,y:e.clientY,base:lowerProgress.current,progress:lowerProgress.current,drag:false};
+    const interrupted=Boolean(lowerAnimation.current);
+    const base=lowerProgress.current,t=performance.now();
+    // A new touch interrupts an in-flight transition; a tap without a
+    // horizontal drag resumes toward the old target, never freezes halfway.
+    cancelBentoMotion();lowerVelocity.current=0;
+    lowerGesture.current={id:e.pointerId,x:e.clientX,y:e.clientY,base,progress:base,drag:false,samples:[{p:base,t}],interrupted,resumePage:lowerTarget.current};
   };
   const bentoPointerMove=(e:ReactPointerEvent<HTMLDivElement>)=>{
     const g=lowerGesture.current,el=lowerScroll.current;
@@ -70,21 +85,23 @@ export function GarmentBuroHome(){
     const dx=e.clientX-g.x,dy=e.clientY-g.y;
     if(!g.drag){
       if(Math.abs(dx)<9||Math.abs(dx)<Math.abs(dy)*1.25)return;
-      g.drag=true;el.dataset.bentoDragging="true";el.setPointerCapture(e.pointerId);if(dx<0&&g.base<.5)setEventsExpanded(true);
+      g.drag=true;el.dataset.bentoDragging="true";el.setPointerCapture(e.pointerId);
+      if(dx<0&&g.base<.5)setEventsExpanded(true);
     }
-    const progress=Math.max(0,Math.min(1,g.base-dx/(el.clientWidth*.68)));
-    g.progress=progress;writeBentoProgress(progress);
+    const progress=clamp01(g.base-dx/(el.clientWidth*.68)),t=performance.now();
+    g.progress=progress;g.samples.push({p:progress,t});g.samples=g.samples.filter(s=>t-s.t<=140);writeBentoProgress(progress);
+    lowerVelocity.current=bentoGestureVelocity(g.samples,t);
   };
   const bentoPointerEnd=(e:ReactPointerEvent<HTMLDivElement>,cancel=false)=>{
     const g=lowerGesture.current,el=lowerScroll.current;
     if(!g||!el||e.pointerId!==g.id)return;
     lowerGesture.current=null;
-    if(!g.drag)return;
+    if(!g.drag){if(g.interrupted)switchBento(g.resumePage,0);return;}
     lowerSuppressClick.current=Date.now()+320;
     if(el.hasPointerCapture(e.pointerId))el.releasePointerCapture(e.pointerId);
-    const dx=e.clientX-g.x;
-    const target=cancel?Math.round(g.base):Math.abs(dx)>45?(dx<0?1:0):g.progress>.5?1:0;
-    switchBento(target);
+    const velocity=cancel?0:bentoGestureVelocity(g.samples,performance.now());
+    const target=cancel?g.resumePage:bentoTarget(g.progress,velocity);
+    switchBento(target,velocity);
   };
 
   const [phase,setPhase]=useState<"closed"|"prepare"|"opening"|"open"|"closing">("closed");
