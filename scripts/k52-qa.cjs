@@ -371,6 +371,9 @@ async function checkFinishing(editor, expect, home) {
     assert(!(await frame()).equals(bar), "Shape change must affect the puller");
     await shot("pull");
     await button("Заклёпки").tap();
+    await expect(editor.locator("[data-design-view]")).toHaveAttribute("data-design-view","catalog");
+    await expect(button("Расставить")).toBeVisible();
+    await button("Расставить").tap();
     const areas = editor.getByRole("group", { name: "Участок для заклёпок" });
     const area = name => areas.getByRole("button", { name, exact: true });
     await expect(board).toBeVisible();

@@ -1104,8 +1104,7 @@ export default function PatternWorkspace({ baseSelected=true,onChooseBase,active
             </div>}
             {catalog && catalogOpen && (!baseCategory||!dockCollapsed) && <section className={styles.catalogPanel} data-dock-scroll aria-label="Каталог дизайна">
                 <K52DesignCatalog baseCategory={baseCategory} basePickerExpanded={basePickerExpanded} baseSelected={baseSelected} onBaseCategory={openBasePicker} onChooseBase={chooseBase} finish={finish} catalog={{ ...catalog, onCategory: (category) => {
-                    if (category === "rivets" && canAdd) startDrawing(stud);
-                    else if (category === "zippers" || category === "pullers") focusPart(category === "zippers" ? 5 : 6);
+                    if (category === "zippers" || category === "pullers") focusPart(category === "zippers" ? 5 : 6);
                     else if (catalog.category === "zippers" || catalog.category === "pullers") focusPart(frame.part);
                     setBaseCategory(false);setBasePickerExpanded(false);
                     catalog.onCategory(category);

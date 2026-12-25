@@ -256,20 +256,20 @@ export function GarmentBuroCatalog({query,onClose,open,morph,phase,onProduct,anc
     if(membrane.current)resize.observe(membrane.current);
     const initialFrame=requestAnimationFrame(initial);
 
-    let touchOrigin:number|null=null, fingerMoving=false,releasedAt=0,lastTop=el.scrollTop,lastTime=performance.now(),velocity=0;
+    let touchOrigin:number|null=null, fingerMoving=false;
     let layoutActive=false,layoutTimer:ReturnType<typeof setTimeout>|undefined,lastWheel=0;
     const finishLayout=()=>{layoutActive=false;measure();draw(restingDepth);};
     const reshape=()=>{
       if(fingerMoving||el.dataset.flow==="moving"&&!layoutActive)return;
       if(idle)clearTimeout(idle);
       if(layoutTimer)clearTimeout(layoutTimer);
-      layoutActive=true;releasedAt=0;
+      layoutActive=true;
       el.dataset.flow="rest";if(shell)shell.dataset.shellFlow="rest";
       measure();draw(restingDepth);
       layoutTimer=setTimeout(finishLayout,90);
     };
     markPanelLayout.current=()=>{
-      layoutActive=true;releasedAt=0;reshape();
+      layoutActive=true;reshape();
     };
     const stopLayout=()=>{layoutActive=false;if(layoutTimer)clearTimeout(layoutTimer);};
     const wheelInput=()=>{lastWheel=performance.now();stopLayout();intentional();};
@@ -287,25 +287,21 @@ export function GarmentBuroCatalog({query,onClose,open,morph,phase,onProduct,anc
       if(layoutActive||morph&&!userScrolling.current)return;
       if(el.dataset.flow!=="moving"){el.dataset.flow="moving";if(shell)shell.dataset.shellFlow="moving";if(!morph)bend(0);}
       if(idle)clearTimeout(idle);
-      if(!fingerMoving)idle=setTimeout(settle,135);
+      if(!fingerMoving)idle=setTimeout(settle,180);
     };
     const scrollMotion=()=>{
-      const now=performance.now(),top=el.scrollTop,dt=now-lastTime;
-      if(dt>0){const speed=Math.abs(top-lastTop)/Math.max(8,dt);velocity=velocity*.35+speed*.65;}
-      lastTop=top;lastTime=now;
-      if(layoutActive&&!fingerMoving&&now-lastWheel>150)return;
-      // Preserve direct manipulation and native momentum. Shorten only its slow tail once.
-      if(releasedAt&&!fingerMoving&&now-releasedAt>320&&velocity<.105){
-        releasedAt=0;el.scrollTo({top,behavior:"instant"});
-      }
+      if(layoutActive&&!fingerMoving&&performance.now()-lastWheel>150)return;
+      // The feed is free scrolling, not page snapping. Native momentum on
+      // iOS is already the platform's velocity-dependent decay. Do not
+      // forcibly call scrollTo or cancel the slow tail at a velocity threshold.
       moved();
     };
-    const touchStart=(event:TouchEvent)=>{intentional();releasedAt=0;lastTop=el.scrollTop;lastTime=performance.now();velocity=0;touchOrigin=event.touches[0]?.clientY??null;fingerMoving=false;};
+    const touchStart=(event:TouchEvent)=>{intentional();touchOrigin=event.touches[0]?.clientY??null;fingerMoving=false;};
     const touchMove=(event:TouchEvent)=>{
       if(touchOrigin===null||event.touches.length!==1)return;
       if(Math.abs(event.touches[0].clientY-touchOrigin)>6){stopLayout();fingerMoving=true;moved();}
     };
-    const touchEnd=()=>{touchOrigin=null;if(fingerMoving){fingerMoving=false;releasedAt=performance.now();moved();}};
+    const touchEnd=()=>{touchOrigin=null;if(fingerMoving){fingerMoving=false;moved();}};
 
     let layoutInitialized=false;
     const layoutObserver=new ResizeObserver(()=>{if(!layoutInitialized){layoutInitialized=true;return;}if(!morph)reshape();});
