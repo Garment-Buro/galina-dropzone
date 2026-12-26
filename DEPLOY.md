@@ -80,7 +80,7 @@ docker compose exec -T app rm "$snapshot"
 
 ## Внешний адрес на gb-server
 
-Для `dropzone.garment-buro.ru` подготовлены [HTTP-конфигурация для выпуска сертификата](deploy/nginx/dropzone-http.conf) и [HTTPS-конфигурация](deploy/nginx/dropzone.conf) для публичного контейнера Nginx. Добавьте A-запись `dropzone` со значением `176.12.68.80` в зоне `garment-buro.ru` у REG.RU.
+Для `atelier-collaba.ru` подготовлены [HTTP-конфигурация для выпуска сертификата](deploy/nginx/dropzone-http.conf) и [HTTPS-конфигурация](deploy/nginx/dropzone.conf) для публичного контейнера Nginx. A-записи для корня и `www` должны указывать на `176.12.68.80`. Старый адрес `dropzone.garment-buro.ru` сохраняет сертификат, путь и параметры ссылки при переходе на новый домен.
 
 1. Проверьте, что `host.docker.internal` из публичного контейнера Nginx указывает на `172.17.0.1`. На текущем сервере порт `172.17.0.1:3410` слушает [пользовательский сокет systemd](deploy/systemd/galina-dropzone-proxy.socket), а [служба](deploy/systemd/galina-dropzone-proxy.service) передаёт соединения на `127.0.0.1:3400`. Если `compose.override.yaml` публикует порт `172.17.0.1:3410:3000`, сохраните копию файла и удалите эту публикацию. Сохраните локальную публикацию `127.0.0.1:3400`, лимиты и том SQLite. Проверьте `docker compose config` и примените `docker compose up -d --no-build --wait app`.
 
@@ -100,8 +100,8 @@ docker compose exec -T app rm "$snapshot"
    ```bash
    sudo docker --host unix:///var/run/docker.sock compose run --rm --entrypoint certbot certbot \
      certonly --webroot -w /var/www/certbot \
-     --cert-name dropzone.garment-buro.ru -d dropzone.garment-buro.ru
+     --cert-name atelier-collaba.ru -d atelier-collaba.ru -d www.atelier-collaba.ru
    ```
-4. Замените HTTP-конфигурацию файлом с HTTPS, повторите `nginx -t` и `nginx -s reload`. На этапе переключения задайте `DROPZONE_PUBLIC_ORIGIN=https://dropzone.garment-buro.ru` в `.env` DropZone и запустите `docker compose up -d --no-build --wait app`. Этот адрес станет разрешённым источником для запросов регистрации и других действий. Проверьте `https://dropzone.garment-buro.ru/api/health`, главную и страницу регистрации с внешней сети, затем отклик существующего домена Garment Buro. [Проверка и перезагрузка Nginx](https://nginx.org/en/docs/switches.html)
+4. Замените HTTP-конфигурацию файлом с HTTPS, повторите `nginx -t` и `nginx -s reload`. На этапе переключения задайте `DROPZONE_PUBLIC_ORIGIN=https://atelier-collaba.ru` в `.env` DropZone и запустите `docker compose up -d --no-build --wait app`. Этот адрес станет разрешённым источником для запросов регистрации и других действий. Проверьте `https://atelier-collaba.ru/api/health`, главную и страницу регистрации с внешней сети, затем отклик существующего домена Garment Buro. [Проверка и перезагрузка Nginx](https://nginx.org/en/docs/switches.html)
 
 Контейнер `certbot` запускает `certbot renew` каждые 12 часов. Служба `garment-buro-nginx-cert-reload.timer` загружает обновлённые сертификаты в Nginx.
