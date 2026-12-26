@@ -12,9 +12,8 @@ test("Тикет из заказа доступен в кабинете и то�
     await page.goto("/account/support?order=" + buyer.order);
     const intake = page.getByRole("region", { name: "Новое обращение в поддержку" });
     await intake.getByRole("button", { name: "Вопрос по заказу" }).click();
-    const orderChoices = intake.getByRole("group", { name: "Выбрать заказ" });
-    await expect(orderChoices.getByRole("button").first()).toBeVisible();
-    await orderChoices.getByRole("button").first().click();
+    await expect(intake.getByText(/^№/)).toBeVisible();
+    await expect(intake.getByRole("group", { name: "Выбрать заказ" })).toHaveCount(0);
     await intake.getByLabel("Опиши свой вопрос").fill("Подойдёт ли выбранный размер?");
     await intake.locator("input[type=file]").setInputFiles("public/storefront/bag.png");
     await intake.getByRole("button", { name: "Создать обращение" }).click();
@@ -47,10 +46,10 @@ test("Тикет из заказа доступен в кабинете и то�
     } });
     expect(stale.status()).toBe(409);
     await page.reload();
+    await page.getByRole("button", { name: "Назад", exact: true }).click();
     await expect(page.getByRole("button", { name: /Продолжить переписку по заказу/ })).toBeVisible();
     await page.goto("/account/support");
-    await expect(page.getByRole("button", { name: /Продолжить переписку по заказу/ })).toBeVisible();
-    await page.getByRole("button", { name: /Продолжить переписку по заказу/ }).click();
+    await page.getByRole("button", { name: /Обращение №.*Вопрос по заказу/ }).click();
     const chat = page.getByRole("region", { name: /Переписка по тикету/ });
     await expect(chat.getByRole("list").getByText("Хочу уточнить длину рукава.")).toBeVisible();
   } finally { buyer.dispose(); }
@@ -237,7 +236,7 @@ test("Переписка длиннее страницы сохраняет ис
     await page.getByLabel("Сообщение", { exact: true }).fill("Ещё один вопрос");
     await page.getByRole("button", { name: "Отправить сообщение" }).click();
     await expect(history.getByText("Ещё один вопрос")).toBeInViewport();
-    await expect(page.getByRole("button", { name: /Вопрос по заказу/ })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Длинная переписка" })).toBeVisible();
     await expect(page.getByRole("button", { name: /Обновить переписку/ })).toHaveCount(0);
     const field = page.getByLabel("Сообщение", { exact: true });
     const send = page.getByRole("button", { name: "Отправить сообщение" });
@@ -264,13 +263,14 @@ test("Переписка длиннее страницы сохраняет ис
   } finally { buyer.dispose(); }
 });
 
-test("Обращение без темы и заказа можно открыть повторно из списка", async ({ page }) => {
+test("Обращение «Другое» без заказа можно открыть повторно из списка", async ({ page }) => {
   const buyer = await fixture(openTestDb(), page.context());
   try {
     await page.goto("/account/support");
     await page.getByRole("button", { name: "Создать обращение" }).click();
     const intake = page.getByRole("region", { name: "Новое обращение в поддержку" });
     await intake.getByRole("button", { name: "Другое" }).click();
+    await intake.getByRole("button", { name: "Без заказа" }).click();
     await intake.getByLabel("Опиши свой вопрос").fill("Как сохранить вещь в шкаф?");
     await intake.getByRole("button", { name: "Создать обращение" }).click();
     await expect(page.getByRole("heading", { name: "Другое" })).toBeVisible();
