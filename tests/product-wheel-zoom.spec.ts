@@ -1,3 +1,4 @@
+import { chooseSize } from "./choose-size";
 import { expect, test } from "@playwright/test";
 
 test.use({
@@ -7,6 +8,7 @@ test.use({
 
 test("Колесо меняет масштаб над превью, без кнопки лупы", async ({ page }) => {
   await page.goto("/product/atelier-collaba");
+  await chooseSize(page);
   const stage = page.locator("[data-zoomed]");
   const preview = stage.getByRole("img").first();
   await expect(preview).toBeVisible();

@@ -11,20 +11,15 @@
     color: #181818;
     font-family: var(--font-manrope), sans-serif;
 }
-.dialog::backdrop { background: rgb(0 0 0 / var(--top-dim, 30%)); }
+.dialog::backdrop { background: rgb(0 0 0 / 30%); }
 .dialog form, .dialog label { display: flex; flex-direction: column; gap: 8px; }
 .dialog form { gap: 18px; }
 .dialog label { min-width: 0; font-size: 12px; color: #666; }
 .header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .header h2 { font-size: 20px; font-weight: 650; }
 .header button { width: 36px; height: 36px; font-size: 28px; }
-.controls { display: grid; grid-template-columns: 52px 1fr; gap: 16px; align-items: end; }
 .dialog textarea, .dialog input { width: 100%; min-height: 44px; border: 1px solid #ddd; border-radius: 10px; padding: 8px; background: #fff; color: #181818; font-size: 16px; }
 .dialog textarea { resize: vertical; }
-.dialog input[type="color"] { padding: 4px; }
-.swatches { display: flex; align-items: center; justify-content: space-between; min-height: 44px; gap: 6px; flex-wrap: wrap; }
-.swatches button { width: 32px; height: 32px; border: 1px solid #ccc; border-radius: 50%; }
-.swatches button[aria-pressed="true"] { outline: 2px solid #181818; outline-offset: 3px; }
 .note { color: #646464; font-size: 12px; line-height: 1.5; }
 .save { min-height: 46px; border-radius: 12px; background: #181818; color: #fff; font-size: 14px; }
 .dialog button:disabled { opacity: .4; }

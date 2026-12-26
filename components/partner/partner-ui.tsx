@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, Check, ChevronRight, Plus, X } from "lucide-react";
+import { ArrowRight, ChevronRight, X } from "lucide-react";
 import { useId, type ComponentProps, type ReactNode, type Ref } from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -8,7 +8,7 @@ import { Input, type InputProps } from "@/components/ui/input";
 import {
   Drawer, DrawerClose, DrawerFooter, DrawerHeader, DrawerPanel, DrawerPopup, DrawerTitle,
 } from "@/components/ui/drawer";
-import { formatDocumentDate, getDocumentText, type DocumentId } from "@/lib/partner-documents";
+import { getDocumentText, type DocumentId } from "@/lib/partner-documents";
 import { cn } from "@/lib/utils";
 import styles from "./partner.module.css";
 
@@ -121,14 +121,9 @@ export function ConsentField({ label, ariaLabel = label, checked, onChange, chil
   );
 }
 
-export function DemoDocument({ document, acceptedAt, legacy }: { document: DocumentId; acceptedAt?: string; legacy?: boolean }) {
+export function DemoDocument({ document, legacy }: { document: DocumentId; legacy?: boolean }) {
   return (
     <>
-      {acceptedAt && (
-        <p className={styles.muted}>
-          Согласие сохранено <time dateTime={acceptedAt}>{formatDocumentDate(acceptedAt)}</time>
-        </p>
-      )}
       <p>{getDocumentText(document, legacy)}</p>
       <p className={styles.muted}>Предварительная версия документа.</p>
     </>
@@ -139,13 +134,6 @@ export function TaxCalculation() {
   return (
     <>
       <p>Расчёт для условного бюджета Ателье на партнёра в 4 000 ₽.</p>
-      <h3 className="font-bold">Физлицо</h3>
-      <dl className={styles.calculation}>
-        <div><dt>Страховые взносы Ателье</dt><dd>923 ₽</dd></div>
-        <div><dt>Вознаграждение до НДФЛ</dt><dd>3 077 ₽</dd></div>
-        <div><dt>НДФЛ 13%</dt><dd>400 ₽</dd></div>
-        <div><dt>На карту</dt><dd>2 677 ₽</dd></div>
-      </dl>
       <h3 className="font-bold">Самозанятый</h3>
       <dl className={styles.calculation}>
         <div><dt>Перевод от Ателье</dt><dd>4 000 ₽</dd></div>
@@ -158,33 +146,7 @@ export function TaxCalculation() {
         <div><dt>Условный налог 6%</dt><dd>{ipEstimate.tax}</dd></div>
         <div><dt>Пример после налога</dt><dd>{ipEstimate.amount}</dd></div>
       </dl>
-      <p className={styles.muted}>Для физлица в примере взяты взносы 30% и НДФЛ 13% без льгот, комиссий и вычетов. Итог для ИП зависит от налогового режима и взносов.</p>
-    </>
-  );
-}
-
-export function SelfEmployment({ openNew, confirm }: {
-  openNew: () => void;
-  confirm: () => void;
-}) {
-  return (
-    <>
-      <p>Выбери тестовый сценарий. В рабочем сервисе статус проверит подключённый провайдер.</p>
-      <Option title="Уже самозанятый" caption="Проверить статус в демо" mark={<Check size={16} aria-hidden />} onClick={confirm} />
-      <Option title="Оформить самозанятость" caption="Смоделировать переход в банк или Мой налог" mark={<Plus size={16} aria-hidden />} onClick={openNew} />
-    </>
-  );
-}
-
-export function SelfEmploymentApply({ confirm, cancel }: {
-  confirm: () => void;
-  cancel: () => void;
-}) {
-  return (
-    <>
-      <p>В рабочем сервисе ты перейдёшь к официальному провайдеру. Вернуться можно после подтверждения статуса. Оформление добровольное.</p>
-      <PrimaryAction onClick={confirm}>Смоделировать успешное оформление</PrimaryAction>
-      <PlainAction onClick={cancel}>Пока остаться физлицом</PlainAction>
+      <p className={styles.muted}>Итог для ИП зависит от налогового режима и взносов.</p>
     </>
   );
 }

@@ -31,6 +31,78 @@ test.beforeEach(async ({ page }) => {
   await page.route("**/api/design/preview", route => route.fulfill({ json: { front, back } }));
 });
 
+test("В товарах видны фото, название, цена и статус, действия открываются в шторке", async ({ page }, info) => {
+  const sample = { ...draft, id: "ordered", name: "Пробное худи", hasSample: true, cardImage: back };
+  await page.route("**/api/partner/dashboard", route => route.fulfill({ json: {
+    partner, items: [draft, published, sample], analytics: [], paidOrderCounts: { all: 0, byItem: {} },
+    activity: { asOf: "2026-12-15", recent: { week: [], month: [] }, days: { all: [], byItem: {} } },
+  } }));
+  await page.goto("/partner");
+  const tiles = page.getByRole("article");
+  await expect(tiles).toHaveCount(3);
+  for (const [index, label] of ["Черновик", "Опубликовано", "Образец"].entries()) {
+    await expect(tiles.nth(index)).toContainText(label);
+    await expect(tiles.nth(index)).not.toContainText(/Просмотры|Продажи/);
+    await expect(tiles.nth(index).locator("img")).toBeVisible();
+  }
+  await expect(tiles.last().locator("img")).toHaveAttribute("src", back);
+  for (const width of [320,390,1280]) {
+    await page.setViewportSize({width,height:844});
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.screenshot({path:info.outputPath("tiles-"+width+".png")});
+    const edit = tiles.first().getByRole("button", {name:/Изменить/});
+    await edit.click();
+    const sheet = page.getByRole("dialog",{name:"Изменить товар"});
+    if (width < 768) await expect(sheet.locator("[data-slot=drawer-bar]")).toBeVisible();
+    else await expect(sheet).toBeInViewport({ratio:1});
+    await expect(sheet.getByRole("button",{name:/Назад|Закрыть/})).toHaveCount(0);
+    await expect(sheet.getByRole("link",{name:"Изменить дизайн"})).toHaveAttribute("href",/item=sample$/);
+    await page.screenshot({path:info.outputPath("drawer-"+width+".png")});
+    await page.keyboard.press("Escape");
+    await expect(sheet).toBeHidden();
+    await expect(edit).toBeFocused();
+  }
+  await tiles.nth(1).getByRole("button", {name:/Изменить/}).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("link",{name:"Изменить дизайн"})).toHaveCount(0);
+  await dialog.getByRole("button",{name:"Создать UTM-ссылку"}).click();
+  await expect(dialog.locator("form input").first()).toBeVisible();
+  await dialog.getByRole("button",{name:"Отмена"}).click();
+  await dialog.getByRole("link",{name:"Аналитика"}).click();
+  await expect(page).toHaveURL(/analytics\/published/);
+  await expect(dialog).toBeHidden();
+});
+
+test("Готовое фото видно без повторной генерации, на витрину оно попадает по выбору автора", async ({ page }) => {
+  const actions: string[] = [];
+  const photo = { id: "photo", state: "pending", selected: false };
+  await page.route("**/api/partner/items/sample", route => route.fulfill({ json: {
+    id: draft.id, product: { ...draft, defaultSize: "M", constructorDesignId: "design" },
+    revision: "design", notes: [], profileComplete: true,
+    studio: { enabled: true, latest: { front: photo }, selected: {} },
+  } }));
+  await page.route("**/api/design/photo/photo", route => route.fulfill({ path: "public" + front }));
+  await page.route("**/api/design/photo", route => {
+    const { action } = route.request().postDataJSON();
+    actions.push(action);
+    const selected = action === "select";
+    return route.fulfill({ json: {
+      enabled: true, latest: { front: { ...photo, state: "ready", selected } },
+      selected: selected ? { front: photo.id } : {},
+    } });
+  });
+  await page.goto("/partner/items/sample");
+  await expect(page.getByRole("button", { name: /Готовим фото/ })).toBeVisible();
+  const ready = page.getByRole("button", { name: /Фото готово/ });
+  await expect(ready).toContainText("Посмотреть и добавить", { timeout: 10000 });
+  await expect(ready.locator("img")).toBeVisible();
+  expect(actions).toEqual(["check"]);
+  await ready.click();
+  await page.getByRole("button", { name: "Добавить в карточку" }).click();
+  await expect(page.getByText("Фото появится в карточке после публикации.")).toBeVisible();
+  expect(actions).toEqual(["check", "select"]);
+});
+
 test("Переключение ракурса не меняет цвет кнопки заказа и сохраняет проверку превью", async ({ page }) => {
   let release!: () => void;
   const wait = new Promise<void>(resolve => { release = resolve; });

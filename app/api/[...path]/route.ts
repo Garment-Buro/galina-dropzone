@@ -13,21 +13,24 @@ import {
 } from "@/lib/server/customer";
 import { loadPartnerConstructor, partnerConstructorPreview, savePartnerConstructor } from "@/lib/server/partner-constructor";
 import { RequestError } from "@/lib/server/errors";
-import { checkoutMode, checkoutStore } from "@/lib/server/checkout-store";
+import { cdekMode, checkoutMode, checkoutStore } from "@/lib/server/checkout-store";
 import { recheckDelivery } from "@/lib/server/cdek";
 import { checkPaymentSettings } from "@/lib/server/checkout-payment";
 import { quoteOrderLines } from "@/lib/server/commerce";
-import { requestPartnerEmailCode, verifyPartnerEmailCode } from "@/lib/server/partner-email-code";
+import { payoutAccountIssue, taxIdentitySchema } from "@/lib/partner-account";
+import { signingNumber, signingScope, verifyTaxStatus } from "@/lib/server/partner-tax";
+import { requestPartnerEmailCode, requestSigningSms, verifyPartnerEmailCode, verifySigningCode } from "@/lib/server/partner-email-code";
 import { getCustomerAccount, getStorefrontProfile } from "@/lib/server/storefront-profile";
 import {
   activatePartner, createPartnerLink, getDashboard, getLegacyProfiles, getPartner, getPartnerPayoutAccounts, loginLegacyPartner, loginPartner, logoutPartner,
-  connectPayout, partnerSessionCookie, requirePartner, savePartnerItem, sessionMaxAge, updatePartnerDetails, updatePartnerPayoutAccounts, updateProfileAppearance,
+  partnerSessionCookie, requirePartner, savePartnerItem, sessionMaxAge, updatePartnerDetails, updatePartnerPayoutAccounts, updateProfileAppearance,
 } from "@/lib/server/partners";
 import {
-  activationSchema, customerAddressSchema, customerConfigurationSchema, customerPaymentChangeSchema, customerPreferencesSchema, emailCodeRequestSchema,
-  emailCodeVerifySchema, itemSchema, linkSchema, loginSchema, orderSchema,
-  partnerDetailsUpdateSchema, partnerPayoutChangeSchema, profileUpdateSchema, uuidSchema, visitSchema,
+  activationSchema, agreementSchema, customerAddressSchema, customerConfigurationSchema, customerPaymentChangeSchema, customerPreferencesSchema, emailCodeRequestSchema,
+  emailCodeVerifySchema, itemSchema, linkSchema, loginSchema, notificationUpdateSchema, orderSchema,
+  partnerDetailsUpdateSchema, partnerPayoutChangeSchema, confirmedPayoutChangeSchema, uuidSchema, visitSchema,
 } from "@/lib/server/validation";
+import { getNotifications, updateNotifications } from "@/lib/server/notifications";
 
 export const runtime = "nodejs";
 
@@ -93,6 +96,12 @@ async function handle(request: NextRequest, context: RouteContext) {
         return json({ customer: getCustomerAccount(getPartner(token)) });
       case "GET customer/orders":
         return json({ orders: getCustomerOrders(requireCustomerId(token)) });
+      case "GET customer/notifications":
+        return json(getNotifications(requireCustomerId(token), "customer"));
+      case "POST customer/notifications": {
+        const input = await read(request, notificationUpdateSchema);
+        return json(updateNotifications(requireCustomerId(token), "customer", input));
+      }
       case "GET customer/settings":
         return json({ settings: getCustomerSettings(requireCustomerId(token)) });
       case "POST customer/addresses": {
@@ -123,12 +132,22 @@ async function handle(request: NextRequest, context: RouteContext) {
         return json({ profile: getStorefrontProfile(getPartner(token)) });
       case "GET partner/legacy":
         return json({ profiles: getLegacyProfiles() });
-      case "POST partner/activate": {
-        const partner = activatePartner(await read(request, activationSchema), token);
-        return json({ partner }, 201);
+      case "POST partner/check-tax":
+        return json(await verifyTaxStatus(requirePartner(token), await read(request, taxIdentitySchema)));
+      case "POST partner/signing-code": {
+        const input = await read(request, agreementSchema);
+        const scope = signingScope(requirePartner(token), input);
+        return json(await requestSigningSms(input.email, publicOrigin ? request.headers.get("x-real-ip") : null, scope, input.signingPhone));
       }
-      case "POST partner/details":
-        return json({ partner: updatePartnerDetails(await read(request, partnerDetailsUpdateSchema), token) });
+      case "POST partner/activate":
+      case "POST partner/details": {
+        const input = key === "POST partner/details"
+          ? await read(request, partnerDetailsUpdateSchema) : await read(request, activationSchema);
+        const scope = signingScope(requirePartner(token), input);
+        verifySigningCode(input.challengeId, input.signingCode, publicOrigin ? request.headers.get("x-real-ip") : null, scope, input.email);
+        if (input.expectedOfferAcceptedAt !== undefined) return json({ partner: updatePartnerDetails(input, token) });
+        return json({ partner: activatePartner(input, token) }, 201);
+      }
       case "POST partner/profile-appearance":
         return json({ partner: updateProfileAppearance(await read(request, profileAppearanceUpdateSchema), token) });
       case "POST partner/email-code/request": {
@@ -153,17 +172,37 @@ async function handle(request: NextRequest, context: RouteContext) {
       case "DELETE partner/session":
         logoutPartner(token);
         return withCookie({ ok: true }, partnerCookie, "", 0);
-      case "POST partner/profile": {
-        const partner = requirePartner(token);
-        await read(request, profileUpdateSchema);
-        return json({ partner: connectPayout(partner) });
-      }
       case "GET partner/payout-accounts":
         return json({ accounts: getPartnerPayoutAccounts(requirePartner(token).identityId) });
-      case "POST partner/payout-accounts":
-        return json(await updatePartnerPayoutAccounts(await read(request, partnerPayoutChangeSchema), token));
+      case "POST partner/payout-code":
+      case "POST partner/payout-accounts": {
+        const partner = requirePartner(token);
+        const phone = signingNumber(partner.identityId);
+        if (!phone || !partner.verifiedEmail || !partner.email || !partner.payoutAgreement) {
+          throw new RequestError("Подтверди данные партнёра и обнови договор в профиле.", 403);
+        }
+        const address = publicOrigin ? request.headers.get("x-real-ip") : null;
+        const scope = (change: unknown) => JSON.stringify(["payout", partner.identityId, partner.offerAcceptedAt, change]);
+        if (key === "POST partner/payout-code") {
+          const change = await read(request, partnerPayoutChangeSchema);
+          if ("accountNumber" in change) {
+            const issue = payoutAccountIssue(partner.taxStatus, change.accountNumber);
+            if (issue) throw new RequestError(issue);
+          }
+          return json(await requestSigningSms(partner.email, address, scope(change), phone, true));
+        }
+        const input = await read(request, confirmedPayoutChangeSchema);
+        verifySigningCode(input.challengeId, input.code, address, scope(input.change), partner.email);
+        return json(updatePartnerPayoutAccounts(input.change, token));
+      }
       case "GET partner/dashboard":
         return json(getDashboard(requirePartner(token)));
+      case "GET partner/notifications":
+        return json(getNotifications(requirePartner(token).identityId, "partner"));
+      case "POST partner/notifications": {
+        const input = await read(request, notificationUpdateSchema);
+        return json(updateNotifications(requirePartner(token).identityId, "partner", input));
+      }
       case "POST partner/constructor": {
         const partner = requirePartner(token);
         if (Number(request.headers.get("content-length")) > maxDesignBytes) {
@@ -206,9 +245,11 @@ async function handle(request: NextRequest, context: RouteContext) {
       }
       case "POST orders": {
         const owner = requireCustomerId(token);
-        const input = await read(request, orderSchema);
+        const { expectedEmail, ...input } = await read(request, orderSchema);
+        if (expectedEmail && getPartner(token)?.email !== expectedEmail)
+          throw new RequestError("Аккаунт изменился. Проверьте данные заказа.", 401);
         if (!input.checkout) throw new RequestError("Выберите доставку и получателя.");
-        if (checkoutMode() !== "demo" && !checkoutStore().prepare("SELECT 1 FROM orders WHERE request_id=? AND buyer_partner_id=?")
+        if (cdekMode() !== "demo" && !checkoutStore().prepare("SELECT 1 FROM orders WHERE request_id=? AND buyer_partner_id=?")
           .get(input.requestId, owner)) {
           checkPaymentSettings();
           await recheckDelivery(input.checkout, quoteOrderLines(input.items, shopperId, owner));

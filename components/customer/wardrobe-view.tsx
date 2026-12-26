@@ -1,4 +1,5 @@
 import { ChevronRight } from "lucide-react";
+import { ProductLink } from "@/components/storefront/product-link";
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { CabinetPanel } from "@/components/partner/cabinet-shell";
@@ -26,7 +27,7 @@ function WardrobeCard({ item, selection, href, status, purchased, meta, action }
 
   return (
     <CabinetPanel className={styles.wardrobeCard}>
-      <Link href={href}>
+      <ProductLink href={href}>
         <CustomerGarment item={item} large />
         <div className={styles.wardrobeCopy}>
           <strong className={styles.wardrobeName}>{item.name}</strong>
@@ -37,7 +38,7 @@ function WardrobeCard({ item, selection, href, status, purchased, meta, action }
             <ChevronRight className={styles.chevron} aria-hidden="true" />
           </div>
         </div>
-      </Link>
+      </ProductLink>
       {action}
     </CabinetPanel>
   );
@@ -50,6 +51,7 @@ function SavedConfiguration({ configuration, onDelete }: { configuration: Custom
   const slug = selection.kind === "product" ? selection.slug : selection.design.modelId;
 
   async function remove() {
+    if (busy) return;
     setBusy(true);
     setError("");
     try {
@@ -65,7 +67,7 @@ function SavedConfiguration({ configuration, onDelete }: { configuration: Custom
     <WardrobeCard item={configuration} selection={selection} href={routes.customerConfiguration(slug, id)} status="Моя конфигурация"
       action={(
         <>
-          <Button type="button" variant="ghost" loading={busy} className={styles.configurationAction}
+          <Button type="button" variant="ghost" aria-busy={busy || undefined} aria-disabled={busy || undefined} className={styles.configurationAction}
             aria-label={`Удалить конфигурацию: ${configuration.name}`} onClick={() => void remove()}>Удалить</Button>
           {error && <p className={`${styles.configurationError} ${styles.error}`} role="alert">{error}</p>}
         </>

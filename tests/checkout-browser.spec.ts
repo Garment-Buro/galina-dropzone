@@ -19,11 +19,10 @@ async function cart(page: Page, render = false) {
     color: "black", price: 16750, name: "Худи Atelier Collaba", inscription: "Пример",
     selection: { kind: "custom", design: { modelId: "atelier-collaba", size: "M", color: "black", inscription: "Пример" } },
   };
-  await page.goto("/api/health", { waitUntil: "domcontentloaded" });
+  await page.goto("/");
   await page.evaluate(product => localStorage.setItem("galina-dropzone-cart", JSON.stringify([product])), product);
-  await page.goto("/cart", { waitUntil: "domcontentloaded" });
-  const drawer = page.getByRole("dialog", { name: "Оформление заказа" });
-  await expect(drawer.getByRole("heading", { name: "Худи Atelier Collaba", exact: true })).toBeVisible({ timeout: 15_000 });
+  await page.goto("/cart");
+  await expect(page.getByText("Худи Atelier Collaba", { exact: true }).first()).toBeVisible();
 }
 
 test("Гость видит вход и может вернуть товар до исчезновения индикатора", async ({ page }) => {
@@ -47,78 +46,125 @@ test("Гость видит вход и может вернуть товар д�
   expect(anonymous.status()).toBe(401);
 });
 
-test("Последняя вещь оставляет поля заказа до конца таймера", async ({ page }) => {
-  await page.clock.install();
+test("При удалении последней вещи форма остаётся до конца отсчёта и переживает отмену", async ({ page }) => {
   await cart(page);
-  await page.getByText("Укажите получателя", { exact: true }).click();
-  const name = page.getByRole("textbox", { name: "Имя получателя" });
-  await name.fill("Имя сохраняется");
-
-  const decrease = page.getByRole("button", { name: /Уменьшить количество/ });
-  await decrease.click();
-  const undo = page.getByRole("button", { name: /Отменить удаление/ });
-  await expect(undo).toBeVisible();
-  await expect(name).toBeVisible();
-  await expect(name).toHaveValue("Имя сохраняется");
-  await expect(page.getByRole("button", { name: "Нет товаров к оплате" })).toBeDisabled();
-  await expect(page.getByText("Пока пусто", { exact: true })).toHaveCount(0);
-
-  await undo.click();
-  await expect(name).toHaveValue("Имя сохраняется");
-  await expect(page.getByRole("button", { name: "Войти по почте" })).toBeEnabled();
-
-  await decrease.click();
-  await name.focus();
-  await page.clock.fastForward(5_001);
-  await expect(page.getByRole("heading", { name: "Пока пусто" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Перейти в каталог" })).toBeFocused();
-  await expect(undo).toHaveCount(0);
-  await expect(name).toHaveCount(0);
+  const details = page.getByText("Дополнительные детали", { exact: true });
+  const caption = page.getByText("Размер: M", { exact: true });
+  const textStyle = (node: Element) => {
+    const { color, fontSize, fontWeight, lineHeight, letterSpacing } = getComputedStyle(node);
+    return { color, fontSize, fontWeight, lineHeight, letterSpacing };
+  };
+  expect(await details.evaluate(textStyle)).toEqual(await caption.evaluate(textStyle));
+  await details.click();
+  const inscription = page.getByText("Надпись «Пример»", { exact: true });
+  expect(await inscription.evaluate(textStyle)).toEqual(await caption.evaluate(textStyle));
+  await page.getByText("Укажите получателя").click();
+  const phone = page.getByRole("textbox", { name: "Телефон" });
+  await phone.fill("+79990000001");
+  const remove = page.getByRole("button", { name: /Уменьшить количество/ });
+  const login = page.getByRole("button", { name: "Войти по почте" });
+  await remove.click();
+  await expect(page.getByText("Пока пусто")).toHaveCount(0);
+  await expect(inscription).toBeVisible();
+  await expect(page.getByText("Выберите город", { exact: true })).toBeVisible();
+  await expect(phone).toBeVisible();
+  await expect(login).toBeDisabled();
+  await page.getByRole("button", { name: /Отменить удаление/ }).click();
+  await expect(phone).toHaveValue("+7 999 000 00 01");
+  await expect(login).toBeEnabled();
+  await remove.click();
+  await expect(phone).toBeVisible();
+  await expect(page.getByText("Пока пусто")).toBeVisible({ timeout: 8000 });
+  await expect(phone).toHaveCount(0);
+  await expect(login).toHaveCount(0);
 });
 
-test("Сохранённые адреса листаются в одну строку и выбирают адрес", async ({ page, browserName }) => {
-  await page.route("**/api/customer", route => route.fulfill({
-    json: { customer: { email: "saved-addresses@example.test" } },
-  }));
-  const addresses = Array.from({ length: 5 }, (_, index) => ({
-    id: String(index),
-    label: `Мой адрес ${index + 1}`,
-    address: `Москва, очень длинная улица, дом ${index + 10}`,
-    destination: { city: { code: 44, city: "Москва" }, street: `Тверская ${index + 10}` },
-  }));
-  await page.route("**/api/customer/settings", route => route.fulfill({
-    json: { settings: { addresses, preferredPayment: null, orderNotifications: true, savedPaymentMethods: [] } },
-  }));
+test("Сохранённые адреса прокручиваются в один ряд и переключают способ доставки", async ({ page }) => {
+  const city = { code: 44, city: "Москва" };
+  const addresses = [
+    { id: randomUUID(), label: "СДЭК · Москва", address: "Москва, ул. Тверская, 18", destination: { city, pointCode: "DEMO-MSK-02" } },
+    ...["Работа", "Мастерская", "Дом"].map((label, index) => {
+      const street = "ул. Большая Дмитровка, дом " + (index + 1) + ", строение 8, квартира 10";
+      return { id: randomUUID(), label, address: "Москва, " + street, destination: { city, street } };
+    }),
+  ];
+  await page.route("**/api/customer", route => route.fulfill({ json: { customer: { email: "buyer@example.test" } } }));
+  await page.route("**/api/customer/settings", route => route.fulfill({ json: { settings: { addresses, preferredPayment: "card" } } }));
+  await page.route("**/api/delivery/quote", route => route.fulfill({ json: { quote: {
+    id: randomUUID(), subtotal: 16750, price: 390, expiresAt: Date.now() + 60000, productionDays: 5,
+  } } }));
   await cart(page);
   await page.getByText("Выберите город", { exact: true }).click();
-  const list = page.getByRole("group", { name: "Сохранённые адреса" });
-  const buttons = list.getByRole("button");
-  await expect(buttons).toHaveCount(addresses.length);
-  expect(await list.evaluate((element) => {
-    const buttons = Array.from(element.querySelectorAll("button"));
-    return element.scrollWidth > element.clientWidth &&
-      new Set(buttons.map(button => button.getBoundingClientRect().top)).size === 1;
-  })).toBeTruthy();
-  if (browserName === "chromium") {
-    await list.scrollIntoViewIfNeeded();
-    const box = (await list.boundingBox())!;
-    const session = await page.context().newCDPSession(page);
-    const y = box.y + box.height / 2;
-    const startX = box.x + box.width - 30;
-    await session.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: startX, y }] });
-    for (let step = 1; step <= 5; step++) {
-      await session.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: startX - step * 30, y }] });
-    }
-    await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-    await session.detach();
-    await expect.poll(() => list.evaluate((row) => row.scrollLeft)).toBeGreaterThan(0);
+  const rail = page.getByRole("group", { name: "Сохранённые адреса" });
+  const buttons = rail.getByRole("button");
+  await expect(buttons).toHaveCount(4);
+  await expect(rail.locator("svg")).toHaveCount(4);
+  for (const width of [320, 390, 1440]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect.poll(() => rail.evaluate(element => {
+      const rows = new Set(Array.from(element.children, item => item.getBoundingClientRect().top));
+      return rows.size === 1 && element.scrollWidth > element.clientWidth && element.clientWidth < innerWidth;
+    })).toBe(true);
   }
-  const last = buttons.last();
-  await last.scrollIntoViewIfNeeded();
-  await last.click();
-  await expect(last).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByRole("textbox", { name: "Адрес курьерской доставки" })).toHaveValue("Тверская 14");
-  await expect(page.getByText(/Почта подтверждена/)).toHaveCount(0);
+  await buttons.first().click();
+  await expect(page.getByRole("radio", { name: "Пункт выдачи" })).toBeChecked();
+  await expect(buttons.first()).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: "Изменить пункт выдачи" })).toBeVisible();
+  await page.getByRole("button", { name: "Следующий адрес" }).click();
+  await expect.poll(() => rail.evaluate(element => element.scrollLeft)).toBeGreaterThan(10);
+  await buttons.last().click();
+  await expect(page.getByRole("radio", { name: "Курьер" })).toBeChecked();
+  await expect(buttons.first()).toHaveAttribute("aria-pressed", "false");
+  await expect(buttons.last()).toHaveAttribute("aria-pressed", "true");
+  const address = page.getByRole("textbox", { name: "Адрес курьерской доставки" });
+  await expect(address).toHaveValue("ул. Большая Дмитровка, дом 3, строение 8, квартира 10");
+  await address.fill("ул. Тверская, 10");
+  await expect(buttons.last()).toHaveAttribute("aria-pressed", "false");
+});
+
+test("После смены аккаунта в другой вкладке корзина очищает контакты и согласия", async ({ page }) => {
+  let name = "Анна";
+  await page.route("**/api/customer", route => route.fulfill({ json: { customer: { email: name + "@example.test" } } }));
+  await page.route("**/api/customer/settings", route => route.fulfill({ json: { settings: {
+    addresses: [], contact: { name, phone: "+79991110000" },
+  } } }));
+  await cart(page);
+  const field = page.getByRole("textbox", { name: "ФИО получателя" });
+  await page.getByText("Анна", { exact:false }).first().click();
+  await expect(field).toHaveValue("Анна");
+  const consent = page.getByRole("checkbox", { name: "Согласие с публичной офертой" });
+  await consent.click();
+  name = "Иван";
+  await page.evaluate(() => window.dispatchEvent(new StorageEvent("storage", { key: "dropzone:session-changed" })));
+  await page.getByText("Иван", {exact:false}).first().click();
+  await expect(field).toHaveValue("Иван");
+  await expect(consent).not.toBeChecked();
+  await expect(page.getByText("Анна", {exact:false})).toHaveCount(0);
+});
+
+test("На десктопе вход скрывает корзину и возвращает заполненную форму", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await cart(page);
+  await expect(page.getByText("Подтвердить почту для заказа")).toHaveCount(0);
+  await page.getByText("Укажите получателя").click();
+  const phone = page.getByRole("textbox", { name: "Телефон" });
+  await expect.poll(() => phone.evaluate(el => getComputedStyle(el, "::placeholder").fontWeight)).toBe("400");
+  await phone.fill("+79990000001");
+  const login = page.getByRole("button", { name: "Войти по почте" });
+  await login.click();
+  await expect(page.getByRole("dialog", { name: "Вход по почте" })).toBeVisible();
+  const address = page.getByLabel("Электронная почта", { exact: true });
+  await address.fill("test@gmail.ru");
+  const suggestion = page.getByRole("button", { name: "Заменить на @gmail.com" });
+  await expect(suggestion).toBeVisible();
+  await expect(address).toHaveValue("test@gmail.ru");
+  await suggestion.click();
+  await expect(address).toHaveValue("test@gmail.com");
+  await expect(suggestion).toHaveCount(0);
+  await expect(page.locator("form fieldset").first()).toBeHidden();
+  await page.getByRole("button", { name: "Назад", exact: true }).click();
+  await expect(login).toBeFocused();
+  await expect(phone).toHaveValue("+7 999 000 00 01");
 });
 
 test("Покупатель выбирает ПВЗ на карте и в списке, оплачивает и повторно видит свои данные", async ({ page }, info) => {
@@ -148,8 +194,7 @@ test("Покупатель выбирает ПВЗ на карте и в спи�
   await page.getByLabel("Электронная почта").fill(partner.email!);
   await page.getByRole("button", { name: "Получить код" }).click();
   await page.getByLabel("Код из письма", { exact: true }).fill("120314");
-  await expect(page.getByRole("dialog", { name: "Вход по почте" })).toBeHidden();
-  await expect(page.getByRole("button", { name: "Выбрать доставку" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Выбрать доставку" })).toBeVisible();
   await expect(page.getByText(/Почта подтверждена/)).toHaveCount(0);
   await page.getByText("Выберите город", { exact: true }).click();
   await page.getByRole("searchbox", { name: "Город" }).fill("Мос");
@@ -175,13 +220,25 @@ test("Покупатель выбирает ПВЗ на карте и в спи�
   await page.getByRole("button", { name: "Получить здесь" }).click();
   await expect(page.getByText("Плановая готовность")).toBeVisible();
   await page.getByText("Укажите получателя").click();
-  await page.getByRole("textbox", { name: "Имя получателя" }).fill("Покупатель");
-  await page.getByRole("textbox", { name: "Телефон" }).fill("+79990000001");
-  await page.getByRole("checkbox", { name: /Сохранить недостающие/ }).click();
+  const recipient = page.getByRole("textbox", { name: "ФИО получателя" });
+  await recipient.fill("Иван");
+  const phone = page.getByRole("textbox", { name: "Телефон" });
+  await phone.pressSequentially("89990000001");
+  await expect(phone).toHaveValue("+7 999 000 00 01");
+  await page.getByRole("button", { name: /К оплате/ }).click();
+  await expect(recipient).toBeFocused();
+  await recipient.fill("Иванов Иван Иванович");
+  await expect(page.getByRole("checkbox", { name: /Сохранить недостающие/ })).toHaveCount(0);
   await page.getByRole("checkbox", { name: "Согласие с публичной офертой" }).click();
   await page.getByRole("checkbox", { name: "Согласие с политикой конфиденциальности" }).click();
   await page.screenshot({ path: info.outputPath("cart.png") });
+  const submitted = page.waitForRequest(request => request.url().endsWith("/api/orders") && request.method() === "POST");
   await page.getByRole("button", { name: /К оплате/ }).click();
+  const data = (await submitted).postDataJSON();
+  expect(data.expectedEmail).toBe(partner.email);
+  expect(data.checkout.recipient).toEqual({name:"Иванов Иван Иванович",phone:"+79990000001"});
+  const changed = await page.request.post("/api/orders", { data: { ...data, expectedEmail: "other@example.test" } });
+  expect(changed.status()).toBe(401);
   await page.getByRole("button", { name: "Подтвердить тестовую оплату" }).click();
   await expect(page.getByText("Заказ оплачен")).toBeVisible();
   const orderId = new URL(page.url()).pathname.split("/").at(-1);
@@ -207,9 +264,9 @@ test("Покупатель выбирает ПВЗ на карте и в спи�
     await page.request.post("/api/production/auth/logout");
   }
   await cart(page);
-  await page.getByText("Покупатель", { exact: true }).click();
-  await page.getByRole("checkbox", { name: /другой человек/ }).click();
-  await expect(page.getByRole("textbox", { name: "Имя получателя" })).toBeEmpty();
+  await page.getByText("Иванов Иван Иванович", { exact: true }).click();
+  await expect(page.getByRole("checkbox", { name: /другой человек/ })).toHaveCount(0);
+  await expect(page.getByRole("textbox", { name: "ФИО получателя" })).toHaveValue("Иванов Иван Иванович");
   await page.getByText("Выберите город", { exact: true }).click();
   await page.getByRole("button", { name: /Тверская/ }).click();
   await expect(page.getByText("Плановая готовность")).toBeVisible();

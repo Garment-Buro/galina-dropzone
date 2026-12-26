@@ -39,7 +39,8 @@
   --storefront-header-height: 56px;
   --partner-orange: #fe7733;
   --page-surface: var(--background);
-  --page-top-inset: env(safe-area-inset-top, 0px);
+  --safe-top: env(safe-area-inset-top, 0px);
+  --page-top-inset: var(--safe-top);
   --page-max-bottom-inset: env(safe-area-max-inset-bottom, 0px);
   --page-left-inset: env(safe-area-inset-left, 0px);
   --page-right-inset: env(safe-area-inset-right, 0px);
@@ -47,14 +48,14 @@
 }
 
 /* Full-bleed pages reserve their own safe space for controls. */
-html:has([data-page-surface="storefront"], [data-page-surface="registration"]) {
+html:has([data-page-surface="storefront"], [data-page-surface="registration"], [data-gb-constructor]) {
   --page-top-inset: 0px;
 }
 
 html:has([data-page-surface="storefront"]) { --page-surface: var(--card); }
 
 html:has([data-page-surface="registration"]) {
-  --page-surface: var(--registration-surface);
+  --page-surface: #fff;
   --page-left-inset: 0px;
   --page-right-inset: 0px;
 }
@@ -108,6 +109,8 @@ html:has([data-page-surface="cabinet"]) { --page-surface: var(--cabinet-surface)
 
 @layer base {
   * { border-color: var(--border); }
+  /* The page keeps its base color throughout the overlay lifecycle.
+     Backdrops own dimming, including swipe progress and the exit transition. */
   html, body { background: var(--page-surface); }
 
   body {
@@ -124,9 +127,24 @@ html:has([data-page-surface="cabinet"]) { --page-surface: var(--cabinet-surface)
 }
 
 @layer components {
+  /* The backdrop has its final tint from the first frame. Fade the layer,
+     including its optional blur, with the drawer's swipe progress. */
+  [data-slot="drawer-backdrop"] {
+    background-color: var(--drawer-shade, rgb(0 0 0 / 32%));
+    opacity: calc(1 - var(--drawer-swipe-progress, 0));
+  }
+
+  [data-slot="drawer-backdrop"][data-appearance="dim"] {
+    background-color: var(--drawer-shade, rgb(0 0 0 / 60%));
+  }
+
+  [data-slot="drawer-backdrop"]:is([data-starting-style], [data-ending-style]) {
+    opacity: 0;
+  }
+
   [data-slot="drawer-viewport"][data-drawer-position="bottom"] {
     /* Leave the safe-area edge to the backdrop instead of the transparent viewport. */
-    --drawer-top-gap: max(12px, env(safe-area-inset-top, 0px));
+    --drawer-top-gap: max(12px, var(--safe-top));
   }
 
   @media (max-width: 639px) {
@@ -268,12 +286,50 @@ html:has([data-page-surface="cabinet"]) { --page-surface: var(--cabinet-surface)
   }
 }
 
+@property --drawer-reveal {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+
+@media (pointer: coarse) and (max-width: 639px) {
+  /* WebKit can retain the sticky header tint even after the header leaves
+     the edge. Keep one backdrop geometry throughout the storefront. */
+  body:has([data-page-surface="storefront"]) [data-slot="drawer-backdrop"] {
+    --drawer-fit: sheet;
+    --drawer-backdrop-transition: opacity, --drawer-reveal;
+    --drawer-reveal: calc(1 - var(--drawer-swipe-progress, 0));
+    /* Keep the shade under the sheet up to its midpoint, including during a swipe. */
+    bottom: max(0px, calc(var(--drawer-panel-height, 0px) * (var(--drawer-reveal) - .5)));
+
+    &:is([data-starting-style], [data-ending-style]) { --drawer-reveal: 0; }
+    &[data-swipe-dismiss] { --drawer-backdrop-transition: opacity; }
+  }
+
+  /* At dismissal release the actual edge color as well as hiding the layer. */
+  [data-slot="drawer-backdrop"][data-ending-style]:has(+ [data-slot="drawer-viewport"] > [data-cabinet-notifications]) {
+    --drawer-backdrop-transition: background-color, visibility;
+    background-color: transparent;
+    opacity: calc(1 - var(--drawer-swipe-progress, 0));
+    visibility: hidden;
+  }
+}
+
+@media (pointer: coarse) and (max-width: 639px) {
+  /* Telegram's mobile WebViews can report a viewport that ends above the
+     physical screen edge. Keep the storefront backdrop through that gap
+     instead of exposing the page below the drawer. */
+  html[data-telegram-browser] body:has([data-page-surface="storefront"]) [data-slot="drawer-backdrop"] {
+    bottom: 0;
+  }
+}
+
 @media (prefers-reduced-motion: no-preference) {
   [data-slot="drawer-popup"] {
     transition-property: var(--drawer-popup-transition, transform, box-shadow, height, background-color, margin, padding);
   }
 
-  [data-slot="drawer-backdrop"] { transition-property: opacity; }
+  [data-slot="drawer-backdrop"] { transition-property: var(--drawer-backdrop-transition, opacity); }
 
   :is([data-slot="drawer-popup"], [data-slot="drawer-backdrop"]) {
     transition-duration: 360ms;

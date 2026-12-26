@@ -18,11 +18,7 @@ export function EditableFieldTargets({ fields, boxes, values, side, active, onSe
   const pointer = useRef<{ id: number; x: number; y: number; moved: boolean } | null>(null);
   const lastTap = useRef<{ field: string; time: number } | null>(null);
 
-  if (!fields.some(field => field.side === side)) return null;
-
-  return <div className={styles.map}>
-    <div className={styles.photoBounds}>
-    {fields.map(({ id, example, side: fieldSide, box: initial }, index) => {
+  return fields.map(({ id, example, side: fieldSide, box: initial }, index) => {
     if (side !== fieldSide) return null;
     const box = boxes?.[id] ?? initial;
     if (!box) return null;
@@ -53,7 +49,7 @@ export function EditableFieldTargets({ fields, boxes, values, side, active, onSe
           // A keyboard / assistive-technology click opens the input immediately.
           if (event.detail && pointer.current?.moved) return;
           const previous = lastTap.current;
-          if (!event.detail || (previous && previous.field === id && event.timeStamp - previous.time < 420)) {
+          if (!event.detail || (previous?.field === id && event.timeStamp - previous.time < 420)) {
             lastTap.current = null;
             onEdit(index);
           } else {
@@ -63,7 +59,5 @@ export function EditableFieldTargets({ fields, boxes, values, side, active, onSe
         }}
       />
     );
-    })}
-    </div>
-  </div>;
+  });
 }

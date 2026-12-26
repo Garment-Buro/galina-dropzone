@@ -4,6 +4,10 @@ import { installOrderEvents } from "./order-events";
 // All historical revisions remain addressable, including samples of drafts that were later changed.
 export function installPilotTables(db: DatabaseSync) {
   db.exec(`
+    CREATE TABLE IF NOT EXISTS checkout_holds (
+      order_id TEXT PRIMARY KEY REFERENCES orders(id), expires_at INTEGER NOT NULL,
+      action TEXT CHECK(action IN ('capture','cancel')), started_at INTEGER
+    ) STRICT;
     CREATE TABLE IF NOT EXISTS design_originals (
       id TEXT PRIMARY KEY, uploader TEXT NOT NULL, owner TEXT REFERENCES partners(identity_id),
       format TEXT NOT NULL, width INTEGER NOT NULL, height INTEGER NOT NULL, sha TEXT NOT NULL, bytes BLOB NOT NULL,
@@ -16,6 +20,15 @@ export function installPilotTables(db: DatabaseSync) {
       touched TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, front BLOB, back BLOB
     ) STRICT;
     CREATE INDEX IF NOT EXISTS renders_by_age ON design_renders(retained, touched);
+    CREATE TABLE IF NOT EXISTS card_photos (
+      id TEXT PRIMARY KEY, revision TEXT NOT NULL REFERENCES partner_constructor_designs(id),
+      owner TEXT NOT NULL REFERENCES partners(identity_id), side TEXT NOT NULL CHECK(side IN ('front','back')),
+      created INTEGER NOT NULL, task TEXT, failed INTEGER NOT NULL DEFAULT 0,
+      selected INTEGER NOT NULL DEFAULT 0, image BLOB
+    ) STRICT;
+    CREATE INDEX IF NOT EXISTS photos_by_design ON card_photos(revision,side);
+    CREATE INDEX IF NOT EXISTS photos_by_date ON card_photos(created);
+    CREATE UNIQUE INDEX IF NOT EXISTS selected_photo ON card_photos(revision,side) WHERE selected=1;
     CREATE TABLE IF NOT EXISTS publication_settings (
       item_id TEXT PRIMARY KEY REFERENCES partner_items(id) ON DELETE CASCADE,
       description TEXT NOT NULL, edition INTEGER NOT NULL CHECK(edition > 0),
@@ -30,6 +43,14 @@ export function installPilotTables(db: DatabaseSync) {
       id INTEGER PRIMARY KEY, order_id TEXT NOT NULL REFERENCES orders(id), stage TEXT NOT NULL, actor TEXT,
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     ) STRICT;
+    CREATE TABLE IF NOT EXISTS notifications (
+      id TEXT PRIMARY KEY, owner_id TEXT NOT NULL REFERENCES partners(identity_id) ON DELETE CASCADE,
+      audience TEXT NOT NULL CHECK (audience IN ('customer','partner')),
+      source_id TEXT NOT NULL, title TEXT NOT NULL, detail TEXT NOT NULL, href TEXT NOT NULL,
+      created_at TEXT NOT NULL, read_at TEXT, dismissed_at TEXT,
+      UNIQUE(owner_id, audience, source_id)
+    ) STRICT;
+    CREATE INDEX IF NOT EXISTS notifications_owner ON notifications(owner_id, audience, created_at DESC);
     CREATE TABLE IF NOT EXISTS order_artwork (
       line_id INTEGER PRIMARY KEY REFERENCES order_items(id), specification TEXT NOT NULL, front BLOB, back BLOB
     ) STRICT;
@@ -69,6 +90,8 @@ export function installPilotTables(db: DatabaseSync) {
     `);
   }
   installOrderEvents(db);
+  const notificationColumns = db.prepare("PRAGMA table_info(notifications)").all();
+  if (!notificationColumns.some(column => column.name === "dismissed_at")) db.exec("ALTER TABLE notifications ADD COLUMN dismissed_at TEXT");
   const columns = db.prepare("PRAGMA table_info(order_items)").all();
   if (!columns.some(column => column.name === "design_fields")) db.exec("ALTER TABLE order_items ADD COLUMN design_fields TEXT");
   if (!columns.some(column => column.name === "sample")) db.exec("ALTER TABLE order_items ADD COLUMN sample INTEGER NOT NULL DEFAULT 0");

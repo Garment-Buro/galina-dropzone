@@ -2,20 +2,25 @@ import { createHash, randomBytes, randomInt, randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import { getModel, partnerLinkPath } from "@/lib/catalog";
 import {
-  legacyIdentities,
+  legacyIdentities, partnerVatOptions, payoutAccountLimit,
   type LegacyIdentityId, type PartnerActivation, type PartnerCredentials, type PartnerDashboard, type PartnerDetailsUpdate,
-  type PartnerItem, type PartnerItemInput, type PartnerLink, type PartnerPayoutAccount, type PartnerPayoutChange, type PartnerProfile,
+  type PartnerItem, type PartnerItemInput, type PartnerLink, type PartnerPayoutAccount, type PartnerPayoutDetails, type PartnerPayoutChange, type PartnerProfile,
   type TaxStatus, type Utm, type VerificationMethod,
 } from "@/lib/contracts";
-import { demoSigningCode, partnerAge } from "@/lib/partner-account";
+import { payoutSummary } from "./payout-ledger";
+import { sealAccount } from "./payout-crypto";
+import { agreementDocuments, requireTaxProof, signingScope } from "./partner-tax";
+import { partnerAge } from "@/lib/partner-account";
 import { profileAvatars, profileAvatarSchema, type ProfileAppearanceUpdate } from "@/lib/profile-appearance";
 import { database, transaction } from "@/lib/server/db";
 import { RequestError } from "@/lib/server/errors";
 import { constructorPreview } from "@/lib/gb-constructor/snapshot";
 import { currentConstructorDesign } from "@/lib/server/partner-constructor";
+import { getNotifications } from "@/lib/server/notifications";
 import { getPartnerMetrics } from "@/lib/server/partner-metrics";
 import { verifyPartnerPassword } from "@/lib/server/passwords";
-import { designCoverSide, designDocument, publicationSettings, itemLettering, type ItemRow } from "@/lib/server/products";
+import { activeOrder } from "./batches";
+import { designCoverSide, designDocument, itemRevision, publicationSettings, itemLettering, type ItemRow } from "@/lib/server/products";
 import { requireModel } from "@/lib/server/validation";
 
 export const sessionMaxAge = 60 * 60 * 24 * 30;
@@ -38,6 +43,9 @@ interface PartnerRow {
   parent_consent: number;
   self_employed_verified: number;
   payout_last4: string | null;
+  payout_account_count: number;
+  payout_ready: number;
+  payout_agreement: number;
 }
 
 interface LinkRow extends Utm {
@@ -67,6 +75,9 @@ function serializePartner(row: PartnerRow): PartnerProfile {
     parentConsent: Boolean(row.parent_consent),
     selfEmployedVerified: Boolean(row.self_employed_verified),
     payoutLast4: row.payout_last4,
+    payoutAccountCount: row.payout_account_count,
+    payoutReady: Boolean(row.payout_ready),
+    payoutAgreement: Boolean(row.payout_agreement),
   };
 }
 
@@ -79,7 +90,14 @@ function defaultDisplayName(identityDigest: string) {
 }
 
 const partnerSelect = `
-  SELECT p.*, c.name, c.birth_date, COALESCE(p.verified_email, c.email) AS email FROM partners p
+  SELECT p.*, c.name, c.birth_date, COALESCE(p.verified_email, c.email) AS email,
+    EXISTS(SELECT 1 FROM partner_payout_accounts a WHERE a.partner_id=p.identity_id AND a.is_primary=1 AND a.sealed IS NOT NULL) AS payout_ready,
+    EXISTS(SELECT 1 FROM partner_signatures s JOIN partner_signature_records r USING(challenge_id)
+        WHERE s.partner_id=p.identity_id AND s.accepted_at=p.offer_accepted_at
+        AND json_extract(r.documents,'$.commission')='sale-minus-unit-cost'
+        AND (r.tax_status!='ip' OR r.npd=1 OR json_extract(r.documents,'$.vat') IS NOT NULL)) AS payout_agreement,
+    (SELECT COUNT(*) FROM partner_payout_accounts a WHERE a.partner_id = p.identity_id) AS payout_account_count
+  FROM partners p
   LEFT JOIN partner_credentials c ON c.partner_id = p.identity_id
 `;
 
@@ -183,9 +201,15 @@ export function signInVerifiedPartner(db: DatabaseSync, email: string, previousT
   return login(partnerByIdentity(identityId)!, previousToken);
 }
 
-function checkTaxStatus(age: number, taxStatus: TaxStatus, selfEmployedVerified: boolean) {
-  if (taxStatus === "ip" && age < 18) throw new RequestError("До 18 лет в пилоте доступны физлицо или самозанятость.");
-  if (taxStatus === "self" && !selfEmployedVerified) throw new RequestError("Подтвердите самозанятость в демо.");
+export function partnerTaxDetails(partnerId: string) {
+  const row = database().prepare(`SELECT t.inn,t.ogrnip,json_extract(r.documents,'$.vat') AS vat
+    FROM partner_tax_details t JOIN partners p ON p.identity_id=t.partner_id
+    LEFT JOIN partner_signatures s ON s.partner_id=p.identity_id AND s.accepted_at=p.offer_accepted_at
+    LEFT JOIN partner_signature_records r ON r.challenge_id=s.challenge_id
+    WHERE t.partner_id=?`).get(partnerId);
+  if (!row) return;
+  return { inn: String(row.inn), ogrnip: row.ogrnip === null ? null : String(row.ogrnip),
+    vat: partnerVatOptions.find(value => value === row.vat) };
 }
 
 function updatePrimaryPayoutSummary(db: DatabaseSync, partnerId: string) {
@@ -196,28 +220,43 @@ function updatePrimaryPayoutSummary(db: DatabaseSync, partnerId: string) {
   `).run(partnerId, partnerId);
 }
 
-function savePrimaryPayout(db: DatabaseSync, partnerId: string, last4: string) {
+function savePrimaryPayout(db: DatabaseSync, partnerId: string, details: PartnerPayoutDetails) {
+  const account = db.prepare("SELECT id FROM partner_payout_accounts WHERE partner_id=? AND is_primary=1").get(partnerId);
+  const id = account ? String(account.id) : randomUUID();
   db.prepare(`
-    INSERT INTO partner_payout_accounts (id, partner_id, last4, is_primary) VALUES (?, ?, ?, 1)
-    ON CONFLICT (partner_id) WHERE is_primary = 1 DO UPDATE SET last4 = excluded.last4
-  `).run(randomUUID(), partnerId, last4);
+    INSERT INTO partner_payout_accounts (id, partner_id, last4, is_primary, sealed) VALUES (?, ?, ?, 1, ?)
+    ON CONFLICT(id) DO UPDATE SET last4=excluded.last4, sealed=excluded.sealed
+  `).run(id, partnerId, details.accountNumber.slice(-4), sealAccount(partnerId, id, details));
   updatePrimaryPayoutSummary(db, partnerId);
 }
 
-function savePartnerAgreement(db: DatabaseSync, identityId: string, input: PartnerActivation, acceptedAt: string | null = null) {
-  const age = partnerAge(input.birthDate);
-  if (!input.offerConsent || !input.dataConsent) throw new RequestError("Подтвердите оба согласия.");
-  if (age < 18 && !input.parentConsent) throw new RequestError("Требуется согласие родителя для пилота.");
-  checkTaxStatus(age, input.taxStatus, input.selfEmployedVerified);
+function savePartnerAgreement(db: DatabaseSync, partner: PartnerProfile, input: PartnerActivation, acceptedAt: string | null = null) {
+  const identityId = partner.identityId;
+  const npd = requireTaxProof(partner, input);
+  if (!input.offerConsent || !input.signingConsent || !input.dataConsent) throw new RequestError("Подтверди согласия.");
+  db.prepare(`
+    INSERT INTO partner_tax_details (partner_id, inn, ogrnip) VALUES (?, ?, ?)
+    ON CONFLICT(partner_id) DO UPDATE SET inn = excluded.inn, ogrnip = excluded.ogrnip
+  `).run(identityId, input.inn, input.ogrnip ?? null);
   db.prepare(`
     UPDATE partners SET verification_method = ?, tax_status = ?, offer_accepted_at = COALESCE(?, CURRENT_TIMESTAMP),
       data_accepted_at = COALESCE(?, CURRENT_TIMESTAMP), parent_consent = ?, self_employed_verified = ?
     WHERE identity_id = ?
   `).run(
-    input.verificationMethod, input.taxStatus, acceptedAt, acceptedAt, Number(age < 18 && input.parentConsent),
-    Number(input.taxStatus === "self" && input.selfEmployedVerified), identityId,
+    "fns", input.taxStatus, acceptedAt, acceptedAt, 0, Number(npd), identityId,
   );
-  if (input.payoutDetails) savePrimaryPayout(db, identityId, input.payoutDetails.accountNumber.slice(-4));
+  db.prepare(`
+    INSERT INTO partner_signatures (challenge_id, partner_id, phone, accepted_at)
+    SELECT ?, identity_id, ?, offer_accepted_at FROM partners WHERE identity_id = ?
+  `).run(input.challengeId, input.signingPhone, identityId);
+  db.prepare(`
+    INSERT INTO partner_signature_records (challenge_id, checked_at, tax_status, npd, documents, agreement_digest)
+    VALUES (?, ?, ?, ?, ?, ?)
+  `).run(input.challengeId, Number(input.proof.slice(0, 13)), input.taxStatus, Number(npd), agreementDocuments(input, npd),
+    createHash("sha256").update(signingScope(partner, input)).digest("hex"));
+  if (input.payoutDetails) savePrimaryPayout(db, identityId, input.payoutDetails);
+  else if (!partner.payoutReady) throw new RequestError("Укажи БИК и полный номер счёта.");
+  db.prepare("DELETE FROM payout_checks WHERE partner_id=?").run(identityId);
 }
 
 export function activatePartner(input: PartnerActivation, previousToken?: string) {
@@ -228,7 +267,7 @@ export function activatePartner(input: PartnerActivation, previousToken?: string
     }
     if (partner.profileComplete) return partner;
 
-    savePartnerAgreement(db, partner.identityId, input);
+    savePartnerAgreement(db, partner, input);
     db.prepare(`
       INSERT INTO partner_credentials (partner_id, email, name, birth_date, password_hash) VALUES (?, ?, ?, ?, ?)
     `).run(partner.identityId, input.email, input.name, input.birthDate, disabledPassword);
@@ -248,12 +287,11 @@ export function updatePartnerDetails(input: PartnerDetailsUpdate, token?: string
     if (partner.offerAcceptedAt !== input.expectedOfferAcceptedAt) {
       throw new RequestError("Данные уже изменились. Откройте редактирование заново из профиля.", 409);
     }
-    if (input.signingCode !== demoSigningCode) throw new RequestError("Проверьте код подписи.");
 
     // Keep distinct revisions even when two agreements are signed in the same millisecond.
     const acceptedAt = new Date(Math.max(Date.now(), Date.parse(partner.offerAcceptedAt) + 1))
       .toISOString().slice(0, -1).replace("T", " ");
-    savePartnerAgreement(db, partner.identityId, input, acceptedAt);
+    savePartnerAgreement(db, partner, input, acceptedAt);
     const { changes } = db.prepare("UPDATE partner_credentials SET name = ?, birth_date = ? WHERE partner_id = ?")
       .run(input.name, input.birthDate, partner.identityId);
     if (changes !== 1) throw new RequestError("Не удалось обновить данные этого аккаунта.", 409);
@@ -272,47 +310,43 @@ export function updateProfileAppearance(input: ProfileAppearanceUpdate, token?: 
   });
 }
 
-export function connectPayout(partner: PartnerProfile) {
-  if (!partner.profileComplete) throw new RequestError(profileRequired, 403);
-  return transaction((db) => {
-    const current = partnerByIdentity(partner.identityId)!;
-    if (!current.payoutLast4) savePrimaryPayout(db, current.identityId, "0024");
-    return partnerByIdentity(current.identityId)!;
-  });
-}
-
 export function getPartnerPayoutAccounts(partnerId: string): PartnerPayoutAccount[] {
   const rows = database().prepare(`
-    SELECT id, last4, is_primary FROM partner_payout_accounts WHERE partner_id = ? ORDER BY is_primary DESC, rowid
-  `).all(partnerId) as { id: string; last4: string; is_primary: number }[];
-  return rows.map(({ id, last4, is_primary }) => ({ id, last4, primary: Boolean(is_primary) }));
+    SELECT id, last4, is_primary, sealed IS NOT NULL AS complete FROM partner_payout_accounts WHERE partner_id = ? ORDER BY is_primary DESC, rowid
+  `).all(partnerId) as { id: string; last4: string; is_primary: number; complete: number }[];
+  return rows.map(({ id, last4, is_primary, complete }) => ({ id, last4, primary: Boolean(is_primary), complete: Boolean(complete) }));
 }
 
 export function updatePartnerPayoutAccounts(change: PartnerPayoutChange, token?: string) {
   return transaction((db) => {
-    const { identityId, verifiedEmail, profileComplete } = requirePartner(token);
+    const { identityId, verifiedEmail, profileComplete, payoutAccountCount } = requirePartner(token);
     if (!verifiedEmail) throw new RequestError("Подтверди почту, чтобы изменить реквизиты.", 403);
     if (!profileComplete) throw new RequestError(profileRequired, 403);
 
     switch (change.action) {
       case "add": {
+        // Count and insert share BEGIN IMMEDIATE. Retrying an existing ID uses the same slot.
+        if ((payoutAccountCount ?? 0) >= payoutAccountLimit &&
+            !db.prepare("SELECT 1 FROM partner_payout_accounts WHERE partner_id = ? AND id = ?").get(identityId, change.id)) {
+          throw new RequestError(`Можно сохранить до ${payoutAccountLimit} счетов для выплат. Удали один из счетов, чтобы добавить новый.`, 409);
+        }
         const { changes } = db.prepare(`
-          INSERT INTO partner_payout_accounts (id, partner_id, last4, is_primary)
-          VALUES (?, ?, ?, NOT EXISTS (SELECT 1 FROM partner_payout_accounts WHERE partner_id = ? AND is_primary = 1))
-          ON CONFLICT (id) DO UPDATE SET last4 = excluded.last4
+          INSERT INTO partner_payout_accounts (id, partner_id, last4, sealed, is_primary)
+          VALUES (?, ?, ?, ?, NOT EXISTS (SELECT 1 FROM partner_payout_accounts WHERE partner_id = ? AND is_primary = 1))
+          ON CONFLICT (id) DO UPDATE SET last4 = excluded.last4, sealed = excluded.sealed
             WHERE partner_payout_accounts.partner_id = excluded.partner_id
-        `).run(change.id, identityId, change.accountNumber.slice(-4), identityId);
+        `).run(change.id, identityId, change.accountNumber.slice(-4), sealAccount(identityId, change.id, change), identityId);
         if (!changes) throw new RequestError("Не удалось добавить счёт.", 409);
         break;
       }
       case "edit": {
-        const { changes } = db.prepare("UPDATE partner_payout_accounts SET last4 = ? WHERE id = ? AND partner_id = ?")
-          .run(change.accountNumber.slice(-4), change.id, identityId);
+        const { changes } = db.prepare("UPDATE partner_payout_accounts SET last4 = ?, sealed = ? WHERE id = ? AND partner_id = ?")
+          .run(change.accountNumber.slice(-4), sealAccount(identityId, change.id, change), change.id, identityId);
         if (!changes) throw new RequestError("Счёт не найден.", 404);
         break;
       }
       case "primary": {
-        const account = db.prepare("SELECT id FROM partner_payout_accounts WHERE id = ? AND partner_id = ?").get(change.id, identityId);
+        const account = db.prepare("SELECT id FROM partner_payout_accounts WHERE id = ? AND partner_id = ? AND sealed IS NOT NULL").get(change.id, identityId);
         if (!account) throw new RequestError("Счёт не найден.", 404);
         db.prepare("UPDATE partner_payout_accounts SET is_primary = 0 WHERE partner_id = ? AND is_primary = 1").run(identityId);
         db.prepare("UPDATE partner_payout_accounts SET is_primary = 1 WHERE id = ? AND partner_id = ?").run(change.id, identityId);
@@ -324,13 +358,14 @@ export function updatePartnerPayoutAccounts(change: PartnerPayoutChange, token?:
         if (deleted?.is_primary) {
           db.prepare(`
             UPDATE partner_payout_accounts SET is_primary = 1
-            WHERE id = (SELECT id FROM partner_payout_accounts WHERE partner_id = ? ORDER BY rowid LIMIT 1)
+            WHERE id = (SELECT id FROM partner_payout_accounts WHERE partner_id = ? ORDER BY sealed IS NULL, rowid LIMIT 1)
           `).run(identityId);
         }
         break;
       }
     }
 
+    db.prepare("DELETE FROM payout_checks WHERE partner_id=?").run(identityId);
     updatePrimaryPayoutSummary(db, identityId);
     return { accounts: getPartnerPayoutAccounts(identityId), partner: partnerByIdentity(identityId)! };
   });
@@ -341,7 +376,7 @@ function serializeLink(row: LinkRow, slug: string): PartnerLink {
   return { ...utm, id: row.id, itemId: row.item_id, path: partnerLinkPath(slug, row.id, utm) };
 }
 
-function serializeItem(row: ItemRow, links: PartnerLink[]): PartnerItem {
+function serializeItem(row: ItemRow, links: PartnerLink[], samples?: Set<string>, photos?: Map<string,string>): PartnerItem {
   const design = currentConstructorDesign(row.id);
   const model = getModel(row.model_id);
   return {
@@ -349,6 +384,8 @@ function serializeItem(row: ItemRow, links: PartnerLink[]): PartnerItem {
     modelId: row.model_id, color: row.color, size: row.size, inscription: row.inscription,
     lettering: itemLettering(row),
     price: design ? publicationSettings(row.id, design.price)?.price ?? design.price : model?.price ?? 0,
+    ...(row.status === "draft" && samples?.has(itemRevision(row,design?.id)) && { hasSample: true }),
+    ...(design && photos?.has(design.id) && { cardImage: "/api/design/photo/" + photos.get(design.id) }),
     image: design ? constructorPreview(design.id, designCoverSide(designDocument(design.id))) : model?.image ?? "",
     links,
   };
@@ -369,7 +406,7 @@ function partnerItem(id: string, owner: string) {
 
 export function savePartnerItem(partner: PartnerProfile, input: PartnerItemInput) {
   requireModel(input);
-  if (input.status !== "draft") throw new RequestError("Сначала согласуй образец на странице вещи.",409);
+  if (input.status !== "draft") throw new RequestError("Опубликуйте вещь из настроек публикации или карточки товара.",409);
   const inscription = input.lettering ? input.lettering[0]?.text ?? "" : input.inscription;
   const lettering = input.lettering ? JSON.stringify(input.lettering) : null;
   return transaction((db) => {
@@ -425,6 +462,18 @@ export function getDashboard(partner: PartnerProfile): PartnerDashboard {
   const db = database();
   const items = db.prepare("SELECT * FROM partner_items WHERE partner_id = ? ORDER BY updated_at DESC, rowid DESC")
     .all(partner.identityId) as unknown as ItemRow[];
+  const samples = new Set(db.prepare(`
+    SELECT s.revision FROM sample_orders s JOIN partner_items i ON i.id=s.item_id
+    JOIN orders o ON o.id=s.order_id LEFT JOIN order_fulfillment f ON f.order_id=o.id
+    WHERE i.partner_id=? AND i.status='draft' AND ${activeOrder}
+  `).all(partner.identityId).map(row => String(row.revision)));
+  const photos = new Map(db.prepare(`
+    SELECT p.revision,p.id FROM card_photos p
+    JOIN partner_constructor_designs d ON d.id=p.revision AND d.current=1
+    JOIN partner_items i ON i.id=d.item_id
+    WHERE i.partner_id=? AND p.selected=1 AND p.image IS NOT NULL
+    ORDER BY p.side='front'
+  `).all(partner.identityId).map(row => [String(row.revision),String(row.id)]));
   const counts = db.prepare(`
     WITH paid AS (
       SELECT oi.order_id, oi.partner_item_id
@@ -437,13 +486,23 @@ export function getDashboard(partner: PartnerProfile): PartnerDashboard {
     SELECT partner_item_id AS itemId, COUNT(DISTINCT order_id) AS count
       FROM paid GROUP BY partner_item_id
   `).all(partner.identityId) as { itemId: string | null; count: number }[];
+  const record = db.prepare(`SELECT r.documents FROM partner_signatures s
+    JOIN partner_signature_records r USING(challenge_id) JOIN partners p ON p.identity_id=s.partner_id
+    WHERE s.partner_id=? AND s.accepted_at=p.offer_accepted_at`).get(partner.identityId);
+  const copies = record ? JSON.parse(String(record.documents)) : undefined;
   const paidOrderCounts = {
     all: counts.find((row) => row.itemId === null)?.count ?? 0,
     byItem: Object.fromEntries(counts.flatMap((row) => row.itemId ? [[row.itemId, row.count]] : [])),
   };
 
   return {
-    partner, items: items.map((item) => serializeItem(item, itemLinks(item))), paidOrderCounts,
+    partner,
+    notifications: getNotifications(partner.identityId, "partner", { limit: 3, unreadOnly: true }).notifications,
+    unreadNotificationCount: Number(db.prepare("SELECT COUNT(*) AS count FROM notifications WHERE owner_id=? AND audience='partner' AND read_at IS NULL AND dismissed_at IS NULL")
+      .get(partner.identityId)?.count ?? 0),
+    items: items.map((item) => serializeItem(item, itemLinks(item), samples, photos)), paidOrderCounts,
+    signedTexts: copies && { offer: copies.offer?.text, signing: copies.signing?.text, data: copies.data?.text },
+    payouts: payoutSummary(partner.identityId),
     ...getPartnerMetrics(db, partner.identityId),
   };
 }

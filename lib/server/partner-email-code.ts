@@ -1,8 +1,9 @@
 import { createHmac, randomInt, randomUUID, timingSafeEqual } from "node:crypto";
+import { sendSigningSms } from "./sms-aero";
 import { isIP } from "node:net";
 import { database, transaction } from "@/lib/server/db";
 import { RequestError } from "@/lib/server/errors";
-import { partnerEmailCodeSecret, sendPartnerSignInCode } from "@/lib/server/partner-email";
+import { partnerEmailCodeSecret, sendPartnerEmailCode } from "@/lib/server/partner-email";
 import { signInVerifiedPartner } from "@/lib/server/partners";
 
 const minute = 60_000;
@@ -34,9 +35,19 @@ function ipKey(secret: string, address: string | null) {
   return hmac(secret, "partner-email-ip", isIP(value) ? value : "unknown");
 }
 
-export async function requestPartnerEmailCode(email: string, address: string | null) {
+export function requestPartnerEmailCode(email: string, address: string | null) {
+  return requestCode(email, address, "partner-email-code");
+}
+
+export function requestSigningSms(email: string, address: string | null, scope: string, phone: string, payout = false) {
+  return requestCode("sms:" + email, address, scope, phone, payout);
+}
+
+async function requestCode(email: string, address: string | null, scope: string, phone?: string, payout = false) {
+
   const secret = partnerEmailCodeSecret();
   const ip = ipKey(secret, address);
+  const smsKey = phone ? hmac(secret, "sms-number", phone) : null;
   const challengeId = randomUUID();
   const code = String(randomInt(1_000_000)).padStart(6, "0");
   const requestedAt = transaction((db) => {
@@ -45,8 +56,8 @@ export async function requestPartnerEmailCode(email: string, address: string | n
     db.prepare("DELETE FROM partner_email_codes WHERE requested_at <= ?").run(cutoff);
     const recent = db.prepare(`
       SELECT COUNT(*) AS count, MAX(CASE WHEN delivery_failed = 0 THEN requested_at END) AS latest
-      FROM partner_email_codes WHERE email = ? AND requested_at > ?
-    `).get(email, cutoff) as { count: number; latest: number | null };
+      FROM partner_email_codes WHERE (email = ? OR sms_key = ?) AND requested_at > ?
+    `).get(email, smsKey, cutoff) as { count: number; latest: number | null };
     const perIp = db.prepare("SELECT COUNT(*) AS count FROM partner_email_codes WHERE ip_key = ? AND requested_at > ?")
       .get(ip, cutoff) as { count: number };
     if ((recent.latest !== null && now - recent.latest < resendDelay)
@@ -55,14 +66,15 @@ export async function requestPartnerEmailCode(email: string, address: string | n
     }
 
     db.prepare(`
-      INSERT INTO partner_email_codes (id, email, ip_key, code_digest, requested_at, expires_at, status)
-      VALUES (?, ?, ?, ?, ?, ?, 'pending')
-    `).run(challengeId, email, ip, hmac(secret, "partner-email-code", challengeId, email, code), now, now + codeLifetime);
+      INSERT INTO partner_email_codes (id, email, sms_key, ip_key, code_digest, requested_at, expires_at, status)
+      VALUES (?, ?, ?, ?, ?, ?, ?, 'pending')
+    `).run(challengeId, email, smsKey, ip, hmac(secret, scope, challengeId, email, code), now, now + codeLifetime);
     return now;
   });
 
   try {
-    await sendPartnerSignInCode(email, code);
+    if (phone) await sendSigningSms(phone, code, payout);
+    else await sendPartnerEmailCode(email, code);
   } catch {
     database().prepare("UPDATE partner_email_codes SET status = 'closed', code_digest = '', delivery_failed = 1 WHERE id = ?")
       .run(challengeId);
@@ -93,6 +105,21 @@ export function verifyPartnerEmailCode(
   address: string | null,
   previousToken?: string,
 ) {
+  return consumeEmailCode(challengeId, code, address, "partner-email-code",
+    (db, email) => signInVerifiedPartner(db, email, previousToken));
+}
+
+export function verifySigningCode(challengeId: string, code: string, address: string | null, scope: string, email: string) {
+  consumeEmailCode(challengeId, code, address, scope, (_, recipient) => {
+    if ("sms:" + email !== recipient) throw new RequestError("Проверь почту аккаунта.", 403);
+    return true;
+  });
+}
+
+function consumeEmailCode<T extends object | boolean>(
+  challengeId: string, code: string, address: string | null, scope: string,
+  consume: (db: ReturnType<typeof database>, email: string) => T,
+) {
   const secret = partnerEmailCodeSecret();
   const ip = ipKey(secret, address);
   const result = transaction((db) => {
@@ -120,7 +147,7 @@ export function verifyPartnerEmailCode(
     if (!active) return "invalid";
 
     const expected = Buffer.from(row.code_digest, "hex");
-    const actual = Buffer.from(hmac(secret, "partner-email-code", challengeId, row.email, code), "hex");
+    const actual = Buffer.from(hmac(secret, scope, challengeId, row.email, code), "hex");
     if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) {
       const exhausted = row.attempts + 1 >= attemptsPerCode;
       db.prepare("UPDATE partner_email_codes SET attempts = attempts + 1, status = ?, code_digest = ? WHERE id = ?")
@@ -128,16 +155,16 @@ export function verifyPartnerEmailCode(
       return "invalid";
     }
 
-    let signedIn: ReturnType<typeof signInVerifiedPartner>;
+    let consumed: T;
     try {
-      signedIn = signInVerifiedPartner(db, row.email, previousToken);
+      consumed = consume(db, row.email);
     } catch (error) {
       if (error instanceof RequestError && error.status === 409) return error;
       throw error;
     }
 
     db.prepare("UPDATE partner_email_codes SET status = 'closed', code_digest = '' WHERE id = ?").run(challengeId);
-    return signedIn;
+    return consumed;
   });
 
   if (result === "limited") throw new RequestError(rateMessage, 429);

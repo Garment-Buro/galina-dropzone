@@ -4,7 +4,7 @@ import { PiArrowRight, PiCaretDown, PiCheck } from 'react-icons/pi';
 import { useModelEditor } from '@/hooks/production/useModelEditor';
 import { AssortmentDialog } from './AssortmentDialog';
 import { ModelIdentityFields } from './ModelIdentityFields';
-import { ModelSizesEditor } from './ModelSizesEditor';
+import { LengthHeightEditor, ModelSizesEditor } from './ModelSizesEditor';
 import styles from '../ProductionAdmin.module.css';
 export function ModelEditorDialog({
     id,
@@ -132,9 +132,19 @@ export function ModelEditorDialog({
                         <section className={styles.formSection}>
                             <h3>Размеры основы витрины</h3>
                             <p className={styles.muted}>Категория определяет раздел в конструкторе. Без активной категории основа скрыта. Цвета, ткани и остатки доступны в разделе «Пресеты».</p>
-                            {editor.sizes.map(size => <p key={size.code}>
-                                <strong>{size.code}</strong> · {size.base_width_cm} × {size.base_length_cm} см · {size.base_price} ₽
-                            </p>)}
+                            <p className={styles.muted}>Если обе длины равны базовой, для проверки используется 1 см длины на 2 см роста. Укажите минимум и максимум для каждого размера, чтобы задать свою шкалу.</p>
+                            {editor.sizes.map((size, index) => (
+                                <details key={size.code}>
+                                    <summary>
+                                        <strong>{size.code}</strong> · {size.base_width_cm} × {size.base_length_cm} см · {size.base_price} ₽
+                                    </summary>
+                                    <LengthHeightEditor size={size} wholeCentimeters onChange={(field, value) => {
+                                        const sizes = editor.sizes.map((row, i) => i === index
+                                            ? { ...row, [field]: value || null } : row);
+                                        setEditor({ ...editor, sizes });
+                                    }} />
+                                </details>
+                            ))}
                         </section>
                     ) : <ModelSizesEditor
                         key={editor.version ?? 'new'}

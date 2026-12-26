@@ -2,7 +2,7 @@
 
 import { Dialog } from "@base-ui/react/dialog";
 import { Minus, Plus, X } from "lucide-react";
-import { useRef, useState, type PointerEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import styles from "./design-viewer.module.css";
 
 type View = { scale: number; x: number; y: number };
@@ -31,6 +31,19 @@ function ZoomImage({ src, name }: { src: string; name: string }) {
       };
     });
   }
+  useEffect(() => {
+    const element = box.current!;
+    const wheel = (event: WheelEvent) => {
+      if (!event.deltaY || event.metaKey || event.altKey) return;
+      event.preventDefault();
+      const bounds = element.getBoundingClientRect();
+      const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? bounds.height : 1;
+      transform(Math.exp(-event.deltaY * unit * (event.ctrlKey ? .009 : .002)),
+        event.clientX - bounds.left - bounds.width / 2, event.clientY - bounds.top - bounds.height / 2);
+    };
+    element.addEventListener("wheel", wheel, { passive: false });
+    return () => element.removeEventListener("wheel", wheel);
+  }, []);
   function drag(event: PointerEvent<HTMLDivElement>) {
     if (!pointers.current.has(event.pointerId)) return;
     const before = points();
@@ -71,7 +84,7 @@ export function DesignViewer({ image, name, children, className }: {
   return <Dialog.Root onOpenChange={open => { if (open) setSide(cover); }}>
     <Dialog.Trigger type="button" aria-label={"Посмотреть обе стороны · " + name} className={className}>{children}</Dialog.Trigger>
     <Dialog.Portal>
-      <Dialog.Backdrop className={styles.backdrop} />
+      <Dialog.Backdrop data-overlay="viewer" className={styles.backdrop} />
       <Dialog.Popup className={styles.popup}>
         <header><Dialog.Title>{name}</Dialog.Title><Dialog.Close aria-label="Закрыть просмотр"><X size={20} /></Dialog.Close></header>
         <ZoomImage key={src} src={src} name={name + (side === "front" ? " спереди" : " сзади")} />

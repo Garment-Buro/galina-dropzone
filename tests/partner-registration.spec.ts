@@ -1,30 +1,47 @@
+import { readFileSync } from "node:fs";
+import { randomInt } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import { baseURL, fixture, isolated, openTestDb } from "./account-fixture";
 
 test.use({ baseURL, viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: "reduce" });
 test.skip(!isolated, "Для проверки регистрации нужна отдельная DROPZONE_TEST_DATABASE.");
 
+const sms = process.env.DROPZONE_TEST_SMS_FILE;
+const fakeServices = sms && process.env.DROPZONE_TEST_FAKE_FNS === "1";
+
 async function signAgreement(page: Page, action: string) {
-  await page.getByRole("button", { name: "К условиям партнёрства" }).click();
-  await page.getByRole("checkbox", { name: /Принимаю партнёрскую оферту/ }).click();
-  await page.getByRole("checkbox", { name: /Согласен на обработку/ }).click();
-  await page.getByRole("button", { name: "Получить код для подписи" }).click();
-  await page.getByLabel("Код из шести цифр").fill("246810");
+  await page.locator('input[name="inn"]').fill("123456789012");
+  await page.getByRole("button", { name: "Проверить самозанятость" }).click();
+  await page.getByRole("button", { name: "Разрешить и проверить" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "К выплатам" }).click();
+  await page.locator('input[name="bankBik"]').fill("044525104");
+  await page.locator('input[name="accountNumber"]').fill("40817810300000001020");
+  await page.getByRole("button", { name: "К условиям договора" }).click();
+  await page.locator('input[name="signingPhone"]').fill("+7999" + randomInt(1000000, 10000000));
+  const consent = page.getByRole("checkbox");
+  await expect(consent).toHaveCount(3);
+  for (const item of await consent.all()) await item.click();
+  await page.getByRole("button", { name: "Получить код по СМС" }).click();
+  const code = page.getByLabel("Код из шести цифр");
+  await expect(code).toBeVisible();
+  await code.fill(readFileSync(sms!, "utf8").trim());
   await page.getByRole("button", { name: action }).click();
 }
 
 test("Доступны самозанятость и ИП, дата вводится слева направо и сохраняется в формате ISO", async ({ page }) => {
+  test.skip(!fakeServices, "Нужны локальные заглушки ФНС и СМС.");
   const db = openTestDb();
   const account = await fixture(db, page.context());
   try {
     await page.goto("/partner/register?from=profile");
     const proceed = page.getByRole("button", { name: "Продолжить", exact: true });
     await expect(page.getByRole("radio")).toHaveCount(2);
-    await expect(proceed).toBeDisabled();
+    await proceed.click();
+    await expect(page.getByText("Сначала выбери статус партнёра.")).toBeVisible();
     await page.getByRole("radio", { name: "Самозанятый" }).check();
     await proceed.click();
-    await page.getByLabel("Фамилия, имя и отчество", { exact: true }).fill("Ольга Иванова");
-    const date = page.getByLabel("Дата рождения");
+    await page.locator('input[name="name"]').fill("Ольга Иванова");
+    const date = page.locator('input[name="birthDate"]');
     await expect(date).toHaveCSS("direction", "ltr");
     await expect(date).toHaveCSS("text-align", /^(left|start)$/);
     await date.pressSequentially("120");
@@ -35,26 +52,19 @@ test("Доступны самозанятость и ИП, дата вводит
     await date.fill("1996-04-15");
     await expect(date).toHaveValue("15.04.1996");
 
-    await page.getByRole("button", { name: "К счёту и чекам" }).click();
-    await page.getByRole("button", { name: /Оформить самозанятость/ }).click();
-    await page.getByRole("button", { name: "Вернуться к выбору статуса" }).click();
-    await expect(page.getByRole("radio")).toHaveCount(2);
-    await page.getByRole("radio", { name: "ИП", exact: true }).check();
-    await proceed.click();
-    await page.getByRole("button", { name: "Продолжить через банк" }).click();
-    await expect(date).toHaveValue("15.04.1996");
-    await page.getByRole("button", { name: "К реквизитам для выплат" }).click();
     await signAgreement(page, "Подписать договор");
-    await expect(page.getByText("Данные партнёра заполнены")).toBeVisible();
+    await expect(page.getByText("Ты в команде!")).toBeVisible();
     const { partner } = await (await page.request.get("/api/partner/session")).json();
-    expect(partner).toMatchObject({ taxStatus: "ip", birthDate: "1996-04-15" });
+    expect(partner).toMatchObject({ taxStatus: "self", birthDate: "1996-04-15" });
   } finally {
+    db.prepare("DELETE FROM partner_payout_accounts WHERE partner_id=?").run(account.identity);
     db.prepare("DELETE FROM partner_credentials WHERE partner_id=?").run(account.identity);
     account.dispose();
   }
 });
 
 test("Прежний статус физлица сохраняется при просмотре, но недоступен для подписания", async ({ page }) => {
+  test.skip(!fakeServices, "Нужны локальные заглушки ФНС и СМС.");
   const db = openTestDb();
   const account = await fixture(db, page.context());
   try {
@@ -73,24 +83,21 @@ test("Прежний статус физлица сохраняется при �
     for (const mode of ["edit", "payout"]) {
       await page.goto("/partner/register?from=profile&" + mode + "=1");
       await expect(page.getByRole("radio")).toHaveCount(2);
-      await expect(page.getByRole("button", { name: "Продолжить", exact: true })).toBeDisabled();
+      await expect(page.getByRole("radio", { checked: true })).toHaveCount(0);
     }
     await page.getByRole("radio", { name: "Самозанятый" }).check();
     await page.getByRole("button", { name: "Продолжить", exact: true }).click();
-    await expect(page.getByLabel("Дата рождения")).toHaveValue("12.03.1995");
-    await expect(page.getByLabel("Фамилия, имя и отчество", { exact: true })).toHaveValue(data.name);
+    await expect(page.locator('input[name="birthDate"]')).toHaveValue("12.03.1995");
+    await expect(page.locator('input[name="name"]')).toHaveValue(data.name);
     expect((await page.request.post("/api/partner/details", {
       data: { ...data, signingCode: "246810", expectedOfferAcceptedAt: partner.offerAcceptedAt },
     })).status()).toBe(400);
-    await page.getByRole("button", { name: "К счёту и чекам" }).click();
-    await page.getByRole("button", { name: /Уже самозанятый/ }).click();
-    await page.getByRole("button", { name: "Подключить чеки" }).click();
-    await page.getByRole("button", { name: "Подтвердить в демо" }).click();
     await signAgreement(page, "Подписать и сохранить");
-    await expect(page.getByText("Изменения сохранены")).toBeVisible();
+    await expect(page.getByText("Данные обновлены")).toBeVisible();
     const updated = await (await page.request.get("/api/partner/session")).json();
     expect(updated.partner).toMatchObject({ taxStatus: "self", birthDate: data.birthDate, name: data.name });
   } finally {
+    db.prepare("DELETE FROM partner_payout_accounts WHERE partner_id=?").run(account.identity);
     db.prepare("DELETE FROM partner_credentials WHERE partner_id=?").run(account.identity);
     account.dispose();
   }

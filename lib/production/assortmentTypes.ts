@@ -157,6 +157,7 @@ export interface AccessoryRequirement {
 }
 
 export interface PackagingBox {
+    cdek_parcel?: import('@/lib/checkout').Parcel | null;
     id: number;
     code: string;
     name: string;

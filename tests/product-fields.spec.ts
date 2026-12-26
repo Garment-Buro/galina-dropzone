@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
+import { changedFieldStyles } from "../components/storefront/product-wardrobe";
 import type { ConstructorDecoration, ConstructorDraftState } from "../lib/gb-constructor/types";
+import { defaultLettering } from "../lib/lettering-options";
 import { createOrder, getOrder, quoteOrderLines } from "../lib/server/commerce";
 import { saveCustomerConfiguration } from "../lib/server/customer";
 import { database } from "../lib/server/db";
@@ -79,6 +81,8 @@ test("Настройки надписи проходят через превью
   const product = getPublicProduct(slug)!;
   expect(product.textFields).toHaveLength(1);
   expect(product.textFields![0]).toMatchObject({ id: "name", color: "#ffffff", fontId: "mono", box: { x: 50, rotation: 5 } });
+  expect(changedFieldStyles(product, fieldStyles)).toEqual(fieldStyles);
+  expect(changedFieldStyles(product, { name: { fontId: "mono", color: "#FFFFFF" } })).toEqual({});
   const before = prepareRender(product, "M", fields);
   const after = prepareRender(product, "M", fields, false, false, undefined, fieldStyles);
   expect(after.boxes).toEqual(before.boxes);
@@ -113,9 +117,6 @@ test("Старую надпись из шкафа может заказать т
   };
   const selection = purchaseSchema.parse({ kind: "product", slug: "atelier-collaba", size: "M", customization });
   const lines = [{ selection, quantity: 1 }];
-  saveCustomerConfiguration(buyer, purchaseSchema.parse({
-    kind: "custom", design: { modelId: "atelier-collaba", color: "graphite", size: "M", inscription: "Анна" },
-  }));
   expect(() => quoteOrderLines(lines, undefined, buyer)).toThrow("открыл автор");
   expect(() => saveCustomerConfiguration(buyer, selection)).toThrow("открыл автор");
   database().prepare(`INSERT INTO customer_configurations (id,owner_id,selection,name,image,price,color,inscription)
@@ -124,4 +125,23 @@ test("Старую надпись из шкафа может заказать т
   expect(() => quoteOrderLines(lines, undefined, stranger)).toThrow("открыл автор");
   customization.lettering[0].text = "Ольга";
   expect(() => saveCustomerConfiguration(buyer, purchaseSchema.parse({ ...selection, customization }))).toThrow("открыл автор");
+});
+
+test("Старый конструктор сохраняет совместимость, при открытии из шкафа нельзя менять его надпись", () => {
+  const buyer = account(), stranger = account();
+  const design = { modelId: "atelier-collaba", size: "M", color: "sand", inscription: "Анна" } as const;
+  const original = saveCustomerConfiguration(buyer, { kind: "custom", design });
+  const layer = defaultLettering(design.modelId, design.inscription, design.color);
+  const selection = {
+    kind: "product" as const, size: "L" as const, slug: design.modelId,
+    customization: { color: "black" as const, lettering: [layer] },
+  };
+  const lines = [{ selection, quantity: 1 }];
+  expect(quoteOrderLines(lines, undefined, buyer)[0].inscription).toBe(design.inscription);
+  expect(() => quoteOrderLines(lines, undefined, stranger)).toThrow("открыл автор");
+  expect(() => saveCustomerConfiguration(buyer, { ...selection, slug: "cropped-zip-hoodie" })).toThrow("открыл автор");
+  expect(() => saveCustomerConfiguration(buyer, {
+    ...selection, customization: { ...selection.customization, lettering: [{ ...layer, x: layer.x + 1 }] },
+  }, original.id)).toThrow("открыл автор");
+  expect(saveCustomerConfiguration(buyer, selection, original.id).selection).toEqual(selection);
 });

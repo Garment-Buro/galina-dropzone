@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import type { CheckoutDetails } from "@/lib/checkout";
-import { checkoutStore } from "@/lib/server/checkout-store";
+import { checkoutMode, checkoutStore } from "@/lib/server/checkout-store";
 import type {
   CustomerAddress, CustomerAddressInput, CustomerConfiguration, CustomerPaymentChange, CustomerSettings, CustomerPreferences, PurchaseSelection,
 } from "@/lib/contracts";
@@ -32,8 +32,9 @@ function readSettings(db: DatabaseSync, ownerId: string): CustomerSettings {
   return {
     addresses,
     contact,
-    savedPaymentMethods: methods.map(({ method }) => method),
-    preferredPayment: preferences?.preferred_payment ?? null,
+    ...(checkoutMode() === "live"
+      ? { paymentWidget: true, savedPaymentMethods: [], preferredPayment: null }
+      : { savedPaymentMethods: methods.map(({ method }) => method), preferredPayment: preferences?.preferred_payment ?? null }),
     orderNotifications: preferences ? Boolean(preferences.order_notifications) : true,
   };
 }
@@ -41,7 +42,8 @@ function readSettings(db: DatabaseSync, ownerId: string): CustomerSettings {
 // Keep the recipient snapshot on the order even for a gift. Only the owner's
 // own details are eligible for automatic completion of their address book.
 export function rememberCheckout(db: DatabaseSync, ownerId: string, checkout: CheckoutDetails) {
-  if (!checkout.remember) return;
+  // Respect an explicit opt-out from clients running the previous checkout.
+  if (checkout.remember === false) return;
   checkoutStore(db);
   db.prepare("INSERT OR IGNORE INTO customer_payment_methods (owner_id, method) VALUES (?, ?)").run(ownerId, checkout.payment);
   db.prepare(`INSERT INTO customer_preferences(owner_id, preferred_payment) VALUES (?, ?)
@@ -52,15 +54,30 @@ export function rememberCheckout(db: DatabaseSync, ownerId: string, checkout: Ch
     VALUES(?, COALESCE((SELECT NULLIF(trim(name),'') FROM partner_credentials WHERE partner_id=?),?), ?)`)
     .run(ownerId, ownerId, checkout.recipient.name, checkout.recipient.phone);
   const address = checkout.deliveryAddress;
-  const pickup = checkout.delivery.method === "pickup";
-  const label = (pickup ? "СДЭК · " : "") + (checkout.city?.city ?? "Адрес доставки");
-  const duplicate = db.prepare(`SELECT id FROM customer_addresses WHERE owner_id=? AND address=?`).get(ownerId, address);
-  const id = duplicate?.id ?? randomUUID();
-  if (!duplicate) db.prepare("INSERT INTO customer_addresses (id, owner_id, label, address) VALUES (?, ?, ?, ?)")
-    .run(id, ownerId, label.slice(0, 60), address);
-  if (checkout.city) db.prepare("INSERT OR IGNORE INTO checkout_destinations(address_id,destination) VALUES(?,?)").run(
-    id, JSON.stringify({ city: checkout.city, ...(checkout.delivery.method === "pickup"
-      ? { pointCode: checkout.delivery.pointCode } : { street: checkout.delivery.address }) }));
+  const { city, delivery } = checkout;
+  const pointCode = delivery.method === "pickup" ? delivery.pointCode : null;
+  const street = delivery.method === "courier" ? delivery.address : null;
+  // Several offices can share a building, including one used for courier delivery.
+  const entries = db.prepare(`SELECT a.id, a.label, json_extract(d.destination, '$.city.code') AS city,
+      json_extract(d.destination, '$.pointCode') AS point, json_extract(d.destination, '$.street') AS street
+    FROM customer_addresses a LEFT JOIN checkout_destinations d ON d.address_id=a.id
+    WHERE a.owner_id=? AND a.address=?`).all(ownerId, address);
+  if (entries.some(row => row.city === city?.code && row.point === (pointCode ?? null) && row.street === street)) return;
+  const manual = delivery.method === "courier" && entries.find(row => row.city === null);
+  const id = manual ? manual.id : randomUUID();
+  if (!manual) {
+    const base = (delivery.method === "pickup" ? `СДЭК · ${pointCode ? pointCode + " · " : ""}` : "") + (city?.city ?? "Адрес доставки");
+    const labels = new Set(entries.map(row => row.label));
+    let label = base.slice(0, 60);
+    for (let i = 2; labels.has(label); i++) {
+      const suffix = " · " + i;
+      label = base.slice(0, 60 - suffix.length) + suffix;
+    }
+    db.prepare("INSERT INTO customer_addresses (id, owner_id, label, address) VALUES (?, ?, ?, ?)")
+      .run(id, ownerId, label, address);
+  }
+  if (city) db.prepare("INSERT INTO checkout_destinations(address_id,destination) VALUES(?,?)").run(
+    id, JSON.stringify({ city, ...(delivery.method === "pickup" ? { pointCode } : { street }) }));
 }
 
 export function getCustomerSettings(ownerId: string) {

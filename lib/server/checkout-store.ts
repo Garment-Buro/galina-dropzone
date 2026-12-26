@@ -9,6 +9,13 @@ export function checkoutMode(): CheckoutMode {
   throw new RequestError("Проверьте конфигурацию оформления заказов.", 503);
 }
 
+// A test checkout may request contracted rates without enabling real payments
+// or carrier operations on test orders. Never promote sandbox credentials.
+export function cdekMode(): CheckoutMode {
+  const mode = checkoutMode();
+  return mode === "demo" && process.env.DROPZONE_CDEK_LIVE_QUOTES === "1" ? "live" : mode;
+}
+
 const ready = new WeakSet<DatabaseSync>();
 export function checkoutStore(db = database()) {
   if (ready.has(db)) return db;
@@ -87,7 +94,7 @@ export function checkoutInt(name: string, fallback?: number) {
 }
 
 export function providerUrl(provider: "CDEK" | "YOOKASSA") {
-  const mode = checkoutMode();
+  const mode = provider === "CDEK" ? cdekMode() : checkoutMode();
   if (mode === "demo") throw new RequestError("В деморежиме внешние операции отключены.", 409);
   const local = process.env["DROPZONE_" + provider + "_TEST_API"];
   if (mode === "sandbox" && local && /^http:\/\/127\.0\.0\.1:\d{1,5}$/.test(local)) return local;

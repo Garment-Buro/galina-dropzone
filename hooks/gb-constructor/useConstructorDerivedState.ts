@@ -4,7 +4,7 @@ import { useEffect, useMemo } from 'react';
 import { DEFAULT_DECORATION_CATALOG } from '@/lib/gb-constructor/config/defaultDecorations';
 import { constructorQuote, customDecorationBasePrice } from '@/lib/gb-constructor/pricing';
 
-import { CUSTOM_UPLOAD_CATEGORIES, DECORATION_PAGE_SIZE } from '@/lib/gb-constructor/constants';
+import { CUSTOM_UPLOAD_CATEGORIES } from '@/lib/gb-constructor/constants';
 import type {
     ClothingModel,
     ConstructorDraftState,
@@ -123,15 +123,8 @@ export const useConstructorDerivedState = ({
             })
         ))
     ), [hardwareMap, placedItemsByView, geometry.pixelsPerCm, decorationPrices]);
-    const decorationPages = useMemo(() => {
-        if (!canUploadCustomDecoration) return chunkArray(currentVariants, DECORATION_PAGE_SIZE);
-
-        const firstPageSize = DECORATION_PAGE_SIZE - 1;
-        return [
-            currentVariants.slice(0, firstPageSize),
-            ...chunkArray(currentVariants.slice(firstPageSize), DECORATION_PAGE_SIZE),
-        ];
-    }, [canUploadCustomDecoration, currentVariants]);
+    // Each swipe advances two columns of two decorations, excluding the pinned upload.
+    const decorationPages = useMemo(() => chunkArray(currentVariants, 4), [currentVariants]);
     const getDecorationPanelPrice = (variant: HardwareVariant) => {
         const placedCustomItems = Object.values(placedItemsByView).flat().filter((item) => item.variantId === variant.id);
         const selectedPlacedItem = selectedItemUid

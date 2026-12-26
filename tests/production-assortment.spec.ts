@@ -10,6 +10,8 @@ import { designDocument, partnerProduct, type ItemRow } from "../lib/server/prod
 import { freezePrintFiles } from "../lib/server/unit-spec";
 import { renderSide } from "../lib/server/design-render";
 import { test, expect } from "@playwright/test";
+import { checkFitLength, guideForModel } from "../lib/server/fit-guide";
+import { heightForLength, lengthScale } from "../lib/gb-constructor/fit-guide";
 import { NextRequest } from "next/server";
 import { readModelDetail, readModelPage, readFabricPage, readRequirementPage } from "../lib/production/referenceDirectory";
 import { readAccessoryPage, readBoxPage, readPackagingRulePage, readAccessoryRequirementPage } from "../lib/production/stockDirectory";
@@ -52,6 +54,71 @@ async function request(path: string, method = "GET", data?: object) {
   if (!result) throw new Error("Справочник не найден");
   return result.json();
 }
+
+test("Длина и рост задаются парой в админке, цена и размеры основы остаются защищены", async () => {
+  const model = readModelDetail(await request("models/6"));
+  const body = buildModelPayload(toModelEditor(model));
+  const initial = lengthScale("XS", guideForModel("garment-buro-6"));
+  expect(initial).toMatchObject({ min: 68, max: 80, defaultValue: 74 });
+  expect(heightForLength(initial, 75)).toBe(168);
+  const updated = { ...body, fit_model_name: "Алексей", fit_model_height_cm: "182" };
+  const xs = updated.sizes[0];
+  Object.assign(xs, { min_length_cm: "69", max_length_cm: "79", min_height_cm: "150", max_height_cm: "180" });
+  await expect(request("models/6", "PUT", { ...updated, sizes: [{ ...xs, base_price: "1" }, ...body.sizes.slice(1)] }))
+    .rejects.toMatchObject({ status: 409 });
+  await expect(request("models/6", "PUT", { ...updated, sizes: [{ ...xs, min_length_cm: "77" }, ...body.sizes.slice(1)] }))
+    .rejects.toMatchObject({ status: 422 });
+  for (const dimension of ["min_length_cm", "max_length_cm"]) {
+    const sizes = [{ ...xs, [dimension]: dimension === "min_length_cm" ? "69.5" : "79.5" }, ...body.sizes.slice(1)];
+    await expect(request("models/6", "PUT", { ...updated, sizes })).rejects.toMatchObject({ status: 422 });
+  }
+  const result = readModelDetail(await request("models/6", "PUT", updated));
+  expect(result.sizes[0].id).toBe(model.sizes[0].id);
+  const guide = guideForModel("garment-buro-6");
+  expect(guide?.photo).toEqual({ name: "Алексей", height: 182, size: "M", length: 78, width: 68 });
+  const scale = lengthScale("XS", guide);
+  expect([69, 74, 79].map(n => heightForLength(scale,n))).toEqual([150, 165, 180]);
+  const fit = { sleeveMode: "height" as const, garmentLengthCm: 74, lengthCm: 165, widthCm: 64 };
+  expect(() => checkFitLength("XS", fit, guide)).not.toThrow();
+  expect(() => checkFitLength("XS", { ...fit, lengthCm: 166 }, guide)).toThrow();
+  expect(() => checkFitLength("XS", { ...fit, garmentLengthCm: 74.1 }, guide)).toThrow();
+  expect(lengthScale("XS", guideForModel("garment-buro-7"))).toEqual(initial);
+});
+
+test("Изменение длины основы не может исключить действующее лекало из сетки", async () => {
+  const body = buildModelPayload(toModelEditor(readModelDetail(await request("models/6"))));
+  Object.assign(body.sizes[0], { min_length_cm: "69", max_length_cm: "79" });
+  const saved = readModelDetail(await request("models/6", "PUT", body));
+  const context = readPatternCoverage(await request("models/6/pattern-coverage"));
+  const layer = await request("patterns", "POST", patternWrite({
+    ...patternForm(context, { width: "64", length: "69", variant: "standard" }),
+    media_object_id: await uploadPattern("XS-69"),
+  }));
+  const narrowed = buildModelPayload(toModelEditor(saved));
+  Object.assign(narrowed.sizes[0], { min_length_cm: "70" });
+  await expect(request("models/6", "PUT", narrowed)).rejects.toMatchObject({ status: 409 });
+  expect(lengthScale("XS", guideForModel("garment-buro-6")).min).toBe(69);
+  await request(`patterns/${layer.id}`, "PUT", { ...layer, expected_version: layer.version, is_active: false });
+  await request("models/6", "PUT", narrowed);
+  expect(lengthScale("XS", guideForModel("garment-buro-6")).min).toBe(70);
+});
+
+test("Для обычной модели с дробным минимумом шаг совпадает с сеткой лекал", async () => {
+  const product = models[0];
+  const payload = buildModelPayload(bindCatalogModel(emptyModel(), product));
+  Object.assign(payload.sizes[0], { min_length_cm: "72.5", base_length_cm: "74.5", max_length_cm: "76.9" });
+  const model = readModelDetail(await request("models", "POST", { ...payload, category_id: 1 }));
+  const grid = readPatternCoverage(await request(`models/${model.id}/pattern-coverage`));
+  const guide = guideForModel(product.id);
+  const scale = lengthScale("XS", guide);
+  expect(scale.defaultValue).toBe(74.5);
+  expect(grid.length_values).toEqual(["72.5", "73.5", "74.5", "75.5", "76.5"]);
+  const check = (n: number) => checkFitLength("XS", {
+    sleeveMode: "standard", widthCm: 64, garmentLengthCm: n, lengthCm: heightForLength(scale, n),
+  }, guide);
+  for (const value of grid.length_values) expect(() => check(Number(value))).not.toThrow();
+  for (const value of [73, 74.4, 76.9]) expect(() => check(value)).toThrow();
+});
 
 test("Модель сохраняет размеры, защищена от параллельной правки и связана с пресетом", async () => {
   const models = readModelPage(await request("directory/models?limit=2"));
@@ -352,7 +419,11 @@ test("Цвет основы, привязанная ткань, фото и ос
       } },
   });
   await expect(savePartnerConstructor(partner, input(0))).rejects.toThrow("Материал недоступен");
-  const result = await savePartnerConstructor(partner, input(terry.id));
+  const custom = input(terry.id);
+  custom.draft.customization.fit = { selectedSize: "XS", sleeveMode: "height", lengthCm: 170, garmentLengthCm: 76,
+    widthCm: 64, widthRange: { min: 64, max: 78 }, lengthRange: { min: 154, max: 178 } };
+  custom.draft.modelBounds = { x: 80, y: 20, width: 640, height: 760 };
+  const result = await savePartnerConstructor(partner, constructorSaveSchema.parse(custom));
   const document = designDocument(result.revision);
   expect(document.customization).toMatchObject({
     material: { name: "Футер", code: "FAB2" }, selectedMaterialId: terry.id,
@@ -381,5 +452,5 @@ test("Цвет основы, привязанная ткань, фото и ос
   expect(published.items[0]).toMatchObject({ price: "8200", stock_quantity: 1, variant_count: 1 });
   await freezePrintFiles(Number(line.lastInsertRowid));
   const job = db.prepare("SELECT specification FROM order_artwork WHERE line_id=?").get(line.lastInsertRowid)!;
-  expect(JSON.parse(String(job.specification))).toMatchObject({ color: "indigo", material: { code: "FAB2", name: "Футер" } });
+  expect(JSON.parse(String(job.specification))).toMatchObject({ heightCm: 170, garmentLengthCm: 76, color: "indigo", material: { code: "FAB2", name: "Футер" } });
 });

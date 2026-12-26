@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useConstructorPageEnvironment } from "./useConstructorPageEnvironment";
 import { useConstructorProduct } from "./useConstructorProduct";
 import { useConstructorDerivedState } from "./useConstructorDerivedState";
@@ -36,6 +36,12 @@ export type PartnerConstructorOptions = {
     toHome?: boolean;
 };
 
+type BasePicker = "model" | "material" | "color";
+
+function isBasePicker(rail: string): rail is BasePicker {
+    return rail === "model" || rail === "material" || rail === "color";
+}
+
 export const useConstructorPageController = ({ catalog, restored, guestDraft, guest: initialGuest, focusText, productId, toHome = false }: PartnerConstructorOptions) => {
     const panelGesture = useConstructorPointerSession();
     const source = restored ?? guestDraft;
@@ -59,12 +65,39 @@ export const useConstructorPageController = ({ catalog, restored, guestDraft, gu
             resolveConstructorGeometry(constructorProduct(productId) ?? null, initialDraft?.customization.selectedSize ?? "", initialDraft).pixelsPerCm),
     );
     const [renderingText, setRenderingText] = useState(false);
-    const [rail, setRail] = useState<"base" | "text" | "decorations">(!productId ? "base" : focusText !== undefined ? "text" : "decorations");
+    const [rail, setRail] = useState<"base" | "text" | "decorations" | BasePicker>(!productId ? "base" : focusText !== undefined ? "text" : "decorations");
     const [editingTextUid, setEditingTextUid] = useState<string | null>(null);
     const [areDecorationCaptionsVisible, setAreDecorationCaptionsVisible] = useState(Boolean(initialDraft?.customization.decorations.length));
     const [publication, setPublication] = useState(false);
     const [guestSettings, setGuestSettings] = useState(guestDraft?.publication);
-    const [isPanelExpanded, setIsPanelExpanded] = useState(false);
+    const [isPanelExpanded, setExpanded] = useState(false);
+    const [isCustomizationDetailsOpen, setIsCustomizationDetailsOpen] = useState(false);
+    const choosingBase = isBasePicker(rail);
+
+    const setIsPanelExpanded = useCallback((expanded: boolean) => {
+        setExpanded(expanded);
+        if (!expanded) {
+            setRail(current => isBasePicker(current) ? "base" : current);
+            setIsCustomizationDetailsOpen(false);
+        }
+    }, []);
+
+    function resizePanel(expanded: boolean) {
+        if (!expanded && (rail === "color" || rail === "material")) {
+            setExpanded(false);
+            setIsCustomizationDetailsOpen(false);
+        } else {
+            setIsPanelExpanded(expanded);
+        }
+    }
+
+    function openBasePicker(picker: BasePicker) {
+        setRail(picker);
+        if (picker === "model") setExpanded(true);
+        else setAreDecorationCaptionsVisible(true);
+        setIsCustomizationDetailsOpen(false);
+    }
+
     const [sidePanel, setSidePanel] = useState(false);
     useLayoutEffect(() => {
         const landscape = window.matchMedia("(min-width: 520px) and (max-height: 500px)");
@@ -73,13 +106,12 @@ export const useConstructorPageController = ({ catalog, restored, guestDraft, gu
         landscape.addEventListener("change", sync);
         return () => landscape.removeEventListener("change", sync);
     }, []);
-    const [isCustomizationDetailsOpen, setIsCustomizationDetailsOpen] = useState(false);
     const [isInstructionMounted, setIsInstructionMounted] = useState(Boolean(productId) && !initialDraft && focusText === undefined);
     const [restoredDraftModelImages, setRestoredDraftModelImages] = useState(initialDraft?.customization.modelImages ?? null);
     const uploadInputRef = useRef<HTMLInputElement | null>(null);
     const decorationsScrollerRef = useRef<HTMLDivElement | null>(null);
     const captionsRevealTimerRef = useRef<number | null>(null);
-    const panelDragStartYRef = useRef<number | null>(null);
+    const panelDragged = useRef(false);
     const panelRef = useRef<HTMLDivElement | null>(null);
     const nextItemIdRef = useRef(Math.max(0, ...(initialDraft?.customization.decorations ?? []).map(({ uid }) => Number(uid.replace(/^item_/, "")) || 0)));
     const nextCustomDecorationIdRef = useRef(Math.max(0, ...customDecorations.map(({ id }) => Number(id.replace(/^custom_/, "")) || 0)));
@@ -87,45 +119,46 @@ export const useConstructorPageController = ({ catalog, restored, guestDraft, gu
     const readingImages = useRef(false);
     const [uploadingPhotos, setUploadingPhotos] = useState(false);
     const {
-        product, selectedSize, selectedColor, selectionAvailable, selectedFit,
+        product, selectedSize, sizeConfirmed, selectedColor, selectionAvailable, selectedFit,
         isSizeModalOpen, setIsSizeModalOpen, handleSaveFit: saveProductFit,
         selectModel, materials, selectedMaterial, selectMaterial,
     } = useConstructorProduct(catalog, productId, initialDraft);
     const { confirmExit: isExitPopupOpen, setConfirmExit: setIsExitPopupOpen, leave } = useConstructorExit(
-        initialGuest && Boolean(product), loginDraft ? () => setLoginDraft(null) : publication ? () => setPublication(false) : undefined, item?.id,
+        initialGuest && Boolean(product), loginDraft ? () => setLoginDraft(null) : publication ? () => setPublication(false)
+            : choosingBase ? () => setIsPanelExpanded(false) : undefined, item?.id,
     );
     const selectBase = (id: number) => {
+        setIsPanelExpanded(false);
         if (id !== product?.id) {
             selectModel(id);
             setRestoredDraftModelImages(null);
             setSelectedItemUid(null);
             setModelView("front");
         }
-        setIsPanelExpanded(false);
     };
     const instructionPortalTarget = useConstructorPageEnvironment();
 
     // Samples belong to a revision. Viewing the other side or undoing an edit
     // must not create another revision. Placement contains IDs, never image bytes.
     const designKey = useMemo(() => JSON.stringify([
-        product?.id, selectedMaterial?.id, selectedSize, selectedColor, selectedFit?.sleeveMode, selectedFit?.lengthCm, selectedFit?.widthCm, placedItemsByView,
+        product?.id, selectedMaterial?.id, selectedSize, selectedColor, selectedFit?.sleeveMode, selectedFit?.lengthCm, selectedFit?.garmentLengthCm, selectedFit?.widthCm, placedItemsByView,
     ]), [product, selectedMaterial, selectedSize, selectedColor, selectedFit, placedItemsByView]);
     const [savedDesign, setSavedDesign] = useState(restored ? designKey : undefined);
-    const saved = savedDesign === designKey;
+    const saved = sizeConfirmed && savedDesign === designKey;
 
     useEffect(() => { setSaveNotice(null); }, [designKey]);
 
-    const handleSaveFit = (fit: NonNullable<typeof selectedFit>, color: string | null) => {
+    const applyFit = (fit: NonNullable<typeof selectedFit>, color: string | null, confirmed: boolean) => {
         if (constructorSelectionStock(product, { size: fit.selectedSize, color }) <= 0) return;
         if (fit.selectedSize !== selectedSize || color !== selectedColor) {
             setRestoredDraftModelImages(null);
         }
-        saveProductFit(fit, color);
+        saveProductFit(fit, color, confirmed);
     };
 
     useEffect(() => {
         decorationsScrollerRef.current?.scrollTo({ left: 0 });
-    }, [isPanelExpanded, selectedCategory, rail]);
+    }, [selectedCategory, rail]);
 
     useEffect(
         () => () => {
@@ -205,7 +238,7 @@ export const useConstructorPageController = ({ catalog, restored, guestDraft, gu
         }, 120);
     };
 
-    const collapsedPanelHeight = rail === "base" || areDecorationCaptionsVisible ? 202 : 178;
+    const collapsedPanelHeight = rail === "base" || rail === "model" || areDecorationCaptionsVisible ? 202 : 178;
     const expandedPanelHeight = 500;
     const panelHeight = isPanelExpanded ? expandedPanelHeight : collapsedPanelHeight;
     const panelBottom = "var(--constructor-panel-bottom, 5px)";
@@ -217,7 +250,6 @@ export const useConstructorPageController = ({ catalog, restored, guestDraft, gu
         if (!hardware) return;
         setAreDecorationCaptionsVisible(true);
         setIsPanelExpanded(false);
-        setIsCustomizationDetailsOpen(false);
         // Stagger new layers so they remain easy to select before the first drag.
         const edge = Math.min(modelBounds.width, modelBounds.height);
         const count = placedItems.length;
@@ -244,7 +276,17 @@ export const useConstructorPageController = ({ catalog, restored, guestDraft, gu
 
     const selectedTextItem = placedItems.find((item) => item.uid === selectedItemUid && hardwareMap[item.variantId]?.text);
     const editingTextItem = placedItems.find((item) => item.uid === editingTextUid);
-    const saveTextDecoration = (result: UploadedImage & { text: TextDecoration }) => {
+    const selectedText = selectedTextItem && hardwareMap[selectedTextItem.variantId].text;
+    function selectHardware(uid: string | null) {
+        setSelectedItemUid(uid);
+        const item = placedItems.find(entry => entry.uid === uid);
+        if (item && hardwareMap[item.variantId]?.text) {
+            setRail("text");
+            setAreDecorationCaptionsVisible(true);
+        }
+    }
+
+    const saveTextDecoration = (result: UploadedImage & { text: TextDecoration }, target?: PlacedHardware) => {
         nextCustomDecorationIdRef.current += 1;
         const variant: HardwareVariant = {
             id: `custom_${nextCustomDecorationIdRef.current}`,
@@ -260,19 +302,19 @@ export const useConstructorPageController = ({ catalog, restored, guestDraft, gu
             isCustom: true,
         };
         const oldVariantStillUsed =
-            editingTextItem &&
+            target &&
             Object.values(placedItemsByView)
                 .flat()
-                .some((item) => item.uid !== editingTextItem.uid && item.variantId === editingTextItem.variantId);
+                .some((item) => item.uid !== target.uid && item.variantId === target.variantId);
         setCustomDecorations((previous) => [
-            ...previous.filter((entry) => !editingTextItem || oldVariantStillUsed || entry.id !== editingTextItem.variantId),
+            ...previous.filter((entry) => !target || oldVariantStillUsed || entry.id !== target.variantId),
             variant,
         ]);
-        if (editingTextItem) {
+        if (target) {
             setPlacedItemsByView((previous) => ({
                 ...previous,
                 [modelView]: previous[modelView].map((item) =>
-                    item.uid === editingTextItem.uid
+                    item.uid === target.uid
                         ? {
                               ...item,
                               variantId: variant.id,
@@ -286,15 +328,11 @@ export const useConstructorPageController = ({ catalog, restored, guestDraft, gu
         }
     };
 
-    const insertText = async (fontId: TextDecoration["fontId"], editable: boolean, content = "Ваш текст") => {
+    const renderText = async (value: TextDecoration, target?: PlacedHardware) => {
         if (!product || renderingText) return;
         setRenderingText(true);
         try {
-            const result = await renderTextDecoration({
-                ...DEFAULT_TEXT_DECORATION, fontId, content, color: "#ff792e",
-                ...(editable ? { editable: true, maxLength: 12 } : {}),
-            });
-            saveTextDecoration(result);
+            saveTextDecoration(await renderTextDecoration(value), target);
         } catch (error) {
             setSaveNotice(errorMessage(error));
         } finally {
@@ -302,13 +340,25 @@ export const useConstructorPageController = ({ catalog, restored, guestDraft, gu
         }
     };
 
+    const insertText = (editable: boolean, content = "Ваш текст") => renderText({
+        ...DEFAULT_TEXT_DECORATION, content, color: "#ff792e",
+        ...(editable && !toHome ? { editable: true, maxLength: 12 } : {}),
+    });
+
+    function styleText(change: Pick<TextDecoration, "fontId"> | Pick<TextDecoration, "color">) {
+        if (!selectedText || !selectedTextItem) return;
+        const value = { ...selectedText, ...change };
+        if (value.color === selectedText.color && value.fontId === selectedText.fontId) return;
+        void renderText(value, selectedTextItem);
+    }
+
     const pendingInscription = useRef(focusText);
     const applyInscription = useEffectEvent(() => {
         const inscription = pendingInscription.current;
         pendingInscription.current = undefined;
         if (inscription === undefined) return;
         setRail("text");
-        if (inscription.trim()) void insertText("manrope", false, inscription);
+        if (inscription.trim()) void insertText(false, inscription);
     });
     useEffect(() => { if (product) applyInscription(); }, [product]);
 
@@ -375,81 +425,112 @@ export const useConstructorPageController = ({ catalog, restored, guestDraft, gu
     };
 
     const handleMainPointerDownCapture = (event: React.PointerEvent<HTMLElement>) => {
-        if (!isPanelExpanded) return;
+        if (!isPanelExpanded && !choosingBase) return;
         const target = event.target as Element;
         if (panelRef.current?.contains(target)) return;
 
-        setIsPanelExpanded(false);
-        setIsCustomizationDetailsOpen(false);
+        if (rail === "color" || rail === "material") {
+            handleCanvasInteraction();
+            if (!isPanelExpanded) return;
+        }
+        resizePanel(false);
 
         // The first touch outside the expanded panel dismisses it. Do not let
         // that same pointer gesture reach the canvas and drag the currently
         // selected decoration while the panel is sliding down.
-        if (target.closest('[data-constructor-canvas="true"]')) {
+        if (target.closest('[data-constructor-canvas="true"]') || !product) {
             event.preventDefault();
             event.stopPropagation();
         }
     };
 
-    const handlePanelHandlePointerDown = (event: React.PointerEvent<HTMLButtonElement>) => {
+    const handlePanelSwipePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+        if (!event.isPrimary || event.button !== 0) return;
         panelGesture.cancel();
-        panelDragStartYRef.current = event.clientY;
+        panelDragged.current = false;
+        if (!product && rail !== "model") return;
+        const target = event.target as Element;
+        const panel = event.currentTarget;
+        if (target.closest("input, textarea, select, a, [data-base-scroller], [data-details-scroller]")) return;
+        // Leave vertical scrolling of tall sheets and horizontal paging to the browser.
+        if (isPanelExpanded && !target.closest("[data-panel-handle]") &&
+            (target.closest("[data-decoration-scroller]") || panel.scrollHeight > panel.clientHeight)) return;
 
-        const handleMove = (moveEvent: PointerEvent) => {
-            if (panelDragStartYRef.current === null) return;
-            const deltaY = moveEvent.clientY - panelDragStartYRef.current;
+        const { clientX: startX, clientY: startY, pointerId } = event;
+        const startHeight = panel.getBoundingClientRect().height;
+        // Read the CSS target only once. While dragging both values follow the
+        // pointer directly, then the panel's transition finishes both together.
+        const printRange = panel.hasAttribute("data-print-panel")
+            ? parseFloat(getComputedStyle(panel).getPropertyValue("--decoration-panel-height")) - collapsedPanelHeight
+            : 0;
+        const snapDistance = 32;
+        let previewing = false;
+        let lastY = startY;
+        let lastTime = event.timeStamp;
+        let velocity = 0;
 
-            if (deltaY < -22) {
-                setIsPanelExpanded(true);
-                setAreDecorationCaptionsVisible(true);
-                panelGesture.cancel();
-            }
-
-            if (deltaY > 22) {
-                setIsPanelExpanded(false);
-                setIsCustomizationDetailsOpen(false);
-                panelGesture.cancel();
+        const finish = (expanded: boolean) => {
+            if (!panelDragged.current) return;
+            panel.style.removeProperty("height");
+            panel.style.removeProperty("--print-target");
+            panel.removeAttribute("data-dragging");
+            if (expanded === isPanelExpanded) {
+                // Undo the temporary grid preview without closing an active picker.
+                setExpanded(isPanelExpanded);
+            } else {
+                resizePanel(expanded);
+                if (expanded) setAreDecorationCaptionsVisible(true);
             }
         };
 
-        const reset = () => { panelDragStartYRef.current = null; };
-        panelGesture.start(event.pointerId, { onMove: handleMove, onEnd: reset, onCancel: reset });
+        panelGesture.start(pointerId, {
+            onMove(move) {
+                const deltaY = move.clientY - startY;
+                if (!panelDragged.current) {
+                    const deltaX = move.clientX - startX;
+                    if (Math.max(Math.abs(deltaX), Math.abs(deltaY)) <= 3) return;
+                    if (Math.abs(deltaX) >= Math.abs(deltaY)) {
+                        panelGesture.cancel();
+                        return;
+                    }
+                    panelDragged.current = true;
+                    if (move.isTrusted && panel.isConnected) panel.setPointerCapture(pointerId);
+                    panel.setAttribute("data-dragging", "");
+                }
+                // Track even a short pull without re-rendering the editor on each move.
+                const height = Math.max(Math.min(startHeight, collapsedPanelHeight), startHeight - deltaY);
+                panel.style.height = `min(${height}px, var(--decoration-panel-height, ${expandedPanelHeight}px))`;
+                if (printRange > 0) {
+                    const progress = (height - collapsedPanelHeight) / printRange;
+                    panel.style.setProperty("--print-target", String(Math.min(1, Math.max(0, progress))));
+                }
+                if (!isPanelExpanded && !previewing && deltaY < -snapDistance) {
+                    previewing = true;
+                    setExpanded(true);
+                }
+                const elapsed = move.timeStamp - lastTime;
+                if (elapsed > 0) velocity = (move.clientY - lastY) / elapsed;
+                lastTime = move.timeStamp;
+                lastY = move.clientY;
+            },
+            onEnd(end) {
+                const deltaY = end.clientY - startY;
+                const flick = end.timeStamp - lastTime < 80 && Math.abs(velocity) > .5 && velocity * deltaY > 0;
+                const action = getPanelSwipeAction({
+                    isExpanded: isPanelExpanded, deltaX: end.clientX - startX, deltaY,
+                    threshold: flick ? 10 : snapDistance,
+                });
+                finish(action === "ignore" ? isPanelExpanded : action === "expand");
+            },
+            onCancel: () => finish(isPanelExpanded),
+        });
     };
 
-    // Handle vertical panel swipes anywhere on the panel while preserving
-    // horizontal decoration scrolling.
-    const handlePanelSwipePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
-        if ((event.target as HTMLElement).closest("input, textarea, select, a, [data-panel-handle], [data-decoration-scroller], [data-details-scroller]")) return;
-
-        const startX = event.clientX;
-        const startY = event.clientY;
-        panelGesture.cancel();
-
-        const handleMove = (moveEvent: PointerEvent) => {
-            const deltaX = moveEvent.clientX - startX;
-            const deltaY = moveEvent.clientY - startY;
-            const action = getPanelSwipeAction({
-                isExpanded: isPanelExpanded,
-                deltaX,
-                deltaY,
-                threshold: 28,
-            });
-
-            if (action === "expand") {
-                setIsPanelExpanded(true);
-                setAreDecorationCaptionsVisible(true);
-                panelGesture.cancel();
-            } else if (action === "collapse") {
-                setIsPanelExpanded(false);
-                setIsCustomizationDetailsOpen(false);
-                panelGesture.cancel();
-            } else if (Math.abs(deltaX) > 24 && Math.abs(deltaX) > Math.abs(deltaY) * 1.35) {
-                // Horizontal intent (scrolling the decorations) — bail out.
-                panelGesture.cancel();
-            }
-        };
-
-        panelGesture.start(event.pointerId, { onMove: handleMove });
+    const handlePanelClickCapture = (event: React.MouseEvent) => {
+        if (event.detail && panelDragged.current) {
+            event.preventDefault();
+            event.stopPropagation();
+        }
     };
 
     const getConstructorCustomization = () =>
@@ -494,7 +575,7 @@ export const useConstructorPageController = ({ catalog, restored, guestDraft, gu
     };
 
     const handleSaveDraft = async () => {
-        if (!selectedModel || !product || !selectionAvailable || savePending.current || loginDraft || uploadingPhotos) return;
+        if (!selectedModel || !product || !sizeConfirmed || !selectionAvailable || savePending.current || loginDraft || uploadingPhotos) return;
         const customization = getConstructorCustomization();
         if (!customization) return;
         const payload = {
@@ -544,6 +625,7 @@ export const useConstructorPageController = ({ catalog, restored, guestDraft, gu
     };
 
     const handlePanelPrimaryAction = async () => {
+        if (!sizeConfirmed || !selectionAvailable) return;
         if (!toHome) {
             if (guest || await handleSaveDraft()) {
                 setIsPanelExpanded(false);
@@ -570,7 +652,7 @@ export const useConstructorPageController = ({ catalog, restored, guestDraft, gu
         closePublication: () => setPublication(false),
         updateName: (name: string) => setItem(current => current && { ...current, name }),
         goTo: leave,
-        rail, setRail, catalog, selectBase, materials, selectedMaterial, selectMaterial,
+        rail, setRail, choosingBase, openBasePicker, catalog, selectBase, materials, selectedMaterial, selectMaterial,
         pixelsPerCm: geometry.pixelsPerCm,
         toHome,
         guest,
@@ -586,8 +668,10 @@ export const useConstructorPageController = ({ catalog, restored, guestDraft, gu
         insertText, renderingText,
         openTextEditor: setEditingTextUid,
         closeTextEditor: () => setEditingTextUid(null),
-        saveTextDecoration,
-        selectedTextItem,
+        saveEditedText: (result: UploadedImage & { text: TextDecoration }) => {
+            if (editingTextItem) saveTextDecoration(result, editingTextItem);
+        },
+        selectedTextItem, selectedText, styleText,
         editingText: editingTextItem ? hardwareMap[editingTextItem.variantId]?.text : undefined,
         selectedSize,
         selectedColor,
@@ -595,7 +679,9 @@ export const useConstructorPageController = ({ catalog, restored, guestDraft, gu
         setIsSizeModalOpen,
         selectedFit,
         isSizeModalOpen,
-        handleSaveFit,
+        sizeConfirmed,
+        handleSaveFit: (fit: NonNullable<typeof selectedFit>, color: string | null) => applyFit(fit, color, true),
+        changeColor: (fit: NonNullable<typeof selectedFit>, color: string | null) => applyFit(fit, color, false),
         isInstructionMounted,
         setIsInstructionMounted,
         isExitPopupOpen,
@@ -609,7 +695,7 @@ export const useConstructorPageController = ({ catalog, restored, guestDraft, gu
         placedItems,
         hardwareMap,
         selectedItemUid,
-        setSelectedItemUid,
+        selectHardware,
         handleUpdateItem,
         handleRemoveHardware,
         handleCanvasInteraction,
@@ -626,7 +712,11 @@ export const useConstructorPageController = ({ catalog, restored, guestDraft, gu
         panelRef,
         handlePanelSwipePointerDown,
         panelHeight,
-        handlePanelHandlePointerDown,
+        handlePanelClickCapture,
+        togglePanel: () => {
+            resizePanel(!isPanelExpanded);
+            setAreDecorationCaptionsVisible(true);
+        },
         setAreDecorationCaptionsVisible,
         setIsCustomizationDetailsOpen,
         selectedCategory,
@@ -636,7 +726,13 @@ export const useConstructorPageController = ({ catalog, restored, guestDraft, gu
         handleUploadDecoration,
         decorationViewportHeight,
         decorationsScrollerRef,
-        revealDecorationCaptionsFromScroll,
+        captionEvents: {
+            onScroll: revealDecorationCaptionsFromScroll,
+            onPointerMove: (event: React.PointerEvent<HTMLDivElement>) => {
+                const row = event.currentTarget;
+                if (event.buttons && row.scrollWidth <= row.clientWidth) revealDecorationCaptionsFromScroll();
+            },
+        },
         canUploadCustomDecoration,
         areDecorationCaptionsVisible,
         currentVariants,

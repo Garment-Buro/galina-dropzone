@@ -1,3 +1,4 @@
+import { chooseSize } from "./choose-size";
 import { expect, test, type Page } from "@playwright/test";
 
 const product = "/product/atelier-collaba";
@@ -15,6 +16,7 @@ async function openProduct(page: Page) {
   const ready = page.waitForResponse(response => response.url().endsWith("/api/customer/configurations"));
   await page.goto(product);
   await ready;
+  await chooseSize(page);
   return {
     add: page.getByRole("button", { name: "Сохранить в мой шкаф", exact: true }),
     remove: page.getByRole("button", { name: "Убрать из моего шкафа", exact: true }),

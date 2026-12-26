@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 import { checkoutJson, checkoutOrigin, checkoutSession } from "@/lib/server/checkout-api";
-import { checkoutMode } from "@/lib/server/checkout-store";
+import { cdekMode, checkoutMode } from "@/lib/server/checkout-store";
 import { calculateDelivery, cities, pointsForCity } from "@/lib/server/cdek";
 import { quoteOrderLines } from "@/lib/server/commerce";
 import { deliveryTargetSchema, orderSchema, uuidSchema } from "@/lib/server/validation";
@@ -15,7 +15,7 @@ export async function GET(request: NextRequest, { params }: Context) {
   return checkoutJson(request, async () => {
     const { action } = await params;
     const search = request.nextUrl.searchParams;
-    if (action === "config") return { mode: checkoutMode() };
+    if (action === "config") return { mode: checkoutMode(), ...(cdekMode() !== checkoutMode() && { deliveryMode: cdekMode() }) };
     if (action === "cities") {
       const query = (search.get("q") || "").trim();
       if (query.length < 2 || query.length > 100) throw new RequestError("Введите название города.");

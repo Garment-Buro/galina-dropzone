@@ -41,7 +41,8 @@ export function sizeStock(productId:number,size:string,color:string) {
 
 export const reservationMinutes = 30;
 export const activeOrder = `f.stage IS NOT 'cancelled' AND
-  (o.status = 'paid' OR o.created_at > datetime('now', '-${reservationMinutes} minutes'))`;
+  ${process.env.DROPZONE_CHECKOUT_MODE === "live" ? "json_extract(o.checkout,'$.mode') = 'live' AND" : ""}
+  (o.status = 'paid' OR EXISTS(SELECT 1 FROM checkout_holds h WHERE h.order_id=o.id) OR o.created_at > datetime('now', '-${reservationMinutes} minutes'))`;
 
 type StockLine = { itemId?: string | null; modelId:string; size:string; color:string; quantity:number; name:string };
 

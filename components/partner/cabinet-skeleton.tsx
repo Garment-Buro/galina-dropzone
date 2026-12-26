@@ -4,7 +4,6 @@ import { periods } from "./cabinet-metrics";
 import { CabinetPanel } from "./cabinet-shell";
 import { DocumentsSkeleton } from "./documents-view";
 import layout from "./cabinet.module.css";
-import offerStyles from "./partner-offer.module.css";
 import styles from "./cabinet-skeleton.module.css";
 
 type Section = "products" | "analytics" | "finance" | "documents";
@@ -27,41 +26,35 @@ function MetricSkeletons({ finance = false }: { finance?: boolean }) {
 
 function ProductsSkeleton() {
   return (
-    <>
-      <div className={layout.products}>
-        <CabinetPanel tone="dark" className={layout.salesBanner}>
-          <div className={layout.salesSummary}>
-            <div className={styles.salesLines}>
-              <Skeleton className="h-[.92em] w-[9em] max-w-full" />
-              <Skeleton className="h-[.65em] w-full" />
-              <Skeleton className="h-[.65em] w-3/5" />
-            </div>
-            <Skeleton className="h-[2.125em] w-[1.875em] shrink-0" />
+    <div className={layout.products}>
+      <CabinetPanel tone="dark" className={layout.salesBanner}>
+        <div className={layout.salesSummary}>
+          <div className={styles.salesLines}>
+            <Skeleton className="h-[.92em] w-[9em] max-w-full" />
+            <Skeleton className="h-[.65em] w-full" />
+            <Skeleton className="h-[.65em] w-3/5" />
           </div>
-          <Skeleton className={styles.salesAction} />
-        </CabinetPanel>
-        <div className={cn(layout.productGrid, styles.productGrid)}>
-          <div className={layout.createTile}>
-            <div className="size-[3.9em]"><Skeleton className="size-full" /></div>
-            <Skeleton className="h-[.6em] w-[4.5em]" />
-          </div>
-          {[0, 1, 2].map((index) => (
-            <div className={layout.productTile} key={index}>
-              <div className={layout.productImage}><Skeleton className={styles.productPhoto} /></div>
-              <div className={layout.tileProductLine}>
-                <Skeleton className={cn(styles.tileLabel, "w-2/5")} />
-                <Skeleton className={cn(styles.tileLabel, "w-1/4")} />
-              </div>
-              <div className={layout.tileMetrics}>
-                <Skeleton className="my-[.175em] h-[.8em] w-[5.75em]" />
-                <Skeleton className="my-[.175em] h-[.8em] w-[4em]" />
-              </div>
-            </div>
-          ))}
+          <Skeleton className="h-[2.125em] w-[1.875em] shrink-0" />
         </div>
+        <Skeleton className={styles.salesAction} />
+      </CabinetPanel>
+      <div className={cn(layout.productGrid, styles.productGrid)}>
+        <div className={layout.createTile}>
+          <div className="size-[3.9em]"><Skeleton className="size-full" /></div>
+          <Skeleton className="h-[.6em] w-[4.5em]" />
+        </div>
+        {[0, 1, 2].map((index) => (
+          <div className={layout.productTile} key={index}>
+            <div className={layout.productImage}><Skeleton className={styles.productPhoto} /></div>
+            <div className={layout.tileProductLine}>
+              <Skeleton className={cn(styles.tileLabel, "w-2/5")} />
+              <Skeleton className={cn(styles.tileLabel, "w-1/4")} />
+            </div>
+            <Skeleton className="mx-2 mb-2 h-6 w-24 rounded-full" />
+          </div>
+        ))}
       </div>
-      <Skeleton className={offerStyles.previewLayout} />
-    </>
+    </div>
   );
 }
 
@@ -76,6 +69,16 @@ function AnalyticsSkeleton({ item }: { item: boolean }) {
           {periods.map(({ value }) => <Skeleton className={styles.period} key={value} />)}
         </div>
       </div>
+      {item && (
+        <div className={layout.reportProduct}>
+          <Skeleton className={layout.productImage} />
+          <div className={styles.metricText}>
+            <Skeleton className="h-[.72em] w-4/5 max-w-[12em]" />
+            <Skeleton className="h-[.55em] w-3/5 max-w-[8em]" />
+          </div>
+          <Skeleton className="h-[2.175em] w-[7em]" />
+        </div>
+      )}
       <CabinetPanel tone="dark" className={layout.earnings}>
         <div className={styles.earningsText}>
           <Skeleton className="h-[.78em] w-[7.4em]" />
@@ -116,16 +119,12 @@ function AnalyticsSkeleton({ item }: { item: boolean }) {
           </ul>
         </CabinetPanel>
       </div>
-      <CabinetPanel className={layout.analyticsProducts}>
-        <div className={cn(layout.sectionHeading, styles.rankedHeading)}>
-          <Skeleton className="h-[.75em] w-[7em]" />
-          <Skeleton className="h-[.55em] w-[4.5em]" />
-        </div>
-        {item ? (
-          <div className={layout.reportActions}>
-            <Skeleton className="h-11 w-[9em]" />
+      {!item && (
+        <CabinetPanel className={layout.analyticsProducts}>
+          <div className={cn(layout.sectionHeading, styles.rankedHeading)}>
+            <Skeleton className="h-[.75em] w-[7em]" />
+            <Skeleton className="h-[.55em] w-[4.5em]" />
           </div>
-        ) : (
           <ul className={layout.rankedItems}>
             {[0, 1].map((index) => (
               <li key={index} className={styles.rankedRow}>
@@ -138,8 +137,8 @@ function AnalyticsSkeleton({ item }: { item: boolean }) {
               </li>
             ))}
           </ul>
-        )}
-      </CabinetPanel>
+        </CabinetPanel>
+      )}
       <div className={cn(layout.attribution, styles.attribution)}>
         <Skeleton className="h-[.7em] w-[13em] max-w-full" />
       </div>
@@ -199,13 +198,17 @@ function FinanceSkeleton() {
   );
 }
 
-export function CabinetContentSkeleton({ section, itemAnalytics = false }: { section: Section; itemAnalytics?: boolean }) {
+export function CabinetContentSkeleton({ section, itemAnalytics = false, readingDocument = false }: {
+  section: Section;
+  itemAnalytics?: boolean;
+  readingDocument?: boolean;
+}) {
   return (
     <div aria-hidden="true" data-cabinet-skeleton-section={section} className={styles.content}>
       {section === "products" && <ProductsSkeleton />}
       {section === "analytics" && <AnalyticsSkeleton item={itemAnalytics} />}
       {section === "finance" && <FinanceSkeleton />}
-      {section === "documents" && <DocumentsSkeleton />}
+      {section === "documents" && <DocumentsSkeleton reader={readingDocument} />}
     </div>
   );
 }

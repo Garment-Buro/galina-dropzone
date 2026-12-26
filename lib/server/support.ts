@@ -104,7 +104,7 @@ function getTicket(actor: Actor, ticketId: number): Ticket {
 function list(actor: Actor, kind: Kind, params: URLSearchParams) {
   const filters = scope(actor);
   const where = [filters.sql, "t.kind=?"];
-  const args = [...filters.args, kind];
+  const args: (string | number)[] = [...filters.args, kind];
   const staff = actor.role === "admin";
   const offset = integer(params.get("offset"), 0);
   const limit = Math.max(1, integer(params.get("limit"), 30, 100));
@@ -112,7 +112,17 @@ function list(actor: Actor, kind: Kind, params: URLSearchParams) {
   const direction = staff && params.get("direction") === "asc" ? "ASC" : "DESC";
   const column = sort === "priority" ? "CASE t.priority WHEN 'critical' THEN 4 WHEN 'high' THEN 3 WHEN 'normal' THEN 2 ELSE 1 END"
     : sort === "status" ? "t.status" : sort === "reporter" ? "reporter_name" : sort === "updated_at" ? "t.updated_at" : "t.created_at";
-  if (staff) {
+  if (actor.role === "admin") {
+    const queue = params.get("queue");
+    if (["active", "mine", "unassigned", "waiting"].includes(queue ?? "")) {
+      where.push("t.status IN ('new','in_progress')");
+      if (queue === "mine") {
+        where.push("t.assigned_to_user_id=?");
+        args.push(actor.id);
+      }
+      if (queue === "unassigned") where.push("t.assigned_to_user_id IS NULL");
+      if (queue === "waiting") where.push("coalesce(last.author_role,t.initial_author)='customer'");
+    }
     for (const key of ["status", "priority"]) {
       const value = params.get(key);
       if (value) { where.push(`t.${key}=?`); args.push(value); }
@@ -120,15 +130,32 @@ function list(actor: Actor, kind: Kind, params: URLSearchParams) {
     const query = params.get("q")?.trim().toLowerCase().slice(0, 255);
     if (query) {
       // SQLite lower() is ASCII-only, so keep Cyrillic search in JS.
-      where.push(`support_contains(t.subject || ' ' || t.message || ' ' || coalesce(${reportName},'') ||
-        ' ' || coalesce(p.verified_email,c.email,'') || ' ' || t.id || ' ' || coalesce(o.rowid,'') || ' ' || coalesce(t.order_id,''), ?)`);
-      args.push(query);
+      where.push(`(support_contains(t.subject || ' ' || t.message || ' ' || coalesce(${reportName},'') ||
+        ' ' || coalesce(p.verified_email,c.email,'') || ' ' || t.id || ' ' || coalesce(o.rowid,'') || ' ' || coalesce(t.order_id,''), ?)
+        OR EXISTS (SELECT 1 FROM support_messages m WHERE m.ticket_id=t.id AND support_contains(m.body, ?)))`);
+      args.push(query, query);
     }
   }
-  const rows = supportDatabase().prepare(`SELECT ${staff ? staffColumns : customerColumns} ${joined}
+  // Private notes and status events must neither replace the public preview
+  // nor mark a customer question as answered.
+  const rows = supportDatabase().prepare(`SELECT ${staff ? staffColumns : customerColumns},
+      ${staff ? `substr(coalesce(last.body,t.message),1,180) preview, coalesce(last.author_role,t.initial_author) preview_author` :
+        `CASE WHEN coalesce((SELECT max(m.id) FROM support_messages m
+          WHERE m.ticket_id=t.id AND m.visibility='public' AND m.author_role='admin'),
+          CASE WHEN t.initial_author='admin' THEN 0 ELSE -1 END) > t.customer_read_message_id
+          THEN 1 ELSE 0 END has_unread`}
+    ${joined}
+    LEFT JOIN support_messages last ON last.id=(
+      SELECT m.id FROM support_messages m WHERE m.ticket_id=t.id AND m.visibility='public'
+        AND m.author_role!='system' ORDER BY m.id DESC LIMIT 1
+    )
     WHERE ${where.join(" AND ")} ORDER BY ${column} ${direction}, t.id ${direction} LIMIT ? OFFSET ?`)
     .all(...args, limit + 1, offset);
-  return { items: rows.slice(0, limit), next_offset: rows.length > limit ? offset + limit : null };
+  return { items: rows.slice(0, limit).map((row: Record<string, unknown>) => staff
+    ? row : { ...row, has_unread: Boolean(row.has_unread) }),
+    next_offset: rows.length > limit ? offset + limit : null,
+    ...(!staff ? { total: Number(supportDatabase().prepare(`SELECT count(*) n FROM support_tickets t WHERE ${filters.sql} AND t.kind=?`)
+      .get(...filters.args, kind)?.n) } : {}) };
 }
 
 function ticketOrder(ticket: Ticket) {
@@ -148,6 +175,11 @@ function ticketOrder(ticket: Ticket) {
 
 function detail(actor: Actor, ticket: Ticket, after = 0) {
   const staff = actor.role === "admin";
+  if (!staff) {
+    supportDatabase().prepare(`UPDATE support_tickets SET customer_read_message_id=max(customer_read_message_id,coalesce(
+      (SELECT max(id) FROM support_messages WHERE ticket_id=? AND author_role='admin' AND visibility='public'),
+      CASE WHEN initial_author='admin' THEN 0 ELSE -1 END)) WHERE id=?`).run(ticket.id, ticket.id);
+  }
   const rows = supportDatabase().prepare(`SELECT id,body,author_role,visibility,created_at FROM support_messages
     WHERE ticket_id=? AND id>? AND (? OR visibility='public') ORDER BY id LIMIT 51`)
     .all(ticket.id, after, Number(staff));
@@ -219,7 +251,7 @@ function update(staffId: number, ticket: Ticket, data: unknown, routing: boolean
   const decision = routing ? route.parse(data) : null;
   const payload = decision ? {
     expected_version: decision.expected_version, status: "resolved", priority: ticket.priority,
-    assigned_to_user_id: ticket.assigned_to_user_id ?? staffId, admin_note: decision.comment,
+    assigned_to_user_id: ticket.assigned_to_user_id ?? staffId, admin_note: ticket.admin_note || decision.comment,
   } : patch.parse(data);
   checkVersion(ticket, payload.expected_version);
   if (payload.assigned_to_user_id && payload.assigned_to_user_id !== staffId && payload.assigned_to_user_id !== ticket.assigned_to_user_id) {
@@ -229,10 +261,11 @@ function update(staffId: number, ticket: Ticket, data: unknown, routing: boolean
   if (ticket.production_unit_id) {
     if (!open(ticket.status) && open(payload.status)) throw new RequestError("Сообщи о новой проблеме из терминала.", 409);
     if (open(ticket.status) && !open(payload.status)) {
-      if (decision && !problemTargets(ticket.production_unit_id).includes(decision.target)) {
+      if (!decision) throw new RequestError("Выберите участок и укажите решение по изделию.", 409);
+      if (!problemTargets(ticket.production_unit_id).includes(decision.target)) {
         throw new RequestError("Выбранный участок недоступен.", 409);
       }
-      resolveProblem(ticket.production_unit_id, staffId, payload.admin_note || "Проблема решена", decision?.target);
+      resolveProblem(ticket.production_unit_id, staffId, decision.comment, decision.target);
     }
   }
   const db = supportDatabase();
@@ -246,6 +279,49 @@ function update(staffId: number, ticket: Ticket, data: unknown, routing: boolean
       VALUES (?,'system',?,?,?,?)`).run(ticket.id, staffId, ticket.kind === "support" ? "public" : "internal",
       decision ? `${event}. ${decision.comment}` : event, stamp);
   }
+}
+
+// Only signal revisions. The normal authenticated detail request still
+// enforces visibility, including after logout or a change of staff session.
+function ticketEvents(request: NextRequest, ticket: Ticket) {
+  const version = supportDatabase().prepare("SELECT version FROM support_tickets WHERE id=?");
+  let stop = () => {};
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      const encoder = new TextEncoder();
+      let previous = 0;
+      let ticks = 0;
+      let closed = false;
+      const timer = setInterval(tick, 1500);
+      stop = () => {
+        if (closed) return;
+        closed = true;
+        clearInterval(timer);
+        request.signal.removeEventListener("abort", stop);
+        try { controller.close(); } catch { /* reader cancelled */ }
+      };
+      function tick() {
+        try {
+          // Re-authorize periodically via EventSource's automatic reconnect.
+          if (request.signal.aborted || ++ticks > 120) return stop();
+          const next = Number(version.get(ticket.id)?.version);
+          if (!next) return stop();
+          if (next !== previous || ticks % 10 === 0) {
+            controller.enqueue(encoder.encode(`retry: 1500\ndata: ${next}\n\n`));
+            previous = next;
+          }
+        } catch { stop(); }
+      }
+      request.signal.addEventListener("abort", stop, { once: true });
+      tick();
+    },
+    cancel() { stop(); },
+  });
+  return new Response(stream, { headers: {
+    "Content-Type": "text/event-stream; charset=utf-8",
+    "Cache-Control": "private, no-store, no-transform",
+    "X-Accel-Buffering": "no",
+  } });
 }
 
 async function handle(request: NextRequest, path: string[], actor: Actor, kind: Kind): Promise<Response> {
@@ -272,6 +348,7 @@ async function handle(request: NextRequest, path: string[], actor: Actor, kind: 
     const ticket = getTicket(actor, ticketId);
     if (ticket.kind !== kind) throw new RequestError("Проблема не найдена.", 404);
     if (method === "GET") {
+      if (path.length === 2 && path[1] === "events") return ticketEvents(request, ticket);
       if (path.length === 1) return json(detail(actor, ticket, integer(params.get("after"), 0)));
       if (path.length === 3 && path[1] === "files") return ticketDownload(ticketId, id.parse(Number(path[2])), actor.role === "admin");
     }

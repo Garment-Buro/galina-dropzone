@@ -75,6 +75,7 @@ export function AdminBoxes() {
                     inner_length_cm: Number(editor.inner_length_cm),
                     inner_width_cm: Number(editor.inner_width_cm),
                     inner_height_cm: Number(editor.inner_height_cm),
+                    cdek_parcel: editor.cdek_parcel ?? null,
                     max_items: Number(editor.max_items),
                     unit_cost: Number(editor.unit_cost || 0),
                     currency: 'RUB',
@@ -285,6 +286,10 @@ export function AdminBoxes() {
                                 {compactDecimal(box.inner_width_cm)} ×{' '}
                                 {compactDecimal(box.inner_height_cm)} см
                             </p>
+                            {box.cdek_parcel && <p>
+                                СДЭК · {box.cdek_parcel.length} × {box.cdek_parcel.width} × {box.cdek_parcel.height} см
+                                {' · '}{box.cdek_parcel.weight} г с изделием
+                            </p>}
                             <dl className={styles.compactFacts}>
                                 <div>
                                     <dt>Вместимость</dt>
@@ -446,6 +451,31 @@ export function AdminBoxes() {
                                         }
                                     />
                                 </label>
+                                <label className={styles.checkField}>
+                                    <input type="checkbox" checked={Boolean(editor.cdek_parcel)}
+                                        onChange={event => setEditor({ ...editor, cdek_parcel: event.target.checked ? {
+                                            length: Math.ceil(Number(editor.inner_length_cm)),
+                                            width: Math.ceil(Number(editor.inner_width_cm)),
+                                            height: Math.ceil(Number(editor.inner_height_cm)),
+                                            weight: 0,
+                                        } : null })} />
+                                    Расчёт СДЭК для одного изделия
+                                </label>
+                                {editor.cdek_parcel && ([
+                                    ['length', 'Длина снаружи, см'],
+                                    ['width', 'Ширина снаружи, см'],
+                                    ['height', 'Высота снаружи, см'],
+                                    ['weight', 'Вес с изделием, г'],
+                                ] as const).map(([field, label]) => (
+                                    <label key={field}>
+                                        {label}
+                                        <input required type="number" min="1" max={field === 'weight' ? 150000 : 400} step="1"
+                                            value={editor.cdek_parcel![field] || ''}
+                                            onChange={event => setEditor({ ...editor, cdek_parcel: {
+                                                ...editor.cdek_parcel!, [field]: Number(event.target.value),
+                                            } })} />
+                                    </label>
+                                ))}
                                 <label>
                                     Цена
                                     <input

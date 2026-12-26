@@ -242,14 +242,14 @@ export function AdminStatistics({
                                 <span className={styles.breakdownTitle}>
                                     <PiWallet aria-hidden />
                                     <span>
-                                        <h3>Заявки на выплаты</h3>
+                                        <h3>Выплаты партнёрам</h3>
                                         <small>Сумма и количество по статусам</small>
                                     </span>
                                 </span>
                                 <button
                                     className={styles.iconButton}
-                                    aria-label="Открыть заявки на выплаты"
-                                    title="Открыть заявки на выплаты"
+                                    aria-label="Открыть выплаты партнёрам"
+                                    title="Открыть выплаты партнёрам"
                                     onClick={() => onNavigate('payouts')}
                                 >
                                     <PiArrowUpRight aria-hidden />
@@ -275,7 +275,7 @@ export function AdminStatistics({
                                 </div>
                             ) : (
                                 <p className={styles.breakdownEmpty}>
-                                    Заявок пока нет
+                                    Выплат пока нет
                                 </p>
                             )}
                         </section>

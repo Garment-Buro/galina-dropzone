@@ -53,7 +53,7 @@ export function PartnerFinance({ data, loadError, onProfileSaved }: {
 }) {
   const [expanded, setExpanded] = useState(false);
   const [incomePeriod, setIncomePeriod] = useState<CabinetPeriod>("month");
-  const { partner, activity } = data;
+  const { partner, activity, payouts } = data;
   const { all: days } = activity.days;
   const { asOf } = activity;
   const accrued = summarizeDays(days);
@@ -75,7 +75,7 @@ export function PartnerFinance({ data, loadError, onProfileSaved }: {
               <div>
                 <p>Начислено</p>
                 <strong>{formatMoney(accrued.commission)}</strong>
-                <p>{partner.payoutLast4 ? "Счёт •• " + partner.payoutLast4 : "Реквизиты не добавлены"}</p>
+                <p>{partner.payoutLast4 && (partner.payoutReady === false || partner.payoutAgreement === false) ? "Обнови реквизиты для выплат" : partner.payoutLast4 ? "Счёт •• " + partner.payoutLast4 : "Реквизиты не добавлены"}</p>
               </div>
               <CabinetIcon name="coins" />
             </div>
@@ -107,6 +107,26 @@ export function PartnerFinance({ data, loadError, onProfileSaved }: {
           </div>
           <IncomeTrend days={incomeDays} asOf={asOf} period={incomePeriod} />
         </CabinetPanel>
+        {payouts && <section className={styles.history} aria-labelledby="finance-payout-title">
+          <CabinetSectionHeading title="Выплаты" id="finance-payout-title" />
+          <p className={styles.emptyCopy}>{payouts.enabled
+            ? "Ближайший расчёт · " + formatCabinetDate(payouts.next.slice(0, 10)) + ", 12:00 МСК"
+            : "Расчёт раз в 7 дней. Подготовка платёжек пока отключена."}</p>
+          <ul className={styles.historyRows}>
+            <li>За доставленные заказы<strong>{formatMoney(payouts.ready)}</strong></li>
+            <li>На подписи у ателье<strong>{formatMoney(payouts.awaitingSignature)}</strong></li>
+            <li>В обработке<strong>{formatMoney(payouts.processing)}</strong></li>
+            {payouts.review > 0 && <li>На сверке<strong>{formatMoney(payouts.review)}</strong></li>}
+            <li>Выплачено<strong>{formatMoney(payouts.paid)}</strong></li>
+          </ul>
+          {!!payouts.history.length && <ul className={styles.historyRows} aria-label="Последние выплаты">
+            {payouts.history.map(row => <li key={row.date}>
+              <span>{formatCabinetDate(row.date)} · •• {row.last4}</span>
+              <span>{{ paid: "Выплачено", review: "На сверке", processing: "В обработке", awaiting_signature: "На подписи" }[row.status]}</span>
+              <strong>{formatMoney(row.amount)}</strong>
+            </li>)}
+          </ul>}
+        </section>}
         <section className={styles.history} aria-labelledby="finance-history-title">
           <CabinetSectionHeading
             title="Последние начисления" id="finance-history-title"

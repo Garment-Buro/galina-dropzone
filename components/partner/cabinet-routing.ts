@@ -7,6 +7,7 @@ export const cabinetPageTitles = {
   itemAnalytics: "Аналитика вещи",
   finance: "Финансы",
   profile: "Профиль",
+  notifications: "Уведомления",
   documents: "Документы и политики",
 } as const;
 
@@ -15,6 +16,7 @@ type PartnerView =
   | { kind: "analytics"; itemId?: string; period?: CabinetPeriod }
   | { kind: "finance" }
   | { kind: "profile" }
+  | { kind: "notifications" }
   | { kind: "documents"; documentId?: string };
 
 function singleValue(query: Pick<URLSearchParams, "getAll"> | undefined, key: string) {
@@ -41,6 +43,7 @@ export function readCabinetView(pathname: string, query?: Pick<URLSearchParams, 
   }
   if (pathname === routes.partnerFinance) return { kind: "finance" };
   if (pathname === routes.partnerProfile) return { kind: "profile" };
+  if (pathname === routes.partnerNotifications) return { kind: "notifications" };
   if (pathname === routes.partnerDocuments) return { kind: "documents", documentId: singleValue(query, "document") };
   return { kind: "products" };
 }

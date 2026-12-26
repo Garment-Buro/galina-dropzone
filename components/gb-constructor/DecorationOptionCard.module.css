@@ -1,7 +1,7 @@
 @layer components {
     .card {
         display: flex;
-        width: 50px;
+        width: var(--decoration-size, 50px);
         flex-shrink: 0;
         flex-direction: column;
         align-items: center;
@@ -17,8 +17,8 @@
 
     .preview {
         display: block;
-        height: 50px;
-        width: 50px;
+        aspect-ratio: 1;
+        width: 100%;
         overflow: hidden;
         background-color: transparent;
     }
@@ -34,7 +34,7 @@
     .name {
         margin-top: 0;
         display: block;
-        width: 50px;
+        width: 100%;
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
@@ -114,3 +114,27 @@
 @media (width <= 340px), (height <= 500px) {
     .fontName { font-size: 9px; letter-spacing: -.5px; }
 }
+
+.actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    padding: 10px 16px 0;
+}
+.actions button {
+    width: 100%;
+    gap: 8px;
+    padding: 0 6px;
+    font: 600 12px/1.3 var(--font-manrope);
+    letter-spacing: -.025em;
+    cursor: pointer;
+}
+.actions button:only-child { grid-column: 1 / -1; }
+.actions svg { flex: none; width: 21px; stroke-width: 1.5; }
+.actions button:active { scale: .98; }
+@container (width < 350px) {
+    .actions { padding-inline: 9px; gap: 7px; }
+    .actions button { gap: 4px; font-size: 11px; }
+    .actions svg { width: 16px; }
+}
+.card[aria-pressed=true] .fontSample { border-color: #595959; background: #eee; }

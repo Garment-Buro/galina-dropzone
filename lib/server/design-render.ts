@@ -8,29 +8,34 @@ import { DEFAULT_DECORATION_CATALOG } from "@/lib/gb-constructor/config/defaultD
 import { RequestError } from "./errors";
 import { readOriginal } from "./design-originals";
 import { photoMaxPixels } from "@/lib/gb-constructor/photos";
-import { fieldFontIds, type FieldBox, type FieldStyles } from "@/lib/contracts";
 
-export type Fields = Record<string,string>;
-type StyledFields = { version: 1; fields: Fields; fieldStyles: FieldStyles };
-type StoredFields = Fields | StyledFields;
+import type { FieldBox, FieldStyle, FieldStyles, ProductTextField } from "@/lib/contracts";
+import { fieldStyleSchema } from "@/lib/lettering-schema";
 
-function hasFieldStyles(stored: StoredFields): stored is StyledFields {
-  return typeof stored.version === "number" && stored.version === 1;
+// Existing orders and designs store plain strings. Only a changed style needs
+// the extended value. Keep the rest of the checkout contract string-based.
+export type Fields = Record<string, string | (FieldStyle & { content: string })>;
+
+export function unpackFields(stored: Fields) {
+  const fields: Record<string, string> = Object.create(null);
+  const fieldStyles: FieldStyles = Object.create(null);
+  for (const [id, value] of Object.entries(stored)) {
+    if (typeof value === "string") {
+      fields[id] = value;
+    } else {
+      fields[id] = value.content;
+      fieldStyles[id] = { fontId: value.fontId, color: value.color };
+    }
+  }
+  return { fields, ...(Object.keys(fieldStyles).length ? { fieldStyles } : {}) };
 }
 
-export function unpackFields(stored: StoredFields): { fields: Fields; fieldStyles?: FieldStyles } {
-  return hasFieldStyles(stored)
-    ? { fields: stored.fields, fieldStyles: stored.fieldStyles }
-    : { fields: stored };
+export function textForLayer(layer: ConstructorDecoration, fields: Fields) {
+  if (!layer.text?.editable || !Object.hasOwn(fields, layer.uid)) return layer.text;
+  const value = fields[layer.uid];
+  return { ...layer.text, ...(typeof value === "string" ? { content: value } : value) };
 }
 
-export function textForLayer(layer: ConstructorDecoration, stored: StoredFields) {
-  const text = layer.text;
-  if (!text?.editable) return text;
-  const { fields, fieldStyles } = unpackFields(stored);
-  const style = fieldStyles && Object.hasOwn(fieldStyles, layer.uid) ? fieldStyles[layer.uid] : undefined;
-  return { ...text, ...style, content: Object.hasOwn(fields, layer.uid) ? fields[layer.uid] : text.content };
-}
 const fonts = new Map<string,Font>();
 const presets = new Map(DEFAULT_DECORATION_CATALOG.map(p=>[p.id,p]));
 const asset = (path:string) => join(/* turbopackIgnore: true */process.cwd(),"public",path);
@@ -63,52 +68,46 @@ export function outline(text:TextDecoration, content:string) {
   return {width,height,paths:`<g fill="${text.color}">${paths}</g>`};
 }
 
-function flatFieldBox(layer: ConstructorDecoration, draft: ConstructorDraftState): FieldBox {
-  const bounds = draft.modelBounds;
-  const edge = Math.min(bounds.width, bounds.height);
-  const x = bounds.x + bounds.width / 2;
-  const y = bounds.y + bounds.height / 2 + edge * (layer.view === "front" ? -.15 : -.18);
+// A square flat photo is centred on the short side of the garment bounds.
+function fieldBox(bounds: ConstructorDraftState["modelBounds"], layer: ConstructorDecoration): FieldBox {
+  const scale = 100 / Math.min(bounds.width, bounds.height);
   return {
-    x: 50 + (layer.x - x) / edge * 100,
-    y: (layer.view === "front" ? 35 : 32) + (layer.y - y) / edge * 100,
-    width: (layer.originalWidth ?? 50) * layer.scale / edge * 100,
-    height: (layer.originalHeight ?? layer.originalWidth ?? 50) * layer.scale / edge * 100,
+    x: 50 + (layer.x - bounds.x - bounds.width / 2) * scale,
+    y: 50 + (layer.y - bounds.y - bounds.height / 2) * scale,
+    width: (layer.originalWidth ?? 50) * layer.scale * scale,
+    height: (layer.originalHeight ?? layer.originalWidth ?? 50) * layer.scale * scale,
     rotation: layer.rotation,
   };
 }
 
-export function textFields(draft: ConstructorDraftState) {
-  return draft.customization.decorations.flatMap(layer => layer.text?.editable ?
-    [{ id: layer.uid, example: layer.text.content, maxLength: layer.text.maxLength!, side: layer.view,
-      fontId: layer.text.fontId, color: layer.text.color, box: flatFieldBox(layer, draft) }] : []);
+export function textFields(draft: ConstructorDraftState): ProductTextField[] {
+  return draft.customization.decorations.flatMap(layer => layer.text?.editable ? [{
+    id: layer.uid, example: layer.text.content, maxLength: layer.text.maxLength!, side: layer.view,
+    fontId: layer.text.fontId, color: layer.text.color, box: fieldBox(draft.modelBounds, layer),
+  }] : []);
 }
 
-export function validateFields(draft: ConstructorDraftState, values: Fields = {}, allowExample = false, styles: FieldStyles = {}): StoredFields {
-  const fields: Fields = Object.create(null);
-  const fieldStyles: FieldStyles = Object.create(null);
+export function validateFields(draft: ConstructorDraftState, values: Record<string, string> = {},
+    allowExample = false, styles: FieldStyles = {}) {
+  const fields:Fields = Object.create(null);
   for (const layer of draft.customization.decorations) {
     if (!layer.text?.editable) continue;
-    const value = (Object.hasOwn(values, layer.uid) && values[layer.uid].trim()) || (allowExample ? layer.text.content : "");
+    const value = (Object.hasOwn(values,layer.uid) && values[layer.uid].trim()) || (allowExample ? layer.text.content : "");
     if (!value || value.length > layer.text.maxLength! || /[\n\r]/.test(value)) {
       throw new RequestError(`Введите надпись в одну строку до ${layer.text.maxLength} символов.`);
     }
-    const style = Object.hasOwn(styles, layer.uid) ? styles[layer.uid] : undefined;
-    if (style) {
-      if (!fieldFontIds.includes(style.fontId) || !/^#[0-9a-f]{6}$/i.test(style.color)) {
-        throw new RequestError("Проверьте цвет и шрифт надписи.");
-      }
-      fieldStyles[layer.uid] = { fontId: style.fontId, color: style.color };
-    }
-    const drawing = outline({ ...layer.text, ...fieldStyles[layer.uid] }, value);
+    const ink = Object.hasOwn(styles, layer.uid) ? fieldStyleSchema.parse(styles[layer.uid]) : undefined;
+    const drawing = outline(ink ? { ...layer.text, ...ink } : layer.text, value);
     // Shrink longer phrases inside the fixed box. Extremely small lettering is illegible in print.
-    const heightMm = Math.min(layer.widthCm / drawing.width, layer.heightCm / drawing.height) * layer.text.fontSize * 10;
+    const heightMm = Math.min(layer.widthCm/drawing.width,layer.heightCm/drawing.height)*layer.text.fontSize*10;
     if (heightMm < 3) throw new RequestError("Буквы меньше 3 мм. Сократите надпись или увеличьте поле.");
-    fields[layer.uid] = value;
+    fields[layer.uid] = ink && (ink.fontId !== layer.text.fontId || ink.color !== layer.text.color)
+      ? { content: value, fontId: ink.fontId, color: ink.color } : value;
   }
   if ([...Object.keys(values), ...Object.keys(styles)].some(key => !Object.hasOwn(fields, key))) {
     throw new RequestError("Это поле закрыто автором.");
   }
-  return Object.keys(fieldStyles).length ? { version: 1, fields, fieldStyles } : fields;
+  return fields;
 }
 
 export async function layerBytes(layer:ConstructorDecoration) {
@@ -120,7 +119,7 @@ export async function layerBytes(layer:ConstructorDecoration) {
 }
 
 // Use an embedded, orientation-corrected raster or vector curves, never a remote URL.
-export async function layerDrawing(layer:ConstructorDecoration, fields:StoredFields, preview:boolean, authorizedBytes?:Uint8Array) {
+export async function layerDrawing(layer:ConstructorDecoration, fields:Fields, preview:boolean, authorizedBytes?:Uint8Array) {
   const text = textForLayer(layer, fields);
   if (text) {
     const drawing = outline(text, text.content);
@@ -145,7 +144,7 @@ const studios:Record<number,{name:string;front:number[];back:number[]}> = {
   8:{name:"slim",front:[391,373,555],back:[389,361,575]},
 };
 
-export async function renderSide(draft:ConstructorDraftState,productId:number,side:ModelView,fields:StoredFields={},look=false, originals?:ReadonlyMap<string,Uint8Array>) {
+export async function renderSide(draft:ConstructorDraftState,productId:number,side:ModelView,fields:Fields={},look=false, originals?:ReadonlyMap<string,Uint8Array>) {
   const modelImage = draft.customization.modelImages[side];
   const libraryId = /^\/api\/constructor\/model\/(\d+)$/.exec(modelImage)?.[1];
   // The three studio photos show black hoodies. Keep the actual SKU photograph

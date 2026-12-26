@@ -1,3 +1,4 @@
+import { chooseSize } from "./choose-size";
 import { expect, test } from "@playwright/test";
 import { baseURL } from "./account-fixture";
 import { stageProductCartHandoff, takeProductCartHandoff } from "../components/commerce/product-cart-handoff";
@@ -11,6 +12,7 @@ test("Нижняя панель раскрывается под пальцем, 
   const page = await browser.newPage({ baseURL, viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   try {
     await page.goto(product);
+    await chooseSize(page);
     const handle = page.locator("[data-cart-drag-handle]");
     const details = page.locator("#product-description");
     const buy = page.locator("[data-cart-entry]");
@@ -53,7 +55,7 @@ test("На широком экране верхней шапки нет, ост�
   await page.goto(product);
   await expect(page.getByRole("navigation", { name: "Основная навигация" })).toHaveCount(0);
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-  const remaining = page.locator("#product-description").getByText(/осталось|распродан/i);
+  const remaining = page.getByRole("article").getByText(/осталось|распродан/i);
   await expect(remaining).toBeVisible();
   const inset = await remaining.evaluate(el =>
     Math.abs(el.parentElement!.getBoundingClientRect().right - el.getBoundingClientRect().right));
@@ -69,6 +71,7 @@ test("Повторный свайп передаёт корзине высоту
   const warm = await browser.newPage(mobile);
   try {
     await warm.goto(product);
+    await chooseSize(warm);
     await warm.locator("[data-cart-entry]").tap();
     await expect(warm).toHaveURL(/\/cart/, { timeout: 25_000 });
     await expect(warm.locator("[data-slot='drawer-popup']")).toBeVisible();
@@ -78,6 +81,7 @@ test("Повторный свайп передаёт корзине высоту
   const page = await browser.newPage(mobile);
   try {
     await page.goto(product);
+    await chooseSize(page);
     const handle = page.locator("[data-cart-drag-handle]");
     const bar = handle.locator("..");
     const details = page.locator("#product-description");
@@ -108,7 +112,8 @@ test("Повторный свайп передаёт корзине высоту
         const cart = document.querySelector<HTMLElement>("[data-slot='drawer-popup'][data-product-cart-entry]");
         const height = Number.parseFloat(cart?.style.getPropertyValue("--product-cart-entry-height") ?? "");
         if (!Number.isFinite(height)) return;
-        const record = (window as Window & { recordProductCartEntry: (value: number) => Promise<void> }).recordProductCartEntry;
+        const record = (window as Window & { recordProductCartEntry?: (value: number) => Promise<void> }).recordProductCartEntry;
+        if (!record) throw new Error("Не подключена проверка высоты корзины");
         void record(height);
         observer.disconnect();
       });

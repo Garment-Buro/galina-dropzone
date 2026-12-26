@@ -1,18 +1,22 @@
 import { sampleForOrder } from "./partner-release";
-import { prepareRender } from "./design-previews";
+import { checkFitLength } from "./fit-guide";
+import { isDeepStrictEqual } from "node:util";
 import { unpackFields } from "./design-render";
+import { prepareRender } from "./design-previews";
 import { updateFulfillment } from "./fulfillment";
 import { buyerOrderEvents } from "./order-events";
-import { prepareUnits } from "./unit-spec";
+import { addPartnerSaleNotification } from "./notifications";
+import { checkProductionFiles, prepareUnits } from "./unit-spec";
 import { currentConstructorDesign } from "./partner-constructor";
-import { designDocument, publicationSettings } from "./products";
+import { designDocument } from "./products";
 import { createHash, randomUUID } from "node:crypto";
 import { getModel } from "@/lib/catalog";
+import { defaultLettering } from "@/lib/lettering-options";
 import { confirmDelivery } from "@/lib/server/cdek";
 import { checkoutStore } from "@/lib/server/checkout-store";
 import { rememberCheckout } from "@/lib/server/customer";
 import {
-  demoCommissionRate, type CartDisplay, type CustomerOrder, type FulfillmentStage, type GarmentColor,
+  type CartDisplay, type CustomerOrder, type FulfillmentStage, type GarmentColor,
   type Lettering, type Order, type OrderInput, type PurchaseFit, type PurchaseSelection, type Size, type Utm, type VisitInput,
 } from "@/lib/contracts";
 import { requireBatchStock, reservationMinutes, activeOrder } from "@/lib/server/batches";
@@ -50,6 +54,7 @@ interface CustomerOrderRow extends OrderSnapshot {
   carrierStatus: string | null;
   refunded: number | null;
   refundPending: number | null;
+  paymentHeld: number;
   paymentReview: number | null;
   reservationExpired: number;
   trackingUrl: string | null;
@@ -127,11 +132,14 @@ function storedCheckout(value: string) {
 
 function serializeOrder(row: OrderSnapshot, lines = linesForOrder(row.id)): Order {
   const checkout = row.checkout ? storedCheckout(row.checkout) : undefined;
+  const sampleItemId = lines.some(line => line.sample)
+    ? database().prepare("SELECT item_id FROM sample_orders WHERE order_id=?").get(row.id)?.item_id : undefined;
   return {
     id: row.id,
     status: row.status,
     total: row.total,
     ...(checkout && { checkout }),
+    ...(typeof sampleItemId === "string" && { sampleItemId }),
     items: lines.map((line) => ({
       id: String(line.id),
       name: line.name,
@@ -144,7 +152,7 @@ function serializeOrder(row: OrderSnapshot, lines = linesForOrder(row.id)): Orde
         kind: "product", slug: line.product_slug, size: line.size, visitId: line.visit_id ?? undefined,
         ...(line.constructor_design_id && { constructorDesignId: line.constructor_design_id }),
         ...(line.sample && {sample:true}),
-        ...(line.design_fields && { customization: { color: line.color, lettering: [], ...unpackFields(JSON.parse(line.design_fields)) } }),
+        ...(line.design_fields && {customization:{color:line.color,lettering:[],...unpackFields(JSON.parse(line.design_fields))}}),
         ...(line.fit && { fit: JSON.parse(line.fit) as PurchaseFit }),
         ...(line.lettering && { customization: { color: line.color, lettering: JSON.parse(line.lettering) as Lettering[] } }),
       } : {
@@ -178,6 +186,7 @@ const customerOrderSelect = `
     c.message AS carrierStatus,
     (SELECT SUM(r.amount) FROM checkout_refunds r WHERE r.order_id=o.id AND r.status='succeeded') AS refunded,
     (SELECT SUM(r.amount) FROM checkout_refunds r WHERE r.order_id=o.id AND r.status='pending') AS refundPending,
+    EXISTS(SELECT 1 FROM checkout_holds h WHERE h.order_id=o.id) AS paymentHeld,
     (p.status='attention') AS paymentReview,
     (o.status='pending' AND o.created_at <= datetime('now','-${reservationMinutes} minutes')) AS reservationExpired,
     strftime('%Y-%m-%dT%H:%M:%fZ', f.delivered_at) AS deliveredAt
@@ -212,7 +221,8 @@ function serializeCustomerOrder(row: CustomerOrderRow, lines?: LineRow[]): Custo
       refunded: row.refunded ?? undefined,
       refundPending: row.refundPending ?? undefined,
       paymentReview: Boolean(row.paymentReview),
-      reservationExpired: Boolean(row.reservationExpired),
+      paymentHeld: Boolean(row.paymentHeld),
+      reservationExpired: !row.paymentHeld && Boolean(row.reservationExpired),
       trackingUrl: safeTrackingUrl(row.trackingUrl),
       deliveredAt: row.deliveredAt ?? undefined,
     },
@@ -243,22 +253,22 @@ export function getCustomerOrder(id: string, ownerId: string): CustomerOrder {
   return order;
 }
 
-// Grandfather a saved design only for its owner. New buyer-created or modified
-// catalog layers cannot be smuggled through checkout or a wardrobe save.
-function ownsLegacyLettering(ownerId: string | undefined, selection: Extract<PurchaseSelection, { kind: "product" }>) {
-  if (!ownerId || !selection.customization?.lettering.length) return false;
-  const signature = (lettering: Lettering[]) => JSON.stringify(
-    lettering.map(({ text, font, color, x, y, scale }) => [text, font, color, x, y, scale]),
-  );
-  const target = signature(selection.customization.lettering);
-  const rows = database().prepare(`SELECT selection FROM customer_configurations
-    WHERE owner_id=? AND json_extract(selection, '$.kind')='product' AND json_extract(selection, '$.slug')=?`)
-    .all(ownerId, selection.slug) as { selection: string }[];
-  return rows.some(({ selection: saved }) => {
-    const config = JSON.parse(saved) as Extract<PurchaseSelection, { kind: "product" }>;
-    return config.customization?.color === selection.customization!.color
-      && Array.isArray(config.customization.lettering) && signature(config.customization.lettering) === target;
-  });
+// Before the editable-field model, a customer could add lettering directly
+// to a catalog item. Allow their own existing wardrobe entries unchanged.
+function savedLettering(owner: string | undefined, slug: string, lettering: Lettering[]) {
+  if (!owner) return false;
+  const stored = database().prepare(`SELECT selection FROM customer_configurations WHERE owner_id=?
+    AND (json_extract(selection, '$.slug')=? OR json_extract(selection, '$.design.modelId')=?)`).iterate(owner, slug, slug);
+  for (const row of stored) {
+    const saved: PurchaseSelection = JSON.parse(String(row.selection));
+    // Older standalone designs stored a single string. Match the exact layer
+    // that the product page reconstructs from that string and original fabric.
+    const layers = saved.kind === "custom"
+      ? [defaultLettering(saved.design.modelId, saved.design.inscription, saved.design.color)]
+      : saved.customization?.lettering;
+    if (isDeepStrictEqual(layers, lettering)) return true;
+  }
+  return false;
 }
 
 function orderLine({ selection, quantity }: OrderInput["items"][number], shopper?: string, buyerPartnerId?:string, retain=false) {
@@ -267,7 +277,7 @@ function orderLine({ selection, quantity }: OrderInput["items"][number], shopper
     const model = requireModel(design);
     return {
       ...design, ...emptyUtm, quantity, fields:null, sample:null, name: model.name, image: model.image, price: model.price,
-      productSlug: null, constructorDesignId: null, lettering: null, fit: null, partnerId: null, itemId: null, visitId: null, linkId: null, commission: 0,
+      productSlug: null, constructorDesignId: null, lettering: null, fit: null, partnerId: null, itemId: null, visitId: null, linkId: null, unitCost: null, commission: 0,
     };
   }
 
@@ -280,24 +290,29 @@ function orderLine({ selection, quantity }: OrderInput["items"][number], shopper
   if (selection.constructorDesignId !== product.constructorDesignId) {
     throw new RequestError("Партнёр обновил вещь. Откройте её заново и обновите корзину.", 409);
   }
+  checkFitLength(selection.size, selection.fit, product.fitGuide);
   const customization = selection.customization;
   const lettering = customization?.lettering.length ? customization.lettering : product.lettering;
   if (customization && !(getModel(product.modelId)?.colors ?? [product.color]).includes(customization.color)) {
     throw new RequestError("Выбранный цвет недоступен для этой вещи.");
   }
 
-  if ((product.source === "partner" && (customization?.lettering.length || customization && customization.color !== product.color)) ||
-      (!product.constructorDesignId && (Object.keys(customization?.fields ?? {}).length || Object.keys(customization?.fieldStyles ?? {}).length)) ||
-      (product.source !== "partner" && customization?.lettering.length && !ownsLegacyLettering(buyerPartnerId, selection))) {
+  if ((product.source === "partner" && customization && customization.color !== product.color)
+      || (customization?.lettering.length && (product.source !== "catalog"
+          || !savedLettering(buyerPartnerId, product.slug, customization.lettering)))
+      || (!product.constructorDesignId && (Object.keys(customization?.fields ?? {}).length
+          || Object.keys(customization?.fieldStyles ?? {}).length)))
     throw new RequestError("Изменить можно только поля, которые открыл автор.");
-  }
   const render = product.constructorDesignId
     ? prepareRender(product,selection.size,customization?.fields,Boolean(sample),retain,selection.fit,customization?.fieldStyles) : undefined;
   const fit = sample && product.constructorDesignId
     ? designDocument(product.constructorDesignId).customization.fit : selection.fit;
   const item = product.source === "partner" && !sample ? findPublishedItem(product.slug)! : null;
-  const cost = item && currentConstructorDesign(item.id)?.price;
-  const margin = item && cost != null && publicationSettings(item.id, cost) ? product.price - cost : undefined;
+  // Older catalogue items without a custom selling price have no markup.
+  const unitCost = item ? currentConstructorDesign(item.id)?.price ?? getModel(item.model_id)?.price : null;
+  if (unitCost === undefined || (unitCost !== null && (unitCost <= 0 || unitCost > product.price))) {
+    throw new RequestError("Проверьте цену вещи. Обновите корзину.", 409);
+  }
   let visit: VisitRow | undefined;
   if (selection.visitId) {
     visit = item && shopper ? database().prepare("SELECT * FROM visits WHERE id = ? AND item_id = ? AND shopper_id = ?")
@@ -307,20 +322,20 @@ function orderLine({ selection, quantity }: OrderInput["items"][number], shopper
 
   return {
     ...emptyUtm, ...visit,
-    sample, fields:render ? JSON.stringify(render.storedFields) : null,
+    sample, fields:render ? JSON.stringify(render.fields) : null,
     productSlug: product.slug, constructorDesignId: product.constructorDesignId ?? null,
     name:(sample ? "Образец · " : "")+product.name,
     image:render ? render[product.coverSide ?? "front"] : product.image, price: sample?.samplePrice ?? product.price,
     modelId: product.modelId, size: selection.size, color: customization?.color ?? product.color,
-    inscription: render ? Object.values(render.fields).join(" · ") : lettering ? lettering.map(({ text }) => text).join(" · ") : product.inscription,
+    inscription: render ? Object.values(unpackFields(render.fields).fields).join(" · ") : lettering ? lettering.map(({ text }) => text).join(" · ") : product.inscription,
     lettering: lettering?.length && !render ? JSON.stringify(lettering) : null, fit: fit ? JSON.stringify(fit) : null, quantity,
     partnerId: item?.partner_id ?? null, itemId: item?.id ?? null, visitId: visit?.id ?? null,
-    linkId: visit?.link_id ?? null, commission: item ? Math.round((margin ?? product.price * demoCommissionRate) * quantity) : 0,
+    linkId: visit?.link_id ?? null, unitCost, commission: unitCost === null ? 0 : (product.price - unitCost) * quantity,
   };
 }
 
-export function customerConfigurationDisplay(selection: PurchaseSelection, ownerId?: string): CartDisplay {
-  const { name, image, price, color, inscription } = orderLine({ selection, quantity: 1 }, undefined, ownerId, true);
+export function customerConfigurationDisplay(selection: PurchaseSelection, owner?: string): CartDisplay {
+  const { name, image, price, color, inscription } = orderLine({ selection, quantity: 1 },undefined,owner,true);
   return { name, image, price, color, inscription };
 }
 
@@ -370,19 +385,20 @@ export function createOrder(input: OrderInput, shopper?: string, buyerPartnerId?
 
     const insertLine = db.prepare(`
       INSERT INTO order_items (order_id, product_slug, model_id, name, image, color, size, inscription, lettering, quantity, price,
-        partner_id, partner_item_id, visit_id, link_id, utm_source, utm_medium, utm_campaign, commission, constructor_design_id, fit, design_fields, sample)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        partner_id, partner_item_id, visit_id, link_id, utm_source, utm_medium, utm_campaign, commission, constructor_design_id, fit, design_fields, sample, unit_cost)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     for (const line of lines) {
       insertLine.run(
         id, line.productSlug, line.modelId, line.name, line.image, line.color, line.size, line.inscription, line.lettering,
         line.quantity, line.price, line.partnerId, line.itemId, line.visitId, line.linkId,
-        line.utm_source, line.utm_medium, line.utm_campaign, line.commission, line.constructorDesignId, line.fit, line.fields, line.sample ? 1 : 0,
+        line.utm_source, line.utm_medium, line.utm_campaign, line.commission, line.constructorDesignId, line.fit, line.fields, line.sample ? 1 : 0, line.unitCost,
       );
       if (line.sample) db.prepare("INSERT INTO sample_orders(order_id,item_id,revision) VALUES(?,?,?)")
         .run(id,line.sample.id,line.sample.revision);
     }
 
+    if (checkout?.mode === "live") checkProductionFiles(db, id);
     if (checkout && buyerPartnerId) rememberCheckout(db, buyerPartnerId, checkout);
     return { order: getOrder(id, shopperId, buyerPartnerId), shopper: shopperId };
   });
@@ -411,8 +427,13 @@ export function payOrder(id: string, shopper?: string, buyerPartnerId?: string, 
       WHERE order_id = ? AND partner_id IS NOT NULL
       GROUP BY order_id, partner_id HAVING SUM(commission) > 0
     `).run(id);
+    const soldItems = db.prepare(`SELECT partner_id,MIN(name) AS name FROM order_items
+      WHERE order_id=? AND partner_id IS NOT NULL GROUP BY partner_id`).all(id) as { partner_id: string; name: string }[];
+    for (const item of soldItems) addPartnerSaleNotification(db, item.partner_id, id, item.name);
     updateFulfillment(db,id,"confirmed",{actor:"payment"});
-    prepareUnits(db,id);
+    if (db.prepare("DELETE FROM checkout_holds WHERE order_id=? AND action='capture'").run(id).changes) {
+      db.prepare("UPDATE checkout_payments SET status='paid',detail=NULL,checked_at=? WHERE order_id=?").run(Date.now(), id);
+    } else prepareUnits(db,id);
     return serializeOrder({ ...row, status: "paid" }, lines);
   });
 }

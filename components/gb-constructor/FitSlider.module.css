@@ -2,155 +2,99 @@
     .slider {
         display: grid;
         width: 100%;
-        grid-template-columns: minmax(70px,85px) minmax(0,238.017px);
-        align-items: center;
-        justify-content: space-around;
-        gap: 5px;
+        grid-template-columns: max(95px, 29%) minmax(0, 1fr);
+        column-gap: 17px;
+        padding-inline: 5px 13px;
         font-family: var(--font-manrope);
+        font-variant-numeric: tabular-nums;
     }
 
-    .labelColumn {
-        min-width: 0;
+    .labelColumn, .trackArea {
+        position: relative;
+        height: 54px;
     }
 
     .label {
-        font-size: 13px;
-        line-height: 150%;
-        font-weight: 500;
-        color: #000;
-        leading-trim: both;
-        text-edge: cap;
-    }
-
-    .helper {
-        margin-top: 18px;
-        width: 100%;
-        text-align: center;
-        font-size: 8px;
-        line-height: 150%;
-        font-weight: 500;
-        white-space: nowrap;
-        color: #B8B8B8;
-        leading-trim: both;
-        text-edge: cap;
-    }
-
-    .trackArea {
-        position: relative;
-        margin-top: 18px;
-        width: 238.017px;
-        max-width: 100%;
-    }
-
-    .track {
-        position: relative;
-        height: 12px;
-        width: 238.017px;
-        max-width: 100%;
-    }
-
-    .trackLine {
         position: absolute;
         top: 50%;
-        left: 0;
-        height: 2px;
-        width: 238.017px;
-        max-width: 100%;
         translate: 0 -50%;
-        border-radius: 2px;
-        background-color: #D3D3D3;
+        font-size: 14px;
+        font-weight: 500;
+        color: #141414;
+    }
+
+    .helper, .tickLabels {
+        position: absolute;
+        inset: auto 0 0;
+        font-size: clamp(8px, 2.3vw, 10px);
+        font-weight: 500;
+        line-height: 13px;
+        color: #909090;
+    }
+
+    .helper { white-space: nowrap; }
+
+    .track {
+        position: absolute;
+        inset: calc(50% - 1px) 0 auto;
+        height: 2px;
+        background: #d3d3d3;
+    }
+
+    .track > span, .tickLabels span {
+        position: absolute;
+        translate: -50% -50%;
+        top: 50%;
     }
 
     .tick {
-        position: absolute;
-        top: 50%;
-        height: 4px;
-        width: 1.983px;
-        translate: -50% -50%;
-        border-radius: 5px;
-        background-color: #D9D9D9;
+        width: 2px;
+        height: 5px;
+        border-radius: 2px;
+        background: #d3d3d3;
     }
 
-    .defaultMark {
-        pointer-events: none;
-        position: absolute;
-        top: 50%;
-        z-index: 2;
-        height: 12px;
-        width: 12px;
-        translate: -50% -50%;
+    .defaultMark, .thumb {
+        width: 14px;
+        height: 14px;
+        border-radius: 50%;
+        background: #d3d3d3;
     }
 
-    .thumb {
-        pointer-events: none;
-        position: absolute;
-        top: 50%;
-        z-index: 3;
-        height: 16px;
-        width: 16px;
-        translate: -50% -50%;
-        transition-property: transform, translate, scale, rotate;
-        transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-        transition-duration: 150ms;
+    .thumb { background: #111; }
+    .trackArea:active .thumb { scale: 1.15; }
+    .trackArea:has(:focus-visible) .thumb { outline: 2px solid #777; outline-offset: 3px; }
+
+    .track .valueLabel, .track .defaultValue {
+        top: -17px;
+        font-size: 11px;
+        line-height: 14px;
+        font-weight: 600;
     }
 
-    .thumbActive {
-        scale: 1.28;
-    }
-
-    .thumbIdle {
-        scale: 100% 100%;
-    }
-
-    .valueLabel {
-        pointer-events: none;
-        position: absolute;
-        top: -23px;
-        z-index: 4;
-        translate: -50% 0;
-        font-family: var(--font-manrope);
-        font-size: 12px;
-        line-height: 150%;
-        font-weight: 700;
-        color: #000;
-        transition-property: transform, translate, scale, rotate;
-        transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-        transition-duration: 150ms;
-        leading-trim: both;
-        text-edge: cap;
-    }
+    .valueLabel { color: #111; }
+    .defaultValue { color: #bcbcbc; }
+    .defaultValue[data-near="left"] { margin-left: -5px; }
+    .defaultValue[data-near="right"] { margin-left: 5px; }
 
     .range {
         position: absolute;
-        inset-inline: -6px;
-        top: 0;
-        z-index: 10;
-        height: 12px;
-        width: calc(100% + 12px);
+        inset: 5px -7px;
+        width: calc(100% + 14px);
+        height: 44px;
         cursor: pointer;
-        opacity: 0%;
+        opacity: 0;
+        margin: 0;
+        touch-action: pan-y;
+        appearance: none;
     }
 
-    .tickLabels {
-        position: relative;
-        margin-top: 8px;
-        height: 12px;
-        width: 238.017px;
-        max-width: 100%;
-        font-family: var(--font-manrope);
-        font-size: 8px;
-        line-height: 150%;
-        font-weight: 500;
-        color: #B3B3B3;
-        leading-trim: both;
-        text-edge: cap;
-    }
+    .range::-webkit-slider-thumb { appearance: none; width: 14px; height: 14px; }
+    .range::-moz-range-thumb { border: none; width: 14px; height: 14px; }
+    .tickLabels { height: 13px; pointer-events: none; }
+    .tickLabels [data-active="true"] { color: #111; font-weight: 750; }
 
-    .tickLabel {
-        position: absolute;
-        top: 0;
-        translate: -50% 0;
-        font-weight: 500;
-        color: #B3B3B3;
+    @media (max-width: 355px) {
+        .slider { column-gap: 12px; padding-left: 0; }
     }
 }

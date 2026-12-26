@@ -1,4 +1,5 @@
 import { request, requestJson, requestReadJson } from './http';
+import type { TicketDetail } from './support';
 import type {
     AdminEmployeeCodeResponse,
     AdminEmployeeWrite,
@@ -111,9 +112,7 @@ export const productionAdminApi = {
     read: <T>(path: string, signal?: AbortSignal) =>
         requestJson<T>(`/production/admin/${path}`, { cache: 'no-store', signal }),
     updateInboxItem: (section: string, id: number, body: unknown) =>
-        requestJson<AdminInboxItem>(`/production/admin/${section}/${id}`, json('PATCH', body)),
-    reviewPayout: (id: number, body: unknown) =>
-        requestJson(`/production/admin/payouts/${id}/review`, json('POST', body)),
+        requestJson<AdminInboxItem & TicketDetail>(`/production/admin/${section}/${id}`, json('PATCH', body)),
     saveEmployee: (id: number | null, body: AdminEmployeeWrite) =>
         requestJson<AdminEmployeeCodeResponse>(
             id ? `/production/admin/employees/${id}` : '/production/admin/employees',

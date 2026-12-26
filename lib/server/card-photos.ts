@@ -38,8 +38,8 @@ export async function cardPhotoAction(owner:string,body:unknown,after?:(callback
   const data = input.safeParse(body).data;
   if (!data) throw new RequestError("Проверь параметры фото.");
   const {item,revision,side,action,id} = data;
-  const {product,studio,issue} = getRelease(owner,item,false);
-  if (!studio || product.constructorDesignId!==revision)
+  const {product,issue} = getRelease(owner,item,false);
+  if (!/^garment-buro-[678]$/.test(product.modelId) || product.constructorDesignId!==revision)
     throw new RequestError("Макет изменился. Обнови страницу.",409);
   if (action==="select" || action==="hide") {
     if (!id) throw new RequestError("Выбери фото.");
@@ -71,7 +71,10 @@ export async function cardPhotoAction(owner:string,body:unknown,after?:(callback
     after?.(()=>collect(key,job,task,true).catch(()=>{
       console.warn("Card photo collection interrupted",job);
     }));
-  } else if (id && studio.latest[side]?.id===id && studio.latest[side]?.state==="pending") {
+  } else if (id) {
+    const studio = photoStudio(revision);
+    const latest = studio.latest[side];
+    if (latest?.id!==id || latest.state!=="pending") return studio;
     const row = db.prepare("SELECT task FROM card_photos WHERE id=?").get(id);
     if (row?.task) {
       await collect(key,id,String(row.task),false).catch(()=>{

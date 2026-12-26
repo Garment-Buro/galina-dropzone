@@ -1,12 +1,10 @@
 "use client";
 
-import { Dialog } from "@base-ui/react/dialog";
-import { ArrowLeft, ArrowRight, Check, ChevronDown, LayoutGrid, Rows2 } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { Button } from "@/components/ui/button";
 import { routes } from "@/lib/contracts";
 import type { ConstructorCatalog } from "@/lib/gb-constructor/catalog";
 import { constructorImageUrls } from "@/lib/gb-constructor/product";
@@ -40,61 +38,37 @@ export function ModelPicker({ partner = false }: { partner?: boolean }) {
   return null;
 }
 
-export function ModelPickerDialog({ catalog, currentId, close, onSelect }: {
+export function ModelPickerPanel({ catalog, currentId, close, onSelect }: {
   catalog: ConstructorCatalog;
   currentId?: number;
   close: () => void;
   onSelect: (id: number) => void;
 }) {
   const group = useId();
-  const [grid, setGrid] = useState(false);
   const [filter, setFilter] = useState(catalog.products.find(model => model.id === currentId)?.categoryId ?? catalog.categories[0]?.id);
-  const [selectedId, setSelectedId] = useState(currentId);
   const visible = catalog.products.filter(model => model.categoryId === filter);
-  const selected = visible.find(model => model.id === selectedId && model.stock_quantity > 0);
 
   return (
-    <Dialog.Root open onOpenChange={open => { if (!open) close(); }}>
-      <Dialog.Portal>
-        <Dialog.Backdrop data-overlay="picker" className={styles.backdrop} />
-        <Dialog.Viewport className={styles.viewport}>
-          <Dialog.Popup className={styles.popup} aria-modal="true">
-            <header className={styles.header}>
-              <Dialog.Close aria-label="Закрыть выбор основы" render={<Button variant="ghost" size="icon-xl" className={styles.back} />}>
-                <ArrowLeft aria-hidden />
-              </Dialog.Close>
-              <Dialog.Title className={styles.title}>Выбор основы</Dialog.Title>
-              <label className={styles.filter}>
-                <select aria-label="Категория основы" value={filter} onChange={event => setFilter(Number(event.target.value))}>
-                  {catalog.categories.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
-                </select>
-                <ChevronDown size={16} aria-hidden />
-              </label>
-            </header>
-            <ModelList grid={grid} filter={filter}>
-              {!visible.length && <p className={styles.empty} role="status">В этой категории пока нет основ.</p>}
-              {visible.map(model => (
-                <ModelOption key={model.id} model={model} group={group} grid={grid}
-                  checked={selected?.id === model.id} onSelect={() => setSelectedId(model.id)} />
-              ))}
-            </ModelList>
-            <footer className={styles.footer}>
-              <div role="group" aria-label="Вид моделей" className={styles.views}>
-                <button type="button" aria-label="Список с видео и фото" aria-pressed={!grid} onClick={() => setGrid(false)}>
-                  <Rows2 size={19} aria-hidden />
-                </button>
-                <button type="button" aria-label="Сетка" aria-pressed={grid} onClick={() => setGrid(true)}>
-                  <LayoutGrid size={18} aria-hidden />
-                </button>
-              </div>
-              <Button size="xl" className={styles.next} disabled={!selected} onClick={() => selected && onSelect(selected.id)}>
-                Далее <ArrowRight aria-hidden />
-              </Button>
-            </footer>
-          </Dialog.Popup>
-        </Dialog.Viewport>
-      </Dialog.Portal>
-    </Dialog.Root>
+    <section className={styles.picker} aria-label="Выбор основы">
+      <div className={styles.header}>
+        <button type="button" className={styles.back} onClick={close} aria-label="Свернуть выбор основы">
+          Выбор основы
+        </button>
+        <label className={styles.filter}>
+          <select aria-label="Категория основы" value={filter} onChange={event => setFilter(Number(event.target.value))}>
+            {catalog.categories.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+          </select>
+          <ChevronDown size={14} aria-hidden />
+        </label>
+      </div>
+      <ModelList filter={filter}>
+        {!visible.length && <p className={styles.empty} role="status">В этой категории пока нет основ.</p>}
+        {visible.map(model => (
+          <ModelOption key={model.id} model={model} group={group}
+            checked={currentId === model.id} onSelect={() => onSelect(model.id)} />
+        ))}
+      </ModelList>
+    </section>
   );
 }
 
@@ -120,16 +94,15 @@ function mostVisiblePreview(list: HTMLElement, clips: NodeListOf<HTMLVideoElemen
   return best;
 }
 
-function ModelList({ grid, filter, children }: { grid: boolean; filter: number; children: ReactNode }) {
+function ModelList({ filter, children }: { filter: number; children: ReactNode }) {
   const list = useRef<HTMLDivElement>(null);
 
   useLayoutEffect(() => {
     const root = list.current;
     if (!root) return;
     const checked = root.querySelector("input:checked");
-    if (checked) checked.parentElement?.scrollIntoView({ block: "nearest" });
-    else root.scrollTo({ top: 0 });
-    if (grid) return;
+    // Only scroll the list, never the page or the camera behind it.
+    root.scrollTop = checked?.parentElement?.offsetTop ?? 0;
 
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
     const clips = root.querySelectorAll("video");
@@ -168,16 +141,15 @@ function ModelList({ grid, filter, children }: { grid: boolean; filter: number; 
       document.removeEventListener("visibilitychange", restartDelay);
       motion.removeEventListener("change", restartDelay);
     };
-  }, [grid, filter]);
+  }, [filter]);
 
-  return <div className={styles.list} data-grid={grid} ref={list} role="radiogroup" aria-label="Модели">{children}</div>;
+  return <div className={styles.list} data-base-scroller ref={list} role="radiogroup" aria-label="Модели">{children}</div>;
 }
 
 
-function ModelOption({ model, group, grid, checked, onSelect }: {
+function ModelOption({ model, group, checked, onSelect }: {
   model: Model;
   group: string;
-  grid: boolean;
   checked: boolean;
   onSelect: () => void;
 }) {
@@ -185,9 +157,8 @@ function ModelOption({ model, group, grid, checked, onSelect }: {
   return (
     <div className={styles.model}>
       <input id={id} type="radio" name={group} value={model.id} checked={checked} disabled={!model.stock_quantity}
-        aria-labelledby={id + "-caption"} onChange={onSelect} />
-      <span className={styles.mark} aria-hidden><Check size={17} /></span>
-      {!grid && <FitPreview model={model} inputId={id} />}
+        aria-labelledby={id + "-caption"} onChange={onSelect} onClick={checked ? onSelect : undefined} />
+      <FitPreview model={model} inputId={id} />
       <GarmentSlider model={model} inputId={id} />
       <label id={id + "-caption"} htmlFor={id} className={styles.caption}>
         <span className={styles.name}>{model.title}</span>

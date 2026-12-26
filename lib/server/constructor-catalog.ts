@@ -1,3 +1,4 @@
+import { publicFitGuide } from "./fit-guide";
 import { fabricMatchesColor } from "@/lib/gb-constructor/colors";
 import type { ConstructorProduct } from "@/lib/gb-constructor/product";
 import { database } from "./db";
@@ -48,7 +49,7 @@ export function publicConstructorCatalog(): ConstructorCatalog {
       if (!color) continue;
       const ids = preset.constructor_fabrics?.find(row => row.color === color)?.ids;
       if (!ids?.length) {
-        materials.push({ id: 0, name: "Основная ткань", description: preset.composition || "", color });
+        materials.push({ id: 0, name: "Основная", description: preset.composition || "", color });
         continue;
       }
       for (const id of ids) {
@@ -66,7 +67,7 @@ export function publicConstructorCatalog(): ConstructorCatalog {
       stock_quantity: materials.some(fabric => fabric.color === row.color) ? row.available_stock_quantity : 0,
     }));
     return [{
-      ...base, title: model.name, price: preset.price, categoryId, materials, variants, media_assets: assets,
+      ...base, fitGuide: publicFitGuide(model), title: model.name, price: preset.price, categoryId, materials, variants, media_assets: assets,
       stock_quantity: variants.reduce((sum, row) => sum + row.stock_quantity, 0),
     }];
   });

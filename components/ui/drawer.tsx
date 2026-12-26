@@ -116,8 +116,8 @@ export function DrawerBackdrop({
   return (
     <DrawerPrimitive.Backdrop
       className={cn(
-        "fixed inset-0 z-50 opacity-[calc(1-var(--drawer-swipe-progress))] data-ending-style:opacity-0 data-starting-style:opacity-0",
-        appearance === "dim" ? "bg-[#0009]" : "bg-black/32 backdrop-blur-sm",
+        "fixed inset-0 z-50",
+        appearance === "blur" && "backdrop-blur-sm",
         className,
       )}
       data-slot="drawer-backdrop"
@@ -211,6 +211,24 @@ export function DrawerViewport({
   );
 }
 
+// A full-width bottom sheet covers the lower part of its backdrop. Keep
+// the rounded corners shaded, including when the content changes height.
+function fitDrawerBackdrop(viewport: HTMLDivElement | null) {
+  const backdrop = viewport?.previousElementSibling;
+  if (!viewport || !(backdrop instanceof HTMLElement) || backdrop.dataset.slot !== "drawer-backdrop") return;
+  if (getComputedStyle(backdrop).getPropertyValue("--drawer-fit").trim() !== "sheet") return;
+  const panel = viewport.querySelector<HTMLElement>(':scope > [data-slot="drawer-popup"]');
+  if (!panel) return;
+
+  const observer = new ResizeObserver(() => {
+    const height = panel.offsetWidth === viewport.clientWidth ? panel.offsetHeight : 0;
+    backdrop.style.setProperty("--drawer-panel-height", height + "px");
+  });
+  observer.observe(panel, { box: "border-box" });
+  observer.observe(viewport);
+  return () => observer.disconnect();
+}
+
 export function DrawerPopup({
   className,
   children,
@@ -240,6 +258,7 @@ export function DrawerPopup({
     <DrawerPortal {...portalProps}>
       <DrawerBackdrop appearance={backdrop} />
       <DrawerViewport
+        ref={position === "bottom" ? fitDrawerBackdrop : undefined}
         position={position}
         variant={variant}
         desktopFrom={desktopFrom}

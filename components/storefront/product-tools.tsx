@@ -1,5 +1,7 @@
 "use client";
 
+import { TextColor } from "@/components/gb-constructor/TextColor";
+
 import { Check, Type, X } from "lucide-react";
 import type { RefObject } from "react";
 import { garmentColors, type FieldStyles, type GarmentColor, type Product } from "@/lib/contracts";
@@ -11,11 +13,6 @@ type ColorOption = (typeof garmentColors)[number];
 const atelierSwatches: Partial<Record<GarmentColor, string>> = {
   graphite: "#6c6c6c", sand: "#c1b8ac", black: "#1c1c1c", milk: "#fff",
 };
-const inks = [
-  ["#ffffff", "Белый"], ["#181818", "Чёрный"], ["#888888", "Серый"], ["#ec3737", "Красный"],
-  ["#ff951c", "Оранжевый"], ["#2563eb", "Синий"], ["#25845b", "Зелёный"],
-] as const;
-
 export function FabricOptions({ colors, color, onChange, atelier }: {
   colors: readonly ColorOption[]; color: GarmentColor; onChange: (value: GarmentColor) => void; atelier: boolean;
 }) {
@@ -89,19 +86,8 @@ export function FieldTools({ fields, values, fieldStyles, index, input, edit, on
       </fieldset>
       <fieldset className={styles.inks}>
         <legend className="sr-only">Цвет надписи</legend>
-        {inks.map(([hex, name]) => (
-          <label key={hex} className={styles.swatch} title={name}>
-            <input type="radio" className="sr-only" name="field-ink" checked={hex === color.toLowerCase()}
-              aria-label={name} onChange={() => onStyle(id, { color: hex, fontId })} />
-            <span style={{ backgroundColor: hex }} />
-          </label>
-        ))}
-        <label className={styles.swatch}>
-          <input type="color" aria-label="Свой цвет надписи" value={color}
-            onChange={event => onStyle(id, { color: event.target.value, fontId })} />
-          <span style={{ background: inks.some(([hex]) => hex === color.toLowerCase())
-            ? "conic-gradient(#ff614a, #ffdb39, #88cd6c, #5fb5ff, #ac64f4, #ff614a)" : color }} />
-        </label>
+        <TextColor label="Свой цвет надписи" color={color}
+          onChange={value => onStyle(id, { color: value, fontId })} />
       </fieldset>
     </section>
   );

@@ -1,20 +1,23 @@
+import { checkFitLength } from "./fit-guide";
 import { freezePrintFiles } from "./unit-spec";
 import { createHash, randomUUID } from "node:crypto";
 import type { FieldStyles, Product, PurchaseFit, Size } from "@/lib/contracts";
 import { database } from "./db";
 import { designDocument } from "./products";
-import { renderSide, textFields, unpackFields, validateFields, type Fields } from "./design-render";
+import { renderSide, textFields, validateFields } from "./design-render";
 import { RequestError } from "./errors";
 import { layoutForFit,checkLayout } from "./design-layout";
 
 // The URL is an opaque capability. Names never enter access logs or query strings.
-export function prepareRender(product:Product,size:Size,values:Fields={},allowExample=false,retain=false,fit?:PurchaseFit,fieldStyles?:FieldStyles) {
+export function prepareRender(product: Product, size: Size, values: Record<string, string> = {},
+    allowExample = false, retain = false, fit?: PurchaseFit, fieldStyles?: FieldStyles) {
   const revision = product.constructorDesignId!;
-  const shape=fit ? {widthCm:fit.widthCm,lengthCm:fit.lengthCm,sleeveMode:fit.sleeveMode} : undefined;
+  checkFitLength(size, fit, product.fitGuide);
+  const shape=fit ? {widthCm:fit.widthCm,garmentLengthCm:fit.garmentLengthCm,lengthCm:fit.lengthCm,sleeveMode:fit.sleeveMode} : undefined;
   const draft = layoutForFit(designDocument(revision),size,shape);
-  const storedFields = validateFields(draft, values, allowExample, fieldStyles);
+  const fields = validateFields(draft, values, allowExample, fieldStyles);
   // Keep the images frozen for previous orders separate from new full-garment renders.
-  const signature = createHash("sha256").update(JSON.stringify([2,revision,size,shape,storedFields])).digest("hex");
+  const signature = createHash("sha256").update(JSON.stringify([2,revision,size,shape,fields])).digest("hex");
   const db = database();
   if (Number(product.modelId.split("-").at(-1))>=6) {
     checkLayout(draft);
@@ -22,10 +25,10 @@ export function prepareRender(product:Product,size:Size,values:Fields={},allowEx
   db.exec("DELETE FROM design_renders WHERE retained=0 AND touched<datetime('now','-7 days')");
   const {id} = db.prepare(`INSERT INTO design_renders(id,signature,revision,fields,size,fit,retained) VALUES(?,?,?,?,?,?,?)
       ON CONFLICT(signature) DO UPDATE SET touched=CURRENT_TIMESTAMP, retained=max(retained,excluded.retained)
-      RETURNING id`).get(randomUUID(),signature,revision,JSON.stringify(storedFields),size,shape ? JSON.stringify(shape) : null,retain ? 1 : 0) as {id:string};
+      RETURNING id`).get(randomUUID(),signature,revision,JSON.stringify(fields),size,shape ? JSON.stringify(shape) : null,retain ? 1 : 0) as {id:string};
   const base = "/api/design/render/"+id;
   const boxes = Object.fromEntries(textFields(draft).map(field => [field.id, field.box]));
-  return { ...unpackFields(storedFields), storedFields, boxes, id, front: base + "/front", back: base + "/back" };
+  return {fields,boxes,id,front:base+"/front",back:base+"/back"};
 }
 
 type Render = {size:Size;fit:string|null;revision:string; fields:string; product_id:number; partner_id:string; status:string; retained:number; image:Uint8Array|null};

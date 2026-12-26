@@ -296,79 +296,9 @@ export function ModelSizesEditor({
                                 updateSize(activeSizeIndex, field, value)
                             }
                         />
-                        <section className={styles.sizeRangeCard}>
-                            <div className={styles.sizeRangeHeading}>
-                                <PiRuler aria-hidden />
-                                <strong>Длина изделия и рост</strong>
-                            </div>
-                            <div className={styles.lengthHeightRows}>
-                                {(
-                                    [
-                                        [
-                                            'min_length_cm',
-                                            'min_height_cm',
-                                            'Минимум',
-                                        ],
-                                        [
-                                            'max_length_cm',
-                                            'max_height_cm',
-                                            'Максимум',
-                                        ],
-                                    ] as const
-                                ).map(([lengthField, heightField, label]) => (
-                                    <div key={lengthField}>
-                                        <small>{label}</small>
-                                        <label>
-                                            Длина
-                                            <span>
-                                                <input
-                                                    type="number"
-                                                    min="0.01"
-                                                    step="0.01"
-                                                    value={
-                                                        activeSize[
-                                                            lengthField
-                                                        ] ?? ''
-                                                    }
-                                                    onChange={(event) =>
-                                                        updateSize(
-                                                            activeSizeIndex,
-                                                            lengthField,
-                                                            event.target.value,
-                                                        )
-                                                    }
-                                                />
-                                                см
-                                            </span>
-                                        </label>
-                                        <PiArrowRight aria-hidden />
-                                        <label>
-                                            Рост человека
-                                            <span>
-                                                <input
-                                                    type="number"
-                                                    min="1"
-                                                    step="1"
-                                                    value={
-                                                        activeSize[
-                                                            heightField
-                                                        ] ?? ''
-                                                    }
-                                                    onChange={(event) =>
-                                                        updateSize(
-                                                            activeSizeIndex,
-                                                            heightField,
-                                                            event.target.value,
-                                                        )
-                                                    }
-                                                />
-                                                см
-                                            </span>
-                                        </label>
-                                    </div>
-                                ))}
-                            </div>
-                        </section>
+                        <LengthHeightEditor size={activeSize} onChange={(field, value) =>
+                            updateSize(activeSizeIndex, field, value)
+                        } />
                         {editor.code.trim().toLowerCase() !== 'rhinestone-denim' && <section className={styles.sizeRangeCard}>
                             <div className={styles.sizeRangeHeading}>
                                 <PiRuler aria-hidden />
@@ -435,5 +365,47 @@ export function ModelSizesEditor({
                 </article>
             )}
         </fieldset>
+    );
+}
+
+
+export function LengthHeightEditor({ size, onChange, wholeCentimeters = false }: {
+    size: GarmentSize;
+    wholeCentimeters?: boolean;
+    onChange: (field: SizeRangeField, value: string) => void;
+}) {
+    return (
+        <section className={styles.sizeRangeCard}>
+            <div className={styles.sizeRangeHeading}>
+                <PiRuler aria-hidden />
+                <strong>Длина изделия и рост</strong>
+            </div>
+            <div className={styles.lengthHeightRows}>
+                {([
+                    ['min_length_cm', 'min_height_cm', 'Минимум'],
+                    ['max_length_cm', 'max_height_cm', 'Максимум'],
+                ] as const).map(([length, height, label]) => (
+                    <div key={length}>
+                        <small>{label}</small>
+                        <label>Длина
+                            <span>
+                                <input type="number" min={wholeCentimeters ? 1 : 0.01} step={wholeCentimeters ? 1 : 0.01}
+                                    value={size[length] ?? ''}
+                                    onChange={event => onChange(length, event.target.value)} />
+                                см
+                            </span>
+                        </label>
+                        <PiArrowRight aria-hidden />
+                        <label>Рост человека
+                            <span>
+                                <input type="number" min="1" step="1" value={size[height] ?? ''}
+                                    onChange={event => onChange(height, event.target.value)} />
+                                см
+                            </span>
+                        </label>
+                    </div>
+                ))}
+            </div>
+        </section>
     );
 }

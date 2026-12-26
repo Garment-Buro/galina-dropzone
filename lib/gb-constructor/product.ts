@@ -6,6 +6,7 @@ export interface ConstructorImage {
 }
 
 export interface ConstructorProduct {
+    fitGuide?: import("./fit-guide").FitGuide;
     schema_version: 1;
     id: number;
     title: string;

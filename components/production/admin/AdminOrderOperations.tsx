@@ -11,7 +11,7 @@ import { useProductionAuthStore } from "@/store/productionAuthStore";
 import styles from "./ProductionAdmin.module.css";
 import panel from "./OrderOperations.module.css";
 
-const payments = { pending: "Ожидает оплаты", paid: "Оплачен", cancelled: "Платёж отменён", attention: "Нужна сверка" };
+const payments = { held: "Сумма зарезервирована", capturing: "Подтверждение списания", releasing: "Снятие резерва", pending: "Ожидает оплаты", paid: "Оплачен", cancelled: "Платёж отменён", attention: "Нужна сверка" };
 const shipments = {
   creating: "Регистрация", registered: "Зарегистрировано", shipped: "В пути", delivered: "Получено",
   attention: "Нужна сверка", cancelled: "Отменено в СДЭК",

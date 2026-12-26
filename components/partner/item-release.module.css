@@ -21,14 +21,13 @@
 .card h3 svg { flex:none; }
 .card p,.checks {font-size:.87em;}
 .card[data-tone=orange] {background:#fff1e6;}
-.card[data-tone=dark] {background:#242529;color:white;}
-.orange,.workflow .orange {background:var(--partner-orange,#ff7c24);color:#191919;font-weight:670;}
-.workflow .orange:hover,.orange:hover {background:#ff994e;}
+.card[data-tone=dark] {background:var(--primary);color:var(--card);}
+.workflow .orange[aria-busy=true] {opacity:1;}
 .checks {padding:.6em 1em;}
 .checks li,.lock {display:flex;gap:.75em;align-items:center;}
 .checks svg {width:1.2em;height:1.2em;}
 .checks svg:first-child:not(:global(.lucide-circle)) {background:var(--partner-orange);border-radius:100%;padding:.13em;color:white;}
-.checks a,.history {text-decoration:underline;text-underline-offset:.2em;}
+.history {text-decoration:underline;text-underline-offset:.2em;}
 .lock, .workflow small,.history {font-size:.78em;color:#606269;line-height:1.4;}
 .lock {border-top:1px solid var(--border);padding:.9em .7em;}
 .layout [role=alert] {color:#a1291c;font-size:.86em;}

@@ -10,6 +10,8 @@ export const CONSTRUCTOR_OVERLAY_VIEWPORT_STYLE = {
 
 export const CANVAS_SIZE = 800;
 export const CONSTRUCTOR_MAX_STAGE_SCALE = 3;
+export const CONSTRUCTOR_WORK_FRAME_RATIO = 0.84;
+export const CONSTRUCTOR_WORK_CONTENT_RATIO = 0.72;
 export const DEFAULT_CONSTRUCTOR_MODEL_BOUNDS = {
     x: 0,
     y: 0,

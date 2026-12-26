@@ -24,7 +24,8 @@ export function parcels(lines: { quantity: number; modelId: string }[]) {
   initAssortment();
   const pilot = database().prepare("SELECT last_id FROM production_reference_sequence WHERE kind='cdek-pilot-box'").get()?.last_id;
   const testing = checkoutMode() === "demo" && process.env.DROPZONE_CDEK_PILOT_BOX === "1";
-  const boxes = list("boxes").filter(box => box.is_active && box.cdek_parcel && (testing || box.id !== pilot));
+  const standard = process.env.DROPZONE_CDEK_DEFAULT_BOX_CODE?.trim();
+  const boxes = list("boxes").filter(box => box.is_active && box.cdek_parcel && (testing || box.id !== pilot || box.code === standard));
   const models = list("models").filter(model => model.is_active);
   const rules = list("packaging-rules").sort((a, b) => a.priority - b.priority || a.id - b.id);
 
@@ -38,6 +39,7 @@ export function parcels(lines: { quantity: number; modelId: string }[]) {
       if (box) return box.cdek_parcel;
     }
     // The pilot also has static storefront products without a linked production model.
+    if (standard && !matching.length) return boxes.find(row => row.code === standard)?.cdek_parcel;
     if (testing && !matching.length) return boxes.find(row => row.id === pilot)?.cdek_parcel;
   }
 

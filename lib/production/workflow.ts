@@ -3,8 +3,11 @@ export const currentStage = (unit: Unit) =>
     unit.specification?.route[unit.stage_index] ?? null;
 export const canAct = (stations: Station[], station: Station) =>
     stations.includes(station);
-export const orderBlocked = (project: Project) =>
-    (!project.is_demo && project.payment_status !== 'paid') ||
+export const orderBlocked = (project: Project, station: Station) =>
+    (project.payment_status !== 'paid' &&
+        !(project.payment_status === 'held' &&
+          project.state === 'inbox' &&
+          (station === 'tech' || station === 'dtf'))) ||
     project.order_status !== 'processing' ||
     ['cancelled', 'on_hold'].includes(project.project_status);
 export const matchesStation = (unit: Unit, station: Station) =>

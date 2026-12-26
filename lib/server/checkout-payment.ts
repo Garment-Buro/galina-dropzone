@@ -1,3 +1,6 @@
+import { checkProductionFiles } from "./unit-spec";
+import { decideHold, getHold } from "./checkout-holds";
+import { partialReceipt, paymentReceipt, rubles } from "./checkout-receipt";
 import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { reservationMinutes } from "./batches";
@@ -9,7 +12,7 @@ import { updateFulfillment } from "./fulfillment";
 import { freezeOrderImages } from "./design-previews";
 
 export type PaymentInfo = {
-  orderId: string; status: "pending" | "paid" | "cancelled" | "attention";
+  orderId: string; status: "pending" | "held" | "capturing" | "releasing" | "paid" | "cancelled" | "attention";
   providerId?: string; detail?: string; demo: boolean; refunded: number;
 };
 type PaymentRow = {
@@ -24,7 +27,9 @@ const amount = z.object({ currency: z.literal("RUB"), value: z.string().regex(/^
 const paymentData = z.object({
   id, status: z.enum(["pending", "waiting_for_capture", "succeeded", "canceled"]), paid: z.boolean(),
   test: z.boolean(), amount, metadata: z.object({ order_id: z.string() }),
-  confirmation: z.object({ confirmation_url: z.url({ protocol: /^https$/ }) }).optional(),
+  merchant_customer_id: z.string().optional(), expires_at: z.string().optional(),
+  confirmation: z.object({ confirmation_url: z.url({ protocol: /^https$/ }).optional(),
+    confirmation_token: z.string().min(1).max(8192).optional() }).optional(),
 });
 const refundData = z.object({ id, payment_id: id, status: z.enum(["succeeded", "canceled", "pending"]), amount });
 
@@ -52,7 +57,7 @@ function refundedTotal(orderId: string, includePending = false) {
 export function paymentInfo(orderId: string): PaymentInfo {
   const { order } = checkoutOrder(orderId);
   const row = current(orderId);
-  const status = order.status === "paid" ? "paid" : row?.status ?? (order.fulfillment.stage === "cancelled" ? "cancelled" : "pending");
+  const status = order.status === "paid" ? "paid" : order.fulfillment.stage === "cancelled" && row?.status !== "releasing" ? "cancelled" : row?.status ?? "pending";
   return {
     orderId, status, detail: row?.detail ?? undefined, providerId: row?.provider_id ?? undefined,
     demo: order.checkout?.mode === "demo", refunded: refundedTotal(orderId),
@@ -109,12 +114,26 @@ function preparePayment(orderId: string, owner: string) {
   const row = current(orderId);
   if (row && row.status !== "cancelled") return row;
   credentials();
+  const card = order.checkout?.payment === "card";
+  const db = checkoutStore();
+  if (checkoutMode() === "live") {
+    if (!card && order.checkout?.payment !== "sbp") throw new RequestError("Выберите способ оплаты.", 409);
+    checkProductionFiles(db, orderId);
+  }
+  const email = db.prepare("SELECT verified_email FROM partners WHERE identity_id=?").get(owner)?.verified_email;
+  if (!email) throw new RequestError("Войдите по коду из письма.", 401);
   const request = JSON.stringify({
-    amount: { value: order.total.toFixed(2), currency: "RUB" },
-    capture: true,
-    payment_method_data: { type: order.checkout?.payment === "sbp" ? "sbp" : "bank_card" },
-    confirmation: { type: "redirect", return_url: returnOrigin() + "/checkout/" + orderId },
-    description: "Garment Buro · заказ " + orderId, metadata: { order_id: orderId },
+    amount: rubles(order.total),
+    ...(card ? {
+      capture: false,
+      merchant_customer_id: createHash("sha256").update("atelier-collaba:" + owner).digest("hex"),
+      confirmation: { type: "embedded" },
+    } : {
+      capture: true, payment_method_data: { type: "sbp" },
+      confirmation: { type: "redirect", return_url: returnOrigin() + "/checkout/" + orderId + "?payment=return" },
+    }),
+    receipt: paymentReceipt(order, String(email)),
+    description: "Atelier Collaba · заказ " + orderId, metadata: { order_id: orderId },
   });
   const now = Date.now();
   // Only a terminal cancellation permits a second attempt on this order.
@@ -132,19 +151,30 @@ function mark(row: PaymentRow, status: PaymentInfo["status"], detail?: string, p
     .run(providerId ?? null, status, detail ?? null, Date.now(), row.order_id, row.idempotency_key);
 }
 
-async function verifyPayment(row: PaymentRow, acceptLate = false): Promise<{ payment: PaymentInfo; redirect?: string }> {
+async function verifyPayment(row: PaymentRow, acceptLate = false, start = false, dispatch = true):
+  Promise<{ payment: PaymentInfo; redirect?: string; confirmationToken?: string }> {
   const orderId = row.order_id;
   const { order, buyer } = checkoutOrder(orderId);
   checkMode(order.checkout?.mode);
+  const request = JSON.parse(row.request);
   let response: unknown;
   try {
     if (!row.provider_id) retryable(row.created_at);
     response = row.provider_id
       ? await yookassa("/payments/" + row.provider_id)
       : await yookassa("/payments", row.request, row.idempotency_key);
+    // GET may omit the widget token. Replay only the original creation request,
+    // only for its owner and only while this same attempt is still pending.
+    if (start && row.provider_id && request.capture === false) {
+      const fresh = paymentData.safeParse(response).data;
+      if (fresh?.id === row.provider_id && fresh.status === "pending" && !fresh.confirmation?.confirmation_token) {
+        retryable(row.created_at);
+        response = await yookassa("/payments", row.request, row.idempotency_key);
+      }
+    }
   } catch (error) {
     // Preserve the key for an exact retry if the first response was lost.
-    checkoutStore().prepare("UPDATE checkout_payments SET checked_at=?, detail=? WHERE idempotency_key=? AND status='pending'")
+    checkoutStore().prepare("UPDATE checkout_payments SET checked_at=?, detail=? WHERE idempotency_key=? AND status IN ('pending','held','capturing','releasing')")
       .run(Date.now(), "Не удалось связаться с ЮKassa. Нужна повторная сверка.", row.idempotency_key);
     if (!row.provider_id && Date.now() - row.created_at > 23 * 3600_000) mark(row, "attention", "Нужна ручная сверка в ЮKassa.");
     throw error;
@@ -156,18 +186,46 @@ async function verifyPayment(row: PaymentRow, acceptLate = false): Promise<{ pay
     return { payment: paymentInfo(orderId) };
   }
   if (!data || (active.provider_id && active.provider_id !== data.id) || data.metadata.order_id !== orderId ||
+    (data.merchant_customer_id !== undefined && data.merchant_customer_id !== request.merchant_customer_id) ||
     data.amount.value !== order.total.toFixed(2) || data.test !== (checkoutMode() === "sandbox")) {
     mark(row, "attention", "Данные платежа не совпали с заказом. Требуется сверка.");
     throw new RequestError("Не удалось сверить платёж. Обратитесь в поддержку.", 409);
   }
-  if (data.status === "succeeded" && data.paid) {
+  const held = getHold(checkoutStore(), orderId);
+  if (data.status === "waiting_for_capture" && data.paid && request.capture === false) {
+    const expiry = Date.parse(data.expires_at ?? "");
+    const hold = transaction(db => {
+      if (!held?.action) mark(row, "held", undefined, data.id);
+      const decision = decideHold(db, orderId, Number.isFinite(expiry) ? expiry : 0);
+      if (decision.action) mark(row, decision.action === "capture" ? "capturing" : "releasing");
+      return decision;
+    });
+    if (dispatch && hold.action) {
+      // One intent per provider payment. A lost response is resolved via GET
+      // before repeating a call, and never by creating a second charge.
+      if (hold.action === "capture" && (!(expiry > Date.now()) || hold.expires_at <= Date.now())) {
+        mark(row, "capturing", "Срок резерва истёк. Ожидается итоговая сверка с ЮKassa.");
+        return { payment: paymentInfo(orderId) };
+      }
+      retryable(hold.started_at!);
+      const key = createHash("sha256").update(hold.action + "/" + data.id).digest("hex");
+      await yookassa("/payments/" + data.id + "/" + hold.action,
+        JSON.stringify(hold.action === "capture" ? { amount: data.amount } : {}), key);
+      return verifyPayment(current(orderId)!, false, false, false);
+    }
+  } else if (data.status === "succeeded" && data.paid) {
+    if (request.capture === false && held?.action !== "capture") {
+      mark(row, "attention", "Списание без подтверждения цеха. Проверьте возврат в ЮKassa.", data.id);
+      return { payment: paymentInfo(orderId) };
+    }
+    const approved = held?.action === "capture";
     // Persist the provider ID before applying stock and commissions. payOrder
     // is itself transactional and idempotent on a repeated confirmation.
-    mark(row, "attention", "Платёж получен. Необходимо проверить резерв заказа.", data.id);
+    if (!approved) mark(row, "attention", "Платёж получен. Необходимо проверить резерв заказа.", data.id);
     const expired = Date.parse(order.createdAt) + reservationMinutes * 60_000 <= Date.now();
-    if (!refundedTotal(orderId, true) && (!expired || acceptLate)) {
+    if (!refundedTotal(orderId, true) && (!expired || acceptLate || approved)) {
       try {
-        payOrder(orderId, undefined, buyer, acceptLate);
+        payOrder(orderId, undefined, buyer, acceptLate || approved);
         mark(row, "paid", undefined, data.id);
       } catch (error) {
         if (!(error instanceof RequestError)) throw error;
@@ -176,14 +234,20 @@ async function verifyPayment(row: PaymentRow, acceptLate = false): Promise<{ pay
       }
     } else if (refundedTotal(orderId, true)) mark(row, "attention", "По платежу начат возврат.", data.id);
   } else if (data.status === "canceled" && !data.paid) {
-    mark(row, "cancelled", "Платёж отменён. Можно повторить оплату в пределах срока резерва.", data.id);
+    transaction(db => {
+      if (db.prepare("DELETE FROM checkout_holds WHERE order_id=?").run(orderId).changes) {
+        updateFulfillment(db, orderId, "cancelled", { actor: "ЮKassa" });
+        mark(row, "cancelled", "Резерв суммы снят. Заказ отменён.", data.id);
+      } else mark(row, "cancelled", "Платёж отменён. Можно повторить оплату в пределах срока резерва.", data.id);
+    });
   } else if (data.status === "pending" && !data.paid) {
     if (active.status === "pending") mark(row, "pending", undefined, data.id);
   } else {
     mark(row, "attention", "Проверьте статус списания в ЮKassa.", data.id);
   }
   const payment = paymentInfo(orderId);
-  return { payment, redirect: payment.status === "pending" ? data.confirmation?.confirmation_url : undefined };
+  return { payment, confirmationToken: start && payment.status === "pending" ? data.confirmation?.confirmation_token : undefined,
+    redirect: payment.status === "pending" ? data.confirmation?.confirmation_url : undefined };
 }
 
 export async function startPayment(orderId: string, owner: string) {
@@ -196,13 +260,31 @@ export async function startPayment(orderId: string, owner: string) {
   }
   const row = transaction(() => preparePayment(orderId, owner));
   if (row.status !== "pending") return { payment: paymentInfo(orderId) };
-  return verifyPayment(row);
+  return verifyPayment(row, false, true);
 }
 
 export async function refreshPayment(orderId: string): Promise<PaymentInfo> {
   const row = current(orderId);
   if (!row || row.status === "paid" || row.status === "cancelled") return paymentInfo(orderId);
   return (await verifyPayment(row)).payment;
+}
+
+export async function captureApprovedOrder(orderId: string) {
+  const hold = getHold(checkoutStore(), orderId);
+  if (!hold || hold.action === "cancel") return;
+  await refreshPayment(orderId);
+}
+
+export async function cancelAuthorization(orderId: string) {
+  transaction(db => {
+    const hold = getHold(db, orderId);
+    const row = current(orderId);
+    if (!hold || !row || !["held", "releasing"].includes(row.status))
+      throw new RequestError("Обновите данные платежа.", 409);
+    decideHold(db, orderId, hold.expires_at, true);
+    mark(row, "releasing");
+  });
+  return refreshPayment(orderId);
 }
 
 export async function acceptLatePayment(orderId: string) {
@@ -237,6 +319,8 @@ export async function refundPayment(orderId: string, operationId: string, value:
       if (prior.order_id !== orderId || prior.amount !== value) throw new RequestError("Номер возврата уже используется.", 409);
       return prior;
     }
+    if (refundedTotal(orderId, true) !== refundedTotal(orderId))
+      throw new RequestError("Дождитесь завершения предыдущего возврата.", 409);
     if (refundedTotal(orderId, true) + value > order.total) throw new RequestError("Сумма возврата превышает остаток платежа.", 409);
     const now = Date.now();
     if (cancelActor) {
@@ -251,7 +335,9 @@ export async function refundPayment(orderId: string, operationId: string, value:
   let result = { id: operationId, status: "succeeded" };
   if (!payment.demo) {
     if (!refund.provider_id) retryable(refund.created_at);
-    const body = JSON.stringify({ payment_id: payment.providerId, amount: { value: value.toFixed(2), currency: "RUB" } });
+    const original = JSON.parse(current(orderId)!.request).receipt;
+    const body = JSON.stringify({ payment_id: payment.providerId, amount: rubles(value),
+      ...(original && value < order.total && { receipt: partialReceipt(original, refundedTotal(orderId), value) }) });
     const data = refundData.safeParse(refund.provider_id
       ? await yookassa("/refunds/" + refund.provider_id)
       : await yookassa("/refunds", body, createHash("sha256").update("refund/" + operationId).digest("hex"))).data;

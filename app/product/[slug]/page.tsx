@@ -43,12 +43,12 @@ export default async function ProductPage({ params, searchParams }: PageProps) {
 
   return (
     <ProductDetail
-      key={JSON.stringify([slug, tracking, query.focus, saved])}
-      product={product}
-      batch={storefrontBatch(product)}
-      tracking={tracking}
-      focusInscription={queryValue(query.focus) === "inscription"}
-      savedId={saved && /^[a-f0-9-]{36}$/i.test(saved) ? saved : undefined}
+        key={JSON.stringify([slug, tracking, query.focus, saved])}
+        product={product}
+        batch={storefrontBatch(product)}
+        tracking={tracking}
+        focusInscription={queryValue(query.focus) === "inscription"}
+        savedId={saved && /^[a-f0-9-]{36}$/i.test(saved) ? saved : undefined}
     />
   );
 }

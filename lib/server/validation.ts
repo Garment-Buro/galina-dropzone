@@ -1,10 +1,11 @@
+import { signingPhone } from "@/lib/signing-phone";
 import { z } from "zod";
 import { getModel } from "@/lib/catalog";
-import { isCheckoutPhone, paymentMethodIds } from "@/lib/checkout";
-import { sizes, garmentColors, inscriptionLimit, orderQuantityLimit, type GarmentDesign } from "@/lib/contracts";
+import { isCheckoutPhone, isRecipientName, paymentMethodIds } from "@/lib/checkout";
+import { partnerVatOptions, sizes, garmentColors, inscriptionLimit, orderQuantityLimit, type GarmentDesign } from "@/lib/contracts";
 import { SIZE_FIT_RANGES } from "@/lib/gb-constructor/constants";
-import { letteringSchema } from "@/lib/lettering-schema";
-import { credentialsSchema, partnerDetailsSchema, partnerEmailSchema, payoutDetailsSchema } from "@/lib/partner-account";
+import { fieldStylesSchema, letteringSchema } from "@/lib/lettering-schema";
+import { credentialsSchema, taxIdentitySchema, partnerEmailSchema, payoutDetailsSchema } from "@/lib/partner-account";
 import { RequestError } from "@/lib/server/errors";
 
 export const uuidSchema = z.uuid();
@@ -16,8 +17,6 @@ export const emailCodeVerifySchema = z.strictObject({
   challengeId: z.uuidv4(),
   code: z.string().regex(/^[0-9]{6}$/),
 });
-const taxStatusSchema = z.enum(["person", "self", "ip"]);
-const verificationMethodSchema = z.enum(["bank", "gosuslugi", "support"]);
 const garmentColorSchema = z.enum(garmentColors.map((color) => color.id));
 
 const designSchema = z.object({
@@ -34,28 +33,33 @@ export const utmSchema = z.object({
   utm_campaign: utmField,
 });
 
-export const activationSchema = partnerDetailsSchema.extend({
-  password: partnerDetailsSchema.shape.password.optional(),
-  verificationMethod: verificationMethodSchema,
-  taxStatus: taxStatusSchema,
-  offerConsent: z.boolean(),
-  dataConsent: z.boolean(),
-  parentConsent: z.boolean(),
-  selfEmployedVerified: z.boolean(),
+export const agreementSchema = taxIdentitySchema.safeExtend({
+  vat: z.enum(partnerVatOptions).optional(),
+  signingPhone: z.string().max(32).transform(signingPhone).pipe(z.string().min(1)),
+  email: partnerEmailSchema,
+  proof: z.string().max(128),
+  offerConsent: z.literal(true),
+  signingConsent: z.literal(true),
+  dataConsent: z.literal(true),
   payoutDetails: payoutDetailsSchema.optional(),
+  expectedOfferAcceptedAt: z.iso.datetime().optional(),
 });
 
-export const partnerDetailsUpdateSchema = activationSchema.omit({ password: true }).extend({
-  expectedOfferAcceptedAt: z.iso.datetime(),
+const signedAgreement = agreementSchema.safeExtend({
+  challengeId: z.uuidv4(),
   signingCode: z.string().regex(/^[0-9]{6}$/),
 });
-
-export const profileUpdateSchema = z.strictObject({ action: z.literal("payout") });
+export const activationSchema = signedAgreement.safeExtend({ expectedOfferAcceptedAt: z.undefined().optional() });
+export const partnerDetailsUpdateSchema = signedAgreement.safeExtend({ expectedOfferAcceptedAt: z.iso.datetime() });
 
 export const partnerPayoutChangeSchema = z.discriminatedUnion("action", [
-  payoutDetailsSchema.extend({ action: z.enum(["add", "edit"]), id: uuidSchema }),
+  payoutDetailsSchema.safeExtend({ action: z.enum(["add", "edit"]), id: uuidSchema }),
   z.strictObject({ action: z.enum(["primary", "delete"]), id: uuidSchema }),
 ]);
+
+export const confirmedPayoutChangeSchema = z.strictObject({
+  change: partnerPayoutChangeSchema, challengeId: z.uuidv4(), code: z.string().regex(/^[0-9]{6}$/),
+});
 
 export const itemSchema = designSchema.extend({
   id: uuidSchema.optional(),
@@ -72,26 +76,21 @@ export const visitSchema = utmSchema.partial().extend({
   viewId: uuidSchema,
 });
 
-export const fieldStyleSchema = z.strictObject({
-  fontId: z.enum(["manrope", "inter", "mono", "serif"]),
-  color: z.string().regex(/^#[0-9a-f]{6}$/i),
-});
-export const fieldStylesSchema = z.record(z.string().regex(/^[A-Za-z0-9_-]{1,100}$/), fieldStyleSchema);
-
 export const purchaseSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("product"), slug: slugSchema, size: z.enum(sizes), visitId: uuidSchema.optional(), constructorDesignId: uuidSchema.optional(),
     sample: z.boolean().optional(),
     fit: z.object({
       sleeveMode: z.enum(["standard", "height"]),
-      lengthCm: z.int(),
+      lengthCm: z.int().positive().max(1000),
+      garmentLengthCm: z.number().positive().max(1000).optional(),
       widthCm: z.int(),
     }).optional(),
     customization: z.object({
       color: garmentColorSchema,
       lettering: letteringSchema,
-      fields: z.record(z.string().regex(/^[A-Za-z0-9_-]{1,100}$/), z.string().trim().min(1).max(48)).optional(),
       fieldStyles: fieldStylesSchema.optional(),
+      fields: z.record(z.string().regex(/^[A-Za-z0-9_-]{1,100}$/), z.string().trim().min(1).max(48)).optional(),
     }).optional(),
   }),
   z.object({ kind: z.literal("custom"), design: designSchema }),
@@ -99,7 +98,9 @@ export const purchaseSchema = z.discriminatedUnion("kind", [
   if (selection.kind !== "product" || !selection.fit) return true;
   const { length, width } = SIZE_FIT_RANGES[selection.size];
   const { lengthCm, widthCm } = selection.fit;
-  return lengthCm >= length.min && lengthCm <= length.max && widthCm >= width.min && widthCm <= width.max;
+  // Paired measurements are checked against the live model once the product is resolved.
+  return (selection.fit.garmentLengthCm !== undefined || (lengthCm >= length.min && lengthCm <= length.max))
+    && widthCm >= width.min && widthCm <= width.max;
 });
 
 const deliveryAddressSchema = z.string().trim().min(5).max(200);
@@ -115,7 +116,8 @@ const checkoutSchema = z.object({
   remember: z.boolean().optional(),
   recipient: z.object({
     name: z.string().trim().min(2).max(100),
-    phone: z.string().trim().max(32).refine(isCheckoutPhone),
+    phone: z.string().trim().max(32),
+    noPatronymic: z.boolean().optional(),
   }),
   payment: z.enum(paymentMethodIds),
   offerAccepted: z.literal(true),
@@ -136,9 +138,17 @@ export const checkoutDetailsSchema = checkoutSchema.extend({
 });
 
 export const orderSchema = z.object({
+  expectedEmail: z.string().min(1).max(320).optional(),
   requestId: uuidSchema,
   items: z.array(z.object({ selection: purchaseSchema, quantity: z.int().min(1).max(orderQuantityLimit) })).min(1).max(30),
-  checkout: checkoutSchema.optional(),
+  // Historical orders may only contain a first name. Validate new orders on submission.
+  checkout: checkoutSchema.extend({
+    recipient: checkoutSchema.shape.recipient.extend({
+      phone: checkoutSchema.shape.recipient.shape.phone.refine(isCheckoutPhone),
+    }).refine(recipient => isRecipientName(recipient.name, recipient.noPatronymic), {
+      path: ["name"], message: "Укажите ФИО получателя полностью.",
+    }),
+  }).optional(),
 });
 
 export const customerAddressSchema = z.strictObject({
@@ -151,6 +161,15 @@ export const customerPreferencesSchema = z.strictObject({
   preferredPayment: z.enum(paymentMethodIds).nullable().optional(),
   orderNotifications: z.boolean().optional(),
 }).refine(({ preferredPayment, orderNotifications }) => preferredPayment !== undefined || orderNotifications !== undefined);
+
+export const notificationUpdateSchema = z.strictObject({
+  id: uuidSchema.optional(),
+  read: z.boolean().optional(),
+  delete: z.boolean().optional(),
+  markAllRead: z.boolean().optional(),
+  clearRead: z.boolean().optional(),
+}).refine(value => value.id ? value.read !== undefined || value.delete === true
+  : (value.markAllRead === true || value.clearRead === true) && !(value.markAllRead && value.clearRead));
 
 export const customerPaymentChangeSchema = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("save"), method: z.enum(paymentMethodIds), previousMethod: z.enum(paymentMethodIds).optional(), preferred: z.boolean() }),

@@ -1,6 +1,7 @@
 import type {
-  CustomerAccount, CustomerAddressInput, CustomerConfiguration, CustomerOrder, CustomerPaymentChange, CustomerPreferences, CustomerSettings,
-  Order, OrderInput, PartnerActivation, PartnerDashboard, PartnerDetailsUpdate, PartnerItem, PartnerItemInput, PartnerLink,
+  AccountNotification, CustomerAccount, CustomerAddressInput, CustomerConfiguration, CustomerOrder, CustomerPaymentChange, CustomerPreferences, CustomerSettings,
+  NotificationAudience, NotificationUpdate,
+  Order, OrderInput, PartnerActivation, PartnerAgreement, PartnerTaxIdentity, PartnerDashboard, PartnerDetailsUpdate, PartnerItem, PartnerItemInput, PartnerLink,
   PartnerProfile, PartnerCredentials, PartnerPayoutAccount, PartnerPayoutChange, LegacyIdentityId, legacyIdentities, PurchaseSelection, StorefrontProfile, Utm, VisitInput,
 } from "@/lib/contracts";
 import type { ConstructorSave, SavedConstructor } from "@/lib/gb-constructor/snapshot";
@@ -85,6 +86,10 @@ export const api = {
     request<{ customer: CustomerAccount | null }>("customer", undefined, "GET", signal),
   customerOrders: (signal?: AbortSignal) =>
     request<{ orders: CustomerOrder[] }>("customer/orders", undefined, "GET", signal),
+  customerNotifications: (signal?: AbortSignal) =>
+    request<{ notifications: AccountNotification[]; unreadCount: number }>("customer/notifications", undefined, "GET", signal),
+  updateCustomerNotifications: (input: NotificationUpdate) =>
+    request<{ notifications: AccountNotification[]; unreadCount: number }>("customer/notifications", input),
   customerOrder: (id: string, signal?: AbortSignal) =>
     request<{ order: CustomerOrder }>(`customer/orders/${encodeURIComponent(id)}`, undefined, "GET", signal),
   customerSettings: (signal?: AbortSignal) =>
@@ -107,6 +112,10 @@ export const api = {
     request<{ ok: true }>(`customer/configurations/${encodeURIComponent(id)}`, undefined, "DELETE"),
   session: (signal?: AbortSignal) => request<{ partner: PartnerProfile | null }>("partner/session", undefined, "GET", signal),
   me,
+  verifyPartnerTax: (input: PartnerTaxIdentity) =>
+    request<{ proof: string; npd: boolean }>("partner/check-tax", input),
+  requestSigningCode: (input: PartnerAgreement) =>
+    request<{ challengeId: string; resendAt: string }>("partner/signing-code", input),
   activate: (input: PartnerActivation) => request<{ partner: PartnerProfile }>("partner/activate", input).then(refreshProfile),
   updatePartnerDetails: (input: PartnerDetailsUpdate) =>
     request<{ partner: PartnerProfile }>("partner/details", input).then(refreshProfile),
@@ -127,12 +136,16 @@ export const api = {
     notifyStorefrontSessionChange();
     return response;
   },
-  connectPayout: () => request<{ partner: PartnerProfile }>("partner/profile", { action: "payout" }),
+  requestPayoutCode: (change: PartnerPayoutChange) => request<{ challengeId: string }>("partner/payout-code", change),
   payoutAccounts: (signal?: AbortSignal) =>
     request<{ accounts: PartnerPayoutAccount[] }>("partner/payout-accounts", undefined, "GET", signal),
-  changePayoutAccount: (input: PartnerPayoutChange) =>
+  changePayoutAccount: (input: { change: PartnerPayoutChange; challengeId: string; code: string }) =>
     request<{ accounts: PartnerPayoutAccount[]; partner: PartnerProfile }>("partner/payout-accounts", input),
   dashboard: () => request<PartnerDashboard>("partner/dashboard"),
+  partnerNotifications: (signal?: AbortSignal) =>
+    request<{ notifications: AccountNotification[]; unreadCount: number }>("partner/notifications", undefined, "GET", signal),
+  updatePartnerNotifications: (input: NotificationUpdate) =>
+    request<{ notifications: AccountNotification[]; unreadCount: number }>("partner/notifications", input),
   partnerConstructor: (id: string, signal?: AbortSignal) =>
     request<SavedConstructor | { legacy: true }>(`partner/constructor/${encodeURIComponent(id)}`, undefined, "GET", signal),
   savePartnerConstructor: (input: ConstructorSave) =>
@@ -140,7 +153,7 @@ export const api = {
   saveItem: (input: PartnerItemInput) => request<{ item: PartnerItem }>("partner/items", input),
   createLink: (itemId: string, utm: Utm) => request<{ link: PartnerLink }>("partner/links", { itemId, ...utm }),
   recordVisit: (input: VisitInput) => request<{ visitId: string }>("visits", input),
-  createOrder: (input: OrderInput) => request<{ order: Order }>("orders", input).then(afterOrder),
+  createOrder: (input: OrderInput & { expectedEmail: string }) => request<{ order: Order }>("orders", input).then(afterOrder),
   getOrder: (id: string) => request<{ order: Order }>(`orders/${encodeURIComponent(id)}`),
   payOrder: (id: string) => request<{ order: Order }>(`orders/${encodeURIComponent(id)}/pay`, {}).then(afterOrder),
 };

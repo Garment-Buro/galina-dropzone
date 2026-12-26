@@ -2,7 +2,12 @@
 
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
 import type { KonvaCanvasProps, PlacedHardware } from "@/lib/gb-constructor/types";
-import { CANVAS_SIZE, DEFAULT_CONSTRUCTOR_MODEL_BOUNDS } from "@/lib/gb-constructor/constants";
+import {
+    CANVAS_SIZE,
+    CONSTRUCTOR_WORK_CONTENT_RATIO,
+    CONSTRUCTOR_WORK_FRAME_RATIO,
+    DEFAULT_CONSTRUCTOR_MODEL_BOUNDS,
+} from "@/lib/gb-constructor/constants";
 import { fitCamera, moveCamera, project, type Camera, type Point } from "@/lib/gb-constructor/utils/camera";
 
 type Drag = {
@@ -31,6 +36,7 @@ export function useKonvaCanvasController({
     hardwareMap,
     selectedHardwareUid,
     onSelectHardware,
+    onEditText,
     onUpdateItem,
     getHardwareScaleLimits,
     onCanvasInteraction,
@@ -40,19 +46,30 @@ export function useKonvaCanvasController({
     const pointers = useRef(new Map<number, Point>());
     const drag = useRef<Drag | null>(null);
     const cancelDelete = useRef(false);
+    const pendingTextEdit = useRef<string | null>(null);
+    const lastTap = useRef<{ uid: string; time: number; point: Point } | null>(null);
     const [viewport, setViewport] = useState({ width: 0, height: 0 });
     const [view, setView] = useState<Camera | null>(null);
     const screenCenter = {
         x: Math.max(1, viewport.width) / 2,
         y: Math.max(1, viewport.height - bottomInset) / 2,
     };
-    const fit = fitCamera(modelBounds, screenCenter);
+    const fit = fitCamera(modelBounds, screenCenter, CONSTRUCTOR_WORK_CONTENT_RATIO);
+    const availableHeight = Math.max(1, viewport.height - bottomInset);
+    const workFrame = {
+        left: (viewport.width * (1 - CONSTRUCTOR_WORK_FRAME_RATIO)) / 2,
+        top: (availableHeight * (1 - CONSTRUCTOR_WORK_FRAME_RATIO)) / 2,
+        width: viewport.width * CONSTRUCTOR_WORK_FRAME_RATIO,
+        height: availableHeight * CONSTRUCTOR_WORK_FRAME_RATIO,
+    };
     const camera = view ? { center: view.center, scale: Math.max(view.scale, fit.scale) } : fit;
     const stagePos = project(camera, screenCenter, { x: 0, y: 0 });
     const selected = placedItems.find(item => item.uid === selectedHardwareUid);
 
     function cancelGesture() {
         pointers.current.clear();
+        pendingTextEdit.current = null;
+        lastTap.current = null;
         drag.current = null;
         cancelDelete.current = true;
     }
@@ -115,7 +132,7 @@ export function useKonvaCanvasController({
         const rect = containerRef.current!.getBoundingClientRect();
         const point = { x: event.clientX - rect.left, y: event.clientY - rect.top };
         onCanvasInteraction?.();
-        setView(current => moveCamera(current ?? fit, screenCenter, modelBounds, point, point, ratio));
+        setView(current => moveCamera(current ?? fit, screenCenter, modelBounds, point, point, ratio, CONSTRUCTOR_WORK_CONTENT_RATIO));
     });
 
     useEffect(() => {
@@ -132,6 +149,7 @@ export function useKonvaCanvasController({
     }
 
     function handlePointerDown(event: PointerEvent<HTMLDivElement>) {
+        pendingTextEdit.current = null;
         if (!selectedModel || event.button !== 0) return;
         const node = event.target as Element;
         const remove = node.closest("[data-remove]");
@@ -148,7 +166,7 @@ export function useKonvaCanvasController({
             drag.current = {
                 start: point, camera, target, selected, moved: false,
                 action: remove ? "delete" : node.closest("[data-rotate]") ? "rotate"
-                    : target && target === selected ? "move" : "pan",
+                    : selected ? "move" : "pan",
             };
             return;
         }
@@ -178,7 +196,7 @@ export function useKonvaCanvasController({
             const current = pinch([...contacts.values()]);
             const ratio = current.distance / initial.distance;
             if (item) transformItem(item, ratio, current.angle - initial.angle);
-            else setView(moveCamera(gesture.camera, screenCenter, modelBounds, initial.center, current.center, ratio));
+            else setView(moveCamera(gesture.camera, screenCenter, modelBounds, initial.center, current.center, ratio, CONSTRUCTOR_WORK_CONTENT_RATIO));
             return;
         }
 
@@ -190,7 +208,7 @@ export function useKonvaCanvasController({
             if (action === "pan") onCanvasInteraction?.();
         }
         if (action === "pan") {
-            setView(moveCamera(gesture.camera, screenCenter, modelBounds, start, point));
+            setView(moveCamera(gesture.camera, screenCenter, modelBounds, start, point, 1, CONSTRUCTOR_WORK_CONTENT_RATIO));
         } else if (item && action === "move") {
             onUpdateItem(item.uid, {
                 x: Math.max(0, Math.min(canvasPixelSize.width, item.x + dx / gesture.camera.scale)),
@@ -206,6 +224,8 @@ export function useKonvaCanvasController({
         if (!pointers.current.delete(event.pointerId)) return;
         const gesture = drag.current;
         drag.current = null;
+        const previous = lastTap.current;
+        lastTap.current = null;
         if (event.type !== "pointerup") {
             cancelDelete.current = true;
             return;
@@ -214,14 +234,36 @@ export function useKonvaCanvasController({
         // with the remaining finger when a pinch ends.
         if (!gesture || gesture.pinch || gesture.moved || gesture.action === "delete") return;
         onSelectHardware(gesture.target?.uid ?? null);
-        if (!gesture.target) onCanvasInteraction?.();
+        if (!gesture.target) {
+            onCanvasInteraction?.();
+            return;
+        }
+        if (event.pointerType !== "touch" || gesture.action === "rotate" || !hardwareMap[gesture.target.variantId]?.text) return;
+        const { uid } = gesture.target;
+        const point = gesture.start;
+        if (previous?.uid === uid && selectedHardwareUid === uid && event.timeStamp - previous.time <= 350
+            && Math.hypot(point.x - previous.point.x, point.y - previous.point.y) <= 24) {
+            pendingTextEdit.current = uid;
+        } else {
+            lastTap.current = { uid, time: event.timeStamp, point };
+        }
+    }
+
+    // A touch produces a compatibility click after pointerup. Opening the
+    // dialog earlier lets that click land on the dialog and blur its input.
+    function handleClick() {
+        const uid = pendingTextEdit.current;
+        pendingTextEdit.current = null;
+        if (uid) onEditText?.(uid);
     }
 
     return {
         containerRef,
+        handleClick,
         stagePos,
         stageScale: camera.scale,
         gridOrigin: project(camera, screenCenter, fit.center),
+        workFrame,
         cancelDelete,
         handlePointerDown,
         handlePointerMove,

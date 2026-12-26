@@ -7,15 +7,18 @@ import styles from "./ConstructorInstructionOverlay.module.css";
 export const constructorSteps = [
     { target: "size", title: "Размер и посадка", body: "Выберите размер основы. Материал и цвет меняются во вкладке «Заготовка». Ползунками укажите рост и ширину изделия." },
     { target: "prints", title: "Принты и украшения", body: "Листайте ленту вбок и нажмите на принт, чтобы добавить его на вещь. Белый плюс загружает ваши изображения." },
-    { target: "fonts", title: "Текст на вещи", body: "Выберите шрифт во вкладке «Текст». На вещи появится надпись «Ваш текст». Нажмите на карандаш, чтобы изменить слова и цвет." },
-    { target: "customer", title: "Золотой плюс", body: "Оставьте место для текста покупателя. Задайте пример и лимит знаков. Покупатель сможет заменить только сам текст." },
+    { target: "fonts", title: "Текст на вещи", body: "Нажмите «Добавить текст». Цвет и шрифт выделенной надписи меняются внизу. Чтобы изменить слова, дважды коснитесь надписи на телефоне или нажмите на карандаш на компьютере." },
+    { target: "customer", title: "Поле для клиентов", body: "Оставьте место для текста покупателя. Задайте пример и лимит знаков. Покупатель сможет заменить только сам текст." },
     { target: "canvas", title: "Размещение", body: "Сначала коснитесь украшения. Теперь можно переместить его, повернуть или изменить размер двумя пальцами. Коснитесь фона, чтобы снять выделение и перемещаться по рабочей области." },
     { target: "measure", title: "Сетка", body: "Совместите украшения по сетке. Шкала в сантиметрах отсчитывается от центра. Размеры выбранного слоя видны под шапкой." },
     { target: "side", title: "Две стороны", body: "Стрелки переключают перед и спинку. Нанесения на каждой стороне сохраняются отдельно." },
     { target: "save", title: "Сохраните черновик", body: "Потяните панель вверх, чтобы проверить состав и стоимость. В кабинете «Далее» открывает настройки публикации. В сохранённом черновике можно изменить дизайн и заказать образец до публикации." },
 ] as const;
 
+export const storefrontSteps = constructorSteps.filter(step => step.target !== "customer");
+
 type Props = {
+    steps: readonly (typeof constructorSteps)[number][];
     empty: boolean;
     onChooseBase: () => void;
     index: number;
@@ -24,14 +27,14 @@ type Props = {
     onSizeClick: () => void;
 };
 
-export function ConstructorInstructionOverlay({ empty, onChooseBase, index, onChange, onDismiss, onSizeClick }: Props) {
+export function ConstructorInstructionOverlay({ steps, empty, onChooseBase, index, onChange, onDismiss, onSizeClick }: Props) {
     const modal = useRef<HTMLDialogElement>(null);
     const focus = useRef<HTMLDivElement>(null);
     const card = useRef<HTMLDivElement>(null);
     const step = empty ? {
         target: "base", title: "Заготовка", body: "Выберите основу, затем материал и цвет. После выбора основы нажмите знак вопроса в шапке для полного обучения.",
-    } : constructorSteps[index];
-    const last = index === constructorSteps.length - 1;
+    } : steps[index];
+    const last = index === steps.length - 1;
 
     useLayoutEffect(() => {
         const dialog = modal.current!;
@@ -40,25 +43,33 @@ export function ConstructorInstructionOverlay({ empty, onChooseBase, index, onCh
     }, []);
 
     useLayoutEffect(() => {
-        const dialog = modal.current;
+        const area = modal.current;
         const cutout = focus.current;
         const panel = card.current;
         const target = document.querySelector<HTMLElement>(`[data-tour="${step.target}"]`);
-        if (!dialog || !cutout || !panel || !target) return;
+        if (!area || !cutout || !panel || !target) return;
         // Track the real control through orientation changes and panel transitions.
         // On short landscape displays the explanation fits better beside the control.
         const place = () => {
             const rect = target.getBoundingClientRect();
-            const dialogTop = dialog.getBoundingClientRect().top;
-            const width = dialog.clientWidth;
-            const height = dialog.clientHeight;
+            const areaTop = area.getBoundingClientRect().top;
+            const width = area.clientWidth;
+            const height = area.clientHeight;
             const left = Math.max(2, rect.left - 4);
-            const top = Math.max(2, rect.top - dialogTop - 4);
+            const top = Math.max(2, rect.top - areaTop - 4);
             const right = Math.min(width - 2, rect.right + 4);
-            const bottom = Math.min(height, rect.bottom - dialogTop + 4);
+            const bottom = Math.min(height, rect.bottom - areaTop + 4);
             Object.assign(cutout.style, {
                 left: `${left}px`, top: `${top}px`, width: `${right - left}px`, height: `${bottom - top}px`,
             });
+            // The native backdrop is in viewport coordinates. Punch out the
+            // highlighted control, matching the rounded outline inside the dialog.
+            const y1 = areaTop + top;
+            const y2 = areaTop + bottom;
+            const r = Math.max(0, Math.min(12, (right - left) / 2, (y2 - y1) / 2));
+            const outer = `M0 0 H${window.innerWidth} V${document.documentElement.scrollHeight} H0 Z`;
+            const hole = `M${left + r} ${y1} H${right - r} q${r} 0 ${r} ${r} V${y2 - r} q0 ${r} -${r} ${r} H${left + r} q-${r} 0 -${r} -${r} V${y1 + r} q0 -${r} ${r} -${r} Z`;
+            area.style.setProperty("--spotlight", `path(evenodd, "${outer} ${hole}")`);
             const beside = Math.max(left, width - right) >= 268 && Math.max(top, height - bottom) < 225;
             const panelWidth = Math.min(328, (beside ? Math.max(left, width - right) : width) - 24);
             const room = beside ? height : Math.max(top, height - bottom);
@@ -74,7 +85,7 @@ export function ConstructorInstructionOverlay({ empty, onChooseBase, index, onCh
         panel.scrollTop = 0;
         place();
         const observer = new ResizeObserver(place);
-        observer.observe(dialog);
+        observer.observe(area);
         observer.observe(target);
         observer.observe(panel);
         const rail = document.querySelector("[data-tour-rail]");
@@ -92,7 +103,7 @@ export function ConstructorInstructionOverlay({ empty, onChooseBase, index, onCh
                     <X size={18} />
                 </button>
                 <div aria-live="polite">
-                    {!empty && <span className={styles.counter}>Шаг {index + 1} из {constructorSteps.length}</span>}
+                    {!empty && <span className={styles.counter}>Шаг {index + 1} из {steps.length}</span>}
                     <h2 id="constructor-tour-title">{step.title}</h2>
                     <p>{step.body}</p>
                 </div>

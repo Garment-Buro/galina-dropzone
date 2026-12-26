@@ -9,9 +9,9 @@
 .shell {
   /* The portrait checkout frame in Figma is 370 px wide. */
   --checkout-unit: clamp(.86px, calc(100cqi / 370), 1.52px);
-  --checkout-caption: max(.6875rem, calc(11 * var(--checkout-unit)));
-  --checkout-label: max(.75rem, calc(12 * var(--checkout-unit)));
-  --checkout-heading: max(.8125rem, calc(14 * var(--checkout-unit)));
+  --checkout-caption: .875rem;
+  --checkout-label: 1rem;
+  --checkout-heading: 1.125rem;
   --checkout-background: var(--checkout-surface);
   --checkout-line: #eeeded;
   --checkout-muted: #565553;
@@ -46,6 +46,19 @@
   }
 }
 
+/* Direct purchases still begin from the visible product bar. */
+@media (width < 768px) and (prefers-reduced-motion: no-preference) {
+  .sheet[data-cart-from-product] :is(.header > *, .body, .footer) { transition: opacity 230ms ease-out 55ms; }
+  .sheet[data-cart-from-product]:is([data-starting-style], [data-ending-style]:not([data-swipe-dismiss])) {
+    transform: translateY(max(0px, calc(100% - var(--checkout-origin))));
+  }
+  .sheet[data-cart-from-product]:is([data-starting-style], [data-ending-style]) :is(.header > *, .body, .footer) {
+    opacity: 0;
+    transition: opacity 130ms ease-in;
+  }
+}
+
+
 :global([data-slot="drawer-backdrop"]):has(+ :global([data-slot="drawer-viewport"]) .sheet) {
   background: #1117;
   backdrop-filter: none;
@@ -73,8 +86,12 @@
   content: "";
 }
 
-.title {
-  font-size: max(1.1875rem, calc(21.7 * var(--checkout-unit)));
+.paymentPage {
+  font-family: "Atelier Inter", Arial, sans-serif;
+  color: #111;
+}
+.paymentPage > h1, .title {
+  font-size: 1.375rem;
   font-weight: 700;
   line-height: 1.2;
   letter-spacing: -.036em;
@@ -112,36 +129,68 @@
 }
 .form, .sections { min-width: 0; }
 .sections { border: 0; padding: 0; }
-.sections .signIn { width: 100%; min-height: 44px; margin-block: .35rem; padding-block: .4rem; white-space: normal; }
-.savedAddresses {
+/* The next step is portalled. Keep the form mounted so returning restores its state. */
+:global(body:has([data-cart-login], [data-cart-pickup])) .shell,
+:global(body:has([data-cart-login], [data-cart-pickup])) .sheet ~ :global([data-slot="drawer-bottom-surface"]) { visibility: hidden; }
+
+.addressPicker, .savedAddresses {
   display: flex;
   min-width: 0;
-  flex-wrap: nowrap;
-  gap: .35rem;
-  overflow-x: auto;
-  overflow-y: hidden;
-  overscroll-behavior-x: contain;
-  padding: .2rem .15rem .3rem;
-  scrollbar-width: thin;
+  align-items: center;
+  gap: calc(6 * var(--checkout-unit));
 }
+
+.savedAddresses {
+  flex: 1;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+}
+.savedAddresses::-webkit-scrollbar { display: none; }
+
 .savedAddress {
   display: grid;
-  min-height: 44px;
-  max-width: min(13.5rem, 76%);
-  flex: 0 0 auto;
-  grid-template-columns: calc(24 * var(--checkout-unit)) minmax(0, 1fr);
-  align-items: center;
+  flex: 0 0 min(58%, 12rem);
+  min-width: 0;
+  min-height: max(44px, calc(39 * var(--checkout-unit)));
+  grid-template-columns: auto minmax(0, 1fr);
   gap: calc(7 * var(--checkout-unit));
-  padding: .25rem .55rem;
-  border: 1px solid var(--checkout-line);
-  border-radius: calc(8 * var(--checkout-unit));
-  text-align: start;
+  padding: calc(5 * var(--checkout-unit)) calc(7 * var(--checkout-unit));
+  align-items: center;
+  text-align: left;
+  border-radius: calc(9 * var(--checkout-unit));
+  box-shadow: inset 0 0 0 1px var(--checkout-line);
   cursor: pointer;
+  scroll-snap-align: start;
 }
-.savedAddress:is(:hover, [aria-pressed="true"]) { background: var(--checkout-control); }
-.savedAddress[aria-pressed="true"] { border-color: #817f7b; }
-.savedAddress:focus-visible { outline: 2px solid #111; outline-offset: -2px; }
-.savedAddress .settingCopy :is(b, small) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.savedAddress :is(b, small) {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.savedAddress[aria-pressed="true"] { background: var(--checkout-control); }
+.savedAddress[aria-pressed="true"] .settingIcon { background: var(--checkout-background); }
+.savedAddress:focus-visible, .addressStep:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+
+.addressStep { display: none; }
+@media (min-width: 640px), (pointer: fine) {
+  .addressStep {
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 36px;
+    cursor: pointer;
+    border-radius: 8px;
+  }
+  .addressStep:not(:disabled):hover, .savedAddress:hover { background: var(--checkout-control); }
+  .addressStep:disabled { opacity: .32; cursor: default; }
+  .savedAddress { flex-basis: min(calc(50% - 3 * var(--checkout-unit)), 12rem); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .savedAddresses { scroll-behavior: smooth; }
+  .item :is(.thumbnail, .itemInfo, .itemDetails) { transition: opacity 160ms ease; }
+}
 
 .section {
   min-width: 0;
@@ -151,7 +200,7 @@
 
 .section h2 {
   margin-block-end: calc(6 * var(--checkout-unit));
-  font-size: max(.8125rem, calc(13.6 * var(--checkout-unit)));
+  font-size: var(--checkout-heading);
   font-weight: 700;
   line-height: max(1rem, calc(16.8 * var(--checkout-unit)));
   letter-spacing: -.015em;
@@ -198,18 +247,14 @@
 .itemInfo { grid-area: info; min-width: 0; overflow-wrap: anywhere; }
 .itemInfo h3 {
   margin-bottom: calc(2 * var(--checkout-unit));
-  font-size: max(.6875rem, calc(11.6 * var(--checkout-unit)));
-  font-weight: 650;
-  line-height: max(.875rem, calc(14.4 * var(--checkout-unit)));
+  font-size: var(--checkout-label);
+  font-weight: 600;
+  line-height: 1.3;
   letter-spacing: -.015em;
 }
-.itemInfo p, .itemDetails summary, .itemDetailsContent {
-  color: var(--checkout-muted);
-  font-size: var(--checkout-caption);
-  line-height: 1.35;
-}
+.itemInfo p, .itemDetails { color: var(--checkout-muted); font-size: var(--checkout-caption); line-height: 1.35; }
 .itemSide { display: grid; grid-area: side; justify-items: end; align-content: space-between; gap: calc(11 * var(--checkout-unit)); }
-.itemSide strong { white-space: nowrap; font-size: var(--checkout-label); font-weight: 650; }
+.itemSide strong { white-space: nowrap; font-size: var(--checkout-label); font-weight: 600; }
 
 .quantity {
   display: grid;
@@ -229,7 +274,7 @@
 .quantity output { font-size: var(--checkout-label); font-weight: 600; }
 .quantity[data-sample] { grid-template-columns: repeat(2, var(--quantity-cell)); }
 .previewButton { position: absolute; inset: 0; cursor: zoom-in; }
-.item[data-removing] :is(.thumbnail, .itemInfo) { opacity: .58; }
+.item[data-removing] :is(.thumbnail, .itemInfo, .itemDetails) { opacity: .58; }
 .undoTime { position: absolute; inset: 0 0 auto; height: 2px; border-radius: 2px; overflow: hidden; background: var(--checkout-line); }
 .undoTime span { display: block; height: 100%; background: #191918; transform-origin: left center; animation: remaining linear forwards; }
 @keyframes remaining { to { transform: scaleX(0); } }
@@ -246,7 +291,7 @@
 }
 .itemUndo [data-slot="button"] {
   min-height: 40px; margin-inline-start: auto; background: var(--checkout-control); color: #141412;
-  font-size: var(--checkout-label); border-radius: 999px; padding-inline: .75rem; gap: .3rem;
+  font-size: var(--checkout-caption); border-radius: 999px; padding-inline: .4rem; gap: .25rem;
 }
 
 .itemDetails { grid-area: details; min-width: 0; }
@@ -340,20 +385,21 @@
 .payment { padding-block: calc(8 * var(--checkout-unit)) calc(7 * var(--checkout-unit)); }
 .payment .settingSummary { min-height: calc(29 * var(--checkout-unit)); }
 .fields { display: grid; gap: calc(8 * var(--checkout-unit)); padding-top: calc(8 * var(--checkout-unit)); }
-.fields label:not(.choice) { display: grid; gap: calc(5 * var(--checkout-unit)); font-size: var(--checkout-label); font-weight: 650; }
-.fields :global([data-slot="input"]) { min-height: max(38px, calc(38 * var(--checkout-unit))); font-size: max(1rem, calc(16 * var(--checkout-unit))); }
+.fields label:not(.choice) { display: grid; gap: calc(5 * var(--checkout-unit)); font-size: var(--checkout-label); font-weight: 600; }
+.fields :global([data-slot="input"]) { min-height: max(38px, calc(38 * var(--checkout-unit))); font-size: var(--checkout-label); font-weight: 500; }
+.fields input::placeholder { font-size: .92em; font-weight: 400; color: #858583; opacity: 1; }
 .hint { color: var(--checkout-muted); font-size: var(--checkout-caption); line-height: 1.35; }
 
 .totals { padding-top: calc(8 * var(--checkout-unit)); }
-.totals dl { display: grid; gap: calc(2 * var(--checkout-unit)); font-size: var(--checkout-label); font-weight: 550; line-height: 1.25; }
+.totals dl { display: grid; gap: calc(2 * var(--checkout-unit)); font-size: var(--checkout-label); font-weight: 500; line-height: 1.25; }
 .totals dl > div { display: flex; align-items: baseline; justify-content: space-between; gap: calc(12 * var(--checkout-unit)); }
 .totals dd { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .grandTotal {
   margin-top: calc(8 * var(--checkout-unit));
   padding-top: calc(9 * var(--checkout-unit));
   box-shadow: inset 0 1px var(--checkout-line);
-  font-size: max(.875rem, calc(15 * var(--checkout-unit)));
-  font-weight: 750;
+  font-size: var(--checkout-label);
+  font-weight: 700;
 }
 
 .consents {
@@ -361,8 +407,8 @@
   gap: calc(6 * var(--checkout-unit));
   padding-block: calc(20 * var(--checkout-unit)) calc(5 * var(--checkout-unit));
   color: var(--checkout-muted);
-  font-size: max(.625rem, calc(10 * var(--checkout-unit)));
-  line-height: max(1rem, calc(16.5 * var(--checkout-unit)));
+  font-size: var(--checkout-caption);
+  line-height: 1.4;
 }
 
 .consents > div { display: flex; min-height: calc(17 * var(--checkout-unit)); align-items: flex-start; gap: calc(12 * var(--checkout-unit)); }
@@ -395,7 +441,7 @@
   gap: calc(13 * var(--checkout-unit));
   border-radius: calc(16 * var(--checkout-unit));
   box-shadow: none;
-  font-size: max(.875rem, calc(15 * var(--checkout-unit)));
+  font-size: var(--checkout-label);
   font-weight: 600;
 }
 
@@ -473,7 +519,7 @@
   border-radius: var(--radius-lg);
   box-shadow: none;
   font-size: clamp(.875rem, 3.4cqi, 1rem);
-  font-weight: 750;
+  font-weight: 700;
 }
 
 @container (min-width: 470px) {
@@ -518,3 +564,13 @@
   font-size: var(--checkout-caption); line-height: 1.4; font-weight: 500 !important;
 }
 .remember .checkbox { flex: none; }
+
+.sampleBack { color: #854010; font-size: var(--checkout-caption); font-weight: 600; margin-bottom: .35rem; }
+.sampleBack:hover { text-decoration: underline; }
+.fields label.noPatronymic:not(.choice) { display: flex; align-items: center; gap: .5rem; font-size: var(--checkout-caption); font-weight: 500; cursor: pointer; }
+.section h2 { line-height: 1.3; }
+.settingSummary { min-height: 44px; }
+.choice b, .settingCopy b { line-height: 1.35; }
+@container (max-width: 360px) {
+  .deliveryChoices { grid-template-columns: minmax(0,1fr); }
+}

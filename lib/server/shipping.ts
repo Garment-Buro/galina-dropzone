@@ -44,9 +44,12 @@ function payload(order: CustomerOrder) {
     type: 1, number, tariff_code: checkout.tariff, items_cost_currency: "RUB", recipient_currency: "RUB",
     sender: { name: checkoutSetting("CDEK_SENDER_NAME") },
     recipient: { name: checkout.recipient.name, phones: [{ number: "+" + phone }] },
-    from_location: { code: checkout.senderCityCode },
-    to_location: { code: checkout.city.code, address: checkout.deliveryAddress },
-    ...(checkout.delivery.method === "pickup" && { delivery_point: checkout.delivery.pointCode }),
+    ...(process.env.DROPZONE_CDEK_SHIPMENT_POINT
+      ? { shipment_point: checkoutSetting("CDEK_SHIPMENT_POINT") }
+      : { from_location: { code: checkout.senderCityCode } }),
+    ...(checkout.delivery.method === "pickup"
+      ? { delivery_point: checkout.delivery.pointCode }
+      : { to_location: { code: checkout.city.code, address: checkout.deliveryAddress } }),
     packages: checkout.packages.map((parcel, index) => {
       const item = items[index];
       return {

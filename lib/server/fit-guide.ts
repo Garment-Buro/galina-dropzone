@@ -1,5 +1,5 @@
 import { SIZE_FIT_RANGES } from "@/lib/gb-constructor/constants";
-import { lengthScale, matchesLength, type FitGuide } from "@/lib/gb-constructor/fit-guide";
+import { lengthScale, matchesLength, nearestLength, type FitGuide } from "@/lib/gb-constructor/fit-guide";
 import type { PurchaseFit } from "@/lib/contracts";
 import type { ModelDetail } from "@/lib/production/referenceDirectory";
 import { initAssortment, list, record } from "./production/assortment-store";
@@ -19,7 +19,7 @@ export function publicFitGuide(model: ModelDetail): FitGuide {
         const minHeight = Number(row.min_height_cm), maxHeight = Number(row.max_height_cm);
         if (min > 0 && min < max && min <= base && base <= max && max <= 1000 &&
             minHeight > 0 && minHeight < maxHeight && maxHeight <= 1000) {
-            scales[code] = { min, max, defaultValue: base, minHeight, maxHeight };
+            scales[code] = { min, max, defaultValue: nearestLength({ min, max }, base), minHeight, maxHeight };
         } else if (base > 0 && isPilotModel(model.id)) {
             scales[code] = lengthScale(code, undefined, base);
         }

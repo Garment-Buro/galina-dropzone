@@ -8,3 +8,9 @@ playwright-report/
 test-results/
 .DS_Store
 /dist/
+
+*.jwt
+*.key
+*private*.pem
+*.p12
+*.pfx

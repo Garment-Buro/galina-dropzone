@@ -61,14 +61,14 @@ export function OrderLines({
               </DesignViewer>
             </div>
             <div className={lineDetails}>
-              <h2 className="font-extrabold">{item.name}</h2>
-              <p className="text-xs text-muted-foreground">{color?.name} · Размер {size}</p>
-              {fit && <p className="text-xs text-muted-foreground">{formatPurchaseFit(fit, model?.id)}</p>}
-              {item.inscription && <p className="text-xs text-muted-foreground">Надпись «{item.inscription}»</p>}
-              <p className="text-xs font-semibold text-muted-foreground">{formatMoney(item.price)} за шт.</p>
+              <h2 className="font-semibold">{item.name}</h2>
+              <p className="text-sm text-muted-foreground">{color?.name} · Размер {size}</p>
+              {fit && <p className="text-sm text-muted-foreground">{formatPurchaseFit(fit, model?.id)}</p>}
+              {item.inscription && <p className="text-sm text-muted-foreground">Надпись «{item.inscription}»</p>}
+              <p className="text-sm font-semibold text-muted-foreground">{formatMoney(item.price)} за шт.</p>
             </div>
             <div className={lineTotal}>
-              <strong className="whitespace-nowrap text-base font-extrabold">{formatMoney(item.price * item.quantity)}</strong>
+              <strong className="whitespace-nowrap text-base font-semibold">{formatMoney(item.price * item.quantity)}</strong>
               {onQuantityChange ? (
                 <div className="flex items-center gap-1">
                   <div className="flex items-center rounded-lg border border-border">
@@ -82,7 +82,7 @@ export function OrderLines({
                     >
                       <Minus aria-hidden="true" />
                     </Button>
-                    <output className="min-w-6 text-center font-mono text-xs">{item.quantity}</output>
+                    <output className="min-w-6 text-center font-mono text-sm">{item.quantity}</output>
                     <Button
                       variant="ghost"
                       size="icon"
@@ -105,7 +105,7 @@ export function OrderLines({
                   </Button>
                 </div>
               ) : (
-                <span className="whitespace-nowrap text-xs text-muted-foreground">{item.quantity} шт.</span>
+                <span className="whitespace-nowrap text-sm text-muted-foreground">{item.quantity} шт.</span>
               )}
             </div>
           </li>

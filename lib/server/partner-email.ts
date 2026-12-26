@@ -1,4 +1,5 @@
 import { createTransport } from "nodemailer";
+import { signInEmail } from "./email-templates";
 import { RequestError } from "./errors";
 
 const unavailableMessage = "Отправка кодов сейчас недоступна. Попробуйте позже.";
@@ -40,14 +41,13 @@ export function createPartnerEmailTransport() {
   }
 }
 
-export async function sendPartnerSignInCode(email: string, code: string) {
+export async function sendPartnerEmailCode(email: string, code: string) {
   const { from, transport } = createPartnerEmailTransport();
   try {
     await transport.sendMail({
       from,
       to: { name: "", address: email },
-      subject: "Код для входа в Ателье Коллаба",
-      text: `Ваш код для входа: ${code}\n\nЕсли вы не запрашивали код, просто проигнорируйте письмо.`,
+      ...signInEmail(code),
     });
   } catch {
     throw new RequestError(unavailableMessage, 503);

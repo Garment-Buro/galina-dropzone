@@ -1,8 +1,14 @@
 "use client";
 
 import { Rotate3D } from "lucide-react";
+import { EditableFieldTargets } from "@/components/commerce/editable-field-targets";
+import { stageProductCartHandoff, type ProductCartIntent } from "@/components/commerce/product-cart-handoff";
+import { AppIcon } from "@/components/gb-constructor/AppIcon";
+import { WardrobeButton } from "./wardrobe-button";
+import { FabricOptions, FieldTools } from "./product-tools";
 import dynamic from "next/dynamic";
 import Image from "next/image";
+import { ProductLink, useProductReturn } from "@/components/storefront/product-link";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
@@ -10,30 +16,26 @@ import { flushSync } from "react-dom";
 import "@fontsource/lobster/400.css";
 import "@fontsource/ponomar/400.css";
 import "@fontsource/russo-one/400.css";
-import { PersonalizedPreview, type PersonalizedPreviewState } from "@/components/commerce/personalized-preview";
-import { EditableFieldTargets } from "@/components/commerce/editable-field-targets";
+import { PersonalizedPreview } from "@/components/commerce/personalized-preview";
 import { GarmentPhoto } from "@/components/commerce/garment-photo";
-import { ConstructorSizeButton } from "@/components/gb-constructor/ConstructorHeader";
 import { CustomerSignIn } from "@/components/customer/sign-in";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
 import { addToCart, getCart } from "@/lib/cart";
 import { getModel } from "@/lib/catalog";
 import {
-  garmentColors, orderQuantityLimit, routes,
-  type CustomerConfiguration, type FieldStyles, type GarmentColor, type Lettering, type Product, type ProductBatch, type PurchaseFit, type PurchaseSelection, type Size, type VisitInput,
+  garmentColors, type FieldBox, type FieldStyles, orderQuantityLimit, routes,
+  type CustomerConfiguration, type GarmentColor, type Lettering, type Product, type ProductBatch, type PurchaseFit, type PurchaseSelection, type Size, type VisitInput,
 } from "@/lib/contracts";
+import { withLength, lengthScale, restoreLength } from "@/lib/gb-constructor/fit-guide";
 import { createDefaultFit, getDefaultDimensionsForSize } from "@/lib/gb-constructor/utils/constructor";
 import { defaultLettering, orderedLettering } from "@/lib/lettering-options";
 import { formatMoney } from "@/lib/utils";
 import { useProductViewport, useProductZoom } from "./product-gestures";
-import { stageProductCartHandoff, type ProductCartIntent } from "../commerce/product-cart-handoff";
-import { usePurchaseSheet } from "./purchase-sheet";
 import { ProductLook } from "./product-look";
-import { useProductWardrobe } from "./product-wardrobe";
-import { WardrobeButton } from "./wardrobe-button";
-import { FabricOptions, FieldTools } from "./product-tools";
-import toolStyles from "./product-tools.module.css";
+import { changedFieldStyles, useProductWardrobe } from "./product-wardrobe";
+import { usePurchaseSheet } from "./purchase-sheet";
+import { LetteringOnGarment } from "./product-lettering";
 import styles from "./product-detail.module.css";
 import { StorefrontIcon } from "./storefront-icon";
 
@@ -41,23 +43,29 @@ export type LinkTracking = Omit<VisitInput, "slug" | "viewId">;
 
 const ProductFitDialog = dynamic(() => import("./product-fit-dialog").then(module => module.ProductFitDialog), { ssr: false });
 
-function SizePicker({ placement, size, onOpen, disabled }: {
-  placement: "toolbar" | "purchase";
-  size: Size;
+function SizePicker({ size, onOpen, disabled }: {
+  size?: Size;
   onOpen: (trigger: HTMLButtonElement) => void;
   disabled?: boolean;
 }) {
   return (
-    <ConstructorSizeButton label={`Размер: ${size}`} className={styles.sizePicker} data-placement={placement}
-      aria-haspopup="dialog" disabled={disabled} onClick={event => onOpen(event.currentTarget)} />
+    <button className={styles.sizePicker} type="button" aria-haspopup="dialog"
+      disabled={disabled} onClick={event => onOpen(event.currentTarget)}>
+      <span>Размер: {size ?? "—"}</span>
+      <AppIcon name="size-filter" width={15} height={11} />
+    </button>
   );
 }
 
 // Seed the sheet and the line item from the same measurements even if the buyer never opens the sheet.
 function startingFit(product:Product,size:Size):PurchaseFit {
-  if (product.defaultFit && size===product.defaultSize) return product.defaultFit;
-  const {sleeveMode,lengthCm,widthCm}=createDefaultFit(size,getDefaultDimensionsForSize(size));
-  return {sleeveMode,lengthCm,widthCm};
+  const initial = createDefaultFit(size, getDefaultDimensionsForSize(size));
+  const scale = lengthScale(size, product.fitGuide);
+  const preset = product.defaultSize === size ? product.defaultFit : undefined;
+  if (preset && preset.garmentLengthCm === undefined) return preset;
+  const { sleeveMode, lengthCm, garmentLengthCm, widthCm } = preset
+    ? restoreLength({ ...initial, ...preset }, scale) : withLength(initial, scale);
+  return { sleeveMode, lengthCm, garmentLengthCm, widthCm };
 }
 
 function batchLabel(batch: ProductBatch) {
@@ -67,10 +75,11 @@ function batchLabel(batch: ProductBatch) {
     : `Осталось ${batch.remaining} из ${batch.total} шт.`;
 }
 
-export function ProductDetail({ product, batch, tracking, focusInscription, savedId }: {
+export function ProductDetail({ product, batch, tracking, savedId }: {
   product: Product; batch?: ProductBatch; tracking: LinkTracking; focusInscription: boolean; savedId?: string;
 }) {
   const router = useRouter();
+  useProductReturn(product.slug, savedId);
   const model = getModel(product.modelId);
   const authored = product.source === "partner";
   const fields = authored ? product.textFields ?? [] : [];
@@ -78,6 +87,7 @@ export function ProductDetail({ product, batch, tracking, focusInscription, save
     (authored ? [product.color] : model?.colors ?? [product.color]).map(id => garmentColors.find(option => option.id === id)!)
   ), [authored, model, product.color]);
   const isAtelier = product.modelId === "atelier-collaba";
+  const [sizeConfirmed, setSizeConfirmed] = useState(false);
   const [size, setSize] = useState<Size>(() => {
     const initial=product.defaultSize ?? (product.sizes.includes("M") ? "M" : product.sizes[0]);
     return product.stockBySize?.[initial]===0 ? product.sizes.find(s=>product.stockBySize?.[s]) ?? initial : initial;
@@ -90,14 +100,13 @@ export function ProductDetail({ product, batch, tracking, focusInscription, save
   const leftForSize = product.stockBySize?.[size];
   const quantityLimit = Math.min(orderQuantityLimit, leftForSize ?? orderQuantityLimit, batch?.remaining ?? orderQuantityLimit);
   const quantity = Math.min(requestedQuantity, Math.max(1, quantityLimit));
-  const [legacyLettering, setLegacyLettering] = useState<Lettering[]>();
-  const [customSnapshot, setCustomSnapshot] = useState(false);
+  const [savedLettering, setSavedLettering] = useState<Lettering[]>();
+  const [styleChoices, setFieldStyles] = useState<FieldStyles>({});
+  const fieldStyles = changedFieldStyles(product, styleChoices);
   const [showBack, setShowBack] = useState(product.coverSide === "back");
   const [fieldValues, setFieldValues] = useState<Record<string, string>>(() => Object.fromEntries(fields.map(({ id }) => [id, ""])));
   const [fieldIndex, setFieldIndex] = useState<number | null>(null);
-  const [highlightedField, setHighlightedField] = useState<number | null>(null);
-  const [fieldStyles, setFieldStyles] = useState<FieldStyles>({});
-  const [preview, setPreview] = useState<PersonalizedPreviewState>({ busy: true });
+  const [preview, setPreview] = useState<{ busy: boolean; image?: string; error?: string; boxes?: Record<string, FieldBox> }>({ busy: true });
   const [previewAttempt, setPreviewAttempt] = useState(0);
   const zoom = useProductZoom();
   const sheet = usePurchaseSheet(buy);
@@ -110,52 +119,48 @@ export function ProductDetail({ product, batch, tracking, focusInscription, save
   const [adding, setAdding] = useState(false);
   const [navigating, startNavigation] = useTransition();
   const [error, setError] = useState("");
+  const art = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
-  const controls = useRef<HTMLElement>(null);
   const saveTrigger = useRef<HTMLButtonElement>(null);
   const saving = useRef(false);
   const visit = useRef<{ viewId?: string; request?: Promise<string> }>({});
 
-  const lockedLegacyColor = Boolean(legacyLettering?.length);
-  const fittingColors = lockedLegacyColor ? colors.filter(option => option.id === color) : colors;
-  const layers = product.constructorDesignId ? [] : legacyLettering ?? product.lettering
+  const layers = savedLettering ?? product.lettering
     ?? (product.inscription ? [defaultLettering(product.modelId, product.inscription, product.color)] : []);
+  const selectedField = fieldIndex === null ? undefined : fields[fieldIndex];
   const missingField = fields.findIndex(({ id }) => !fieldValues[id]?.trim());
-  const editing = fieldIndex !== null;
+  const editing = Boolean(selectedField);
   const page = useProductViewport(editing);
 
   const restore = useCallback(({ selection, color }: CustomerConfiguration) => {
+    setSizeConfirmed(true);
     if (selection.kind === "custom") {
       const { size, color, inscription } = selection.design;
       setSize(size);
       setFit(startingFit(product,size));
       setColor(color);
-      setCustomSnapshot(Boolean(inscription));
-      setLegacyLettering(inscription ? [defaultLettering(product.modelId, inscription, color)] : []);
+      setSavedLettering(inscription ? [defaultLettering(product.modelId, inscription, color)] : []);
       return;
     }
-    setCustomSnapshot(false);
     setSize(selection.size);
     setFit(selection.fit ?? startingFit(product,selection.size));
     setColor(color);
     if (product.constructorDesignId) {
       // Only fields still defined in this immutable revision are restorable.
       const saved = selection.customization?.fields;
+      setFieldStyles(selection.customization?.fieldStyles ?? {});
       setFieldValues(Object.fromEntries((product.textFields ?? []).map(({ id }) => [id, saved?.[id] ?? ""])));
-      const savedStyles = selection.customization?.fieldStyles;
-      setFieldStyles(Object.fromEntries((product.textFields ?? []).flatMap(({ id }) =>
-        savedStyles && Object.hasOwn(savedStyles, id) ? [[id, savedStyles[id]]] : [])));
       return;
     }
-    setLegacyLettering(selection.customization?.lettering.length ? selection.customization.lettering : undefined);
+    if (product.source === "catalog") setSavedLettering(selection.customization?.lettering);
   }, [product]);
 
-  const selection = currentSelection();
+  const selection = sizeConfirmed ? currentSelection() : undefined;
   const wardrobe = useProductWardrobe(product, selection, savedId, restore, setError);
   const { restoring, restoreError, restoreNeedsLogin } = wardrobe;
   const editingLocked = restoring || Boolean(restoreError) || adding || navigating;
   const previewPending = Boolean(product.constructorDesignId && (preview.busy || preview.error || !preview.image));
-  const buyDisabled = editingLocked || editing || customSnapshot || !quantityLimit || previewPending;
+  const buyDisabled = editingLocked || !quantityLimit || previewPending;
 
   const getVisitId = useCallback(() => {
     const current = visit.current;
@@ -174,59 +179,52 @@ export function ProductDetail({ product, batch, tracking, focusInscription, save
   }, [getVisitId, product.source]);
 
   useEffect(() => {
-    if (focusInscription && !savedId) controls.current?.querySelector<HTMLButtonElement>("[data-field-chip]")?.focus({ preventScroll: true });
-  }, [focusInscription, savedId]);
+    void router.prefetch(routes.cart);
+  }, [router]);
 
   function changeSide(back: boolean) {
-    if (back !== showBack) {
-      zoom.reset();
-      setHighlightedField(null);
-    }
+    if (back !== showBack) zoom.reset();
     setShowBack(back);
   }
 
+  function selectField(index: number) {
+    if (editingLocked || !fields[index]) return;
+    setRaised(false);
+    changeSide(fields[index].side === "back");
+    setFieldIndex(index);
+  }
+
   function editField(index: number) {
-    // The author controls which layers may be edited and keeps their geometry.
-    if (!fields[index]) return;
-    sheet.setRaised(false);
-    zoom.reset();
-    setShowBack(fields[index].side === "back");
-    flushSync(() => {
-      setFieldIndex(index);
-      setHighlightedField(index);
-    });
+    flushSync(() => selectField(index));
     input.current?.focus({ preventScroll: true });
+    input.current?.select();
   }
 
   function finishEditing() {
+    input.current?.blur();
     setFieldIndex(null);
-    setHighlightedField(null);
-    requestAnimationFrame(() => controls.current?.querySelector<HTMLButtonElement>(`[data-field-chip="${fieldIndex}"]`)?.focus({ preventScroll: true }));
   }
 
   function currentSelection(): Extract<PurchaseSelection, { kind: "product" }> {
     const base = { kind: "product" as const, slug: product.slug, size, fit, constructorDesignId: product.constructorDesignId };
     if (authored) {
       const values = Object.fromEntries(fields.map(({ id }) => [id, fieldValues[id]?.trim() ?? ""]));
-      const activeStyles = Object.fromEntries(fields.flatMap(({ id }) =>
-        Object.hasOwn(fieldStyles, id) ? [[id, fieldStyles[id]]] : []));
-      return fields.length ? { ...base, customization: {
-        color: product.color, lettering: [], fields: values,
-        ...(Object.keys(activeStyles).length && { fieldStyles: activeStyles }),
-      } } : base;
+      const styles = Object.keys(fieldStyles).length ? fieldStyles : undefined;
+      return fields.length ? { ...base, customization: { color: product.color, lettering: [], fields: values, fieldStyles: styles } } : base;
     }
-    const customization = legacyLettering?.length || color !== product.color
-      ? { color, lettering: orderedLettering(legacyLettering ?? []) }
-      : undefined;
+    const customization = color !== product.color || savedLettering?.length
+      ? { color, lettering: savedLettering ?? [] } : undefined;
     return { ...base, customization };
   }
 
   function openFit(trigger: HTMLButtonElement) {
+    finishEditing();
     fitTrigger.current = trigger;
     setFitOpen(true);
   }
 
   function saveFit(size: Size, color: GarmentColor, fit?: PurchaseFit) {
+    setSizeConfirmed(true);
     setSize(size);
     setColor(color);
     setFit(fit);
@@ -234,7 +232,7 @@ export function ProductDetail({ product, batch, tracking, focusInscription, save
   }
 
   async function buy(handoff?: ProductCartIntent): Promise<boolean> {
-    if (saving.current || buyDisabled) return false;
+    if (!selection || saving.current || buyDisabled) return false;
     if (missingField !== -1) { editField(missingField); return false; }
     const sourcePath = handoff ? window.location.pathname : undefined;
     saving.current = true;
@@ -282,35 +280,33 @@ export function ProductDetail({ product, batch, tracking, focusInscription, save
         </div>
       </div>
       <article className={styles.layout} aria-labelledby="product-title" aria-busy={restoring || undefined}>
-        <Link href={savedId ? `${routes.customerWardrobe}?filter=created` : routes.catalog} className={styles.back}
-          aria-label={savedId ? "Назад в мой шкаф" : "Назад в каталог"}>
+        <Link href={routes.home} className={styles.back} aria-label="Назад" replace
+          onNavigate={event => {
+            if (!history.state?.productReturn) return;
+            event.preventDefault();
+            router.back();
+          }}>
           <StorefrontIcon name="back" />
-          <span aria-hidden>{savedId ? "Назад в мой шкаф" : "Назад в каталог"}</span>
+          <span aria-hidden>Назад</span>
         </Link>
-        <SizePicker placement="toolbar" size={size} onOpen={openFit} disabled={editingLocked || customSnapshot} />
+        <SizePicker size={sizeConfirmed ? size : undefined} onOpen={openFit} disabled={editingLocked} />
 
         <div className={styles.preview} data-two-sided={Boolean(product.constructorDesignId)} inert={editingLocked}>
-          <div ref={zoom.stage} className={styles.stage} {...zoom.events}>
-            <div className={styles.art} data-atelier={isAtelier} style={zoom.style}>
+          <div className={styles.stage} ref={zoom.stage} {...zoom.events}>
+            <div className={styles.art} data-atelier={isAtelier} ref={art} style={zoom.style}>
               {product.constructorDesignId ? (
-                <PersonalizedPreview key={previewAttempt} product={product} fields={fieldValues} fieldStyles={fieldStyles} size={size} fit={fit}
-                  side={showBack ? "back" : "front"} className={styles.photo} onStateChange={receivePreview} />
-              ) : <GarmentPhoto
-                detail
-                src={product.image}
-                alt={showBack ? product.name + ", вид сзади" : product.name} className={styles.photo}
-                color={color} originalColor={model?.defaultColor ?? product.color} fetchPriority="high"
-              />}
-              {!showBack && layers.filter(layer => layer.text.trim()).map((layer, index) => (
-                <span key={index} className={styles.letteringLayer} style={{ left: `${layer.x}%`, top: `${layer.y}%` }}>
-                  <span className={styles.letteringText} data-font={layer.font}
-                    style={{ color: layer.color, fontSize: `${layer.scale * 6.1}cqw`, pointerEvents: "none" }}>{layer.text}</span>
-                </span>
+                <div className={styles.printCanvas}>
+                  <PersonalizedPreview key={previewAttempt} product={product} fields={fieldValues} fieldStyles={fieldStyles}
+                    size={size} fit={fit} side={showBack ? "back" : "front"} className={styles.photo} onStateChange={receivePreview} />
+                  <EditableFieldTargets fields={fields} boxes={preview.boxes} values={fieldValues}
+                    side={showBack ? "back" : "front"} active={fieldIndex} onSelect={selectField} onEdit={editField} />
+                </div>
+              ) : <GarmentPhoto detail src={product.image} alt={product.name} className={styles.photo}
+                  color={color} originalColor={model?.defaultColor ?? product.color} fetchPriority="high" />}
+              {!product.constructorDesignId && layers.map((layer, id) => (
+                <LetteringOnGarment key={id} layer={{ ...layer, id }} art={art} readOnly active={false}
+                  onSelect={() => {}} onChange={() => {}} onDuplicate={() => {}} onRemove={() => {}} canDuplicate={false} />
               ))}
-              {product.constructorDesignId && (
-                <EditableFieldTargets fields={fields} boxes={preview.boxes} side={showBack ? "back" : "front"}
-                  active={highlightedField} values={fieldValues} onSelect={setHighlightedField} onEdit={editField} />
-              )}
             </div>
           </div>
           <div className={styles.viewActions}>
@@ -325,9 +321,8 @@ export function ProductDetail({ product, batch, tracking, focusInscription, save
           </div>
         </div>
 
-        <div className={styles.sidebar}>
-          <SizePicker placement="purchase" size={size} onOpen={openFit} disabled={editingLocked || customSnapshot} />
-          <div className={styles.purchaseBar} ref={sheet.barRef} data-raised={sheet.raised} {...sheet.events}>
+      <div className={styles.sidebar}>
+          <div className={styles.purchaseBar} ref={sheet.barRef} data-purchase-bar data-raised={sheet.raised} {...sheet.events}>
             <button type="button" className={styles.purchaseHandle} data-cart-drag-handle
               aria-label={sheet.raised ? "Свернуть сведения о вещи" : "Раскрыть сведения о вещи"}
               aria-expanded={sheet.raised} aria-controls="product-description"
@@ -337,70 +332,69 @@ export function ProductDetail({ product, batch, tracking, focusInscription, save
               <div id="product-description" ref={sheet.detailsRef} className={styles.details}>
                 <div ref={sheet.contentRef}>
                   <p>{product.description}</p>
-                  <div className={styles.detailMeta}>
-                    <span>{colors.find(option => option.id === color)?.name} · {size}</span>
-                    {batch && <span className={styles.batch}>{leftForSize === undefined || !batch.remaining ? batchLabel(batch) : leftForSize ? `${size} · осталось ${Math.min(leftForSize,batch.remaining)} шт.` : size+" · распродан"}</span>}
-                  </div>
+                  <span>{colors.find(option => option.id === color)?.name}{sizeConfirmed && ` · ${size}`}</span>
                 </div>
               </div>
             </div>
-            <div className={styles.purchasePanel}>
-              {(fields.length > 0 || colors.length > 1 || preview.error) && (
-                <section ref={controls} className={toolStyles.controls} data-slot="product-customization-controls"
-                  aria-label="Настройка вещи" inert={editingLocked || customSnapshot}>
-                  {colors.length > 1 && (lockedLegacyColor
-                    ? <p>Цвет сохранённой конфигурации: {colors.find(option => option.id === color)?.name}.</p>
-                    : <FabricOptions colors={colors} color={color} onChange={setColor} atelier={isAtelier} />)}
-                  {fields.length > 0 && <FieldTools fields={fields} values={fieldValues} fieldStyles={fieldStyles}
-                    index={fieldIndex} input={input} edit={editField} onDone={finishEditing}
+            <div className={styles.controls}>
+              <div className={styles.tools} inert={editingLocked}>
+                {fields.length > 0 ? (
+                  <FieldTools fields={fields} values={fieldValues} fieldStyles={fieldStyles} index={fieldIndex}
+                    input={input} edit={editField} onDone={finishEditing}
                     onText={(id, value) => setFieldValues(current => ({ ...current, [id]: value }))}
-                    onStyle={(id, value) => setFieldStyles(current => ({ ...current, [id]: value }))} />}
-                  {preview.error && (
-                    <p role="alert">{preview.error} <button type="button" className="underline"
-                      onClick={() => setPreviewAttempt(attempt => attempt + 1)}>Повторить</button></p>
-                  )}
-                </section>
-              )}
-              <div className={styles.purchase}>
-                <strong className={styles.price} aria-label="Стоимость">{formatMoney(product.price * quantity)}</strong>
-                {(error || restoring || restoreError || customSnapshot) && (
-                  <div className={styles.notice}>
-                    {error && <p className={styles.error} role="alert">{error}</p>}
-                    {customSnapshot && <p>Старая конфигурация из конструктора доступна здесь только для просмотра.{" "}
-                      <Link href={routes.product(product.slug)}>Открыть товар</Link></p>}
-                    {restoring && <p role="status">Загружаем конфигурацию…</p>}
-                    {restoreError && <p className={styles.error} role="alert">{restoreError} <Link href={routes.product(product.slug)}>Открыть товар</Link></p>}
-                  </div>
-                )}
-                {restoreError ? restoreNeedsLogin && (
-                  <Button className={styles.signIn} ref={saveTrigger} onClick={() => wardrobe.setLoginOpen(true)} aria-haspopup="dialog">Войти по почте</Button>
-                ) : (
-                  <div className={styles.purchaseFooter}>
-                    {quantityLimit > 0 && !customSnapshot && <div className={styles.quantity} role="group" aria-label="Количество">
-                      <Button variant="ghost" size="icon" aria-label="Уменьшить количество" disabled={quantity <= 1 || editingLocked} onClick={() => setQuantity(quantity - 1)}><StorefrontIcon name="minus" className="size-3.5 opacity-100" /></Button>
-                      <output aria-label="Количество вещей">{quantity}</output>
-                      <Button variant="ghost" size="icon" aria-label="Увеличить количество" disabled={quantity >= quantityLimit || editingLocked} onClick={() => setQuantity(quantity + 1)}><StorefrontIcon name="plus" className="size-3.5 opacity-100" /></Button>
-                    </div>}
-                    <div className={styles.purchaseActions}>
-                      <Button className={styles.buy} loading={adding || navigating} disabled={buyDisabled} onClick={() => void buy()} aria-haspopup="dialog" data-cart-entry>
-                        <StorefrontIcon name="bag" className="size-5 opacity-100" />
-                        {!quantityLimit ? (batch?.remaining ? "Размер распродан" : "Партия распродана") : missingField === -1 ? "Купить" : "Ввести текст"}
-                      </Button>
-                      <WardrobeButton ref={saveTrigger} wardrobe={wardrobe}
-                        disabled={editingLocked || (previewPending && !wardrobe.saved)}
-                        onIncomplete={missingField !== -1 ? () => editField(missingField) : undefined} />
-                    </div>
-                  </div>
-                )}
+                    onStyle={(id, style) => setFieldStyles(current => ({ ...current, [id]: style }))} />
+                ) : <FabricOptions colors={colors} color={color} atelier={isAtelier} onChange={value => {
+                  setColor(value);
+                }} />}
+                {batch && !editing && <span className={styles.batch}>
+                  {!sizeConfirmed || leftForSize === undefined || !batch.remaining ? batchLabel(batch)
+                    : leftForSize ? `${size} · осталось ${Math.min(leftForSize, batch.remaining)} шт.` : size + " · распродан"}
+                </span>}
               </div>
+              {preview.error ? (
+                <p role="alert" className={styles.error}>{preview.error} <button type="button" className="underline"
+                  onClick={() => setPreviewAttempt(attempt => attempt + 1)}>Повторить</button></p>
+              ) : fields.length > 0 && !editing && (
+                <p className={styles.fieldHint}>Дважды нажмите на надпись на вещи, чтобы изменить её</p>
+              )}
+            </div>
+            <div className={styles.purchase}>
+              <strong className={styles.price} aria-label="Стоимость">{formatMoney(product.price * quantity)}</strong>
+              {(error || restoring || restoreError) && (
+                <div className={styles.notice}>
+                  {error && <p className={styles.error} role="alert">{error}</p>}
+                  {restoring && <p role="status">Загружаем конфигурацию…</p>}
+                  {restoreError && <p className={styles.error} role="alert">{restoreError} <ProductLink href={routes.product(product.slug)}>Открыть товар</ProductLink></p>}
+                </div>
+              )}
+              {restoreError ? restoreNeedsLogin && (
+                <Button className={styles.signIn} ref={saveTrigger} onClick={() => wardrobe.setLoginOpen(true)} aria-haspopup="dialog">Войти по почте</Button>
+              ) : (
+                <div className={styles.purchaseFooter}>
+                  {quantityLimit > 0 && <div className={styles.quantity} role="group" aria-label="Количество">
+                    <Button variant="ghost" size="icon" aria-label="Уменьшить количество" disabled={quantity <= 1 || editingLocked} onClick={() => setQuantity(quantity - 1)}><StorefrontIcon name="minus" className="size-3.5 opacity-100" /></Button>
+                    <output aria-label="Количество вещей">{quantity}</output>
+                    <Button variant="ghost" size="icon" aria-label="Увеличить количество" disabled={quantity >= quantityLimit || editingLocked} onClick={() => setQuantity(quantity + 1)}><StorefrontIcon name="plus" className="size-3.5 opacity-100" /></Button>
+                  </div>}
+                  <div className={styles.purchaseActions}>
+                    <Button className={styles.buy} loading={adding || navigating} disabled={buyDisabled} onClick={event => sizeConfirmed ? void buy() : openFit(event.currentTarget)} aria-haspopup="dialog" data-cart-entry>
+                      <StorefrontIcon name="bag" className="size-5 opacity-100" />
+                      {!quantityLimit ? (batch?.remaining ? "Размер распродан" : "Партия распродана") : !sizeConfirmed ? "Выбрать размер" : missingField === -1 ? "Купить" : "Ввести текст"}
+                    </Button>
+                    <WardrobeButton ref={saveTrigger} wardrobe={wardrobe}
+                      disabled={!sizeConfirmed || editingLocked || (previewPending && !wardrobe.saved)}
+                      onIncomplete={missingField === -1 ? undefined : () => editField(missingField)} />
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         </div>
       </article>
       <div aria-hidden="true" data-slot="product-bottom-surface" />
       {fitOpen !== undefined && (
-        <ProductFitDialog open={fitOpen} onClose={() => setFitOpen(false)} onSave={saveFit} trigger={fitTrigger}
-          product={product} colors={fittingColors} size={size} color={color} fit={fit}
+        <ProductFitDialog sizeConfirmed={sizeConfirmed} open={fitOpen} onClose={() => setFitOpen(false)} onSave={saveFit} trigger={fitTrigger}
+          product={product} previewImage={preview.image} colors={colors} size={size} color={color} fit={fit}
           originalColor={model?.defaultColor ?? product.color} remaining={batch?.remaining ?? orderQuantityLimit} />
       )}
       <CustomerSignIn open={wardrobe.loginOpen} onOpenChange={wardrobe.setLoginOpen} trigger={saveTrigger}

@@ -1,3 +1,4 @@
+import { chooseSize } from "./choose-size";
 import { expect,test,type APIRequestContext,type APIResponse,type BrowserContext } from "@playwright/test";
 import { createHash,randomBytes,randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
@@ -33,7 +34,7 @@ async function checked(response:Pick<APIResponse,'ok'|'text'|'json'>) {
   expect(response.ok(),response.ok()?"":(await response.text()).slice(0,512)).toBeTruthy();
   return response.json();
 }
-const checkout={delivery:{method:"pickup"},recipient:{name:"Мария Иванова",phone:"+79000000000"},payment:"card",offerAccepted:true,privacyAccepted:true};
+const checkout={delivery:{method:"pickup"},recipient:{name:"Мария Иванова",noPatronymic:true,phone:"+79000000000"},payment:"card",offerAccepted:true,privacyAccepted:true};
 const order=(request:APIRequestContext,selection:object,quantity=1,requestId=randomUUID())=>post(request,"orders",{requestId,items:[{selection,quantity}],checkout});
 
 test("Черновик → образец → цех → СДЭК → согласование → заказ по ссылке",async({page,browser,request},testInfo)=>{
@@ -79,7 +80,6 @@ test("Черновик → образец → цех → СДЭК → согла
   expect(view.issue).toBeUndefined();
   expect((await buyer.request.get("/api/"+endpoint)).status()).toBe(404);
   expect((await buyer.request.get("/api/gb-preview/"+revision+"/front")).status()).toBe(404);
-  expect((await post(api,endpoint,{action:"publish",revision})).status()).toBe(409);
   await page.goto("/partner/items/"+id);
   await expect(page.getByRole("button",{name:/Заказать образец/})).toBeEnabled();
   await page.getByRole("button",{name:"На модели"}).click();
@@ -90,10 +90,22 @@ test("Черновик → образец → цех → СДЭК → согла
   await page.getByRole("button",{name:/Заказать образец/}).click();
   await expect(page).toHaveURL(/\/checkout\?sample=/);
   await expect(page.getByRole("heading",{name:/Образец · GB 01/})).toBeVisible();
+  await expect(page.getByRole("link",{name:/Бизнес-профиль/})).toHaveAttribute("href","/partner/items/"+id);
   expect(await page.evaluate(()=>localStorage.getItem("galina-dropzone-cart"))).toBe("[]");
   expect((await order(buyer.request,view.sampleSelection)).status()).toBe(403);
+  const incomplete = await post(api,"orders",{
+    requestId:randomUUID(),items:[{selection:view.sampleSelection,quantity:1}],
+    checkout:{...checkout,recipient:{name:"Мария",phone:checkout.recipient.phone}},
+  });
+  expect(incomplete.status()).toBe(400);
   const req=randomUUID();
+  const dashboardItem = async () => (await checked(await api.get("/api/partner/dashboard"))).items.find((item:{id:string})=>item.id===id);
+  expect((await dashboardItem()).hasSample).toBeFalsy();
   const {order:sample}=await checked(await order(api,view.sampleSelection,1,req));
+  expect((await dashboardItem()).hasSample).toBe(true);
+  await page.goto("/checkout/"+sample.id);
+  await expect(page.getByRole("link",{name:/Вернуться к вещи/})).toHaveAttribute("href","/partner/items/"+id);
+  await expect(page.getByRole("link",{name:"Открыть заказ в кабинете"})).toHaveCount(0);
   expect((await checked(await order(api,view.sampleSelection,1,req))).order.id).toBe(sample.id);
   expect((await order(api,view.sampleSelection)).status()).toBe(409);
   // Simulate process interruption just after the reservation. Retry must freeze the artwork again.
@@ -208,6 +220,7 @@ test("Черновик → образец → цех → СДЭК → согла
   await page.getByRole("button",{name:"Подтвердить публикацию"}).click();
   await expect(page).toHaveURL("/partner/items/"+id);
   expect((await release()).published).toBe(true);
+  expect((await dashboardItem()).hasSample).toBeFalsy();
   expect((await release()).product).toMatchObject({name:"Команда",price:7900,description:"Лимитированная серия"});
   expect((await checked(await post(api,endpoint,{action:"publish",revision}))).published).toBe(true);
   expect((await post(api,endpoint,{action:"rename",revision,name:"Изменено"})).status()).toBe(409);
@@ -216,10 +229,11 @@ test("Черновик → образец → цех → СДЭК → согла
   const preview=shop.waitForRequest(r=>r.url().endsWith("/api/design/preview"));
   await shop.goto("/product/"+slug);
   expect((await preview).postDataJSON().fit).toEqual({widthCm:73,lengthCm:176,sleeveMode:"height"});
-  await shop.getByRole("button",{name:"Размер: M"}).click();
+  await shop.getByRole("button",{name:"Размер: —"}).click();
+  await shop.getByRole("button",{name:"M",exact:true}).click();
   await expect(shop.getByRole("slider",{name:/Ширина/})).toHaveValue("73");
-  await expect(shop.getByText("Ширина изделия 68 см")).toBeVisible();
-  await expect(shop.getByText(/под рост 176 см/)).toBeVisible();
+  await expect(shop.getByText("Ширина: 68")).toBeVisible();
+  await expect(shop.getByText(/Соответствуют росту 176 см/)).toBeVisible();
   await shop.close();
   const selection={kind:"product",slug,size:"XS",constructorDesignId:revision,customization:{color:"black",lettering:[],fields:{name:"Никита"}}};
   for (const fields of [{},{logo:"мой",name:"Имя"},{name:"Слишком длинная надпись"},{name:"🐚"}]) {
@@ -261,6 +275,7 @@ test("Принт на рукаве сохраняется без рамок и �
   try { await account(db,page.context()); } finally { db.close(); }
   await page.goto("/constructor?mode=partner&productId=6");
   await page.getByRole("button",{name:"Закрыть инструкцию конструктора"}).click();
+  await chooseSize(page);
   await page.getByRole("button",{name:/Принт 01/}).click();
   const layer=page.locator("div[data-hardware]");
   const garment=page.locator("[data-constructor-canvas] [data-camera] > img");
@@ -317,6 +332,7 @@ test("Качество принта, обращение по образцу и �
     const low=await get();
     expect((await checked(await api.get("/api/partner/dashboard"))).items[0].image).toBe("/api/gb-preview/"+first+"/back");
     expect(low.issue).toContain("100 ppi");
+    expect((await post(api,endpoint,{action:"publish",revision:first})).status()).toBe(409);
     expect((await order(api,low.sampleSelection)).status()).toBe(400);
     print.scale=1;
     print.view=input.draft.activeView="front";
@@ -344,6 +360,7 @@ test("Качество принта, обращение по образцу и �
     expect(revised.earlier).toBe(sample.id);
     expect(revised.sample).toBeUndefined();
     expect((await post(api,endpoint,{action:"approve",revision})).status()).toBe(409);
+    expect((await checked(await post(api,endpoint,{action:"publish",revision}))).published).toBe(true);
   } finally {db.close();}
 });
 
@@ -353,15 +370,27 @@ test("Далее открывает настройки с реальной це�
   try { await account(db, page.context()); } finally { db.close(); }
   await page.goto("/constructor?mode=partner");
   await page.getByRole("button", { name: /^Основа/ }).click();
-  await page.getByRole("radio", { name: /Приталенное/ }).check();
-  await page.getByRole("button", { name: "Далее", exact: true }).click();
-  await page.getByRole("button", { name: /^Материал/ }).click();
-  await page.getByRole("button", { name: "Применить" }).click();
-  await page.getByRole("button", { name: /^Цвет/ }).click();
-  await expect(page.getByRole("dialog", { name: "Выбор цвета" })).toContainText("Черный");
-  await page.getByRole("button", { name: "Применить" }).click();
+  const picker = page.getByRole("region", {name:"Выбор основы"});
+  await picker.getByText("Приталенное худи на молнии").click();
+  await expect(picker).toBeHidden();
+  await expect(page.getByRole("button", {name: "ДАЛЕЕ", exact: true})).toBeDisabled();
+  await chooseSize(page);
   await page.getByRole("button", {name: "ДАЛЕЕ", exact: true}).click();
   const panel = page.locator("[data-publication]");
+  await panel.getByRole("button", {name:/^Описание/}).click();
+  const description = panel.getByRole("dialog", {name:"Описание"});
+  await description.getByRole("textbox").fill("Плотное худи с вышивкой на рукаве");
+  for (const height of [844, 390, 844]) {
+    await page.setViewportSize({width:390,height});
+    await expect.poll(async () => {
+      const box = (await description.boundingBox())!;
+      return Math.abs(box.y + box.height / 2 - height / 2);
+    }).toBeLessThan(2);
+    await expect(description.getByRole("textbox")).toBeFocused();
+    await expect(description.getByRole("button", {name:"Сохранить"})).toBeInViewport({ratio:1});
+  }
+  await description.getByRole("button", {name:"Сохранить"}).click();
+  await expect(panel.getByText("Плотное худи с вышивкой на рукаве")).toBeVisible();
   await panel.getByRole("button", {name:/^Название/}).click();
   await panel.getByRole("textbox").fill("Север");
   await panel.getByRole("dialog").getByRole("button", {name:"Сохранить"}).click();
@@ -374,7 +403,7 @@ test("Далее открывает настройки с реальной це�
   expect((await post(page.request, endpoint, {...update, price:3899})).status()).toBe(400);
   expect((await post(page.request, endpoint, {...update, edition:0})).status()).toBe(400);
   expect((await post(page.request, endpoint, {...update, revision:randomUUID()})).status()).toBe(409);
-  expect((await post(page.request, endpoint, {action:"publish", revision:release.revision})).status()).toBe(409);
+  await expect(panel.getByRole("button", {name:"Опубликовать"})).toBeEnabled();
   await panel.getByRole("button", {name:"К макету"}).click();
   await page.getByRole("button", {name:"ДАЛЕЕ", exact:true}).click();
   await expect(panel.getByRole("button", {name:/Название · Север/})).toBeEnabled();

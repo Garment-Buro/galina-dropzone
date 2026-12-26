@@ -1,4 +1,7 @@
 "use client";
+import { ArrowUp, LifeBuoy, Plus, X } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { RowIcon } from "@/components/ui/profile-ui";
 import { useState } from "react";
 import { useTicketApi } from "@/hooks/support/useTicketApi";
 import styles from "./Tickets.module.css";
@@ -8,7 +11,6 @@ export function CreateTicket({
   admin = false,
   customerUserId,
   defaultOpen = false,
-  embedded = false,
   orderOptions,
   orderId,
   showToggle = true,
@@ -17,8 +19,7 @@ export function CreateTicket({
   admin?: boolean;
   customerUserId?: number;
   defaultOpen?: boolean;
-  embedded?: boolean;
-  orderOptions?: { id: number | string; label: string }[];
+  orderOptions: { id: number | string; label: string }[];
   orderId?: number | string;
   showToggle?: boolean;
   onCreated: (id: number) => void;
@@ -28,22 +29,26 @@ export function CreateTicket({
   const [subject, setSubject] = useState("");
   const [message, setMessage] = useState("");
   const [order, setOrder] = useState(orderId ? String(orderId) : "");
-  const [customer, setCustomer] = useState(
-    customerUserId ? String(customerUserId) : "",
-  );
   const [files, setFiles] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   return (
-    <section className={styles.panel} data-embedded={embedded || undefined}>
+    <section className={styles.panel}>
       {showToggle && (
-        <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
-          {open
-            ? "Свернуть форму"
-            : admin
-              ? "Написать клиенту"
-              : "Создать обращение"}
-        </button>
+        <>
+          <div className={styles.intro}>
+            <RowIcon icon={LifeBuoy} />
+            <div>
+              <h2 className={styles.title}>{open ? "Новое обращение" : "Чем помочь?"}</h2>
+              {!open && <p>Напиши нам о заказе, доставке или работе сайта.</p>}
+            </div>
+            {open && <Button variant="ghost" size="icon-lg" disabled={busy} aria-label="Свернуть форму"
+              onClick={() => setOpen(false)}><X /></Button>}
+          </div>
+          {!open && <Button className={styles.primary} onClick={() => setOpen(true)}>
+            <Plus /> Создать обращение
+          </Button>}
+        </>
       )}
       {open && (
         <form
@@ -55,11 +60,11 @@ export function CreateTicket({
             setError("");
             try {
               const item = await tickets.create({
-                subject: subject.trim(),
+                subject: subject.trim() || message.trim().replace(/\s+/g, " ").slice(0, 80),
                 message: message.trim(),
                 order_id: order ? (admin ? Number(order) : order) : null,
                 ...(admin
-                  ? { customer_user_id: customer ? Number(customer) : null }
+                  ? { customer_user_id: customerUserId ?? null }
                   : {}),
               }, files);
               setFiles([]);
@@ -71,7 +76,7 @@ export function CreateTicket({
               setError(
                 failure instanceof Error
                   ? failure.message
-                  : "Не удалось создать тикет",
+                  : "Не удалось создать обращение",
               );
             } finally {
               setBusy(false);
@@ -79,57 +84,26 @@ export function CreateTicket({
           }}
         >
           <label>
-            Тема
+            {admin ? "Тема" : "Тема (необязательно)"}
             <input
-              required
+              required={admin}
               maxLength={255}
+              placeholder="Например, замена размера"
               value={subject}
               disabled={busy}
               onChange={(event) => setSubject(event.target.value)}
             />
           </label>
-          <label>
-            Номер заказа {admin ? "" : "(необязательно)"}
-            {orderOptions ? (
-              <select
-                value={order}
-                disabled={busy || !!orderId}
-                required={admin && !customerUserId}
-                onChange={(event) => setOrder(event.target.value)}
-              >
-                <option value="">
-                  {customerUserId || !admin
-                    ? "Без привязки к заказу"
-                    : "Выберите заказ"}
-                </option>
-                {orderOptions.map((option) => (
-                  <option key={option.id} value={option.id}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-            ) : (
-              <input
-                type="number"
-                min={1}
-                step={1}
-                value={order}
-                disabled={busy || !!orderId}
-                onChange={(event) => setOrder(event.target.value)}
-              />
-            )}
-          </label>
-          {admin && !orderId && !customerUserId && (
+          {orderOptions.length > 0 && (
             <label>
-              Номер клиента (если нет заказа)
-              <input
-                type="number"
-                min={1}
-                step={1}
-                value={customer}
-                disabled={busy}
-                onChange={(event) => setCustomer(event.target.value)}
-              />
+              {orderId ? "Заказ" : "Заказ (необязательно)"}
+              <select value={order} disabled={busy || !!orderId}
+                required={admin && !customerUserId}
+                onChange={event => setOrder(event.target.value)}>
+                <option value="">Без привязки к заказу</option>
+                {orderOptions.map(option =>
+                  <option key={option.id} value={option.id}>{option.label}</option>)}
+              </select>
             </label>
           )}
           <label>
@@ -139,6 +113,7 @@ export function CreateTicket({
               minLength={3}
               maxLength={5000}
               rows={4}
+              placeholder={admin ? "Напишите клиенту" : "Расскажи подробнее, чтобы мы могли помочь"}
               value={message}
               disabled={busy}
               onChange={(event) => setMessage(event.target.value)}
@@ -156,18 +131,19 @@ export function CreateTicket({
               {error}
             </p>
           )}
-          <button
+          <Button
             type="submit"
+            loading={busy}
             className={styles.primary}
             disabled={
               busy ||
-              !subject.trim() ||
+              (admin && !subject.trim()) ||
               message.trim().length < 3 ||
-              (admin && !order && !customer)
+              (admin && !order && !customerUserId)
             }
           >
-            {busy ? "Создаём…" : "Отправить обращение"}
-          </button>
+            <ArrowUp aria-hidden /> {admin ? "Отправить клиенту" : "Отправить обращение"}
+          </Button>
         </form>
       )}
     </section>

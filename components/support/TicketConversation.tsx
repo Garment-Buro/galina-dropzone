@@ -1,307 +1,181 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { useTicketApi } from "@/hooks/support/useTicketApi";
-import type { TicketDetail, TicketMode } from "@/lib/api/support";
+import { ArrowDown, ArrowUp, LockKeyhole, MessageCircle } from "lucide-react";
+import { useLayoutEffect, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
+import type { TicketThread } from "@/hooks/support/useTicketThread";
+import { customerOrderShortNumber } from "@/lib/customer-orders";
 import { ticketStatuses } from "@/lib/support/ticketStatuses";
 import styles from "./Tickets.module.css";
 import { AttachFiles, TicketFiles } from "./TicketFiles";
-import { customerOrderShortNumber } from "@/lib/customer-orders";
 
-const authors: Record<string, string> = {
-  customer: "Клиент",
-  admin: "Поддержка",
-  employee: "Сотрудник",
-  system: "Событие",
-};
-const date = (value: string) => new Date(value).toLocaleString("ru-RU");
+const formatter = new Intl.DateTimeFormat("ru-RU", {
+  day: "numeric", month: "short", hour: "2-digit", minute: "2-digit",
+});
+export const ticketDate = (value: string) => formatter.format(new Date(value.includes("T") ? value : value.replace(" ", "T") + "Z"));
 
-export function TicketConversation({
-  id,
-  mode,
-  version,
-  onChanged,
-}: {
-  id: number;
-  mode: TicketMode;
-  version?: number;
-  onChanged?: () => void;
-}) {
-  const tickets = useTicketApi(mode);
-  const [data, setData] = useState<TicketDetail | null>(null);
-  const [files, setFiles] = useState<File[]>([]);
-  const [message, setMessage] = useState("");
-  const [visibility, setVisibility] = useState("public");
-  const [target, setTarget] = useState("resume");
-  const [comment, setComment] = useState("");
+export function TicketChatSendButton({ disabled, title }: { disabled: boolean; title: string }) {
+  return (
+    <Button type="submit" className={styles.send} disabled={disabled} title={title} aria-label={title}>
+      <ArrowUp aria-hidden />
+    </Button>
+  );
+}
+
+export function TicketStatus({ status }: { status: string }) {
+  return <span className={styles.status} data-status={status}>{ticketStatuses[status]}</span>;
+}
+
+const emptyDraft = { message: "", files: [] as File[] };
+
+export function TicketConversation({ id, thread }: { id: number; thread: TicketThread }) {
+  const { mode, data, api, save, busy, loadError, reload } = thread;
+  const [writing, setWriting] = useState(mode !== "production");
+  const [internal, setInternal] = useState(mode === "production");
+  // Never carry private text or files over to the public reply.
+  const [drafts, setDrafts] = useState({ internal: emptyDraft, public: emptyDraft });
+  const visibility = internal ? "internal" : "public";
+  const { message, files } = drafts[visibility];
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [revision, setRevision] = useState(0);
-  const reload = useCallback(() => setRevision((n) => n + 1), []);
-  useEffect(() => {
-    const controller = new AbortController();
-    void tickets.detail(id, { signal: controller.signal })
-      .then((result) => {
-        if (!controller.signal.aborted) setData(result);
-      })
-      .catch((failure) => {
-        if (!controller.signal.aborted)
-          setError(
-            failure instanceof Error
-              ? failure.message
-              : "Не удалось загрузить тикет",
-          );
-      });
-    return () => controller.abort();
-  }, [tickets, id, revision, version]);
-  useEffect(() => {
-    if (data?.kind === "production_problem") setVisibility("internal");
-  }, [data?.kind]);
-  useEffect(() => {
-    const timer = window.setInterval(() => {
-      if (
-        document.visibilityState === "visible" &&
-        !busy &&
-        !message &&
-        !files.length &&
-        !comment
-      )
-        reload();
-    }, 30_000);
-    return () => window.clearInterval(timer);
-  }, [reload, busy, message, comment, files]);
+  const history = useRef<HTMLOListElement>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
+  const follow = useRef(true);
+  const [unseen, setUnseen] = useState(false);
 
-  async function submit(action: "messages" | "route") {
-    if (!data || busy) return;
-    setBusy(true);
+  function jumpToEnd() {
+    if (history.current) history.current.scrollTop = history.current.scrollHeight;
+    follow.current = true;
+    setUnseen(false);
+  }
+
+  useLayoutEffect(() => {
+    if (follow.current) jumpToEnd();
+    else setUnseen(true);
+  }, [data?.messages.length]);
+
+  useLayoutEffect(() => {
+    const field = input.current;
+    if (!field) return;
+    function fit() {
+      if (!field) return;
+      field.style.height = "auto";
+      field.style.height = `${Math.min(field.scrollHeight, 132)}px`;
+      if (follow.current) jumpToEnd();
+    }
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(field);
+    window.visualViewport?.addEventListener("resize", fit);
+    return () => {
+      observer.disconnect();
+      window.visualViewport?.removeEventListener("resize", fit);
+    };
+  }, [message, writing, visibility, !!data]);
+
+  useLayoutEffect(() => {
+    const list = history.current;
+    if (!list) return;
+    const observer = new ResizeObserver(() => { if (follow.current) jumpToEnd(); });
+    observer.observe(list);
+    return () => observer.disconnect();
+  }, [!!data]);
+
+  async function send() {
+    if (!data || busy || !message.trim()) return;
     setError("");
     setNotice("");
     try {
-      await tickets.reply(
-        id,
-        action,
-        action === "messages"
-          ? {
-              expected_version: data.version,
-              message: message.trim(),
-              visibility:
-                data.kind === "production_problem" ? "internal" : visibility,
-            }
-          : {
-              expected_version: data.version,
-              target,
-              comment: comment.trim(),
-            },
-        action === "messages" ? files : undefined,
-      );
-      if (action === "messages") { setMessage(""); setFiles([]); }
-      else setComment("");
-      setNotice(
-        action === "messages"
-          ? "Сообщение отправлено"
-          : "Решение сохранено, изделие передано",
-      );
-      reload();
-      onChanged?.();
+      await save(() => api.reply(id, "messages", {
+        expected_version: data.version, message: message.trim(), visibility,
+      }, files));
+      follow.current = true;
+      setDrafts({ ...drafts, [visibility]: emptyDraft });
+      setNotice(internal ? "Заметка сохранена" : "Сообщение отправлено");
     } catch (failure) {
-      setError(
-        failure instanceof Error ? failure.message : "Не удалось сохранить",
-      );
-      reload();
-    } finally {
-      setBusy(false);
+      setError(failure instanceof Error ? failure.message : "Не удалось отправить сообщение");
     }
   }
 
+  const entries = data ? [{
+    id: 0, author_role: data.initial_author, created_at: data.created_at,
+    body: data.message, attachments: data.attachments, visibility: "public",
+  }, ...data.messages] : [];
+
   return (
-    <section className={styles.panel} aria-label={`Переписка по тикету ${id}`}>
+    <section className={styles.thread} data-mode={mode} aria-label={`Переписка по тикету ${id}`}>
       <div className={styles.heading}>
-        <h3>
-          Тикет №{id}
-          {data && ` · ${ticketStatuses[data.status]}`}
-        </h3>
-        <button type="button" disabled={busy} onClick={reload}>
-          Обновить
-        </button>
+        <div className={styles.meta}>
+          {data && <TicketStatus status={data.status} />}
+          {mode === "customer" && <small>№{id}{data?.order_reference &&
+            ` · Заказ №${customerOrderShortNumber(data.order_reference)}`}</small>}
+          {mode === "production" && <small>Только для администраторов</small>}
+        </div>
       </div>
-      {!data && !error && <p role="status">Загружаем переписку…</p>}
+      {loadError && <p className={styles.error} role="alert">{loadError} <Button variant="outline" size="sm" onClick={reload}>Повторить</Button></p>}
+      {!data && !loadError && <p role="status">Загружаем переписку…</p>}
       {data && (
         <>
-          {mode === "admin" && data.order && (
-            <aside className={styles.context}>
-              <strong>
-                Заказ №{data.order.id} ·{" "}
-                {data.order.customer || "Имя не указано"}
-              </strong>
-              <p>
-                {[data.order.email, data.order.phone]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </p>
-              {data.order.items.map((item, i) => (
-                <p key={i}>
-                  {item.title} · {item.size} · {item.color} · {item.quantity}{" "}
-                  шт.
-                </p>
-              ))}
-            </aside>
-          )}
-          <h4>{data.subject}</h4>
-          {mode === "customer" && data.order_reference &&
-            <small>Заказ №{customerOrderShortNumber(data.order_reference)}</small>}
-          <ol className={styles.messages} aria-label="История сообщений">
-            <li>
-              <small>
-                {authors[data.initial_author]} · {date(data.created_at)}
-              </small>
-              <p>{data.message}</p>
-              <TicketFiles mode={mode} id={id} files={data.attachments} />
-            </li>
-            {data.messages.map((entry) => (
-              <li
-                key={entry.id}
-                data-internal={entry.visibility === "internal"}
-              >
-                <small>
-                  {authors[entry.author_role]} · {date(entry.created_at)}
-                  {entry.visibility === "internal" && " · Внутренняя заметка"}
-                </small>
-                <p>{entry.body}</p>
-                <TicketFiles mode={mode} id={id} files={entry.attachments} />
-              </li>
-            ))}
+          {mode === "customer" && <h2 className={styles.title}>{data.subject}</h2>}
+          <ol className={styles.messages} ref={history} aria-label="История сообщений" tabIndex={0}
+            onScroll={event => {
+              const el = event.currentTarget;
+              follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 32;
+              if (follow.current) setUnseen(false);
+            }}>
+            {entries.map(entry => {
+              const own = entry.author_role === (mode === "customer" ? "customer" : "admin");
+              const note = entry.visibility === "internal";
+              return (
+                <li key={entry.id} data-own={own} data-internal={note} data-event={entry.author_role === "system"}>
+                  <small>
+                    {mode !== "customer" && entry.author_role !== "system" && note && <strong>Внутренняя заметка</strong>}
+                    <time dateTime={entry.created_at}>{ticketDate(entry.created_at)}</time>
+                  </small>
+                  <p>{entry.body}</p>
+                  <TicketFiles mode={mode} id={id} files={entry.attachments} />
+                </li>
+              );
+            })}
           </ol>
-          {data.next_after !== null && (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={async () => {
-                setBusy(true);
-                try {
-                  const next = await tickets.detail(id, { after: data.next_after });
-                  setData({
-                    ...next,
-                    messages: [...data.messages, ...next.messages],
-                  });
-                } catch (failure) {
-                  setError(
-                    failure instanceof Error
-                      ? failure.message
-                      : "Не удалось загрузить сообщения",
-                  );
-                } finally {
-                  setBusy(false);
-                }
-              }}
-            >
-              Следующие сообщения
-            </button>
+          {unseen && <Button variant="outline" onClick={jumpToEnd}><ArrowDown /> Новые сообщения</Button>}
+          {mode === "production" && (
+            <Button variant="outline" className={styles.noteToggle} aria-expanded={writing}
+              onClick={() => setWriting(!writing)} disabled={busy}>
+              <LockKeyhole /> {writing ? "Свернуть заметку" : "Добавить внутреннюю заметку"}
+            </Button>
           )}
-          <form
-            className={styles.form}
-            onSubmit={(event) => {
-              event.preventDefault();
-              void submit("messages");
-            }}
-          >
-            {mode === "admin" && data.kind === "support" && (
-              <label>
-                Видимость сообщения
-                <select
-                  disabled={busy}
-                  value={visibility}
-                  onChange={(event) => setVisibility(event.target.value)}
-                >
-                  <option value="public">Ответ участнику тикета</option>
-                  <option value="internal">Только администраторам</option>
-                </select>
-              </label>
+          {writing && <form className={styles.form} data-internal={internal}
+            onSubmit={event => { event.preventDefault(); void send(); }}>
+            {mode === "admin" && (
+              <div className={styles.switcher} role="group" aria-label="Видимость сообщения">
+                {[false, true].map(note => (
+                  <button type="button" key={String(note)} aria-pressed={internal === note} disabled={busy}
+                    onClick={() => { setInternal(note); setNotice(""); setError(""); }}>
+                    {note ? <><LockKeyhole size={15} /> Заметка</> : <><MessageCircle size={15} /> Ответ клиенту</>}
+                  </button>
+                ))}
+              </div>
             )}
-            {mode === "production" && data.kind === "production_problem" && (
-              <p>Внутреннее обсуждение между администраторами.</p>
-            )}
-            <label>
-              {visibility === "internal" ? "Внутренняя заметка" : "Сообщение"}
-              <textarea
-                required
-                minLength={1}
-                maxLength={5000}
-                rows={3}
-                disabled={busy}
-                value={message}
-                onChange={(event) => setMessage(event.target.value)}
-              />
-            </label>
-            <AttachFiles files={files} onChange={setFiles} disabled={busy} />
-            {mode === "customer" &&
-              ["closed", "resolved"].includes(data.status) && (
-                <small>Новое сообщение снова откроет обращение.</small>
-              )}
-            <button
-              className={styles.primary}
-              disabled={busy || !message.trim()}
-              type="submit"
-            >
-              {busy ? "Сохраняем…" : "Отправить сообщение"}
-            </button>
-          </form>
-          {mode === "production" && !!data.routing_targets?.length && (
-            <form
-              className={styles.form}
-              onSubmit={(event) => {
-                event.preventDefault();
-                void submit("route");
-              }}
-            >
-              <h4>Решение по производству</h4>
-              <label>
-                Куда передать изделие
-                <select
-                  value={target}
-                  disabled={busy}
-                  onChange={(event) => setTarget(event.target.value)}
-                >
-                  {data.routing_targets.map((option) => (
-                    <option key={option.value} value={option.value}>
-                      {option.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Комментарий к производственному решению
-                <textarea
-                  required
-                  minLength={3}
-                  maxLength={1000}
-                  rows={3}
-                  disabled={busy}
-                  value={comment}
-                  onChange={(event) => setComment(event.target.value)}
-                />
-              </label>
-              <small>
-                Решение закроет проблему и возобновит работу этого изделия.
-                Комментарий сохранится в журнале производства. Работники не
-                получают доступ к тикету.
-              </small>
-              <button
-                className={styles.primary}
-                type="submit"
-                disabled={busy || comment.trim().length < 3}
-              >
-                Передать изделие и решить тикет
-              </button>
-            </form>
-          )}
+            {internal && mode === "admin" && <small>Текст и файлы увидят только администраторы.</small>}
+            {mode === "customer" && ["closed", "resolved"].includes(data.status) &&
+              <small>Новое сообщение снова откроет обращение.</small>}
+            <div className={styles.actions}>
+              <AttachFiles compact key={visibility} files={files} disabled={busy}
+                onChange={next => setDrafts({ ...drafts, [visibility]: { message, files: next } })} />
+              <textarea required maxLength={5000} ref={input} rows={1} readOnly={busy}
+                aria-label={internal ? "Внутренняя заметка" : "Сообщение"}
+                placeholder={internal ? "Добавьте заметку для команды" : mode === "admin" ? "Напишите клиенту" : "Напиши сообщение"}
+                value={message} onChange={event => {
+                  setNotice("");
+                  setDrafts({ ...drafts, [visibility]: { message: event.target.value, files } });
+                }} />
+              <TicketChatSendButton disabled={busy || !message.trim()} title={internal ? "Сохранить заметку" : "Отправить сообщение"} />
+            </div>
+            {notice && <small className="sr-only" role="status">{notice}</small>}
+            {error && <p className={styles.error} role="alert">{error}</p>}
+          </form>}
         </>
-      )}
-      {notice && <p role="status">{notice}</p>}
-      {error && (
-        <p className={styles.error} role="alert">
-          {error}
-        </p>
       )}
     </section>
   );

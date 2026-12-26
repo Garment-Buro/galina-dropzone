@@ -43,7 +43,7 @@ const filters: Record<Section, string[]> = {
         'cancel_pending',
         'attention',
     ],
-    payouts: ['requested', 'approved', 'paid', 'rejected', 'canceled'],
+    payouts: ['awaiting_signature', 'processing', 'paid', 'review'],
     employees: ['active', 'blocked'],
     clients: [],
     problems: ['new', 'in_progress', 'resolved', 'closed'],
@@ -142,6 +142,8 @@ export function AdminRecords({
     initialQuery?: string;
     onClient: (client: AdminOrder | AdminClient) => void;
 }) {
+    const isInbox = section === 'problems' || section === 'support';
+    const [queue, setQueue] = useState('');
     const [search, setSearch] = useState(initialQuery);
     const [query, setQuery] = useState(initialQuery);
     const [status, setStatus] = useState('');
@@ -149,7 +151,7 @@ export function AdminRecords({
     const [availability, setAvailability] = useState('');
     const [station, setStation] = useState('');
     const defaultSorting =
-        section === 'clients' ? 'last_order_at:desc' : 'created_at:desc';
+        section === 'clients' ? 'last_order_at:desc' : isInbox ? 'updated_at:desc' : 'created_at:desc';
     const [sorting, setSorting] = useState(defaultSorting);
     const [clientKind, setClientKind] = useState('');
     const [offset, setOffset] = useState(0);
@@ -166,14 +168,16 @@ export function AdminRecords({
     const [actionError, setActionError] = useState('');
     const [codeBusyId, setCodeBusyId] = useState<number | null>(null);
     const run = useProductionAuthStore((state) => state.runAuthenticated);
-    const isInbox = section === 'problems' || section === 'support';
     const params = new URLSearchParams({
         q: query,
         status,
         offset: String(offset),
         limit: '30',
     });
-    if (isInbox) params.set('priority', priority);
+    if (isInbox) {
+        params.set('priority', priority);
+        params.set('queue', queue);
+    }
     if (section === 'employees') {
         params.set('availability', availability);
         params.set('station', station);
@@ -182,7 +186,7 @@ export function AdminRecords({
     const [sort, direction] = sorting.split(':');
     params.set('sort', sort);
     params.set('direction', direction);
-    const { data, loading, error, reload } = useAdminResource<Page<RecordRow>>(
+    const { data, loading, error, reload } = useAdminResource<Page<RecordRow> & { payoutsEnabled?: boolean; holds?: { id: number; partner: string; reason: string }[] }>(
         `${section}?${params}`,
         30_000,
     );
@@ -299,7 +303,7 @@ export function AdminRecords({
                         maxLength={100}
                         placeholder={
                             section === 'payouts'
-                                ? 'Номер заявки или партнёр'
+                                ? 'Номер выплаты или партнёр'
                                 : isInbox
                                   ? 'Номер, тема, текст или автор'
                                 : section === 'employees'
@@ -316,6 +320,7 @@ export function AdminRecords({
                         defaults={filterDefaults}
                         onApply={(next) => {
                             setStatus(next.status);
+                            if (next.status === 'resolved' || next.status === 'closed') setQueue('');
                             setPriority(next.priority);
                             setAvailability(next.availability);
                             setStation(next.station);
@@ -334,21 +339,36 @@ export function AdminRecords({
             </form>
             {section === 'payouts' && (
                 <p className={styles.muted}>
-                    Одобрение заявки не отправляет деньги. Создание платёжки и
-                    подпись в Точке выполняются отдельно.
+                    {data?.payoutsEnabled === false
+                        ? 'Автоматическое создание платёжек выключено. Уже созданные поручения остаются в Точке.'
+                        : 'По понедельникам в 12:00 МСК формируем платёжки за доставленные заказы. Подпишите их в Точке.'}
                 </p>
             )}
-            {section === 'support' && (
-                <p className={styles.muted}>
-                    Сообщения пользователей о заказах, оплате и работе сайта.
-                    Ответы и сообщения клиентам сохраняются в личном кабинете.
-                </p>
+            {section === 'payouts' && !!data?.holds?.length && (
+                <details className={styles.muted}>
+                    <summary>Требуют проверки · {data.holds.length}</summary>
+                    {data.holds.map(row => <p key={row.id + row.reason}>№{row.id} · {row.partner} — {row.reason}</p>)}
+                </details>
             )}
-            {section === 'problems' && (
-                <p className={styles.muted}>
-                    Сбои и препятствия на производстве с привязкой к участку,
-                    проекту или единице изделия.
-                </p>
+            {isInbox && (
+                <div className={styles.inboxQueues} role="group" aria-label="Очередь">
+                    {[
+                        ['', 'Все'],
+                        ['active', 'Открытые'],
+                        ...(section === 'support' ? [['waiting', 'Ждут ответа']] : []),
+                        ['mine', 'Мои открытые'],
+                        ['unassigned', 'Без ответственного'],
+                    ].map(([value, label]) => (
+                        <button key={value} type="button" aria-pressed={queue === value}
+                            onClick={() => {
+                                setQueue(value);
+                                setStatus('');
+                                setOffset(0);
+                            }}>
+                            {label}
+                        </button>
+                    ))}
+                </div>
             )}
             {notice && <p role="status">{notice}</p>}
             {error && (
@@ -477,11 +497,6 @@ export function AdminRecords({
                     key={payout.id}
                     payout={payout}
                     onClose={() => setPayout(null)}
-                    onDone={() => {
-                        setPayout(null);
-                        setNotice('Решение сохранено. Деньги не отправлены.');
-                        reload();
-                    }}
                 />
             )}
             {employeeEditor !== undefined && (
@@ -504,6 +519,7 @@ export function AdminRecords({
             )}
             {inboxId !== null && (isInbox || section === 'clients') && (
                 <AdminInboxDetails
+                    key={inboxId}
                     section={section === 'clients' ? 'support' : section}
                     id={inboxId}
                     onClose={() => setInboxId(null)}

@@ -9,7 +9,7 @@ test("Пробная коробка СДЭК учитывает правки с�
   const values = {
     DROPZONE_DB_PATH: info.outputPath("boxes.sqlite"),
     DROPZONE_CHECKOUT_MODE: "demo", DROPZONE_CDEK_LIVE_QUOTES: "1",
-    DROPZONE_CDEK_PILOT_BOX: "1", DROPZONE_CDEK_PARCELS: "",
+    DROPZONE_CDEK_DEFAULT_BOX_CODE: "", DROPZONE_CDEK_PILOT_BOX: "1", DROPZONE_CDEK_PARCELS: "",
   };
   const old = Object.fromEntries(Object.keys(values).map(key => [key, process.env[key]]));
   expect(globalThis.galinaDropzoneDatabase).toBeUndefined();
@@ -31,6 +31,8 @@ test("Пробная коробка СДЭК учитывает правки с�
     expect(list("boxes")).toHaveLength(1);
     process.env.DROPZONE_CHECKOUT_MODE = "live";
     expect(() => parcels(lines)).toThrow(/упаковки/);
+    process.env.DROPZONE_CDEK_DEFAULT_BOX_CODE = "CDEK-PILOT";
+    expect(parcels(lines)).toEqual(Array(3).fill({ ...sizes, weight: 1250 }));
   } finally {
     globalThis.galinaDropzoneDatabase?.close();
     globalThis.galinaDropzoneDatabase = undefined;

@@ -3,18 +3,18 @@
 import { Paperclip, X } from "lucide-react";
 import { useState } from "react";
 import { ticketRoot, type TicketFile, type TicketMode } from "@/lib/api/support";
-import { attachmentHint, attachmentLimit, attachmentTypes, checkAttachments } from "@/lib/support/attachments";
+import { attachmentLimit, attachmentTypes, checkAttachments } from "@/lib/support/attachments";
 import styles from "./Tickets.module.css";
 
-export function AttachFiles({ files, onChange, disabled }: {
-  files: File[]; onChange: (files: File[]) => void; disabled: boolean;
+export function AttachFiles({ files, onChange, disabled, compact }: {
+  files: File[]; onChange: (files: File[]) => void; disabled: boolean; compact?: boolean;
 }) {
   const [error, setError] = useState("");
   return (
     <div className={styles.attachments}>
       <label className={styles.attach}>
-        <Paperclip aria-hidden size={16} /> Прикрепить файлы
-        <input type="file" multiple accept={attachmentTypes.join(",")} disabled={disabled || files.length === attachmentLimit}
+        <Paperclip aria-hidden size={compact ? 22 : 16} /> {!compact && "Прикрепить файлы"}
+        <input aria-label="Прикрепить файлы" type="file" multiple accept={attachmentTypes.join(",")} disabled={disabled || files.length === attachmentLimit}
           onChange={event => {
             const next = [...files, ...Array.from(event.currentTarget.files ?? [])];
             event.currentTarget.value = "";
@@ -23,7 +23,7 @@ export function AttachFiles({ files, onChange, disabled }: {
             if (!problem) onChange(next);
           }} />
       </label>
-      <small role={error ? "alert" : undefined} className={error ? styles.error : undefined}>{error || attachmentHint}</small>
+      {error && <small role="alert" className={styles.error}>{error}</small>}
       {files.map((file, index) => (
         <span key={index}>
           {file.name}

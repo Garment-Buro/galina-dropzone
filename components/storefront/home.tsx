@@ -10,7 +10,6 @@ export function StorefrontHome() {
       <main className={`dz-shell ${styles.home}`} data-page-surface="storefront">
         <StorefrontHero />
         <CatalogGrid />
-        <div className={styles.catalogTopSurface} aria-hidden="true" />
       </main>
       <Suspense fallback={null}><ModelPicker /></Suspense>
       <div className={styles.safariBottomProbe} aria-hidden="true" />

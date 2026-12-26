@@ -1,4 +1,5 @@
 import { photoPath } from "../photos";
+import { lengthScale, withLength } from "../fit-guide";
 import { constructorImageUrls, type ConstructorProduct } from "../product";
 
 import {
@@ -83,6 +84,12 @@ export const createDefaultFit = (size: string, dimensions?: GarmentDimensions): 
     };
 };
 
+export function createProductFit(product: ConstructorProduct | null, size: string, color?: string | null) {
+    const dimensions = getProductDimensions(product, size, color);
+    const fit = createDefaultFit(size, dimensions);
+    return withLength(fit, lengthScale(size, product?.fitGuide));
+}
+
 export const getModelBounds = (dimensions: GarmentDimensions): CanvasBounds => {
     const width = Math.min(CANVAS_SIZE, Math.max(1, dimensions.widthCm * PX_PER_CM));
     const height = Math.min(CANVAS_SIZE, Math.max(1, dimensions.heightCm * PX_PER_CM));
@@ -101,14 +108,14 @@ export const resolveConstructorGeometry = (
     const pixelsPerCm = { x: canvasPixelSize.width / canvas.widthCm, y: canvasPixelSize.height / canvas.heightCm };
     const savedFit = restored && (restored.customization.fit || createDefaultFit(restored.customization.selectedSize, restored.customization.garment));
     const fitUnchanged = !selectedFit || (savedFit?.selectedSize === selectedFit.selectedSize
-        && savedFit.widthCm === selectedFit.widthCm);
+        && savedFit.widthCm === selectedFit.widthCm && savedFit.garmentLengthCm === selectedFit.garmentLengthCm);
     const sameSelection = restored?.customization.selectedSize === selectedSize
         && (selectedColor === undefined || restored.customization.selectedColor === selectedColor);
     const preserve = sameSelection && fitUnchanged;
     const catalogDimensions = getProductDimensions(product, selectedSize, selectedColor);
     const garment = preserve ? restored.customization.garment
         : selectedFit?.selectedSize === selectedSize ? { widthCm: selectedFit.widthCm,
-            heightCm: sameSelection ? restored.customization.garment.heightCm : catalogDimensions.heightCm }
+            heightCm: selectedFit.garmentLengthCm ?? (sameSelection ? restored.customization.garment.heightCm : catalogDimensions.heightCm) }
             : catalogDimensions;
     const width = Math.min(canvasPixelSize.width, Math.max(1, garment.widthCm * pixelsPerCm.x));
     const height = Math.min(canvasPixelSize.height, Math.max(1, garment.heightCm * pixelsPerCm.y));

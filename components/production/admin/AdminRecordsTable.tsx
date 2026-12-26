@@ -270,18 +270,18 @@ export function AdminRecordsTable({
                 <>
                     <thead>
                         <tr>
-                            <th>Заявка</th>
+                            <th>Выплата</th>
                             <th>Партнёр</th>
                             <th>Сумма</th>
                             <th>Состояние</th>
-                            <th>Решение</th>
+                            <th>Действие</th>
                         </tr>
                     </thead>
                     <tbody>
                         {(items as AdminPayout[]).map((row) => (
                             <tr key={row.id}>
                                 <td
-                                    data-label="Заявка"
+                                    data-label="Выплата"
                                     data-primary="true"
                                     data-field="payout"
                                 >
@@ -306,25 +306,18 @@ export function AdminRecordsTable({
                                 </td>
                                 <td data-label="Состояние" data-field="state">
                                     <Status value={row.status} />
-                                    <small>
-                                        {row.bank_state
-                                            ? `Банк: ${statusLabels[row.bank_state] || row.bank_state}`
-                                            : 'Не передана в банк'}
-                                    </small>
+                                    {row.bank_state !== row.status && (
+                                        <small>Банк — {statusLabels[row.bank_state] || row.bank_state}</small>
+                                    )}
                                     {row.note && <small>{row.note}</small>}
                                 </td>
                                 <td
-                                    data-label="Решение"
+                                    data-label="Действие"
                                     data-action="true"
                                     data-field="action"
                                 >
                                     <button onClick={() => onPayout(row)}>
-                                        {!row.bank_state &&
-                                        ['requested', 'approved'].includes(
-                                            row.status,
-                                        )
-                                            ? 'Рассмотреть'
-                                            : 'Посмотреть'}
+                                        {row.can_sign ? 'К подписи' : 'Посмотреть'}
                                     </button>
                                 </td>
                             </tr>
@@ -342,7 +335,7 @@ export function AdminRecordsTable({
                             </th>
                             <th>Приоритет</th>
                             <th>Статус</th>
-                            <th>Создано</th>
+                            <th>Обновлено</th>
                             <th>Управление</th>
                         </tr>
                     </thead>
@@ -350,8 +343,12 @@ export function AdminRecordsTable({
                         {(items as AdminInboxItem[]).map((row) => (
                             <tr key={row.id}>
                                 <td data-label="Обращение" data-primary="true">
-                                    <strong>{row.subject}</strong>
-                                    <small>№{row.id}</small>
+                                    <small>№{row.id}
+                                        {row.preview_author === 'customer' && (row.status === 'new' || row.status === 'in_progress') &&
+                                            <b className={styles.waiting}> · Ждёт ответа</b>}
+                                    </small>
+                                    <strong className={styles.inboxSubject}>{row.subject}</strong>
+                                    {row.preview !== row.subject && <small className={styles.inboxPreview}>{row.preview_author === 'admin' && 'Поддержка · '}{row.preview}</small>}
                                 </td>
                                 <td
                                     data-wide="true"
@@ -398,8 +395,8 @@ export function AdminRecordsTable({
                                             : 'Без ответственного'}
                                     </small>
                                 </td>
-                                <td data-label="Создано" data-tail="true">
-                                    {date(row.created_at)}
+                                <td data-label="Обновлено" data-tail="true">
+                                    {date(row.updated_at)}
                                 </td>
                                 <td data-label="Управление" data-action="true">
                                     <button onClick={() => onInbox(row)}>

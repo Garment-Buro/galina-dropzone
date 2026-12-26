@@ -6,13 +6,14 @@ import storefrontStyles from "@/components/storefront/storefront.module.css";
 import { Drawer, DrawerPopup } from "@/components/ui/drawer";
 import { routes } from "@/lib/contracts";
 
-export function CustomerSignIn({ open, onOpenChange, onAuthenticated, trigger, fallbackFocus, passwordLoginInNewTab }: {
+export function CustomerSignIn({ open, onOpenChange, onAuthenticated, trigger, fallbackFocus, passwordLoginInNewTab, backToCart }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onAuthenticated: () => void | Promise<void>;
   trigger: RefObject<HTMLElement | null>;
   fallbackFocus?: RefObject<HTMLElement | null>;
   passwordLoginInNewTab?: boolean;
+  backToCart?: boolean;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
 
@@ -35,10 +36,11 @@ export function CustomerSignIn({ open, onOpenChange, onAuthenticated, trigger, f
   return (
     <Drawer open={open} onOpenChange={onOpenChange}>
       <DrawerPopup variant="responsive" backdrop="dim" showBar bottomSurface="var(--popover)"
+        data-cart-login={backToCart || undefined}
         className={storefrontStyles.aboutDrawer} initialFocus={heading} onKeyDown={keepFocus}
         finalFocus={() => trigger.current ?? fallbackFocus?.current ?? true}>
         <AboutEmailSignIn open={open} heading={heading} onAuthenticated={onAuthenticated} returnAfterEmail={routes.customer}
-          passwordLoginInNewTab={passwordLoginInNewTab} />
+          onBack={backToCart ? () => onOpenChange(false) : undefined} passwordLoginInNewTab={passwordLoginInNewTab} />
       </DrawerPopup>
     </Drawer>
   );

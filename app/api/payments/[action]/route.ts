@@ -25,7 +25,7 @@ async function webhook(request: NextRequest) {
     const row = db.prepare("SELECT * FROM checkout_refunds WHERE provider_id=? AND status='pending'").get(input.object.id);
     if (row) await refundPayment(String(row.order_id), String(row.operation_id), Number(row.amount));
   } else {
-    const row = db.prepare("SELECT order_id FROM checkout_payments WHERE provider_id=? AND status='pending'").get(input.object.id);
+    const row = db.prepare("SELECT order_id FROM checkout_payments WHERE provider_id=? AND status IN ('pending','held','capturing','releasing')").get(input.object.id);
     if (row) await refreshPayment(String(row.order_id));
   }
   return { ok: true };

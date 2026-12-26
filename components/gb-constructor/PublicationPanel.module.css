@@ -1,13 +1,13 @@
 .panel {
     display: grid;
     height: 100%;
-    grid-template-rows: 44px minmax(0, 1fr) 48px;
+    grid-template-rows: 50px minmax(0, 1fr) 52px;
     padding: 0 12px 8px;
     color: #242424;
-    font: 500 13px/1.3 var(--font-manrope);
+    font: 500 15px/1.35 var(--font-inter);
 }
 .heading, .sample, .details p { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-.heading h2 { font-size: 15px; font-weight: 700; outline: none; letter-spacing: -.025em; }
+.heading h2 { font-size: 17px; font-weight: 700; outline: none; letter-spacing: -.025em; }
 .heading button { display: grid; min-width: 32px; min-height: 40px; place-items: center; font-weight: 600; }
 .body { display: grid; gap: 7px; align-content: start; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; scrollbar-width: thin; }
 .row, .actions { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); gap: 8px; }
@@ -16,16 +16,16 @@
     grid-template-columns: minmax(0, 1fr) auto;
     align-content: center;
     column-gap: 5px;
-    min-height: 49px;
+    min-height: 56px;
     width: 100%;
     text-align: left;
     padding: 6px 10px;
     border-radius: 10px;
     background: #f2f2f4;
 }
-.edit span, .earn span { color: #666; font-size: 11px; }
+.edit span, .earn span { color: #666; font-size: 13px; }
 .edit svg { grid-area: 1 / 2 / 3; align-self: center; color: #6a6a6a; }
-.edit strong, .earn strong { grid-column: 1; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; font-size: 14px; }
+.edit strong, .earn strong { grid-column: 1; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; font-size: 15px; }
 .earn { background: white; }
 .sample {
     text-align: left;
@@ -33,30 +33,46 @@
     min-height: 71px;
     background: #fbf5f0;
     border-radius: 10px;
-    font-size: 11px;
+    font-size: 13px;
     color: #555;
     padding: 7px 10px;
 }
-.sample b { display: block; font-size: 14px; color: #202020; margin-bottom: 3px; }
-.sample strong { border-radius: 9px; background: #ffa46d; color: #1a1a1a; font-size: 18px; padding: 7px 13px; white-space: nowrap; text-align: center; }
-.sample s { display: block; font-size: 11px; font-weight: 500; }
+.sample b { display: block; font-size: 15px; color: #202020; margin-bottom: 3px; }
+.sample strong { border-radius: 9px; background: #ffa46d; color: #1a1a1a; font-size: 16px; padding: 7px 13px; white-space: nowrap; text-align: center; }
+.sample s { display: block; font-size: 13px; font-weight: 500; }
 .actions { grid-template-columns: 1fr 1.4fr; padding-top: 5px; }
-.actions button, .primary { background: #f2f2f4; border-radius: 10px; font-size: 14px; font-weight: 650; }
+.actions button, .primary { background: #f2f2f4; border-radius: 10px; font-size: 15px; font-weight: 600; }
 .actions .primary, .primary { background: #ff8035; color: #1c1917; }
 .panel button:disabled { opacity: .48; }
 .details p { padding: 10px 0; border-bottom: 1px solid #eee; overflow-wrap: anywhere; }
 .details strong { white-space: nowrap; }
 .body [role=alert] { color: #972b0b; padding: 6px 4px; }
 .body [role=alert] button { text-decoration: underline; }
-.dialog { width: min(390px, 100% - 24px); max-height: 85dvh; margin: auto; padding: 14px 18px 18px; border-radius: 16px; }
+.dialog { width: min(390px, 100% - 24px); position: fixed; inset: calc(var(--visible-top, 0px) + var(--visible-height, 100dvh) / 2) 0 auto;
+    transform: translateY(-50%); max-height: calc(var(--visible-height, 100dvh) - 24px);
+    margin: 0 auto; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y;
+    color: #242424; background: white; font: 500 15px/1.4 var(--font-inter); padding: 14px 18px 18px; border-radius: 16px; }
 .dialog::backdrop { background: rgb(0 0 0 / 36%); }
 .dialog form { display: grid; gap: 12px; }
 .dialog :is(input,textarea) { width: 100%; background: #f2f2f4; font-size: 16px; border-radius: 10px; padding: 12px; }
 .dialog .primary { min-height: 44px; }
 @container (width < 350px) {
-    .heading h2 { font-size: 13px; }
-    .heading button { font-size: 11px; }
+    .heading h2 { font-size: 15px; }
+    .heading button { font-size: 13px; }
     .row { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); }
-    .earn span { font-size: 10px; }
+    .earn span { font-size: 12px; }
     .sample strong { padding-inline: 8px; font-size: 16px; }
 }
+
+.edit[data-field=description] strong {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+}
+.dialog textarea { height: clamp(72px, calc(var(--visible-height, 100dvh) - 194px), 220px); resize: none; overflow-y: auto; }
+.dialog :is(textarea,input) { line-height: 1.4; min-width: 0; touch-action: pan-y; }
+.dialog form { grid-template-columns: minmax(0,1fr); }
+.profileLink { text-align: left; text-decoration: underline; padding: .375rem; }
+.edit strong, .earn strong, .sample b { font-weight: 600; }

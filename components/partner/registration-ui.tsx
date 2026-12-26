@@ -1,40 +1,30 @@
 "use client";
 
-import { BriefcaseBusiness, Pencil, UserRound, Zap, type LucideIcon } from "lucide-react";
+import { BriefcaseBusiness, FileText, Info, LifeBuoy, Pencil, Zap, type LucideIcon } from "lucide-react";
 import { useId, useRef, type ChangeEvent, type FormEventHandler, type ReactNode } from "react";
+import storefront from "@/components/storefront/storefront.module.css";
+import { ActionRowContent } from "@/components/ui/profile-ui";
+import profile from "@/components/ui/profile.module.css";
 import { Input, type InputProps } from "@/components/ui/input";
-import type { TaxStatus, VerificationMethod } from "@/lib/contracts";
+import { registrationTaxStatuses, routes, type RegistrationTaxStatus } from "@/lib/contracts";
 import { cn } from "@/lib/utils";
 import styles from "./registration.module.css";
 
 export const partnerStatusOptions = {
-  person: {
-    title: "Физическое лицо",
-    description: "Без ИП и самозанятости",
-    icon: UserRound,
-    detailsTitle: "Укажи свои данные",
-    detailsDescription: "Имя и дата рождения для договора.",
-  },
   self: {
     title: "Самозанятый",
-    description: "Плачу налог на профессиональный доход",
+    description: "Без ИП · плачу НПД",
     icon: Zap,
-    detailsTitle: "Проверь свои данные",
-    detailsDescription: "ФИО и ИНН нужны для договора.",
   },
   ip: {
     title: "ИП",
-    description: "Индивидуальный предприниматель",
+    description: "В том числе ИП на НПД",
     icon: BriefcaseBusiness,
-    detailsTitle: "Проверь данные",
-    detailsDescription: "Проверь тестовые данные ИП.",
   },
-} satisfies Record<TaxStatus, {
+} satisfies Record<RegistrationTaxStatus, {
   title: string;
   description: string;
   icon: LucideIcon;
-  detailsTitle: string;
-  detailsDescription: string;
 }>;
 
 export function RegistrationCard({ children, appearance, className }: {
@@ -45,12 +35,49 @@ export function RegistrationCard({ children, appearance, className }: {
   return <div className={cn(styles.card, className)} data-appearance={appearance}>{children}</div>;
 }
 
-export function RegistrationNote({ icon: Icon, children, success = false }: {
-  icon: LucideIcon;
-  children: ReactNode;
-  success?: boolean;
+export function RegistrationHelp({ onPrivacy, onIssue }: {
+  onPrivacy: () => void;
+  onIssue: () => void;
 }) {
-  return <div className={styles.note} data-success={success || undefined}><Icon aria-hidden="true" /><div>{children}</div></div>;
+  return (
+    <div className={styles.helpList}>
+      <button type="button" className={profile.actionRow} onClick={onPrivacy}>
+        <ActionRowContent icon={FileText} label="Политика обработки данных" chevron />
+      </button>
+      <button type="button" className={profile.actionRow} onClick={onIssue}>
+        <ActionRowContent icon={Info} label="Проблема с проверкой" chevron />
+      </button>
+      <a className={profile.actionRow} href={routes.partnerRegistrationSupport}>
+        <ActionRowContent icon={LifeBuoy} label="Связаться с поддержкой" chevron />
+      </a>
+    </div>
+  );
+}
+
+export function SigningCodeField({ code, onChange, error, disabled }: {
+  code: string;
+  onChange: (value: string) => void;
+  error?: string;
+  disabled: boolean;
+}) {
+  const id = useId();
+  return (
+    <>
+      <div className={storefront.aboutAuthField} data-code="true" data-invalid-code={!!error || undefined}>
+        <label htmlFor={id} className="sr-only">Код из шести цифр</label>
+        <Input id={id} className={storefront.aboutAuthCodeInput} nativeInput unstyled name="signingCode"
+          inputMode="numeric" autoComplete="one-time-code" required readOnly={disabled}
+          value={code} aria-invalid={!!error || undefined} aria-describedby={error ? id + "-error" : undefined}
+          onChange={event => onChange(event.target.value.replace(/\D/g, "").slice(0, 6))} />
+        <div className={storefront.aboutAuthSlots} aria-hidden="true">
+          {[0, 1, 2, 3, 4, 5].map(index => (
+            <span key={index} data-current={index === Math.min(code.length, 5)}>{code[index]}</span>
+          ))}
+        </div>
+      </div>
+      {error && <p className={storefront.aboutAuthError} id={id + "-error"} role="alert">{error}</p>}
+    </>
+  );
 }
 
 export function RegistrationDetailRow({ icon: Icon, title, caption, children, success = false }: {
@@ -173,7 +200,7 @@ export function RegistrationBirthDate({ value, error, onChange }: {
 
   return (
     <RegistrationField
-      label="Дата рождения" name="birthDate" type="text" layout="line"
+      label="Дата рождения" name="birthDate" type="text" layout="line" dir="ltr" editOnBlur
       autoComplete="bday" inputMode="numeric" placeholder="ДД.ММ.ГГГГ" required
       value={value} error={error} onChange={applyMask}
     />
@@ -227,17 +254,15 @@ function ChoiceCard<Value extends string>({ name, value, label, description, ico
   );
 }
 
-const partnerStatuses = ["person", "self", "ip"] as const;
-
 export function PartnerStatusChoices({ value, onChange }: {
-  value: TaxStatus | null;
-  onChange: (status: TaxStatus) => void;
+  value: RegistrationTaxStatus | null;
+  onChange: (status: RegistrationTaxStatus) => void;
 }) {
   const name = useId();
   return (
     <fieldset className={styles.statusChoices}>
       <legend className="sr-only">Твой статус</legend>
-      {partnerStatuses.map((status) => {
+      {registrationTaxStatuses.map((status) => {
         const { title, description, icon } = partnerStatusOptions[status];
         return <ChoiceCard key={status} name={name} value={status} label={title} description={description} icon={icon} checked={value === status} onChange={onChange} />;
       })}
@@ -245,33 +270,11 @@ export function PartnerStatusChoices({ value, onChange }: {
   );
 }
 
-const verificationOptions = [
-  { value: "bank", label: "Через банк" },
-  { value: "gosuslugi", label: "Госуслуги" },
-  { value: "support", label: "Через поддержку" },
-] satisfies Array<{ value: VerificationMethod; label: string }>;
-
-export function VerificationChoices({ value, onChange }: {
-  value: VerificationMethod;
-  onChange: (method: VerificationMethod) => void;
-}) {
-  const name = useId();
-  return (
-    <fieldset className={styles.verificationChoices}>
-      <legend>Способ подтверждения</legend>
-      {verificationOptions.map((option) => (
-        <ChoiceCard key={option.value} name={name} {...option} checked={value === option.value} onChange={onChange} />
-      ))}
-    </fieldset>
-  );
-}
-
-export function RegistrationProgress({ step, fraction, firstLabel = "Данные" }: {
+export function RegistrationProgress({ step, fraction }: {
   step: number;
   fraction: number;
-  firstLabel?: string;
 }) {
-  const progressLabels = [firstLabel, "Условия", "Подпись"];
+  const progressLabels = ["Статус", "Данные", "Выплаты", "Договор"];
   return (
     <ol className={styles.progress} aria-label="Этапы регистрации">
       {progressLabels.map((label, index) => {

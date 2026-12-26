@@ -1,108 +1,66 @@
-.backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 60;
-  background: rgb(0 0 0 / 36%);
-  touch-action: none;
-}
-
-.viewport {
-  position: fixed;
-  inset: 0;
-  z-index: 61;
+.picker {
   display: grid;
-  grid-template-rows: minmax(0, 1fr);
-  place-items: center;
-  pointer-events: none;
-  padding-block: max(10px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-bottom));
-  padding-inline: max(8px, env(safe-area-inset-left)) max(8px, env(safe-area-inset-right));
-}
-
-.popup {
-  width: min(100%, 470px);
-  height: min(100%, 840px);
-  min-width: 0;
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr);
+  flex: 1;
+  min-height: 0;
   overflow: hidden;
-  border-radius: var(--radius-3xl);
-  /* Match the studio background at the edges of the fit videos. */
-  background: #f2f2f2;
-  color: var(--foreground);
-  outline: none;
-  pointer-events: auto;
-  font: 500 14px/1.35 "Atelier Inter", Arial, sans-serif;
+  font: 500 13px/1.35 var(--font-manrope);
+  color: #242424;
 }
-
-.header, .footer, .views, .filter { display: flex; align-items: center; }
+.header, .back, .filter { display: flex; align-items: center; }
 .header {
-  padding: 9px 16px 9px 6px;
-  border-bottom: 1px solid var(--border);
-  gap: 5px;
+  padding: 0 16px 5px 12px;
+  justify-content: space-between;
+  border-bottom: 1px solid #eee;
+  gap: 6px;
 }
-.header .back { color: var(--muted-foreground); }
-.header .back:hover { background: var(--muted); }
-.header .back svg { width: 22px; height: 22px; }
-.title { font-size: clamp(16px, 4.7vw, 19px); letter-spacing: -.035em; font-weight: 600; }
-.filter { position: relative; margin-left: auto; color: var(--muted-foreground); }
+.back { gap: 6px; min-height: 38px; font-size: 15px; font-weight: 650; letter-spacing: -.025em; cursor: pointer; }
+.filter { position: relative; color: #545454; }
 .filter select {
   appearance: none;
-  padding: 0 21px 0 4px;
-  height: 44px;
-  font-size: 15px;
+  padding: 0 18px 0 6px;
+  height: 38px;
   cursor: pointer;
   text-align: right;
 }
 .filter svg { position: absolute; right: 0; pointer-events: none; }
 .list {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-content: start;
+  position: relative;
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
-  scrollbar-color: var(--border) transparent;
-  padding-inline: 12px;
+  scrollbar-color: #ccc transparent;
+  padding: 0 10px 10px;
 }
 .model {
+  /* Blend both media backgrounds with the panel, including the video poster. */
+  mix-blend-mode: darken;
   display: grid;
   grid-template-columns: 35% minmax(0, 1fr);
   align-items: center;
   position: relative;
-  padding: 18px 4px 12px;
+  margin-top: 10px;
+  padding: 8px 10px 12px;
+  border-radius: 12px;
+  border: 1px solid transparent;
 }
-.empty { grid-column: 1 / -1; margin: 4rem auto; color: var(--muted-foreground); }
-.model label, .model button, .model input { cursor: pointer; }
+.empty { text-align: center; margin: 3rem auto; color: var(--muted-foreground); }
+.model label, .model button { cursor: pointer; }
 .model input {
   position: absolute;
-  z-index: 2;
-  top: 3px;
-  right: -7px;
-  width: 44px;
-  height: 44px;
-  opacity: 0;
+  top: 50%;
+  left: 50%;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
 }
+.model:has(input:checked) { border-color: #777; }
 .model:has(input:focus-visible) { outline: 2px solid var(--ring); outline-offset: -2px; }
 .model:has(input:disabled) { opacity: .5; }
-.mark {
-  position: absolute;
-  top: 12px;
-  right: 2px;
-  display: grid;
-  place-items: center;
-  width: 26px;
-  height: 26px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--background);
-  color: transparent;
-  pointer-events: none;
-  z-index: 1;
-}
-.model:hover .mark { border-color: var(--muted-foreground); }
-.model input:checked + .mark { color: #fff; background: var(--primary); border-color: var(--primary); }
+.model:has(input:disabled) label { cursor: default; }
+/* Let taps in the card padding select the model without covering the photo controls. */
+.caption::before { content: ""; position: absolute; inset: 0; z-index: -1; }
 .fit, .gallery { min-width: 0; }
-.film, .track { mix-blend-mode: darken; }
 .film {
   position: relative;
   display: block;
@@ -148,38 +106,23 @@
 }
 .name { text-wrap: balance; letter-spacing: -.025em; }
 .caption strong { font-weight: 650; }
-.list[data-grid="true"] { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding-block: 12px; }
-.list[data-grid="true"] .model {
-  grid-template-columns: minmax(0, 1fr);
-  align-items: start;
-  padding: 15px 4px 12px;
-  min-width: 0;
+
+@container (width < 340px) {
+  .header { padding-inline: 8px 12px; }
+  .back { font-size: 14px; }
+  .filter select, .caption { font-size: 12px; }
 }
-.list[data-grid="true"] .mark { top: 7px; right: 7px; }
-.list[data-grid="true"] input { top: -2px; right: -2px; }
-.list[data-grid="true"] .caption { grid-template-columns: 1fr; }
-.list[data-grid="true"] .caption { text-align: center; font-size: 13px; }
-.list[data-grid="true"] .name { min-height: 2lh; }
-@media (width < 365px) {
-  .header { padding-right: 9px; gap: 2px; }
-  .filter select { font-size: 13px; padding-right: 17px; }
-  .caption { font-size: 13px; }
+@container (width > 420px) {
+  .model { grid-template-columns: 32% minmax(0, 1fr); padding-inline: 24px; }
+  .film { max-height: 266px; }
+  .track { max-width: 260px; }
 }
-.footer { justify-content: space-between; padding: 12px 16px; border-top: 1px solid var(--border); }
-.views { background: var(--muted); border-radius: var(--radius-lg); padding: 3px; }
-.views button {
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 38px;
-  border-radius: var(--radius-md);
-  color: var(--muted-foreground);
-  cursor: pointer;
-}
-.views button[aria-pressed="true"] { background: white; color: var(--foreground); box-shadow: 0 1px 3px #0002; }
-.footer .next { width: 46%; max-width: 168px; height: 46px; justify-content: space-between; font-size: 15px; }
-.footer .next:disabled { opacity: .45; }
-@media (height < 500px) {
-  .header, .footer { padding-block: 3px; }
-  .film, .track img { max-height: 48dvh; }
+
+/* Keep the caption in view in the short landscape side panel. */
+@container (height < 380px) {
+  .model { padding-block: 4px 8px; }
+  .film { max-height: max(98px, calc(100cqh - 133px)); }
+  .gallery .track { max-width: max(88px, calc(100cqh - 157px)); }
+  .controls button { height: 24px; }
+  .caption { margin-top: 5px; }
 }

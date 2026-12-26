@@ -42,7 +42,8 @@ export function AdminOrderItem({ item }: { item: OrderItem }) {
         ? customization.decorations.map(record)
         : [];
     const selectedSize = text(customization.selectedSize) || item.size;
-    const length = centimeters(fit.lengthCm);
+    const height = centimeters(fit.lengthCm);
+    const length = centimeters(fit.garmentLengthCm);
     const width = centimeters(fit.widthCm);
     const comment = text(customization.comment);
     const productImage = safeImage(item.image);
@@ -99,7 +100,7 @@ export function AdminOrderItem({ item }: { item: OrderItem }) {
                     {(length || width) && (
                         <p className={styles.customizationFit}>
                             <PiRuler aria-hidden />
-                            {[length && `Рост ${length}`, width && `Ширина ${width}`]
+                            {[length && `Длина ${length}`, height && `Рост ${height}`, width && `Ширина ${width}`]
                                 .filter(Boolean)
                                 .join(' · ')}
                         </p>

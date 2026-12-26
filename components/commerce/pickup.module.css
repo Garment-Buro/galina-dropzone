@@ -32,6 +32,7 @@
 }
 .popup header, .search { display: flex; justify-content: space-between; gap: .75rem; align-items: center; }
 .popup header { padding-inline-start: .25rem; font-size: 1.15rem; font-weight: 700; }
+.popup header span { display: block; font-size: .79rem; font-weight: 500; color: #656562; }
 .popup button { cursor: pointer; }
 .popup header button, .search button {
   display: flex; justify-content: center; gap: .5rem; align-items: center; min-width: 40px;
@@ -39,6 +40,14 @@
 }
 .search button { padding: .5rem .85rem; font-weight: 600; }
 .search input { font-size: 16px; height: 42px; }
+.search input::placeholder { font-size: .9em; font-weight: 400; color: #858583; opacity: 1; }
+.search > span { min-width: 0; }
+.search button, .popup header button { flex-shrink: 0; }
+.map .cluster {
+  display: grid; place-items: center; border: 2px solid white; border-radius: 50%;
+  background: #171715; color: white; font: 650 13px/1 "Atelier Inter", sans-serif;
+  box-shadow: 0 1px 5px #0003; cursor: pointer;
+}
 .mapFrame, .center { position: relative; overflow: hidden; border-radius: 16px; isolation: isolate; background: #f1f0ec; }
 .center { display: grid; place-content: center; justify-items: center; gap: 1rem; text-align: center; }
 .mapFrame p { position: absolute; bottom: 1.5rem; inset-inline: .5rem; border-radius: 10px; text-align: center; font-size: .75rem; padding: .6rem; background: white; z-index: 1001; }

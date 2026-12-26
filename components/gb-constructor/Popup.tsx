@@ -110,7 +110,7 @@ export const Popup: React.FC<PopupProps> = ({
             className={`${styles.viewport} viewportOverlayRoot`}
             data-popup-overlay-root
             style={{
-                paddingTop: 'max(1rem, env(safe-area-inset-top))',
+                paddingTop: 'max(1rem, var(--safe-top))',
                 paddingRight: 'max(1rem, env(safe-area-inset-right))',
                 paddingBottom: 'max(1rem, env(safe-area-inset-bottom))',
                 paddingLeft: 'max(1rem, env(safe-area-inset-left))',

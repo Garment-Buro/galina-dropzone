@@ -1,5 +1,5 @@
 import Image from "next/image";
-import Link from "next/link";
+import { ProductLink } from "@/components/storefront/product-link";
 import { ModelPickerLink } from "@/components/gb-constructor/ModelPicker";
 import { catalog } from "@/lib/catalog";
 import { routes, type Product } from "@/lib/contracts";
@@ -23,7 +23,7 @@ function CatalogProductTile({ product }: { product: Product }) {
 
   return (
     <li className={styles.catalogTile}>
-      <Link href={routes.product(product.slug)} className={styles.tileLink} data-product={product.slug} prefetch={false}>
+      <ProductLink href={routes.product(product.slug)} className={styles.tileLink} data-product={product.slug} prefetch={false}>
         <span className={styles.tilePreview}>
           <picture className={styles.tileArt}>
             <source
@@ -44,7 +44,7 @@ function CatalogProductTile({ product }: { product: Product }) {
           <span className={styles.tileName}>{product.name}</span>
           <span className={styles.tilePrice}>{formatMoney(product.price)}</span>
         </span>
-      </Link>
+      </ProductLink>
     </li>
   );
 }

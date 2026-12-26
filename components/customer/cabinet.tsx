@@ -73,7 +73,7 @@ function CustomerSection({ view, customer, orderId, filter, revision, onCustomer
   const [retry, setRetry] = useState(0);
   const detail = view.kind === "order" ? view.id : undefined;
   const profileSection = view.kind === "profile" ? view.section : undefined;
-  const loadOrders = view.kind === "orders" || view.kind === "wardrobe" || profileSection === "notifications" || profileSection === "support";
+  const loadOrders = view.kind === "orders" || view.kind === "wardrobe" || profileSection === "support";
   const loadSettings = profileSection === "notifications";
   const loadConfigurations = view.kind === "wardrobe";
   const supportOrder = profileSection === "support" ? orderId : undefined;
@@ -140,6 +140,17 @@ export function CustomerCabinet() {
   const [checkingSession, setCheckingSession] = useState(false);
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
+  const [unreadNotificationCount, setUnreadNotificationCount] = useState(0);
+  useEffect(() => {
+    setUnreadNotificationCount(0);
+    if (!customer) return;
+    const controller = new AbortController();
+    void api.customerNotifications(controller.signal).then(result => {
+      if (!controller.signal.aborted) setUnreadNotificationCount(result.unreadCount);
+    }).catch(() => { /* The drawer handles retries and session expiry. */ });
+    return () => controller.abort();
+  }, [customer, revision]);
+
   const signIn = useRef<HTMLButtonElement>(null);
   const sessionRequest = useRef<AbortController | null>(null);
 
@@ -239,8 +250,9 @@ export function CustomerCabinet() {
       contentWidth={contentWidth}
       actions={(
         <>
-          <CabinetNotifications>
-            <CustomerNotificationFeed revision={revision} onSessionLost={loseSession} />
+          <CabinetNotifications unreadCount={unreadNotificationCount} href={routes.customerProfile("notifications")} audience="customer"
+            onUnreadCountChange={setUnreadNotificationCount}>
+            <CustomerNotificationFeed revision={revision} onSessionLost={loseSession} onUnreadCountChange={setUnreadNotificationCount} />
           </CabinetNotifications>
           <CabinetHeaderLink label="Профиль" current={profileCurrent} href={routes.customer}><UserRound aria-hidden="true" /></CabinetHeaderLink>
         </>

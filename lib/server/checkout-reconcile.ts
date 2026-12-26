@@ -11,7 +11,7 @@ async function providers() {
   const mode = checkoutMode();
   if (mode === "demo") return { count: 0, errors: 0 };
   const filter = "JOIN orders o ON o.id=x.order_id WHERE json_extract(o.checkout,'$.mode')=?";
-  const payments = db.prepare(`SELECT x.order_id FROM checkout_payments x ${filter} AND x.status='pending'
+  const payments = db.prepare(`SELECT x.order_id FROM checkout_payments x ${filter} AND x.status IN ('pending','held','capturing','releasing')
     AND x.checked_at < ? ORDER BY x.checked_at ASC LIMIT 20`).all(mode, Date.now() - 60_000);
   const shipments = db.prepare(`SELECT x.order_id FROM checkout_shipments x ${filter}
     AND x.status IN ('registered','creating','shipped','attention') AND x.updated_at < ?

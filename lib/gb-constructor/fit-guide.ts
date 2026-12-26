@@ -35,17 +35,18 @@ export function heightForLength(scale: LengthScale, length: number) {
     return Math.round(scale.minHeight + fraction * (scale.maxHeight - scale.minHeight));
 }
 
-export function lengthStep(scale: LengthScale) {
-    const values = [scale.min, scale.max, scale.defaultValue];
-    if (values.every(Number.isInteger)) return 1;
-    return values.every(value => Number.isInteger(value * 10)) ? 0.1 : 0.01;
+// Patterns are spaced 1 cm apart from the minimum, even on a fractional base.
+export function nearestLength({ min, max }: Pick<LengthScale, "min" | "max">, value: number) {
+    const start = Math.round(min * 100);
+    const last = Math.floor((Math.round(max * 100) - start) / 100);
+    const steps = Math.max(0, Math.min(last, Math.round((value * 100 - start) / 100)));
+    return (start + steps * 100) / 100;
 }
 
 export function matchesLength(scale: LengthScale, fit: { garmentLengthCm?: number; lengthCm: number }) {
     const length = fit.garmentLengthCm;
     if (length === undefined) return false;
-    const steps = (length - scale.min) / lengthStep(scale);
-    return length >= scale.min && length <= scale.max && Math.abs(steps - Math.round(steps)) < 1e-6
+    return length === nearestLength(scale, length)
         && fit.lengthCm === heightForLength(scale, length);
 }
 
@@ -60,8 +61,6 @@ export function restoreLength(fit: GarmentFit, scale: LengthScale) {
     if (matchesLength(scale, fit)) return fit;
     // Old drafts contain only the wearer's height. Find the nearest slider stop.
     const fraction = (fit.lengthCm - scale.minHeight) / (scale.maxHeight - scale.minHeight);
-    const step = lengthStep(scale);
     const length = fit.garmentLengthCm ?? scale.min + fraction * (scale.max - scale.min);
-    const snapped = scale.min + Math.round((length - scale.min) / step) * step;
-    return withLength(fit, scale, Math.min(scale.max, Math.max(scale.min, Number(snapped.toFixed(2)))));
+    return withLength(fit, scale, nearestLength(scale, length));
 }

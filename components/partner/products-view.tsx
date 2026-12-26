@@ -1,17 +1,17 @@
 "use client";
 
-import { ArrowRight, ArrowUpRight, ChartNoAxesColumnIncreasing, Ellipsis, PenLine, Plus } from "lucide-react";
+import { ArrowRight, ArrowUpRight, ChartNoAxesColumnIncreasing, Link2, Pencil, PenLine, Plus, Shirt } from "lucide-react";
+import { ProductLink } from "@/components/storefront/product-link";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { ModelPicker, ModelPickerLink } from "@/components/gb-constructor/ModelPicker";
 import { Button } from "@/components/ui/button";
-import { garmentColors, routes, type PartnerDashboard, type PartnerItem, type PartnerLink } from "@/lib/contracts";
+import { routes, type PartnerDashboard, type PartnerItem, type PartnerLink } from "@/lib/contracts";
 import { partnerEmailHref } from "@/lib/partner-email-route";
 import { formatMoney } from "@/lib/utils";
 import { LinkAttribution } from "./analytics";
 import { CabinetIcon, CabinetPanel } from "./cabinet-shell";
 import { CabinetLink } from "./cabinet-link";
-import { count } from "./cabinet-metrics";
 import { CabinetProductImage } from "./product-image";
 import styles from "./cabinet.module.css";
 import partnerStyles from "./partner.module.css";
@@ -23,28 +23,28 @@ type ProductActionsProps = {
   copyFallbackField: (link: PartnerLink) => ReactNode;
 };
 
-function ProductTile({ item, visits, orders, onManage }: {
+function ProductTile({ item, onManage }: {
   item: PartnerItem;
-  visits: number;
-  orders: number;
-  onManage: (item: PartnerItem) => void;
+  onManage: (item: PartnerItem, trigger: HTMLButtonElement) => void;
 }) {
-  const published = item.status === "published";
-  const itemName = item.name;
+  const state = item.status === "published" ? "published" : item.hasSample ? "sample" : "draft";
+  const label = { published: "Опубликовано", sample: "Образец", draft: "Черновик" }[state];
   return (
     <article className={styles.productTile}>
       <Link href={routes.partnerItem(item.id)} className={styles.tileLink}>
-        <CabinetProductImage item={item} />
-        <div className={styles.tileProductLine}><h2>{itemName}{!published && <small className="block text-xs font-medium text-muted-foreground">Черновик</small>}</h2><strong>{formatMoney(item.price)}</strong></div>
+        {item.cardImage
+          ? <span className={styles.productImage}><img className={styles.cardPhoto} src={item.cardImage} alt="" loading="lazy" /></span>
+          : <CabinetProductImage item={item} />}
+        <div className={styles.tileProductLine}>
+          <h2>{item.name}</h2>
+          <strong>{formatMoney(item.price)}</strong>
+          <span className={styles.tileStatus} data-status={state}>{label}</span>
+        </div>
       </Link>
-      <dl className={styles.tileMetrics}>
-        <div><dt>Просмотры</dt><dd>{count.format(visits)}</dd></div>
-        <div><dt>Продажи</dt><dd>{count.format(orders)}</dd></div>
-      </dl>
       <Button
-        variant="secondary" size="icon" className={styles.tileMenu}
-        aria-label={"Управление товаром " + itemName} aria-haspopup="dialog" onClick={() => onManage(item)}
-      ><Ellipsis aria-hidden="true" /></Button>
+        variant="secondary" className={styles.tileMenu} aria-label={"Изменить товар " + item.name}
+        aria-haspopup="dialog" onClick={event => onManage(item, event.currentTarget)}
+      ><Pencil aria-hidden="true" />Изменить</Button>
     </article>
   );
 }
@@ -53,12 +53,12 @@ export function ProductActions({ item, onCreateLink, copyButton, copyFallbackFie
   const published = item.status === "published";
   return (
       <>
-        <p>{published ? "Опубликован" : "Черновик"} · {garmentColors.find((color) => color.id === item.color)?.name} · {item.size}</p>
         <div className={styles.tileActions}>
-          <Button variant="outline" render={<Link href={routes.partnerItem(item.id)} />}><PenLine aria-hidden="true" /> {published ? "Ссылки и статистика" : "Карточка и образец"}</Button>
+          <Button variant="outline" render={<Link href={routes.partnerItem(item.id)} />}><PenLine aria-hidden="true" /> {published ? "Карточка товара" : "Карточка и публикация"}</Button>
+          {!published && <Button variant="outline" render={<Link href={routes.editItem(item.id)} />}><Shirt aria-hidden="true" />Изменить дизайн</Button>}
           <Button variant="outline" render={<CabinetLink href={routes.partnerItemAnalytics(item.id)} />}><ChartNoAxesColumnIncreasing aria-hidden="true" /> Аналитика</Button>
-          {published && <Button variant="outline" render={<Link href={routes.product(item.slug)} />}>Открыть вещь <ArrowUpRight aria-hidden="true" /></Button>}
-          {published && <Button onClick={() => onCreateLink(item)}>Создать UTM-ссылку</Button>}
+          {published && <Button variant="outline" render={<ProductLink href={routes.product(item.slug)} />}>Открыть вещь <ArrowUpRight aria-hidden="true" /></Button>}
+          {published && <Button variant="outline" onClick={() => onCreateLink(item)}><Link2 aria-hidden="true" />Создать UTM-ссылку</Button>}
         </div>
         {item.links.length > 0 && (
           <ul className={partnerStyles.savedLinks} aria-label={"Ссылки для вещи " + item.name}>
@@ -75,13 +75,9 @@ export function ProductActions({ item, onCreateLink, copyButton, copyFallbackFie
 }
 
 export function PartnerProducts({ data, loadError, onManage }:
-  | { data: PartnerDashboard; loadError: string; onManage: (item: PartnerItem) => void }
+  | { data: PartnerDashboard; loadError: string; onManage: (item: PartnerItem, trigger: HTMLButtonElement) => void }
   | { data?: undefined; loadError?: undefined; onManage?: undefined }
 ) {
-  const viewsByItem = new Map<string, number>();
-  for (const { itemId, visits } of data?.analytics ?? []) {
-    viewsByItem.set(itemId, (viewsByItem.get(itemId) ?? 0) + visits);
-  }
   const hasPayout = Boolean(data?.partner.payoutLast4);
   const needsProfileDetails = Boolean(data?.partner.verifiedEmail && !data.partner.profileComplete);
   return (
@@ -113,7 +109,6 @@ export function PartnerProducts({ data, loadError, onManage }:
         {data && onManage && data.items.map((item) => (
           <ProductTile
             key={item.id} item={item}
-            visits={viewsByItem.get(item.id) ?? 0} orders={data.paidOrderCounts.byItem[item.id] ?? 0}
             onManage={onManage}
           />
         ))}

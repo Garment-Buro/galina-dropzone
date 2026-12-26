@@ -138,7 +138,7 @@ export function BagActions({
                         {isTechReview &&
                             project.tech_approved &&
                             requiresDtf &&
-                            !project.qr_ready && (
+                            !project.dtf_approved && (
                                 <button type="button" disabled>
                                     <PiQrCode aria-hidden />
                                     Ждём подтверждение DTF

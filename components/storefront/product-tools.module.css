@@ -23,7 +23,6 @@
   box-shadow: inset 0 0 0 1px #0001;
 }
 .swatch input:checked + span { outline: 1.5px solid #222; outline-offset: 2px; }
-.swatch input[type="color"] { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 .swatch input:focus-visible + span, .fonts input:focus-visible + span { outline: 2px solid var(--ring); outline-offset: 2px; }
 .colorName { margin-left: 7px; color: #555; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
 
@@ -48,6 +47,7 @@
 }
 .chips button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chips button svg, .chips small { flex: none; }
+.chips:has(button:nth-child(2)) small { display: none; }
 .chips small, .row small { font-size: .6875rem; color: #666; font-weight: 500; }
 .editor { min-width: 0; width: 100%; display: grid; gap: 8px; }
 .row { gap: 7px; background: #f1f1f1; padding-inline: 12px 4px; border-radius: 13px; }
@@ -56,11 +56,10 @@
 .text::placeholder { font-weight: 400; color: #909090; }
 .row button { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: #fff; cursor: pointer; }
 .fonts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
-.fonts label { cursor: pointer; }
-.fonts span { display: grid; place-items: center; min-height: 36px; font-size: clamp(10px, 2.85vw, 13px); padding: 3px; border-radius: 10px; border: 1px solid #e8e8e8; }
+.fonts label { cursor: pointer; min-width: 0; }
+.fonts span { display: grid; place-items: center; min-height: 36px; text-align: center; line-height: 1.12; font-size: clamp(10px, 2.85vw, 13px); padding: 3px; border-radius: 10px; border: 1px solid #e8e8e8; }
 .fonts input:checked + span { border-color: #222; background: #f7f7f7; }
-.inks { justify-content: space-between; }
-.inks .swatch { width: min(12.5%, 44px); }
+.inks { justify-content: center; }
 @media (width <= 400px) {
   .fabric .swatch { width: 32px; }
   .fabric .swatch span { width: 21px; height: 21px; }
@@ -70,9 +69,6 @@
   .editor { gap: 3px; }
   .row .text { height: 38px; }
   .fonts span { min-height: 29px; }
-  .inks .swatch { height: 32px; }
 }
 
-
-.controls { display: grid; min-width: 0; gap: 6px; }
-.controls > p { font-size: .75rem; color: #575757; }
+@media (max-height: 500px) and (pointer: coarse) { .fabric .colorName { display: none; } }
