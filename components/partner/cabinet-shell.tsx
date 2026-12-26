@@ -173,7 +173,7 @@ function CabinetHeader({ customer, back, backLink: BackLink = Link, actions, loa
       )}
       <div className={styles.headerText}>
         <Link className={styles.brand} href={routes.home}>Ателье Коллаба</Link>
-        <span className={styles.accountLabel}>{customer ? "Личный профиль" : "Бизнес-профиль"}</span>
+        <span className={styles.accountLabel}>{customer ? "Личный кабинет" : "Бизнес-профиль"}</span>
       </div>
       {actions && (loading ? (
         <div className={cn(styles.headerActions, skeletonStyles.delayed)}>

@@ -628,17 +628,11 @@
 }
 
 .accountLabel {
-  display: flex;
-  gap: .4rem;
-  align-items: center;
-  font-size: .875rem;
-  font-weight: 600;
+  display: block;
+  font-size: .75rem;
+  font-weight: 500;
   color: #854010;
 }
-.accountLabel::before { content: ""; width: .5rem; height: .5rem; border-radius: 50%; background: var(--cabinet-orange); }
-.cabinet[data-account-kind="customer"] .accountLabel { color: #34566d; }
-.cabinet[data-account-kind="customer"] .accountLabel::before { background: #537f9e; }
-.cabinet[data-account-kind="customer"] { --cabinet-nav-active: #deedf7; }
 .nav a > span:last-child { font-size: .8125rem; }
 .products .salesSummary p, .products .emptyCopy, .products .orangeAction { font-size: .9375rem; }
 .products .salesSummary h2 { font-size: 1.125rem; }
@@ -649,5 +643,5 @@
   .brand { font-size: .9375rem; }
   .header { gap: .1rem; }
   .header .headerAction { width: 2.375rem; }
-  .accountLabel { font-size: .8125rem; }
+  .accountLabel { font-size: .6875rem; }
 }
