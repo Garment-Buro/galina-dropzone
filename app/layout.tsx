@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import "@fontsource-variable/manrope";
 import "@fontsource/ibm-plex-mono/500.css";
 import "./globals.css";
+import { TelegramMobileBrowserFix } from "@/components/telegram-mobile-browser-fix";
 
 export const metadata: Metadata = {
   title: { default: "Ателье Коллаба", template: "%s — Ателье Коллаба" },
@@ -19,6 +20,7 @@ export default function RootLayout({ children, cart }: { children: ReactNode; ca
   return (
     <html lang="ru">
       <body>
+        <TelegramMobileBrowserFix />
         {children}
         {cart}
         <div aria-hidden="true" data-slot="page-bottom-surface" />

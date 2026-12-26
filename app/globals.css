@@ -315,6 +315,15 @@ html:has([data-page-surface="cabinet"]) { --page-surface: var(--cabinet-surface)
   }
 }
 
+@media (pointer: coarse) and (max-width: 639px) {
+  /* Telegram's mobile WebViews can report a viewport that ends above the
+     physical screen edge. Keep the storefront backdrop through that gap
+     instead of exposing the page below the drawer. */
+  html[data-telegram-browser] body:has([data-page-surface="storefront"]) [data-slot="drawer-backdrop"] {
+    bottom: 0;
+  }
+}
+
 @media (prefers-reduced-motion: no-preference) {
   [data-slot="drawer-popup"] {
     transition-property: var(--drawer-popup-transition, transform, box-shadow, height, background-color, margin, padding);
