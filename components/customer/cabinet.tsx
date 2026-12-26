@@ -140,6 +140,16 @@ export function CustomerCabinet() {
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
   const [unreadNotificationCount, setUnreadNotificationCount] = useState(0);
+  useEffect(() => {
+    setUnreadNotificationCount(0);
+    if (!customer) return;
+    const controller = new AbortController();
+    void api.customerNotifications(controller.signal).then(result => {
+      if (!controller.signal.aborted) setUnreadNotificationCount(result.unreadCount);
+    }).catch(() => { /* The drawer handles retries and session expiry. */ });
+    return () => controller.abort();
+  }, [customer, revision]);
+
   const signIn = useRef<HTMLButtonElement>(null);
   const sessionRequest = useRef<AbortController | null>(null);
 

@@ -58,9 +58,6 @@ export function NotificationPreview({ notifications, href, update, emptyMessage 
   </ul>;
 }
 
-
-
-
 export function CustomerNotificationFeed({ revision, onSessionLost, onUnreadCountChange }: {
   revision: number;
   onSessionLost: () => void;
@@ -130,6 +127,7 @@ export function NotificationCenter({ audience }: { audience: NotificationAudienc
       const result = await save(input);
       setItems(result.notifications);
       setUnreadCount(result.unreadCount);
+      window.dispatchEvent(new CustomEvent("cabinet-notifications", { detail: { audience, ...result } }));
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Не удалось обновить уведомления.");
     } finally {

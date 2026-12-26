@@ -17,7 +17,11 @@ function syncCustomerNotifications(db: DatabaseSync, ownerId: string) {
   const events = db.prepare(`SELECT h.id,h.kind,h.stage,h.planned,h.previous,h.tracking,h.carrier,
       strftime('%Y-%m-%dT%H:%M:%fZ',h.created_at) AS at,o.id AS order_id
     FROM fulfillment_history h JOIN orders o ON o.id=h.order_id
-    WHERE o.buyer_partner_id=? ORDER BY h.id`).all(ownerId) as unknown as NotificationEventRow[];
+    WHERE o.buyer_partner_id=?
+      AND NOT EXISTS (SELECT 1 FROM customer_preferences p WHERE p.owner_id=o.buyer_partner_id AND p.order_notifications=0)
+      AND NOT EXISTS (SELECT 1 FROM notifications n WHERE n.owner_id=o.buyer_partner_id
+        AND n.audience='customer' AND n.source_id=CAST(h.id AS TEXT))
+    ORDER BY h.id`).all(ownerId) as unknown as NotificationEventRow[];
   const insert = db.prepare(`INSERT OR IGNORE INTO notifications(id,owner_id,audience,source_id,title,detail,href,created_at)
     VALUES(?,?,'customer',?,?,?,?,?)`);
   for (const event of events) {

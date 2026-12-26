@@ -131,6 +131,7 @@ export function CabinetNotifications({ unreadCount = 0, notifications, href, aud
   onUnreadCountChange?: (count: number) => void;
   children?: ReactNode;
 }) {
+  const [open, setOpen] = useState(false);
   const bell = useRef<HTMLButtonElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const [items, setItems] = useState(notifications);
@@ -139,6 +140,18 @@ export function CabinetNotifications({ unreadCount = 0, notifications, href, aud
   const label = hasUnread ? `Уведомления, непрочитано ${unread}` : "Уведомления";
 
   useEffect(() => { setItems(notifications); setUnread(unreadCount); }, [notifications, unreadCount]);
+
+  useEffect(() => {
+    const refresh = (event: Event) => {
+      const result = (event as CustomEvent<{ audience: NotificationAudience; unreadCount: number; notifications: AccountNotification[] }>).detail;
+      if (result.audience !== audience) return;
+      setUnread(result.unreadCount);
+      setItems(result.notifications.filter(item => !item.readAt).slice(0, 3));
+      onUnreadCountChange?.(result.unreadCount);
+    };
+    window.addEventListener("cabinet-notifications", refresh);
+    return () => window.removeEventListener("cabinet-notifications", refresh);
+  }, [audience, onUnreadCountChange]);
 
   async function update(id: string, read: boolean) {
     const result = audience === "customer"
@@ -150,7 +163,7 @@ export function CabinetNotifications({ unreadCount = 0, notifications, href, aud
   }
 
   return (
-    <Drawer>
+    <Drawer open={open} onOpenChange={setOpen}>
       <DrawerTrigger ref={bell} aria-label={label}
         render={<Button variant="ghost" size="icon-lg" className={styles.headerAction} />}
       >
@@ -160,6 +173,9 @@ export function CabinetNotifications({ unreadCount = 0, notifications, href, aud
       <DrawerPopup aria-modal="true" variant="responsive" backdrop="dim" desktopFrom={800} showBar
         className={cn("mx-auto sm:max-w-[28rem]", partnerStyles.centeredSheet)}
         data-cabinet-notifications=""
+        onClick={event => {
+          if (event.target instanceof Element && event.target.closest("a[href]")) setOpen(false);
+        }}
         initialFocus={heading} finalFocus={bell}
       >
         <DrawerHeader className="text-center">
