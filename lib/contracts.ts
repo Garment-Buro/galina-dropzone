@@ -271,9 +271,28 @@ export interface PartnerDayMetrics {
   commission: number;
 }
 
+export interface AccountNotification {
+  id: string;
+  title: string;
+  detail: string;
+  href: string;
+  createdAt: string;
+  readAt: string | null;
+}
+
+export type NotificationAudience = "customer" | "partner";
+export interface NotificationUpdate {
+  id?: string;
+  read?: boolean;
+  delete?: boolean;
+  markAllRead?: boolean;
+  clearRead?: boolean;
+}
+
 export interface PartnerDashboard {
   partner: PartnerProfile;
   unreadNotificationCount?: number;
+  notifications?: AccountNotification[];
   items: PartnerItem[];
   analytics: AnalyticsRow[];
   paidOrderCounts: { all: number; byItem: Record<string, number> };
@@ -396,6 +415,7 @@ export const routes = {
   partnerAnalytics: "/partner/analytics",
   partnerFinance: "/partner/finance",
   partnerProfile: "/partner/profile",
+  partnerNotifications: "/partner/notifications",
   partnerDocuments: "/partner/documents",
   partnerItemAnalytics: (id: string) => `/partner/analytics/${encodeURIComponent(id)}`,
   chooseModel: "/constructor",

@@ -14,6 +14,7 @@ import { database, transaction } from "@/lib/server/db";
 import { RequestError } from "@/lib/server/errors";
 import { constructorPreview } from "@/lib/gb-constructor/snapshot";
 import { currentConstructorDesign } from "@/lib/server/partner-constructor";
+import { getNotifications } from "@/lib/server/notifications";
 import { getPartnerMetrics } from "@/lib/server/partner-metrics";
 import { verifyPartnerPassword } from "@/lib/server/passwords";
 import { activeOrder } from "./batches";
@@ -478,7 +479,11 @@ export function getDashboard(partner: PartnerProfile): PartnerDashboard {
   };
 
   return {
-    partner, items: items.map((item) => serializeItem(item, itemLinks(item), samples, photos)), paidOrderCounts,
+    partner,
+    notifications: getNotifications(partner.identityId, "partner", { limit: 3, unreadOnly: true }).notifications,
+    unreadNotificationCount: Number(db.prepare("SELECT COUNT(*) AS count FROM notifications WHERE owner_id=? AND audience='partner' AND read_at IS NULL AND dismissed_at IS NULL")
+      .get(partner.identityId)?.count ?? 0),
+    items: items.map((item) => serializeItem(item, itemLinks(item), samples, photos)), paidOrderCounts,
     ...getPartnerMetrics(db, partner.identityId),
   };
 }

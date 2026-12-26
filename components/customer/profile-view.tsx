@@ -14,11 +14,11 @@ import { ActionRowContent, EditableProfileIdentity, ProfileSection } from "@/com
 import profile from "@/components/ui/profile.module.css";
 import { api } from "@/lib/api";
 import { checkoutPolicies } from "@/lib/checkout";
-import { routes, type CustomerAccount, type CustomerOrder, type CustomerSettings } from "@/lib/contracts";
+import { routes, type CustomerAccount, type CustomerSettings, type CustomerOrder } from "@/lib/contracts";
 import type { CustomerProfileSection } from "@/lib/customer-navigation";
 import { documents } from "@/lib/partner-documents";
 import type { ProfileAppearanceUpdate } from "@/lib/profile-appearance";
-import { CustomerOrderUpdates } from "./notifications";
+import { NotificationCenter } from "./notifications";
 import { CustomerSettingsDrawer, useProfileSettings } from "./settings-drawer";
 import styles from "./profile.module.css";
 
@@ -137,26 +137,37 @@ function PreferenceForm({ changed, save, children, onSaved }: {
   );
 }
 
-function NotificationSettings({ settings, orders, onSaved }: SettingsProps & { orders: readonly CustomerOrder[] }) {
+function NotificationSettings({ settings, onSaved }: SettingsProps) {
   const id = useId();
   const [enabled, setEnabled] = useState(settings.orderNotifications);
+  const [error, setError] = useState("");
+  const [pending, setPending] = useState(false);
+
+  async function updateEnabled(checked: boolean) {
+    setPending(true);
+    setError("");
+    try {
+      const { settings: saved } = await api.updateCustomerPreferences({ orderNotifications: checked });
+      setEnabled(saved.orderNotifications);
+      onSaved(saved);
+    } catch (reason) {
+      setError(message(reason));
+    } finally {
+      setPending(false);
+    }
+  }
 
   return (
     <div className={styles.settings}>
       <ProfileSection title="Настройки уведомлений">
-        <PreferenceForm changed={enabled !== settings.orderNotifications} onSaved={onSaved}
-          save={() => api.updateCustomerPreferences({ orderNotifications: enabled })}
-        >
-          {(pending) => (
-            <label htmlFor={id} className={styles.option}>
-              <Checkbox id={id} checked={enabled} onCheckedChange={setEnabled} disabled={pending} />
-              <span>Получать обновления заказов в кабинете и по почте</span>
-            </label>
-          )}
-        </PreferenceForm>
+        <label htmlFor={id} className={styles.option}>
+          <Checkbox id={id} checked={enabled} onCheckedChange={checked => { if (typeof checked === "boolean") void updateEnabled(checked); }} disabled={pending} />
+          <span>Получать обновления заказов в кабинете и по почте</span>
+        </label>
+        {error && <p className={styles.error} role="alert">{error}</p>}
       </ProfileSection>
-      <ProfileSection title="Последние обновления">
-        <CustomerOrderUpdates orders={orders} enabled={settings.orderNotifications} />
+      <ProfileSection title="Все уведомления">
+        <NotificationCenter audience="customer" />
       </ProfileSection>
     </div>
   );
@@ -208,7 +219,7 @@ export function CustomerProfileView({ section, customer, settings, orders = [], 
   const onSaved = (next: CustomerSettings) => onCustomerChanged({ settings: next });
 
   switch (section) {
-    case "notifications": return settings && <NotificationSettings settings={settings} orders={orders} onSaved={onSaved} />;
+    case "notifications": return settings && <NotificationSettings settings={settings} onSaved={onSaved} />;
     case "support": return <CustomerSupport orders={orders} orderId={orderId} />;
     case "legal": return <Legal />;
     case "about": return <About />;

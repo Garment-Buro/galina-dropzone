@@ -10,10 +10,12 @@ import { Drawer, DrawerDescription, DrawerHeader, DrawerPanel, DrawerPopup, Draw
 import { Skeleton } from "@/components/ui/skeleton";
 import skeletonStyles from "@/components/ui/skeleton.module.css";
 import { useSegmentedNavigation } from "@/components/ui/use-segmented-navigation";
-import { routes, type PartnerDashboard } from "@/lib/contracts";
+import { routes, type AccountNotification, type NotificationAudience, type PartnerDashboard } from "@/lib/contracts";
 import { partnerEmailHref } from "@/lib/partner-email-route";
 import { cn } from "@/lib/utils";
 import { CabinetLink, navigateCabinet } from "./cabinet-link";
+import { api } from "@/lib/api";
+import { NotificationPreview } from "@/components/customer/notifications";
 import styles from "./cabinet.module.css";
 import partnerStyles from "./partner.module.css";
 
@@ -121,11 +123,31 @@ function CabinetBottomNav({ active, tabs, useCabinetHistory, children }: {
 
 type CabinetBack = { href: string; label: string };
 
-export function CabinetNotifications({ unreadCount = 0, children }: { unreadCount?: number; children?: ReactNode }) {
+export function CabinetNotifications({ unreadCount = 0, notifications = [], href, audience, onUnreadCountChange, children }: {
+  unreadCount?: number;
+  notifications?: AccountNotification[];
+  href: string;
+  audience: NotificationAudience;
+  onUnreadCountChange?: (count: number) => void;
+  children?: ReactNode;
+}) {
   const bell = useRef<HTMLButtonElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
-  const hasUnread = Number.isSafeInteger(unreadCount) && unreadCount > 0;
-  const label = hasUnread ? `Уведомления, непрочитано ${unreadCount}` : "Уведомления";
+  const [items, setItems] = useState(notifications);
+  const [unread, setUnread] = useState(unreadCount);
+  const hasUnread = Number.isSafeInteger(unread) && unread > 0;
+  const label = hasUnread ? `Уведомления, непрочитано ${unread}` : "Уведомления";
+
+  useEffect(() => { setItems(notifications); setUnread(unreadCount); }, [notifications, unreadCount]);
+
+  async function update(id: string, read: boolean) {
+    const result = audience === "customer"
+      ? await api.updateCustomerNotifications({ id, read })
+      : await api.updatePartnerNotifications({ id, read });
+    setItems(result.notifications.filter(item => !item.readAt).slice(0, 3));
+    setUnread(result.unreadCount);
+    onUnreadCountChange?.(result.unreadCount);
+  }
 
   return (
     <Drawer>
@@ -133,7 +155,7 @@ export function CabinetNotifications({ unreadCount = 0, children }: { unreadCoun
         render={<Button variant="ghost" size="icon-lg" className={styles.headerAction} />}
       >
         <CabinetIcon name="bell" />
-        {hasUnread && <span aria-hidden="true" className={styles.notificationBadge}>{unreadCount > 99 ? "99+" : unreadCount}</span>}
+        {hasUnread && <span aria-hidden="true" className={styles.notificationBadge}>{unread > 99 ? "99+" : unread}</span>}
       </DrawerTrigger>
       <DrawerPopup aria-modal="true" variant="responsive" backdrop="dim" desktopFrom={800} showBar
         className={cn("mx-auto sm:max-w-[28rem]", partnerStyles.centeredSheet)}
@@ -144,13 +166,16 @@ export function CabinetNotifications({ unreadCount = 0, children }: { unreadCoun
           <DrawerTitle ref={heading} tabIndex={-1} className="text-xl leading-tight font-extrabold tracking-tight">
             Уведомления
           </DrawerTitle>
-          {!children && (
-            <DrawerDescription>
-              {hasUnread ? `Непрочитано ${unreadCount}. Список уведомлений пока недоступен.` : "Пока уведомлений нет"}
-            </DrawerDescription>
-          )}
+          {!items.length && !children && <DrawerDescription>
+            {hasUnread ? `Непрочитано ${unread}` : "Пока уведомлений нет"}
+
+          </DrawerDescription>}
         </DrawerHeader>
-        {children && <DrawerPanel>{children}</DrawerPanel>}
+        {children ? <DrawerPanel>{children}</DrawerPanel> : (
+          <DrawerPanel>
+            <NotificationPreview notifications={items} href={href} update={update} />
+          </DrawerPanel>
+        )}
       </DrawerPopup>
     </Drawer>
   );
@@ -221,7 +246,8 @@ export function CabinetShell({ title, hideTitle, back, profileCurrent, section, 
       <CabinetHeaderLink label="Уведомления" href={partnerEmailHref()}>
         <CabinetIcon name="bell" />
       </CabinetHeaderLink>
-    ) : <CabinetNotifications unreadCount={data?.unreadNotificationCount} />}
+    ) : <CabinetNotifications unreadCount={data?.unreadNotificationCount} notifications={data?.notifications}
+      href={routes.partnerNotifications} audience="partner" />}
     <CabinetHeaderLink label="Профиль" current={profileCurrent}
       href={preview ? partnerEmailHref("profile") : routes.partnerProfile} useCabinetHistory={!preview && !externalRoute}>
       <UserRound aria-hidden="true" />

@@ -1,5 +1,6 @@
 import type {
-  CustomerAccount, CustomerAddressInput, CustomerConfiguration, CustomerOrder, CustomerPaymentChange, CustomerPreferences, CustomerSettings,
+  AccountNotification, CustomerAccount, CustomerAddressInput, CustomerConfiguration, CustomerOrder, CustomerPaymentChange, CustomerPreferences, CustomerSettings,
+  NotificationAudience, NotificationUpdate,
   Order, OrderInput, PartnerActivation, PartnerAgreement, PartnerTaxIdentity, PartnerDashboard, PartnerDetailsUpdate, PartnerItem, PartnerItemInput, PartnerLink,
   PartnerProfile, PartnerCredentials, PartnerPayoutAccount, PartnerPayoutChange, LegacyIdentityId, legacyIdentities, PurchaseSelection, StorefrontProfile, Utm, VisitInput,
 } from "@/lib/contracts";
@@ -85,6 +86,10 @@ export const api = {
     request<{ customer: CustomerAccount | null }>("customer", undefined, "GET", signal),
   customerOrders: (signal?: AbortSignal) =>
     request<{ orders: CustomerOrder[] }>("customer/orders", undefined, "GET", signal),
+  customerNotifications: (signal?: AbortSignal) =>
+    request<{ notifications: AccountNotification[]; unreadCount: number }>("customer/notifications", undefined, "GET", signal),
+  updateCustomerNotifications: (input: NotificationUpdate) =>
+    request<{ notifications: AccountNotification[]; unreadCount: number }>("customer/notifications", input),
   customerOrder: (id: string, signal?: AbortSignal) =>
     request<{ order: CustomerOrder }>(`customer/orders/${encodeURIComponent(id)}`, undefined, "GET", signal),
   customerSettings: (signal?: AbortSignal) =>
@@ -137,6 +142,10 @@ export const api = {
   changePayoutAccount: (input: PartnerPayoutChange) =>
     request<{ accounts: PartnerPayoutAccount[]; partner: PartnerProfile }>("partner/payout-accounts", input),
   dashboard: () => request<PartnerDashboard>("partner/dashboard"),
+  partnerNotifications: (signal?: AbortSignal) =>
+    request<{ notifications: AccountNotification[]; unreadCount: number }>("partner/notifications", undefined, "GET", signal),
+  updatePartnerNotifications: (input: NotificationUpdate) =>
+    request<{ notifications: AccountNotification[]; unreadCount: number }>("partner/notifications", input),
   partnerConstructor: (id: string, signal?: AbortSignal) =>
     request<SavedConstructor | { legacy: true }>(`partner/constructor/${encodeURIComponent(id)}`, undefined, "GET", signal),
   savePartnerConstructor: (input: ConstructorSave) =>

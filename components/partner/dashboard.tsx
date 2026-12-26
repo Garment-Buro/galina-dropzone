@@ -29,6 +29,7 @@ import { PartnerDocumentReader, PartnerDocumentsView } from "./documents-view";
 import { PartnerFinance } from "./finance-view";
 import { PartnerProducts, ProductActions } from "./products-view";
 import { PartnerProfileView, ProfileSkeleton } from "./profile-view";
+import { NotificationCenter } from "@/components/customer/notifications";
 import { PartnerOffer } from "./partner-offer";
 import { AccountField, Option, PrimaryAction } from "./partner-ui";
 import styles from "./partner.module.css";
@@ -284,7 +285,7 @@ export function PartnerCabinetLoading({ standalone = false, readingDocument = fa
 }) {
   const view = readCabinetView(usePathname());
   const title = standalone ? "Войти в кабинет" : cabinetPageTitles[view.kind];
-  const section = standalone || view.kind === "profile" || view.kind === "documents" ? undefined : view.kind;
+  const section = standalone || view.kind === "profile" || view.kind === "notifications" || view.kind === "documents" ? undefined : view.kind;
   const back = view.kind === "documents" ? documentsBack(readingDocument) : undefined;
 
   return (
@@ -298,7 +299,7 @@ export function PartnerCabinetLoading({ standalone = false, readingDocument = fa
           <Skeleton className="h-[3.375rem]" />
           <Skeleton className="h-11" />
         </div>
-      ) : view.kind === "profile" ? <ProfileSkeleton /> : (
+      ) : view.kind === "profile" ? <ProfileSkeleton /> : view.kind === "notifications" ? <p className={styles.muted}>Загружаем уведомления…</p> : (
         <CabinetContentSkeleton section={view.kind} itemAnalytics={view.kind === "analytics" && Boolean(view.itemId)}
           readingDocument={readingDocument} />
       )}
@@ -313,7 +314,7 @@ export function PartnerDashboardView() {
   const view = readCabinetView(pathname, query);
   const login = view.kind === "products" && query.get("login") === "1";
   const pendingDraft = view.kind === "products" && query.get("save") === "draft";
-  const privateView = view.kind === "documents" || view.kind === "profile" || (view.kind === "analytics" && Boolean(view.itemId));
+  const privateView = view.kind === "documents" || view.kind === "profile" || view.kind === "notifications" || (view.kind === "analytics" && Boolean(view.itemId));
   const titleKey = view.kind === "analytics" && view.itemId ? "itemAnalytics" : view.kind;
   const revision = useRef(0);
   const [data, setData] = useState<PartnerDashboard | null>(null);
@@ -442,6 +443,10 @@ export function PartnerDashboardView() {
         ? <PartnerDocumentReader entry={selectedDocument} legacy={!data.partner.email} />
         : <PartnerDocumentsView entries={documentEntries} />;
       break;
+    case "notifications":
+      title = "Уведомления";
+      content = <NotificationCenter audience="partner" />;
+      break;
     case "profile":
       title = "Профиль";
       content = <PartnerProfileView partner={data.partner} loadError={loadError} onProfileSaved={updateProfile} />;
@@ -473,7 +478,7 @@ export function PartnerDashboardView() {
       back={view.kind === "documents" ? documentsBack(Boolean(selectedDocument)) : undefined}
       showBackToTop={view.kind === "documents"}
       profileCurrent={view.kind === "profile" ? "page" : view.kind === "documents" ? "location" : undefined}
-      section={view.kind === "documents" || view.kind === "profile" ? undefined : view.kind}
+      section={view.kind === "documents" || view.kind === "profile" || view.kind === "notifications" ? undefined : view.kind}
       data={data}
     >
       {view.kind === "products" && savedDraft?.owner === data.partner.identityId &&

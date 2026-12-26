@@ -1,5 +1,5 @@
 import {
-  ArrowLeftRight, ArrowRight, CalendarDays, CreditCard, FileText, LifeBuoy, LogOut, PencilLine, Scale, ShieldCheck, UserRound,
+  ArrowLeftRight, ArrowRight, Bell, CalendarDays, CreditCard, FileText, LifeBuoy, LogOut, PencilLine, Scale, ShieldCheck, UserRound,
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -216,6 +216,9 @@ export function PartnerProfileView({ partner, loadError, onProfileSaved }: {
                 detail={partner.payoutLast4 ? `Счёт •• ${partner.payoutLast4}` : "Реквизиты не добавлены"} detailId={payoutStatusId} chevron
               />
             </PayoutDetailsAction>
+            <Button variant="ghost" className={styles.actionRow} render={<CabinetLink href={routes.partnerNotifications} />}>
+              <ActionRowContent icon={Bell} label="Уведомления" detail="Полученные сообщения и управление" chevron />
+            </Button>
             <Button variant="ghost" className={styles.actionRow} render={<CabinetLink href={routes.partnerDocuments} />}>
               <ActionRowContent icon={FileText} label="Документы и политики" chevron />
             </Button>

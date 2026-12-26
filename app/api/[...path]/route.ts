@@ -27,9 +27,10 @@ import {
 } from "@/lib/server/partners";
 import {
   activationSchema, agreementSchema, customerAddressSchema, customerConfigurationSchema, customerPaymentChangeSchema, customerPreferencesSchema, emailCodeRequestSchema,
-  emailCodeVerifySchema, itemSchema, linkSchema, loginSchema, orderSchema,
+  emailCodeVerifySchema, itemSchema, linkSchema, loginSchema, notificationUpdateSchema, orderSchema,
   partnerDetailsUpdateSchema, partnerPayoutChangeSchema, profileUpdateSchema, uuidSchema, visitSchema,
 } from "@/lib/server/validation";
+import { getNotifications, updateNotifications } from "@/lib/server/notifications";
 
 export const runtime = "nodejs";
 
@@ -95,6 +96,12 @@ async function handle(request: NextRequest, context: RouteContext) {
         return json({ customer: getCustomerAccount(getPartner(token)) });
       case "GET customer/orders":
         return json({ orders: getCustomerOrders(requireCustomerId(token)) });
+      case "GET customer/notifications":
+        return json(getNotifications(requireCustomerId(token), "customer"));
+      case "POST customer/notifications": {
+        const input = await read(request, notificationUpdateSchema);
+        return json(updateNotifications(requireCustomerId(token), "customer", input));
+      }
       case "GET customer/settings":
         return json({ settings: getCustomerSettings(requireCustomerId(token)) });
       case "POST customer/addresses": {
@@ -176,6 +183,12 @@ async function handle(request: NextRequest, context: RouteContext) {
         return json(await updatePartnerPayoutAccounts(await read(request, partnerPayoutChangeSchema), token));
       case "GET partner/dashboard":
         return json(getDashboard(requirePartner(token)));
+      case "GET partner/notifications":
+        return json(getNotifications(requirePartner(token).identityId, "partner"));
+      case "POST partner/notifications": {
+        const input = await read(request, notificationUpdateSchema);
+        return json(updateNotifications(requirePartner(token).identityId, "partner", input));
+      }
       case "POST partner/constructor": {
         const partner = requirePartner(token);
         if (Number(request.headers.get("content-length")) > maxDesignBytes) {

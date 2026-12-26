@@ -159,6 +159,15 @@ export const customerPreferencesSchema = z.strictObject({
   orderNotifications: z.boolean().optional(),
 }).refine(({ preferredPayment, orderNotifications }) => preferredPayment !== undefined || orderNotifications !== undefined);
 
+export const notificationUpdateSchema = z.strictObject({
+  id: uuidSchema.optional(),
+  read: z.boolean().optional(),
+  delete: z.boolean().optional(),
+  markAllRead: z.boolean().optional(),
+  clearRead: z.boolean().optional(),
+}).refine(value => value.id ? value.read !== undefined || value.delete === true
+  : (value.markAllRead === true || value.clearRead === true) && !(value.markAllRead && value.clearRead));
+
 export const customerPaymentChangeSchema = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("save"), method: z.enum(paymentMethodIds), previousMethod: z.enum(paymentMethodIds).optional(), preferred: z.boolean() }),
   z.strictObject({ action: z.literal("delete"), method: z.enum(paymentMethodIds) }),

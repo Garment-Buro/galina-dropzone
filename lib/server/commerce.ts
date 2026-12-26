@@ -5,6 +5,7 @@ import { unpackFields } from "./design-render";
 import { prepareRender } from "./design-previews";
 import { updateFulfillment } from "./fulfillment";
 import { buyerOrderEvents } from "./order-events";
+import { addPartnerSaleNotification } from "./notifications";
 import { checkProductionFiles, prepareUnits } from "./unit-spec";
 import { currentConstructorDesign } from "./partner-constructor";
 import { designDocument, publicationSettings } from "./products";
@@ -423,6 +424,9 @@ export function payOrder(id: string, shopper?: string, buyerPartnerId?: string, 
       WHERE order_id = ? AND partner_id IS NOT NULL
       GROUP BY order_id, partner_id HAVING SUM(commission) > 0
     `).run(id);
+    const soldItems = db.prepare(`SELECT partner_id,MIN(name) AS name FROM order_items
+      WHERE order_id=? AND partner_id IS NOT NULL GROUP BY partner_id`).all(id) as { partner_id: string; name: string }[];
+    for (const item of soldItems) addPartnerSaleNotification(db, item.partner_id, id, item.name);
     updateFulfillment(db,id,"confirmed",{actor:"payment"});
     if (db.prepare("DELETE FROM checkout_holds WHERE order_id=? AND action='capture'").run(id).changes) {
       db.prepare("UPDATE checkout_payments SET status='paid',detail=NULL,checked_at=? WHERE order_id=?").run(Date.now(), id);

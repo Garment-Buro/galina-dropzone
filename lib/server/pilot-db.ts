@@ -43,6 +43,14 @@ export function installPilotTables(db: DatabaseSync) {
       id INTEGER PRIMARY KEY, order_id TEXT NOT NULL REFERENCES orders(id), stage TEXT NOT NULL, actor TEXT,
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     ) STRICT;
+    CREATE TABLE IF NOT EXISTS notifications (
+      id TEXT PRIMARY KEY, owner_id TEXT NOT NULL REFERENCES partners(identity_id) ON DELETE CASCADE,
+      audience TEXT NOT NULL CHECK (audience IN ('customer','partner')),
+      source_id TEXT NOT NULL, title TEXT NOT NULL, detail TEXT NOT NULL, href TEXT NOT NULL,
+      created_at TEXT NOT NULL, read_at TEXT, dismissed_at TEXT,
+      UNIQUE(owner_id, audience, source_id)
+    ) STRICT;
+    CREATE INDEX IF NOT EXISTS notifications_owner ON notifications(owner_id, audience, created_at DESC);
     CREATE TABLE IF NOT EXISTS order_artwork (
       line_id INTEGER PRIMARY KEY REFERENCES order_items(id), specification TEXT NOT NULL, front BLOB, back BLOB
     ) STRICT;
@@ -82,6 +90,8 @@ export function installPilotTables(db: DatabaseSync) {
     `);
   }
   installOrderEvents(db);
+  const notificationColumns = db.prepare("PRAGMA table_info(notifications)").all();
+  if (!notificationColumns.some(column => column.name === "dismissed_at")) db.exec("ALTER TABLE notifications ADD COLUMN dismissed_at TEXT");
   const columns = db.prepare("PRAGMA table_info(order_items)").all();
   if (!columns.some(column => column.name === "design_fields")) db.exec("ALTER TABLE order_items ADD COLUMN design_fields TEXT");
   if (!columns.some(column => column.name === "sample")) db.exec("ALTER TABLE order_items ADD COLUMN sample INTEGER NOT NULL DEFAULT 0");
