@@ -1,5 +1,5 @@
 "use client";
-import { LifeBuoy, Plus, Send, X } from "lucide-react";
+import { ArrowUp, LifeBuoy, Plus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { RowIcon } from "@/components/ui/profile-ui";
 import { useState } from "react";
@@ -142,7 +142,7 @@ export function CreateTicket({
               (admin && !order && !customerUserId)
             }
           >
-            <Send /> {admin ? "Отправить клиенту" : "Отправить обращение"}
+            <ArrowUp aria-hidden /> {admin ? "Отправить клиенту" : "Отправить обращение"}
           </Button>
         </form>
       )}

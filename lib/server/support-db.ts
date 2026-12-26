@@ -26,6 +26,7 @@ export function supportDatabase() {
       assigned_to_user_id INTEGER,
       admin_note TEXT,
       version INTEGER NOT NULL DEFAULT 1,
+      customer_read_message_id INTEGER NOT NULL DEFAULT -1,
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL,
       resolved_at TEXT,
@@ -54,6 +55,10 @@ export function supportDatabase() {
     ) STRICT;
     CREATE INDEX IF NOT EXISTS support_files ON support_attachments(ticket_id, message_id);
   `);
+  const ticketColumns = db.prepare("PRAGMA table_info(support_tickets)").all();
+  if (!ticketColumns.some(({ name }) => name === "customer_read_message_id")) {
+    db.exec("ALTER TABLE support_tickets ADD COLUMN customer_read_message_id INTEGER NOT NULL DEFAULT -1");
+  }
   // Production issues can be opened from the outer work order transaction.
   // Never cache a schema until it survives that transaction's rollback.
   if (!db.isTransaction) installed.add(db);

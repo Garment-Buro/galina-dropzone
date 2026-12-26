@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDown, LockKeyhole, MessageCircle, Send } from "lucide-react";
+import { ArrowDown, ArrowUp, LockKeyhole, MessageCircle } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import type { TicketThread } from "@/hooks/support/useTicketThread";
@@ -9,11 +9,18 @@ import { ticketStatuses } from "@/lib/support/ticketStatuses";
 import styles from "./Tickets.module.css";
 import { AttachFiles, TicketFiles } from "./TicketFiles";
 
-const authors: Record<string, string> = { customer: "Клиент", admin: "Поддержка", employee: "Сотрудник" };
 const formatter = new Intl.DateTimeFormat("ru-RU", {
   day: "numeric", month: "short", hour: "2-digit", minute: "2-digit",
 });
 export const ticketDate = (value: string) => formatter.format(new Date(value.includes("T") ? value : value.replace(" ", "T") + "Z"));
+
+export function TicketChatSendButton({ disabled, title }: { disabled: boolean; title: string }) {
+  return (
+    <Button type="submit" className={styles.send} disabled={disabled} title={title} aria-label={title}>
+      <ArrowUp aria-hidden />
+    </Button>
+  );
+}
 
 export function TicketStatus({ status }: { status: string }) {
   return <span className={styles.status} data-status={status}>{ticketStatuses[status]}</span>;
@@ -22,7 +29,7 @@ export function TicketStatus({ status }: { status: string }) {
 const emptyDraft = { message: "", files: [] as File[] };
 
 export function TicketConversation({ id, thread }: { id: number; thread: TicketThread }) {
-  const { mode, data, api, save, busy, connected, loadError } = thread;
+  const { mode, data, api, save, busy, loadError, reload } = thread;
   const [writing, setWriting] = useState(mode !== "production");
   const [internal, setInternal] = useState(mode === "production");
   // Never carry private text or files over to the public reply.
@@ -53,12 +60,17 @@ export function TicketConversation({ id, thread }: { id: number; thread: TicketT
     function fit() {
       if (!field) return;
       field.style.height = "auto";
-      field.style.height = (field.scrollHeight + 2) + "px";
+      field.style.height = `${Math.min(field.scrollHeight, 132)}px`;
       if (follow.current) jumpToEnd();
     }
     fit();
-    window.addEventListener("resize", fit);
-    return () => window.removeEventListener("resize", fit);
+    const observer = new ResizeObserver(fit);
+    observer.observe(field);
+    window.visualViewport?.addEventListener("resize", fit);
+    return () => {
+      observer.disconnect();
+      window.visualViewport?.removeEventListener("resize", fit);
+    };
   }, [message, writing, visibility, !!data]);
 
   useLayoutEffect(() => {
@@ -99,11 +111,8 @@ export function TicketConversation({ id, thread }: { id: number; thread: TicketT
             ` · Заказ №${customerOrderShortNumber(data.order_reference)}`}</small>}
           {mode === "production" && <small>Только для администраторов</small>}
         </div>
-        <small className={styles.connection} data-connected={connected} role="status">
-          {connected ? "На связи" : "Подключение…"}
-        </small>
       </div>
-      {loadError && <p className={styles.error} role="alert">{loadError}</p>}
+      {loadError && <p className={styles.error} role="alert">{loadError} <Button variant="outline" size="sm" onClick={reload}>Повторить</Button></p>}
       {!data && !loadError && <p role="status">Загружаем переписку…</p>}
       {data && (
         <>
@@ -120,9 +129,7 @@ export function TicketConversation({ id, thread }: { id: number; thread: TicketT
               return (
                 <li key={entry.id} data-own={own} data-internal={note} data-event={entry.author_role === "system"}>
                   <small>
-                    {entry.author_role !== "system" && <strong>
-                      {note ? "Внутренняя заметка" : own && mode === "customer" ? "Ты" : authors[entry.author_role]}
-                    </strong>}
+                    {mode !== "customer" && entry.author_role !== "system" && note && <strong>Внутренняя заметка</strong>}
                     <time dateTime={entry.created_at}>{ticketDate(entry.created_at)}</time>
                   </small>
                   <p>{entry.body}</p>
@@ -156,17 +163,14 @@ export function TicketConversation({ id, thread }: { id: number; thread: TicketT
             <div className={styles.actions}>
               <AttachFiles compact key={visibility} files={files} disabled={busy}
                 onChange={next => setDrafts({ ...drafts, [visibility]: { message, files: next } })} />
-            <textarea required maxLength={5000} ref={input} rows={1} readOnly={busy}
-              aria-label={internal ? "Внутренняя заметка" : "Сообщение"}
-              placeholder={internal ? "Добавьте заметку для команды" : mode === "admin" ? "Напишите клиенту" : "Напиши сообщение"}
-              value={message} onChange={event => {
-                setNotice("");
-                setDrafts({ ...drafts, [visibility]: { message: event.target.value, files } });
-              }} />
-              <Button type="submit" className={styles.send} title={internal ? "Сохранить заметку" : "Отправить сообщение"} disabled={busy || !message.trim()}
-                aria-label={internal ? "Сохранить заметку" : "Отправить сообщение"}>
-                <Send aria-hidden />
-              </Button>
+              <textarea required maxLength={5000} ref={input} rows={1} readOnly={busy}
+                aria-label={internal ? "Внутренняя заметка" : "Сообщение"}
+                placeholder={internal ? "Добавьте заметку для команды" : mode === "admin" ? "Напишите клиенту" : "Напиши сообщение"}
+                value={message} onChange={event => {
+                  setNotice("");
+                  setDrafts({ ...drafts, [visibility]: { message: event.target.value, files } });
+                }} />
+              <TicketChatSendButton disabled={busy || !message.trim()} title={internal ? "Сохранить заметку" : "Отправить сообщение"} />
             </div>
             {notice && <small className="sr-only" role="status">{notice}</small>}
             {error && <p className={styles.error} role="alert">{error}</p>}

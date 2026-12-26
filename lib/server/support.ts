@@ -139,8 +139,11 @@ function list(actor: Actor, kind: Kind, params: URLSearchParams) {
   // Private notes and status events must neither replace the public preview
   // nor mark a customer question as answered.
   const rows = supportDatabase().prepare(`SELECT ${staff ? staffColumns : customerColumns},
-      substr(coalesce(last.body,t.message),1,180) preview,
-      coalesce(last.author_role,t.initial_author) preview_author
+      ${staff ? `substr(coalesce(last.body,t.message),1,180) preview, coalesce(last.author_role,t.initial_author) preview_author` :
+        `CASE WHEN coalesce((SELECT max(m.id) FROM support_messages m
+          WHERE m.ticket_id=t.id AND m.visibility='public' AND m.author_role='admin'),
+          CASE WHEN t.initial_author='admin' THEN 0 ELSE -1 END) > t.customer_read_message_id
+          THEN 1 ELSE 0 END has_unread`}
     ${joined}
     LEFT JOIN support_messages last ON last.id=(
       SELECT m.id FROM support_messages m WHERE m.ticket_id=t.id AND m.visibility='public'
@@ -148,7 +151,11 @@ function list(actor: Actor, kind: Kind, params: URLSearchParams) {
     )
     WHERE ${where.join(" AND ")} ORDER BY ${column} ${direction}, t.id ${direction} LIMIT ? OFFSET ?`)
     .all(...args, limit + 1, offset);
-  return { items: rows.slice(0, limit), next_offset: rows.length > limit ? offset + limit : null };
+  return { items: rows.slice(0, limit).map((row: Record<string, unknown>) => staff
+    ? row : { ...row, has_unread: Boolean(row.has_unread) }),
+    next_offset: rows.length > limit ? offset + limit : null,
+    ...(!staff ? { total: Number(supportDatabase().prepare(`SELECT count(*) n FROM support_tickets t WHERE ${filters.sql} AND t.kind=?`)
+      .get(...filters.args, kind)?.n) } : {}) };
 }
 
 function ticketOrder(ticket: Ticket) {
@@ -168,6 +175,11 @@ function ticketOrder(ticket: Ticket) {
 
 function detail(actor: Actor, ticket: Ticket, after = 0) {
   const staff = actor.role === "admin";
+  if (!staff) {
+    supportDatabase().prepare(`UPDATE support_tickets SET customer_read_message_id=max(customer_read_message_id,coalesce(
+      (SELECT max(id) FROM support_messages WHERE ticket_id=? AND author_role='admin' AND visibility='public'),
+      CASE WHEN initial_author='admin' THEN 0 ELSE -1 END)) WHERE id=?`).run(ticket.id, ticket.id);
+  }
   const rows = supportDatabase().prepare(`SELECT id,body,author_role,visibility,created_at FROM support_messages
     WHERE ticket_id=? AND id>? AND (? OR visibility='public') ORDER BY id LIMIT 51`)
     .all(ticket.id, after, Number(staff));

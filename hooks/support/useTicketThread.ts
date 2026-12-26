@@ -11,7 +11,6 @@ export function useTicketThread(id: number, mode: TicketMode, onChanged?: () => 
   const [data, setData] = useState<TicketDetail>();
   const current = useRef<TicketDetail | undefined>(undefined);
   const [loadError, setLoadError] = useState("");
-  const [connected, setConnected] = useState(false);
   const [busy, setBusy] = useState(false);
   const [revision, setRevision] = useState(0);
   const reload = useCallback(() => setRevision(n => n + 1), []);
@@ -55,11 +54,9 @@ export function useTicketThread(id: number, mode: TicketMode, onChanged?: () => 
       if (document.hidden) return;
       source = new EventSource(`/api${ticketRoot(mode)}/${id}/events`);
       source.onmessage = event => {
-        setConnected(true);
         if (Number(event.data) !== current.current?.version) reload();
       };
       source.onerror = () => {
-        setConnected(false);
         disconnect();
         retry = window.setTimeout(connect, 3000);
       };
@@ -90,7 +87,7 @@ export function useTicketThread(id: number, mode: TicketMode, onChanged?: () => 
     }
   }
 
-  return { data, mode, api, busy, save, connected, loadError };
+  return { data, mode, api, busy, save, loadError, reload };
 }
 
 export type TicketThread = ReturnType<typeof useTicketThread>;

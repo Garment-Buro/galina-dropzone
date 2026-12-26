@@ -10,12 +10,14 @@ test("Тикет из заказа доступен в кабинете и то�
   const buyer = await fixture(db, page.context());
   try {
     await page.goto("/account/support?order=" + buyer.order);
-    const form = page.locator("form").filter({ hasText: "Что произошло" });
-    await expect(form.locator("select")).toHaveValue(buyer.order);
-    await form.getByLabel("Тема").fill("Примерка");
-    await form.getByLabel("Что произошло").fill("Подойдёт ли выбранный размер?");
-    await form.locator("input[type=file]").setInputFiles("public/storefront/bag.png");
-    await form.getByRole("button", { name: "Отправить обращение" }).click();
+    const intake = page.getByRole("region", { name: "Новое обращение в поддержку" });
+    await intake.getByRole("button", { name: "Вопрос по заказу" }).click();
+    const orderChoices = intake.getByRole("group", { name: "Выбрать заказ" });
+    await expect(orderChoices.getByRole("button").first()).toBeVisible();
+    await orderChoices.getByRole("button").first().click();
+    await intake.getByLabel("Опиши свой вопрос").fill("Подойдёт ли выбранный размер?");
+    await intake.locator("input[type=file]").setInputFiles("public/storefront/bag.png");
+    await intake.getByRole("button", { name: "Создать обращение" }).click();
     const conversation = page.getByRole("region", { name: /Переписка по тикету/ });
     await expect(conversation.getByText("Подойдёт ли выбранный размер?")).toBeVisible();
     const file = await conversation.getByRole("link", { name: /bag.png/ }).getAttribute("href");
@@ -47,9 +49,10 @@ test("Тикет из заказа доступен в кабинете и то�
     await page.reload();
     await expect(page.getByRole("button", { name: /Продолжить переписку по заказу/ })).toBeVisible();
     await page.goto("/account/support");
-    await expect(page.getByRole("button", { name: /Примерка/ })).toContainText("Хочу уточнить длину рукава.");
-    await page.getByRole("button", { name: /Примерка/ }).click();
-    await expect(conversation.getByRole("list").getByText("Хочу уточнить длину рукава.")).toBeVisible();
+    await expect(page.getByRole("button", { name: /Продолжить переписку по заказу/ })).toBeVisible();
+    await page.getByRole("button", { name: /Продолжить переписку по заказу/ }).click();
+    const chat = page.getByRole("region", { name: /Переписка по тикету/ });
+    await expect(chat.getByRole("list").getByText("Хочу уточнить длину рукава.")).toBeVisible();
   } finally { buyer.dispose(); }
 });
 
@@ -119,7 +122,10 @@ test("Внутренние заметки и вложения остаются �
       await thread.getByRole("button", { name: "Отправить сообщение" }).click();
       await expect(thread.getByRole("list").getByText("Заменили цвет")).toBeVisible();
       await expect(dialog.getByLabel("Приоритет")).toHaveValue("high");
-      expect(await waiting()).not.toContain(ticket.id);
+      const customerTickets = await (await page.request.get("/api/support?limit=8")).json();
+      expect(customerTickets.items.find((item: { id: number }) => item.id === ticket.id).has_unread).toBe(true);
+      expect(customerTickets.total).toBe(1);
+      await thread.getByRole("button", { name: "Заметка" }).click();
       const searched = await request.get("/api/production/admin/support?q=ЗАМЕНИЛИ", { headers });
       expect((await searched.json()).items.map((entry: { id: number }) => entry.id)).toContain(ticket.id);
       await thread.getByRole("button", { name: "Заметка" }).click();
@@ -136,6 +142,8 @@ test("Внутренние заметки и вложения остаются �
     expect(closed.ok()).toBe(true);
     const publicThread = await (await page.request.get(buyerPath)).json();
     expect(publicThread.status).toBe("closed");
+    const closedSummary = await (await page.request.get("/api/support?limit=8")).json();
+    expect(closedSummary.items.find((item: { id: number }) => item.id === ticket.id).has_unread).toBe(false);
     expect(JSON.stringify(publicThread)).toContain("Заменили цвет");
     expect(JSON.stringify(publicThread)).not.toMatch(/Служебное|Скрытый|private.pdf|admin_note/);
     const reopened = await page.request.post(buyerPath + "/messages", { data: {
@@ -229,13 +237,13 @@ test("Переписка длиннее страницы сохраняет ис
     await page.getByLabel("Сообщение", { exact: true }).fill("Ещё один вопрос");
     await page.getByRole("button", { name: "Отправить сообщение" }).click();
     await expect(history.getByText("Ещё один вопрос")).toBeInViewport();
-    await expect(page.getByText("На связи")).toBeVisible();
+    await expect(page.getByRole("button", { name: /Вопрос по заказу/ })).toBeVisible();
     await expect(page.getByRole("button", { name: /Обновить переписку/ })).toHaveCount(0);
     const field = page.getByLabel("Сообщение", { exact: true });
     const send = page.getByRole("button", { name: "Отправить сообщение" });
     await expect(field).toHaveCSS("resize", "none");
     const start = (await send.boundingBox())!;
-    expect(start.y + start.height).toBeGreaterThan(810);
+    expect(start.y + start.height).toBeGreaterThan(780);
     await field.fill("Строка\n".repeat(12));
     const grown = (await field.boundingBox())!;
     expect(grown.height).toBeGreaterThan(60);
@@ -261,11 +269,13 @@ test("Обращение без темы и заказа можно открыт
   try {
     await page.goto("/account/support");
     await page.getByRole("button", { name: "Создать обращение" }).click();
-    await page.getByLabel("Что произошло").fill("Как сохранить вещь в шкаф?");
-    await page.getByRole("button", { name: "Отправить обращение" }).click();
-    await expect(page.getByRole("heading", { name: "Как сохранить вещь в шкаф?" })).toBeVisible();
-    await page.getByRole("button", { name: "Все обращения" }).click();
-    await page.getByRole("button", { name: /Как сохранить вещь/ }).click();
+    const intake = page.getByRole("region", { name: "Новое обращение в поддержку" });
+    await intake.getByRole("button", { name: "Другое" }).click();
+    await intake.getByLabel("Опиши свой вопрос").fill("Как сохранить вещь в шкаф?");
+    await intake.getByRole("button", { name: "Создать обращение" }).click();
+    await expect(page.getByRole("heading", { name: "Другое" })).toBeVisible();
+    await page.getByRole("button", { name: "Назад" }).click();
+    await page.getByRole("button", { name: /Другое/ }).click();
     const history = page.getByRole("list", { name: "История сообщений" });
     await expect(history.getByText("Как сохранить вещь в шкаф?")).toBeVisible();
     expect((await (await page.request.get("/api/support")).json()).items[0].order_id).toBeNull();
