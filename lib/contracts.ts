@@ -296,6 +296,7 @@ export interface AccountNotification {
 
 export type NotificationAudience = "customer" | "partner";
 export interface NotificationUpdate {
+  readIds?: string[];
   id?: string;
   read?: boolean;
   delete?: boolean;

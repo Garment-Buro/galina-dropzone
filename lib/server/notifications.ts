@@ -1,4 +1,4 @@
-import type { AccountNotification, NotificationAudience, OrderEvent } from "@/lib/contracts";
+import type { AccountNotification, NotificationAudience, NotificationUpdate, OrderEvent } from "@/lib/contracts";
 import { customerOrderEvent } from "@/lib/customer-orders";
 import { database, transaction } from "@/lib/server/db";
 import { RequestError } from "@/lib/server/errors";
@@ -58,11 +58,14 @@ export function getNotifications(ownerId: string, audience: NotificationAudience
   return { notifications, unreadCount };
 }
 
-export function updateNotifications(ownerId: string, audience: NotificationAudience, input: {
-  id?: string; read?: boolean; delete?: boolean; markAllRead?: boolean; clearRead?: boolean;
-}) {
+export function updateNotifications(ownerId: string, audience: NotificationAudience, input: NotificationUpdate) {
   return transaction(db => {
     if (audience === "customer") syncCustomerNotifications(db, ownerId);
+    if (input.readIds?.length) {
+      const markRead = db.prepare(`UPDATE notifications SET read_at=CURRENT_TIMESTAMP
+        WHERE owner_id=? AND audience=? AND id=? AND read_at IS NULL AND dismissed_at IS NULL`);
+      for (const id of input.readIds) markRead.run(ownerId, audience, id);
+    }
     if (input.markAllRead) db.prepare("UPDATE notifications SET read_at=CURRENT_TIMESTAMP WHERE owner_id=? AND audience=? AND read_at IS NULL AND dismissed_at IS NULL")
       .run(ownerId, audience);
     if (input.clearRead) db.prepare("UPDATE notifications SET dismissed_at=CURRENT_TIMESTAMP WHERE owner_id=? AND audience=? AND read_at IS NOT NULL AND dismissed_at IS NULL")

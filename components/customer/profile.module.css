@@ -1,13 +1,26 @@
-@layer components {
-  .notificationRows > li { display: grid; gap: .25rem; padding: .55rem .4rem; }
-  .notificationRows > li[data-read] { opacity: .68; }
-  .notificationLink { min-width: 0; border-radius: .5em; }
-  .notificationLink:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
-  .notificationRows > li > :global(a) { min-width: 0; border-radius: .5em; }
-  .notificationControls { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .75rem; }
-  .notificationControls > div, .notificationActions { display: flex; flex-wrap: wrap; gap: .35rem; }
-  .notificationActions { justify-content: flex-end; }
-  .notificationCenter { display: grid; gap: .75rem; }
+.notificationRows { --cabinet-nav-active: #fce8dc; }
+.notificationRows > li { display: flex; align-items: center; }
+.notificationRows .notificationLink {
+  flex: 1;
+  min-width: 0;
+  padding-block: .625em;
+  overflow-wrap: anywhere;
+}
+.notificationLink time { font-size: .9em; }
+.notificationLink:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.notificationRows > li > button { flex-shrink: 0; color: var(--muted-foreground); }
+.notificationCenter { display: grid; min-width: 0; gap: .5em; }
+.notificationCenter li:not([data-unread]) .notificationLink { color: var(--muted-foreground); }
+.notificationControls > button { font-size: 1em; }
+.notificationControls > span { min-height: 2.6em; display: grid; align-items: center; line-height: 1.3; }
+.notificationControls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  justify-content: space-between;
+  align-items: center;
+  gap: .5em;
+  font-size: .8125em;
+  color: var(--muted-foreground);
 }
 
 .profileRows { display: grid; }

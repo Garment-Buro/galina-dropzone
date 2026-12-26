@@ -1,172 +1,173 @@
 "use client";
 
-import { Bell } from "lucide-react";
+import { Bell, X } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ActionRowContent } from "@/components/ui/profile-ui";
+import { Skeleton } from "@/components/ui/skeleton";
 import profile from "@/components/ui/profile.module.css";
 import { api, ApiRequestError } from "@/lib/api";
-import { routes, type AccountNotification, type NotificationAudience } from "@/lib/contracts";
+import type { AccountNotification, NotificationAudience, NotificationUpdate } from "@/lib/contracts";
 import { formatCustomerDate } from "@/lib/customer-orders";
 import { cn } from "@/lib/utils";
 import styles from "./profile.module.css";
 
-export function NotificationPreview({ notifications, href, update, emptyMessage }: {
-  notifications: AccountNotification[];
-  href: string;
-  update?: (id: string, read: boolean) => Promise<void>;
-  emptyMessage?: string;
-}) {
-  const [pendingId, setPendingId] = useState<string>();
+type Feed = { notifications: AccountNotification[]; unreadCount: number };
+type PreviewOptions = Partial<Feed> & { revision?: number; onSessionLost?: () => void };
+
+export function useNotificationFeed(audience: NotificationAudience, preview?: PreviewOptions) {
+  const { notifications, unreadCount = 0, revision, onSessionLost } = preview ?? {};
+  const [data, setData] = useState<Feed | undefined>(notifications && { notifications, unreadCount });
+  const [disabled, setDisabled] = useState(false);
   const [error, setError] = useState("");
+  const [attempt, setAttempt] = useState(0);
+  const customerPreview = audience === "customer" && Boolean(preview);
 
-  async function changeRead(id: string, read: boolean) {
-    if (!update || pendingId) return;
-    setPendingId(id);
-    setError("");
-    try {
-      await update(id, read);
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Не удалось обновить уведомление.");
-    } finally {
-      setPendingId(undefined);
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    const refresh = (event: Event) => {
+      const result = (event as CustomEvent<Feed & { audience: NotificationAudience }>).detail;
+      if (result.audience !== audience) return;
+      // A late initial GET must not replace a more recent read or dismissal.
+      controller.abort();
+      setData(result);
+      setError("");
+    };
+    window.addEventListener("cabinet-notifications", refresh);
+    if (notifications) {
+      setData({ notifications, unreadCount });
+    } else {
+      const load = audience === "customer" ? api.customerNotifications : api.partnerNotifications;
+      void load(signal).then(result => {
+        if (signal.aborted) return;
+        setData(result);
+        if (customerPreview && !result.unreadCount) {
+          void api.customerSettings(signal).then(({ settings }) => {
+            if (!signal.aborted) setDisabled(!settings.orderNotifications);
+          }).catch(() => {});
+        }
+      }).catch((reason: unknown) => {
+        if (signal.aborted) return;
+        if (reason instanceof ApiRequestError && reason.status === 401 && onSessionLost) onSessionLost();
+        else setError("Не удалось загрузить уведомления.");
+      });
     }
-  }
+    return () => {
+      controller.abort();
+      window.removeEventListener("cabinet-notifications", refresh);
+    };
+  }, [audience, attempt, customerPreview, notifications, onSessionLost, revision, unreadCount]);
 
+  const update = useCallback(async (input: NotificationUpdate) => {
+    const save = audience === "customer" ? api.updateCustomerNotifications : api.updatePartnerNotifications;
+    try {
+      const result = await save(input);
+      window.dispatchEvent(new CustomEvent("cabinet-notifications", { detail: { audience, ...result } }));
+    } catch {
+      setError("Не удалось обновить уведомления.");
+    }
+  }, [audience]);
+
+  return { data, disabled, error, update, retry: () => { setError(""); setAttempt(value => value + 1); } };
+}
+
+type FeedState = ReturnType<typeof useNotificationFeed>;
+
+function FeedStatus({ feed }: { feed: FeedState }) {
+  if (feed.error) return <div className="grid justify-items-center gap-2">
+    <p className={styles.error} role="alert">{feed.error}</p>
+    <Button variant="outline" onClick={feed.retry}>Повторить</Button>
+  </div>;
+  return <div role="status" aria-label="Загрузка уведомлений"><Skeleton className="h-16" /></div>;
+}
+
+function NotificationLink({ item, onRead }: { item: AccountNotification; onRead: (id: string) => void }) {
+  return (
+    <Link href={item.href} className={cn(profile.actionRow, styles.notificationLink)}
+      onClick={() => { if (!item.readAt) onRead(item.id); }}>
+      <ActionRowContent icon={Bell} label={item.title}
+        detail={<>{item.detail && <span className="block">{item.detail}</span>}<time dateTime={item.createdAt}>{formatCustomerDate(item.createdAt)}</time></>}
+        chevron
+      />
+    </Link>
+  );
+}
+
+export function NotificationPreview({ feed }: { feed: FeedState }) {
+  if (!feed.data || feed.error) return <FeedStatus feed={feed} />;
+  const items = feed.data.notifications.filter(item => !item.readAt).slice(0, 3);
+  if (!items.length) return <p className={cn(styles.muted, "px-3 py-2 text-center")}>
+    {feed.disabled ? "Обновления заказов выключены." : "Пока уведомлений нет"}
+  </p>;
   return <ul className={cn(styles.profileRows, styles.notificationRows)}>
-    {!notifications.length && <li><p className={cn(styles.muted, "px-3 py-2 text-center")}>{emptyMessage ?? "Пока уведомлений нет"}</p></li>}
-    {notifications.slice(0, 3).map(item => (
-      <li key={item.id} data-read={Boolean(item.readAt) || undefined}>
-        <Link href={item.href} className={styles.notificationLink} onClick={() => {
-          if (update && !item.readAt) void update(item.id, true).catch(() => {});
-        }}>
-          <ActionRowContent icon={Bell} label={item.title}
-            detail={<>{item.detail && <span className="block">{item.detail}</span>}<time dateTime={item.createdAt}>{formatCustomerDate(item.createdAt)}</time></>}
-            chevron
-          />
-        </Link>
-        {update && <Button size="sm" variant="ghost" disabled={Boolean(pendingId)} onClick={() => void changeRead(item.id, !item.readAt)}>
-          {item.readAt ? "Отметить непрочитанным" : "Отметить прочитанным"}
-        </Button>}
-      </li>
-    ))}
-    {error && <li><p className={styles.error} role="alert">{error}</p></li>}
-    <li><Button variant="ghost" className={profile.actionRow} render={<Link href={href} />}>
-      <ActionRowContent icon={Bell} label="Все уведомления" chevron />
-    </Button></li>
+    {items.map(item => <li key={item.id}>
+      <NotificationLink item={item} onRead={id => void feed.update({ id, read: true })} />
+    </li>)}
   </ul>;
 }
 
-export function CustomerNotificationFeed({ revision, onSessionLost, onUnreadCountChange }: {
-  revision: number;
-  onSessionLost: () => void;
-  onUnreadCountChange?: (count: number) => void;
-}) {
-  const [feed, setFeed] = useState<{ notifications: AccountNotification[]; unreadCount: number; enabled: boolean } | { error: string }>();
-  const [attempt, setAttempt] = useState(0);
-  const update = useCallback(async (id: string, read: boolean) => {
-    const result = await api.updateCustomerNotifications({ id, read });
-    setFeed(current => current ? { ...current, notifications: result.notifications.filter(item => !item.readAt).slice(0, 3), unreadCount: result.unreadCount } : current);
-  }, []);
-
-  useEffect(() => {
-    if (feed && !("error" in feed)) onUnreadCountChange?.(feed.unreadCount);
-  }, [feed, onUnreadCountChange]);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    void Promise.all([api.customerNotifications(controller.signal), api.customerSettings(controller.signal)]).then(([notifications, { settings }]) => {
-      if (!controller.signal.aborted) setFeed({ ...notifications, notifications: notifications.notifications.filter(item => !item.readAt).slice(0, 3), enabled: settings.orderNotifications });
-    }).catch((reason: unknown) => {
-      if (controller.signal.aborted) return;
-      if (reason instanceof ApiRequestError && reason.status === 401) onSessionLost();
-      else setFeed({ error: "Не удалось загрузить уведомления." });
-    });
-    return () => controller.abort();
-  }, [attempt, onSessionLost, revision]);
-
-  if (!feed) return <p className={cn(styles.muted, "text-center")} role="status">Загружаем уведомления…</p>;
-  if ("error" in feed) return <div className="grid justify-items-center gap-2">
-    <p className={styles.error} role="alert">{feed.error}</p>
-    <Button variant="outline" onClick={() => { setFeed(undefined); setAttempt(value => value + 1); }}>Повторить</Button>
-  </div>;
-  return <NotificationPreview notifications={feed.notifications} href={routes.customerProfile("notifications")} update={update}
-    emptyMessage={!feed.enabled ? "Обновления заказов выключены." : "Пока уведомлений нет"} />;
-}
 export function NotificationCenter({ audience }: { audience: NotificationAudience }) {
-  const [items, setItems] = useState<AccountNotification[]>();
-  const [unreadCount, setUnreadCount] = useState(0);
-  const [error, setError] = useState("");
+  const feed = useNotificationFeed(audience);
+  const { data, error, update } = feed;
+  const list = useRef<HTMLUListElement>(null);
   const [pending, setPending] = useState(false);
-  const [attempt, setAttempt] = useState(0);
+  const save = useCallback(async (input: NotificationUpdate) => {
+    setPending(true);
+    await update(input);
+    setPending(false);
+  }, [update]);
 
   useEffect(() => {
-    const controller = new AbortController();
-    const load = audience === "customer" ? api.customerNotifications : api.partnerNotifications;
-    void load(controller.signal).then(result => {
-      if (!controller.signal.aborted) {
-        setItems(result.notifications);
-        setUnreadCount(result.unreadCount);
-        setError("");
-      }
-    }).catch((reason: unknown) => {
-      if (!controller.signal.aborted) setError(reason instanceof ApiRequestError && reason.status === 401
-        ? "Войди в кабинет, чтобы посмотреть свои уведомления."
-        : "Не удалось загрузить уведомления.");
-    });
-    return () => controller.abort();
-  }, [audience, attempt]);
+    if (!data?.unreadCount || !list.current || pending || error) return;
+    const rows = list.current;
+    const nav = rows.closest('[data-page-surface="cabinet"]')?.querySelector(":scope > nav");
+    let observer: IntersectionObserver | undefined;
+    const observe = () => {
+      observer?.disconnect();
+      if (document.hidden) return;
+      const bottom = nav?.getBoundingClientRect().height ?? 0;
+      observer = new IntersectionObserver((entries, current) => {
+        if (document.hidden || current !== observer) return;
+        const readIds = entries.filter(entry => entry.intersectionRatio >= 0.75)
+          .map(entry => (entry.target as HTMLElement).dataset.unread!).slice(0, 100);
+        if (readIds.length) {
+          current.disconnect();
+          void save({ readIds });
+        }
+      }, { threshold: 0.75, rootMargin: `0px 0px -${bottom}px 0px` });
+      rows.querySelectorAll("[data-unread]").forEach(row => observer?.observe(row));
+    };
+    const resize = new ResizeObserver(observe);
+    if (nav) resize.observe(nav);
+    else observe();
+    document.addEventListener("visibilitychange", observe);
+    return () => {
+      observer?.disconnect();
+      observer = undefined;
+      resize.disconnect();
+      document.removeEventListener("visibilitychange", observe);
+    };
+  }, [data, error, pending, save]);
 
-  async function update(input: { id?: string; read?: boolean; delete?: boolean; markAllRead?: boolean; clearRead?: boolean }) {
-    if (pending) return;
-    setPending(true);
-    setError("");
-    try {
-      const save = audience === "customer" ? api.updateCustomerNotifications : api.updatePartnerNotifications;
-      const result = await save(input);
-      setItems(result.notifications);
-      setUnreadCount(result.unreadCount);
-      window.dispatchEvent(new CustomEvent("cabinet-notifications", { detail: { audience, ...result } }));
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Не удалось обновить уведомления.");
-    } finally {
-      setPending(false);
-    }
-  }
-
-  if (error && !items) return <div className={styles.notificationCenter}>
-    <p className={styles.error} role="alert">{error}</p>
-    <Button variant="outline" onClick={() => { setItems(undefined); setAttempt(value => value + 1); }}>Повторить</Button>
-  </div>;
-  if (!items) return <p className={styles.muted} role="status">Загружаем уведомления…</p>;
+  if (!data) return <FeedStatus feed={feed} />;
+  const { notifications: items, unreadCount } = data;
+  if (!items.length) return <p className={styles.muted}>Пока уведомлений нет.</p>;
 
   return <div className={styles.notificationCenter}>
     <div className={styles.notificationControls}>
       <span>{unreadCount ? `Непрочитано: ${unreadCount}` : "Все уведомления прочитаны"}</span>
-      <div>
-        {unreadCount > 0 && <Button variant="outline" disabled={pending} onClick={() => void update({ markAllRead: true })}>Прочитать все</Button>}
-        {items.some(item => item.readAt) && <Button variant="outline" disabled={pending} onClick={() => void update({ clearRead: true })}>Убрать прочитанные</Button>}
-      </div>
+      <Button variant="outline" size="sm" disabled={pending || unreadCount === items.length}
+        onClick={() => void save({ clearRead: true })}>Убрать прочитанные</Button>
     </div>
-    {error && <p className={styles.error} role="alert">{error}</p>}
-    {!items.length ? <p className={styles.muted}>Пока уведомлений нет.</p> : (
-      <ul className={cn(styles.profileRows, styles.notificationRows)}>
-        {items.map(item => <li key={item.id} data-read={Boolean(item.readAt) || undefined}>
-          <Link href={item.href} className={styles.notificationLink}>
-            <ActionRowContent icon={Bell} label={item.title}
-              detail={<>{item.detail && <span className="block">{item.detail}</span>}<time dateTime={item.createdAt}>{formatCustomerDate(item.createdAt)}</time></>}
-              chevron
-            />
-          </Link>
-          <div className={styles.notificationActions}>
-            <Button variant="ghost" size="sm" disabled={pending} onClick={() => void update({ id: item.id, read: !item.readAt })}>
-              {item.readAt ? "Отметить непрочитанным" : "Отметить прочитанным"}
-            </Button>
-            <Button variant="ghost" size="sm" disabled={pending} onClick={() => void update({ id: item.id, delete: true })}>Убрать</Button>
-          </div>
-        </li>)}
-      </ul>
-    )}
+    {error && <FeedStatus feed={feed} />}
+    <ul ref={list} className={cn(styles.profileRows, styles.notificationRows)}>
+      {items.map(item => <li key={item.id} data-unread={item.readAt ? undefined : item.id}>
+        <NotificationLink item={item} onRead={id => { if (!pending) void save({ id, read: true }); }} />
+        <Button variant="ghost" size="icon-lg" aria-label={`Убрать уведомление «${item.title}»`}
+          disabled={pending} onClick={() => void save({ id: item.id, delete: true })}><X /></Button>
+      </li>)}
+    </ul>
   </div>;
 }

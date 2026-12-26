@@ -11,7 +11,6 @@ import { api, ApiRequestError } from "@/lib/api";
 import { routes, type CustomerAccount, type CustomerConfiguration, type CustomerOrder, type CustomerSettings } from "@/lib/contracts";
 import { isCustomerSettingsDrawer, readCustomerView, type CustomerView } from "@/lib/customer-navigation";
 import { onExternalStorefrontSessionChange } from "@/lib/storefront-profile-cache";
-import { CustomerNotificationFeed } from "./notifications";
 import { CustomerOrderView, CustomerOrdersView } from "./orders-view";
 import { CustomerProfileView, type CustomerProfileChange } from "./profile-view";
 import { CustomerSignIn } from "./sign-in";
@@ -139,17 +138,6 @@ export function CustomerCabinet() {
   const [checkingSession, setCheckingSession] = useState(false);
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
-  const [unreadNotificationCount, setUnreadNotificationCount] = useState(0);
-  useEffect(() => {
-    setUnreadNotificationCount(0);
-    if (!customer) return;
-    const controller = new AbortController();
-    void api.customerNotifications(controller.signal).then(result => {
-      if (!controller.signal.aborted) setUnreadNotificationCount(result.unreadCount);
-    }).catch(() => { /* The drawer handles retries and session expiry. */ });
-    return () => controller.abort();
-  }, [customer, revision]);
-
   const signIn = useRef<HTMLButtonElement>(null);
   const sessionRequest = useRef<AbortController | null>(null);
 
@@ -249,10 +237,7 @@ export function CustomerCabinet() {
       contentWidth={contentWidth}
       actions={(
         <>
-          <CabinetNotifications unreadCount={unreadNotificationCount} href={routes.customerProfile("notifications")} audience="customer"
-            onUnreadCountChange={setUnreadNotificationCount}>
-            <CustomerNotificationFeed revision={revision} onSessionLost={loseSession} onUnreadCountChange={setUnreadNotificationCount} />
-          </CabinetNotifications>
+          <CabinetNotifications key={customer.email} audience="customer" revision={revision} onSessionLost={loseSession} />
           <CabinetHeaderLink label="Профиль" current={profileCurrent} href={routes.customer}><UserRound aria-hidden="true" /></CabinetHeaderLink>
         </>
       )}>
