@@ -396,7 +396,7 @@ function RegistrationForm({ backHref, email, editProfile, previewEdit }: Registr
       case "offer":
       case "signing":
       case "data":
-      case "privacy": return <p>{documents[sheet].text}</p>;
+      case "privacy": return <p className="whitespace-pre-line break-words">{documents[sheet].text}</p>;
       case "code": return (
         <form className={styles.signingForm} noValidate onSubmit={sign}>
           {challenge ? <>
@@ -553,7 +553,7 @@ function RegistrationForm({ backHref, email, editProfile, previewEdit }: Registr
                         <PlainAction onClick={() => open("calculation")}>Как рассчитано?</PlainAction>
                       </div>
                       <div className={styles.metric}><strong>Цена − себестоимость</strong></div>
-                      <p>Пример за одну вещь. Продажа за 4 000 ₽ при себестоимости 3 600 ₽ принесёт тебе 400 ₽ до налогов. Выплаты раз в 7 дней.</p>
+                      <p>Пример за одну вещь. Заказ на 4 000 ₽ при себестоимости 3 600 ₽ принесёт тебе 400 ₽ до налогов. Выплаты раз в 7 дней.</p>
                     </RegistrationCard>
                     <div className={styles.documents}>
                       <button className={styles.row} onClick={() => open("review")}>
@@ -596,7 +596,7 @@ function RegistrationForm({ backHref, email, editProfile, previewEdit }: Registr
                         setError("");
                       }} />
                     <div className={styles.consents}>
-                      <ConsentField label="Принимаю условия партнёрской оферты" checked={offer} onChange={setOffer} />
+                      <ConsentField label="Принимаю условия лицензионной оферты для авторов" checked={offer} onChange={setOffer} />
                       <ConsentField label="Принимаю правила электронной подписи" checked={signing} onChange={setSigning} />
                       <ConsentField label="Согласен на" ariaLabel="Согласен на обработку персональных данных" checked={data} onChange={setData}>
                         {" "}<PlainAction onClick={() => open("data")}>обработку персональных данных</PlainAction>

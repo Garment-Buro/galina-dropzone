@@ -259,7 +259,7 @@ test("Черновик → образец → цех → СДЭК → согла
   expect((await order(buyer.request,{...selection,size:"L"},1)).status()).toBe(409);
   expect((await order(buyer.request,selection,9)).status()).toBe(409);
   await page.goto("/partner/items/"+id);
-  await expect(page.getByText("Продажи открыты").first()).toBeVisible();
+  await expect(page.getByText("Приём заказов открыт").first()).toBeVisible();
   await expect(page.getByText("Изменить дизайн")).toHaveCount(0);
   await page.screenshot({path:testInfo.outputPath("published.png"),fullPage:true});
   await station.goto("/production");

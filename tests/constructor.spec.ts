@@ -149,7 +149,7 @@ test("На невысоком экране поворот и удаление п
   }
 });
 
-test("На странице товара остаётся покупательская настройка", async ({ page }) => {
+test("На странице изделия остаётся покупательская настройка", async ({ page }) => {
   await page.goto("/product/atelier-collaba");
   await expect(page.getByRole("group", { name: "Цвет ткани" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Выбрать размер" })).toBeVisible();

@@ -36,7 +36,7 @@ function syncCustomerNotifications(db: DatabaseSync, ownerId: string) {
 
 export function addPartnerSaleNotification(db: DatabaseSync, ownerId: string, orderId: string, itemName: string) {
   db.prepare(`INSERT OR IGNORE INTO notifications(id,owner_id,audience,source_id,title,detail,href,created_at)
-    VALUES(?,?,'partner',?,?,?, ?,?)`).run(randomUUID(), ownerId, orderId, "Новая продажа", itemName, "/partner/finance", new Date().toISOString());
+    VALUES(?,?,'partner',?,?,?, ?,?)`).run(randomUUID(), ownerId, orderId, "Новый заказ", itemName, "/partner/finance", new Date().toISOString());
 }
 
 function notificationRows(ownerId: string, audience: NotificationAudience, options: { limit?: number; unreadOnly?: boolean } = {}): AccountNotification[] {

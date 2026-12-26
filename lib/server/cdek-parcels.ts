@@ -45,7 +45,7 @@ export function parcels(lines: { quantity: number; modelId: string }[]) {
 
   return lines.flatMap(({ modelId, quantity }) => {
     const parcel = parcelSchema.safeParse(forModel(modelId)).data;
-    if (!parcel) throw new RequestError("Нет данных упаковки для одного из товаров.", 409);
+    if (!parcel) throw new RequestError("Нет данных упаковки для одного из изделий.", 409);
     return Array.from({ length: quantity }, () => parcel);
   });
 }

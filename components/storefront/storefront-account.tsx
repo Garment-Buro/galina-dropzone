@@ -319,7 +319,7 @@ export function StorefrontAccount() {
                       </Button>
                       <Button variant="ghost" className={styles.profileRow} render={<Link href={routes.partner} onNavigate={close} />}>
                         <Store aria-hidden="true" />
-                        <span><strong>Бизнес-профиль</strong><small>Создание вещей и продажи</small></span>
+                        <span><strong>Бизнес-профиль</strong><small>Создание вещей и приём заказов</small></span>
                         <ChevronRight aria-hidden="true" className={styles.trailing} />
                       </Button>
                     </div>

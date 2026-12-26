@@ -71,7 +71,7 @@ export async function savePartnerConstructor(partner: PartnerProfile, input: Con
     if (replay) return replay;
     const existing = input.itemId && readOwnedItem(owner, input.itemId);
     if (existing && existing.status === "published") throw new RequestError("Опубликованную вещь нельзя изменять.",409);
-    if (input.status !== "draft") throw new RequestError("Опубликуйте вещь из настроек публикации или карточки товара.",409);
+    if (input.status !== "draft") throw new RequestError("Опубликуйте вещь из настроек публикации или карточки изделия.",409);
     const status = "draft" as const;
     const name = existing ? existing.name : input.publication?.name ?? input.name;
     const pilot = isPilotModel(productId);

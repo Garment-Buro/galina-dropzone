@@ -51,14 +51,14 @@ function EditField({ field, settings, cost, close, save }: {
             <div className={styles.heading}>
                 <h2>{title}</h2><button type="button" aria-label="Закрыть" onClick={close}><X size={18}/></button>
             </div>
-            {field === "publish" ? <p>Покупатели смогут открыть вещь по ссылке. Изменить макет и условия продажи после публикации нельзя.</p>
+            {field === "publish" ? <p>Покупатели смогут открыть вещь по ссылке. Изменить макет и условия заказа после публикации нельзя.</p>
                 : field === "description" ? <textarea aria-label={title} value={value} rows={6} placeholder="Расскажите о вещи, посадке и деталях" maxLength={1000}
                     onChange={event => setValue(event.target.value)} />
                 : <input aria-label={title} type={number ? "number" : "text"} inputMode={number ? "numeric" : "text"}
                     value={value} onChange={event => setValue(event.target.value)} maxLength={80}
                     min={field === "price" ? cost : 1} max={field === "price" ? 1000000 : 10000} required />}
             {field === "price" && <p>Производство и сервис · {formatMoney(cost)}. Разница между ценой и этой суммой — ваш заработок.</p>}
-            {field === "edition" && <p>Максимальное число вещей для продажи. Доступность каждого размера зависит от остатков основы.</p>}
+            {field === "edition" && <p>Сколько изделий можно заказать. Доступность каждого размера зависит от остатков основы.</p>}
             <button type="submit" className={styles.primary} disabled={field === "name" && !value.trim()}>
                 {field === "publish" ? "Подтвердить публикацию" : "Сохранить"}
             </button>

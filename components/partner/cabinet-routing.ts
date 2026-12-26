@@ -2,7 +2,7 @@ import { routes } from "@/lib/contracts";
 import { readCabinetPeriod, type CabinetPeriod } from "./cabinet-metrics";
 
 export const cabinetPageTitles = {
-  products: "Товары",
+  products: "Изделия",
   analytics: "Аналитика",
   itemAnalytics: "Аналитика вещи",
   finance: "Финансы",

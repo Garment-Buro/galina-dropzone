@@ -205,7 +205,7 @@ export function PresetIdentityFields({
                             set('is_active', event.target.checked)
                         }
                     />
-                    Товар активен
+                    Изделие активно
                 </label>
                 <label>
                     Вес, кг
@@ -235,7 +235,7 @@ export function PresetIdentityFields({
                 ))}
                 {editor.variants.length === 0 && (
                     <label>
-                        Физический остаток товара
+                        Физический остаток изделия
                         <input
                             type="number"
                             min="0"

@@ -12,7 +12,7 @@ test("Клиент и партнёр видят отдельные уведом�
   try {
     db.prepare("INSERT INTO fulfillment_history(order_id,stage) VALUES (?,'confirmed')").run(account.order);
     db.prepare(`INSERT INTO notifications(id,owner_id,audience,source_id,title,detail,href,created_at)
-      VALUES (?,?,'partner',?,'Новая продажа','Худи','/partner/finance',CURRENT_TIMESTAMP)`).run(partnerId, account.identity, account.order);
+      VALUES (?,?,'partner',?,'Новый заказ','Худи','/partner/finance',CURRENT_TIMESTAMP)`).run(partnerId, account.identity, account.order);
     expect((await request.get("/api/customer/notifications")).status()).toBe(401);
     const customer = await (await page.request.get("/api/customer/notifications")).json();
     expect(customer.unreadCount).toBe(1);
@@ -30,7 +30,7 @@ test("Клиент и партнёр видят отдельные уведом�
     await expect(page.getByText("Пока уведомлений нет.")).toBeVisible();
     expect((await (await page.request.get("/api/customer/notifications")).json()).notifications).toEqual([]);
     await page.goto("/partner/notifications");
-    await expect(page.getByText("Новая продажа")).toBeVisible();
+    await expect(page.getByText("Новый заказ")).toBeVisible();
     await page.getByRole("button", { name: "Прочитать все" }).click();
     await expect(page.getByText("Все уведомления прочитаны")).toBeVisible();
     expect((await (await page.request.get("/api/partner/notifications")).json()).unreadCount).toBe(0);

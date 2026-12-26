@@ -18,7 +18,7 @@ test("Без поля автора доступен только цвет тка
   await page.goto(product);
   await chooseSize(page);
   const edit = page.getByRole("button", { name: "Добавить надпись" });
-  const buy = page.getByRole("button", { name: "Купить" });
+  const buy = page.getByRole("button", { name: "Изготовить" });
   for (const [width, height] of [[320, 568], [568, 320], [844, 390], [390, 844]]) {
     await page.setViewportSize({ width, height });
     await expect(edit).toHaveCount(0);
@@ -113,7 +113,7 @@ test.describe("Переход между панелями", () => {
     expect(edge).toBe(box.y);
     await page.mouse.up();
     await expect(handle).toHaveAttribute("aria-expanded", "true");
-    await page.getByRole("button", { name: "Купить" }).click();
+    await page.getByRole("button", { name: "Изготовить" }).click();
     const cart = page.locator("[data-cart-from-product]");
     await expect(cart).toBeVisible();
     const origin = await cart.evaluate(el => innerHeight - parseFloat(getComputedStyle(el).getPropertyValue("--checkout-origin")));
@@ -136,7 +136,7 @@ test("Посадка худи и джинсов сохраняет длину, �
     await expect(length).toHaveAttribute("aria-valuetext", /росту 184 см/);
     await modal.getByRole("button", { name: "СОХРАНИТЬ" }).click();
     await expect(page.getByRole("button", { name: "Размер: L" })).toBeVisible();
-    await page.getByRole("button", { name: "Купить" }).click();
+    await page.getByRole("button", { name: "Изготовить" }).click();
     await expect(page).toHaveURL(/\/cart/);
     const cart = await page.evaluate(() => JSON.parse(localStorage.getItem("galina-dropzone-cart") ?? "[]"));
     expect(cart.at(-1).selection).toMatchObject({ size: "L", fit: { garmentLengthCm: 81, lengthCm: 184, widthCm: expect.any(Number) } });
@@ -192,7 +192,7 @@ test("Сохранённая версия открывается с посадк
   stale = true;
   await page.reload();
   await expect(page.getByRole("alert").filter({ hasText: "актуальную версию" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Купить" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Изготовить" })).toHaveCount(0);
 });
 
 test("Адреса, способы оплаты и реквизиты показывают только заголовок и основное действие", async ({ page }) => {
@@ -285,7 +285,7 @@ test("Обложка со спины и персонализация партн�
     await page.getByRole("button", { name: "Готово" }).click();
     const failed = page.getByRole("alert").filter({ hasText: "Не удалось загрузить изображение вещи" });
     await expect(failed).toBeVisible();
-    await expect(page.getByRole("button", { name: "Купить" })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Изготовить" })).toBeDisabled();
     await failed.getByRole("button", { name: "Повторить" }).click();
     await expect(failed).toHaveCount(0);
     await expect(photo).toHaveAttribute("src", /\/back$/);
@@ -305,7 +305,7 @@ test("Обложка со спины и персонализация партн�
     await expect(page.getByRole("button", { name: "Убрать из моего шкафа" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Изменить надпись «Ильина»" })).toBeVisible();
     await expect(photo).toHaveAttribute("src", finalImage);
-    await page.getByRole("button", { name: "Купить" }).click();
+    await page.getByRole("button", { name: "Изготовить" }).click();
     await expect(page).toHaveURL(/\/cart/);
     const cart = await page.evaluate(() => JSON.parse(localStorage.getItem("galina-dropzone-cart") ?? "[]"));
     expect(cart[0].image).toBe(finalImage);

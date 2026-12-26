@@ -30,18 +30,18 @@ test("Из профиля открывается список по катего�
   await expect(accepted.getByRole("link")).toHaveCount(4);
   await expect(policies.getByRole("link")).toHaveCount(2);
   await expect(accepted.locator("time")).toHaveText(["11 декабря 2026 г.", "11 декабря 2026 г.", "12 декабря 2026 г.", "12 декабря 2026 г."]);
-  await expect(policies.locator("time")).toHaveText(["20 декабря 2026 г.", "10 декабря 2026 г."]);
+  await expect(policies.locator("time")).toHaveText(["20 декабря 2026 г.", "24 декабря 2026 г."]);
   await expect(reader).toHaveCount(0);
   await expect(page.getByRole("combobox")).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath("directory.png") });
 
-  await accepted.getByRole("link", { name: "Партнёрская оферта" }).click();
+  await accepted.getByRole("link", { name: "Лицензионная оферта для авторов" }).click();
   await expect(page).toHaveURL("/partner/documents?document=offer");
   await expect(directory).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "Партнёрская оферта", level: 1 })).toBeVisible();
-  await expect(reader).toContainText("Партнёр оказывает услуги");
-  await expect(reader).toContainText("разнице между ценой продажи и себестоимостью");
-  await expect(reader).toContainText("раз в 7 дней");
+  await expect(page.getByRole("heading", { name: "Лицензионная оферта для авторов", level: 1 })).toBeVisible();
+  await expect(reader).toContainText("ПУБЛИЧНАЯ ОФЕРТА ДЛЯ АВТОРОВ");
+  await expect(reader).toContainText("Размер авторского лицензионного вознаграждения");
+  await expect(reader).toContainText("16.4.");
   await expect(reader.getByRole("link", { name: "Скачать PDF" })).toHaveAttribute("href", "/api/partner/documents/offer");
   await expect(page.getByRole("navigation", { name: "Разделы кабинета" })).toBeInViewport();
   await page.screenshot({ path: testInfo.outputPath("reader.png") });
@@ -97,7 +97,7 @@ test("Кнопка «Наверх» остаётся над нижней пан�
   await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
 
   await page.getByRole("link", { name: "Назад к списку документов" }).click();
-  const last = page.getByRole("link", { name: "Политика использования cookie" });
+  const last = page.getByRole("link", { name: "Согласие на обработку данных с помощью файлов cookie" });
   await expect(last).toBeVisible();
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   await expect(button).toBeVisible();
@@ -119,7 +119,7 @@ test("Из открытого документа скачивается PDF по
     const pending = page.waitForEvent("download");
     await page.getByRole("link", { name: "Скачать PDF" }).click();
     const download = await pending;
-    expect(download.suggestedFilename().normalize("NFC")).toBe("Партнёрская оферта.pdf");
+    expect(download.suggestedFilename().normalize("NFC")).toBe("Лицензионная оферта для авторов.pdf");
     expect((await readFile(await download.path())).subarray(0, 5).toString()).toBe("%PDF-");
     expect((await page.request.get("/api/partner/documents/data")).status()).toBe(404);
   } finally {

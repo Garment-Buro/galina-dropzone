@@ -188,7 +188,7 @@ function PartnerProductsContent({ data, loadError, onLinkCreated }: {
         else if (!open) closeSheet();
       }}>
         <SettingsPopup initialFocus={heading} finalFocus={trigger}>
-          <SettingsPanel heading={heading} title={itemSheet?.kind === "link" ? "Создать UTM-ссылку" : "Изменить товар"}
+          <SettingsPanel heading={heading} title={itemSheet?.kind === "link" ? "Создать UTM-ссылку" : "Изменить изделие"}
             description={sheetItem && [sheetItem.name, garmentColors.find(color => color.id === sheetItem.color)?.name, sheetItem.size].filter(Boolean).join(" · ")}>
             <div className={storefrontStyles.aboutAuthForm}>
               {sheetItem && itemSheet.kind === "manage" && (
@@ -401,7 +401,7 @@ export function PartnerDashboardView() {
       );
     }
     const section: CabinetSection = view.kind === "analytics" || view.kind === "finance" ? view.kind : "products";
-    const guestTitles = { products: "Товары", analytics: "Аналитика", finance: "Финансы" };
+    const guestTitles = { products: "Изделия", analytics: "Аналитика", finance: "Финансы" };
     return (
       <CabinetShell title={guestTitles[section]} hideTitle={section === "products"} section={section} preview
         back={{ href: routes.home, label: "На главную" }}
@@ -467,7 +467,7 @@ export function PartnerDashboardView() {
       content = <PartnerFinance data={data} loadError={loadError} onProfileSaved={updateProfile} />;
       break;
     case "products":
-      title = "Товары";
+      title = "Изделия";
       content = <PartnerProductsContent data={data} loadError={loadError} onLinkCreated={updateLinks} />;
       break;
   }

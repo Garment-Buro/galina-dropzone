@@ -181,7 +181,7 @@ function Legal() {
           {[...Object.values(checkoutPolicies), documents.cookies].map(({ title, text }) => (
             <details key={title} className={styles.document}>
               <summary className={profile.actionRow}><ActionRowContent icon={FileText} label={title} chevron /></summary>
-              <p>{text}</p>
+              <p className="whitespace-pre-line break-words">{text}</p>
             </details>
           ))}
         </div>

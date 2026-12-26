@@ -356,7 +356,7 @@ export function AdminProducts({ initialProduct }: { initialProduct?: number | 'n
                 )}
             {deleteTarget && (
                 <AssortmentDialog title="Удалить пресет" onClose={() => { if (!deleting) setDeleteTarget(null); }}>
-                    <p>Удалить «{deleteTarget.title}»? Действие нельзя отменить. Для временного скрытия измените видимость товара.</p>
+                    <p>Удалить «{deleteTarget.title}»? Действие нельзя отменить. Для временного скрытия измените видимость изделия.</p>
                     {deleteError && <p role="alert" className={styles.error}>{deleteError}</p>}
                     <div className={styles.editorActions}>
                         <button type="button" disabled={deleting} onClick={() => setDeleteTarget(null)}>Отмена</button>

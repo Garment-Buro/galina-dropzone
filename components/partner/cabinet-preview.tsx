@@ -15,12 +15,12 @@ export function GuestAnalytics() {
       </CabinetPanel>
       <dl className={styles.stats} aria-label="Показатели аналитики">
         <CabinetStat label="Переходы" value="—" icon="visits" />
-        <CabinetStat label="Продажи" value="—" icon="orders" />
+        <CabinetStat label="Заказы" value="—" icon="orders" />
         <CabinetStat label="Конверсия" value="—" icon="conversion" />
       </dl>
       <CabinetPanel className={styles.analyticsProducts}>
         <CabinetSectionHeading title="Переходы и заказы по ссылкам" id="guest-analytics" />
-        <p className={styles.emptyCopy}>Здесь появится статистика по твоим товарам.</p>
+        <p className={styles.emptyCopy}>Здесь появится статистика по твоим изделиям.</p>
         <Button variant="outline" render={<Link href={routes.partnerAnalyticsRegistration} />}>
           Открыть аналитику <ArrowRight aria-hidden="true" />
         </Button>

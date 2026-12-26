@@ -25,7 +25,7 @@ async function cart(page: Page, render = false) {
   await expect(page.getByText("Худи Atelier Collaba", { exact: true }).first()).toBeVisible();
 }
 
-test("Гость видит вход и может вернуть товар до исчезновения индикатора", async ({ page }) => {
+test("Гость видит вход и может вернуть изделие до исчезновения индикатора", async ({ page }) => {
   await cart(page, true);
   await page.getByRole("button", { name: /Посмотреть обе стороны/ }).click();
   await expect(page.getByRole("button", { name: "Сзади", pressed: true })).toBeVisible();
@@ -225,7 +225,7 @@ test("Покупатель выбирает ПВЗ на карте и в спи�
   const phone = page.getByRole("textbox", { name: "Телефон" });
   await phone.pressSequentially("89990000001");
   await expect(phone).toHaveValue("+7 999 000 00 01");
-  await page.getByRole("button", { name: /К оплате/ }).click();
+  await page.getByRole("button", { name: /Оплатить/ }).click();
   await expect(recipient).toBeFocused();
   await recipient.fill("Иванов Иван Иванович");
   await expect(page.getByRole("checkbox", { name: /Сохранить недостающие/ })).toHaveCount(0);
@@ -233,7 +233,7 @@ test("Покупатель выбирает ПВЗ на карте и в спи�
   await page.getByRole("checkbox", { name: "Согласие с политикой конфиденциальности" }).click();
   await page.screenshot({ path: info.outputPath("cart.png") });
   const submitted = page.waitForRequest(request => request.url().endsWith("/api/orders") && request.method() === "POST");
-  await page.getByRole("button", { name: /К оплате/ }).click();
+  await page.getByRole("button", { name: /Оплатить/ }).click();
   const data = (await submitted).postDataJSON();
   expect(data.expectedEmail).toBe(partner.email);
   expect(data.checkout.recipient).toEqual({name:"Иванов Иван Иванович",phone:"+79990000001"});
@@ -272,6 +272,6 @@ test("Покупатель выбирает ПВЗ на карте и в спи�
   await expect(page.getByText("Плановая готовность")).toBeVisible();
   await page.getByRole("radio", { name: "Курьер" }).click();
   await page.getByRole("textbox", { name: "Адрес курьерской доставки" }).fill("Тверская 10");
-  await expect(page.getByRole("button", { name: /К оплате/ })).toHaveText(/17\s*140/);
+  await expect(page.getByRole("button", { name: /Оплатить/ })).toHaveText(/17\s*140/);
 });
 

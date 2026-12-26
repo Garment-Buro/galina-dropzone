@@ -21,7 +21,7 @@ async function openProduct(page: Page) {
     add: page.getByRole("button", { name: "Сохранить в мой шкаф", exact: true }),
     remove: page.getByRole("button", { name: "Убрать из моего шкафа", exact: true }),
     open: page.getByRole("button", { name: "Открыть мой шкаф", exact: true }),
-    buy: page.getByRole("button", { name: "Купить", exact: true }),
+    buy: page.getByRole("button", { name: "Изготовить", exact: true }),
   };
 }
 

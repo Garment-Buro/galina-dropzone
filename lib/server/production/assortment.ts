@@ -36,7 +36,7 @@ export function productionReferences(modelId: string, size: string, fit?: Patter
   const model = list("models").find(row => row.is_active && (catalog
     ? row.code.toLowerCase() === catalog.id : isPilotModel(pilotId) && row.id === pilotId));
   if (!model) return { cards: [], sizes: [], files: [], patternWarning: catalog
-    ? `В ассортименте привяжите активную модель к товару ${modelId} по коду.`
+    ? `В ассортименте привяжите активную модель к изделию ${modelId} по коду.`
     : `Для ${modelId} нет активной производственной модели.` };
   const sizes = model.sizes.filter(row => row.is_active).map(row => ({ id: row.id!, code: row.code }));
   const selected = model.sizes.find(row => row.is_active && row.code === size);

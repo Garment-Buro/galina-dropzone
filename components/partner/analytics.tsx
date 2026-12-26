@@ -32,9 +32,9 @@ export function LinkAttribution({ utm }: { utm: Utm }) {
 
 function AnalyticsTable({ rows, singleItem }: { rows: AnalyticsRow[]; singleItem: boolean }) {
   return (
-    <table className={partnerStyles.analyticsTable} aria-label={singleItem ? "Аналитика по ссылкам" : "Аналитика по товарам и ссылкам"}>
+    <table className={partnerStyles.analyticsTable} aria-label={singleItem ? "Аналитика по ссылкам" : "Аналитика по изделиям и ссылкам"}>
       <thead>
-        <tr><th scope="col">{singleItem ? "Ссылка" : "Товар и ссылка"}</th><th scope="col">Переходы</th><th scope="col">Заказы</th><th scope="col">Начислено</th></tr>
+        <tr><th scope="col">{singleItem ? "Ссылка" : "Изделие и ссылка"}</th><th scope="col">Переходы</th><th scope="col">Заказы</th><th scope="col">Начислено</th></tr>
       </thead>
       <tbody>
         {rows.map((row) => (
@@ -54,7 +54,7 @@ function AnalyticsTable({ rows, singleItem }: { rows: AnalyticsRow[]; singleItem
 }
 
 const chartOptions = [
-  { value: "paidOrders", label: "Продажи" },
+  { value: "paidOrders", label: "Заказы" },
   { value: "visits", label: "Переходы" },
 ] as const;
 type ChartMetric = (typeof chartOptions)[number]["value"];
@@ -64,7 +64,7 @@ function SalesChart({ points, period }: { period: CabinetPeriod; points: ReturnT
   const [metric, setMetric] = useState<ChartMetric>("paidOrders");
   const peak = Math.max(1, ...points.map((point) => point[metric]));
   const latest = points.findLastIndex((point) => point[metric] > 0);
-  const title = metric === "paidOrders" ? "Динамика продаж" : "Динамика переходов";
+  const title = metric === "paidOrders" ? "Динамика оплаченных заказов" : "Динамика переходов";
   return (
     <CabinetPanel className={styles.chartPanel}>
       <CabinetSectionHeading
@@ -143,7 +143,7 @@ function ReportProduct({ item }: { item: PartnerItem }) {
       <CabinetProductImage item={item} />
       <div>
         <h2 title={item.name}>{item.name}</h2>
-        <p>{published ? "В продаже" : "Черновик"} · {formatMoney(item.price)}</p>
+        <p>{published ? "Приём заказов открыт" : "Черновик"} · {formatMoney(item.price)}</p>
       </div>
       <span className={styles.reportLink}>
         {published ? <>Открыть вещь <ArrowUpRight aria-hidden="true" /></> : <>К черновику <ArrowRight aria-hidden="true" /></>}
@@ -196,9 +196,9 @@ export function PartnerAnalytics({ data, itemId, period = "week", loadError, onR
     <div className={styles.analytics}>
       <div className={styles.analyticsFilters}>
         <label className={styles.select}>
-          <span className="sr-only">Товар</span>
+          <span className="sr-only">Изделие</span>
           <select value={selectedItem?.id ?? ""} onChange={(event) => navigateAnalytics({ itemId: event.target.value })}>
-            <option value="">Все товары</option>
+            <option value="">Все изделия</option>
             {data.items.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
           </select>
           <ChevronDown aria-hidden="true" />
@@ -219,7 +219,7 @@ export function PartnerAnalytics({ data, itemId, period = "week", loadError, onR
           <Button type="button" variant="outline" onClick={onRetry}>Повторить</Button>
         </div>
       )}
-      {itemId && !selectedItem && <p role="status" className={styles.emptyCopy}>Этого товара нет в кабинете. Показаны все товары.</p>}
+      {itemId && !selectedItem && <p role="status" className={styles.emptyCopy}>Этого изделия нет в кабинете. Показаны все изделия.</p>}
       {selectedItem && <ReportProduct item={selectedItem} />}
       <CabinetPanel tone="dark" className={styles.earnings}>
         <div><p>Твой заработок</p><strong>{formatMoney(totals.commission)}</strong></div>
@@ -232,7 +232,7 @@ export function PartnerAnalytics({ data, itemId, period = "week", loadError, onR
       </CabinetPanel>
       <dl className={styles.stats} aria-label="Показатели аналитики">
         <CabinetStat label="Переходы" value={count.format(totals.visits)} icon="visits" />
-        <CabinetStat label="Продажи" value={count.format(totals.paidOrders) + " шт."} icon="orders" />
+        <CabinetStat label="Заказы" value={count.format(totals.paidOrders) + " шт."} icon="orders" />
         <CabinetStat label="Конверсия" value={conversion} icon="conversion" />
       </dl>
       <div className={styles.analyticsPanels}>
@@ -241,9 +241,9 @@ export function PartnerAnalytics({ data, itemId, period = "week", loadError, onR
       </div>
       {!selectedItem && <CabinetPanel className={styles.analyticsProducts}>
         <CabinetSectionHeading
-          title="Твои товары"
+          title="Твои изделия"
           id="cabinet-rank-title"
-          action={<CabinetLink className={styles.smallLink} href={routes.partner}>Все товары <ArrowRight aria-hidden="true" /></CabinetLink>}
+          action={<CabinetLink className={styles.smallLink} href={routes.partner}>Все изделия <ArrowRight aria-hidden="true" /></CabinetLink>}
         />
         {rankedItems.length > 0 ? (
           <ul className={styles.rankedItems} aria-labelledby="cabinet-rank-title">
@@ -251,13 +251,13 @@ export function PartnerAnalytics({ data, itemId, period = "week", loadError, onR
               <li key={item.id}>
                 <CabinetLink href={routes.partnerItemAnalytics(item.id) + "?period=" + period}>
                   <CabinetProductImage item={item} />
-                  <span><b>{item.name}</b><small>{count.format(metrics.paidOrders)} продаж · {formatMoney(metrics.commission)}</small></span>
+                  <span><b>{item.name}</b><small>{count.format(metrics.paidOrders)} оплачено · {formatMoney(metrics.commission)}</small></span>
                   <ChevronRight aria-hidden="true" />
                 </CabinetLink>
               </li>
             ))}
           </ul>
-        ) : <p className={styles.emptyCopy}>Добавь первый товар, чтобы видеть его результаты.</p>}
+        ) : <p className={styles.emptyCopy}>Добавь первое изделие, чтобы видеть его результаты.</p>}
       </CabinetPanel>}
       <details className={styles.attribution}>
         <summary>Переходы и заказы по ссылкам</summary>

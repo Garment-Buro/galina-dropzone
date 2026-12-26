@@ -27,10 +27,10 @@ export function ProductEditorDialog({
                 if (state.canClose()) onClose();
             }}
             closeDisabled={busy}
-            description="Модель, варианты, изображения и цена товара."
+            description="Модель, варианты, изображения и цена изделия."
         >
             {state.loading ? (
-                <p role="status">Загрузка товара…</p>
+                <p role="status">Загрузка изделия…</p>
             ) : state.loadError ? (
                 <div>
                     <p role="alert">{state.loadError}</p>

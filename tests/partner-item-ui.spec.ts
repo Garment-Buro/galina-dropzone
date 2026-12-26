@@ -31,7 +31,7 @@ test.beforeEach(async ({ page }) => {
   await page.route("**/api/design/preview", route => route.fulfill({ json: { front, back } }));
 });
 
-test("В товарах видны фото, название, цена и статус, действия открываются в шторке", async ({ page }, info) => {
+test("В изделиях видны фото, название, цена и статус, действия открываются в шторке", async ({ page }, info) => {
   const sample = { ...draft, id: "ordered", name: "Пробное худи", hasSample: true, cardImage: back };
   await page.route("**/api/partner/dashboard", route => route.fulfill({ json: {
     partner, items: [draft, published, sample], analytics: [], paidOrderCounts: { all: 0, byItem: {} },
@@ -42,7 +42,7 @@ test("В товарах видны фото, название, цена и ст�
   await expect(tiles).toHaveCount(3);
   for (const [index, label] of ["Черновик", "Опубликовано", "Образец"].entries()) {
     await expect(tiles.nth(index)).toContainText(label);
-    await expect(tiles.nth(index)).not.toContainText(/Просмотры|Продажи/);
+    await expect(tiles.nth(index)).not.toContainText(/Просмотры|Заказы/);
     await expect(tiles.nth(index).locator("img")).toBeVisible();
   }
   await expect(tiles.last().locator("img")).toHaveAttribute("src", back);
@@ -52,7 +52,7 @@ test("В товарах видны фото, название, цена и ст�
     await page.screenshot({path:info.outputPath("tiles-"+width+".png")});
     const edit = tiles.first().getByRole("button", {name:/Изменить/});
     await edit.click();
-    const sheet = page.getByRole("dialog",{name:"Изменить товар"});
+    const sheet = page.getByRole("dialog",{name:"Изменить изделие"});
     if (width < 768) await expect(sheet.locator("[data-slot=drawer-bar]")).toBeVisible();
     else await expect(sheet).toBeInViewport({ratio:1});
     await expect(sheet.getByRole("button",{name:/Назад|Закрыть/})).toHaveCount(0);
@@ -170,11 +170,11 @@ test("Аналитика ведёт на витрину опубликованн
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.screenshot({ path: testInfo.outputPath("analytics-" + width + ".png") });
   }
-  const select = page.getByRole("combobox", { name: "Товар" });
+  const select = page.getByRole("combobox", { name: "Изделие" });
   await select.selectOption(draft.id);
   await expect(page).toHaveURL(/analytics\/sample\?period=month$/);
   await expect(item).toHaveCount(0);
   await expect(page.getByRole("link", { name: /К черновику/ })).toHaveAttribute("href", "/partner/items/sample");
   await select.selectOption("");
-  await expect(page.getByRole("heading", { name: "Твои товары" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Твои изделия" })).toBeVisible();
 });

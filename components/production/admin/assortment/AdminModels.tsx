@@ -102,7 +102,7 @@ export function AdminModels() {
                                     ['name:desc', 'Название: Я–А'],
                                     ['code:asc', 'По коду'],
                                     ['sizes:desc', 'Больше размеров'],
-                                    ['products:desc', 'Больше товаров'],
+                                    ['products:desc', 'Больше изделий'],
                                 ],
                             },
                         ]}
@@ -156,7 +156,7 @@ export function AdminModels() {
                                         <dd>{model.size_count}</dd>
                                     </div>
                                     <div>
-                                        <dt>Товаров</dt>
+                                        <dt>Изделий</dt>
                                         <dd>{model.product_count}</dd>
                                     </div>
                                     <div>

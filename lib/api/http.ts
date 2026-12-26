@@ -66,7 +66,7 @@ export async function readLocalRasterImage(source: string, options: { origin: st
     options.signal?.throwIfAborted();
     const inline = /^data:image\/(?:png|jpeg|webp);base64,/i.test(source);
     const ownBlob = Boolean(options.origin) && source.startsWith(`blob:${options.origin}/`);
-    if (!inline && !ownBlob) throw new Error('Изображение не связано с товаром или проектом. Загрузите свой файл заново.');
+    if (!inline && !ownBlob) throw new Error('Изображение не связано с изделием или проектом. Загрузите свой файл заново.');
     if (inline && source.length > Math.ceil(options.maxBytes * 4 / 3) + 128) throw new Error('Изображение слишком большое.');
     const response = await fetch(source, { signal: options.signal });
     if (!response.ok) throw new Error('Не удалось прочитать изображение.');

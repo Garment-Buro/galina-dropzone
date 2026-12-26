@@ -42,7 +42,7 @@ export function useCatalogProductEditor(
                 if (controller.signal.aborted) return;
                 if (id !== null && detail.id !== id)
                     throw new Error(
-                        'Сервер вернул другой товар. Повторите загрузку.',
+                        'Сервер вернул другое изделие. Повторите загрузку.',
                     );
                 setEditor({ ...detail, tagsText: detail.tags.join(', ') });
                 setConflict(false);
@@ -52,7 +52,7 @@ export function useCatalogProductEditor(
                     setLoadError(
                         reason instanceof Error
                             ? reason.message
-                            : 'Не удалось открыть товар.',
+                            : 'Не удалось открыть изделие.',
                     );
             } finally {
                 if (!controller.signal.aborted) setLoading(false);
@@ -212,7 +212,7 @@ export function useCatalogProductEditor(
                 setError(
                     reason instanceof Error
                         ? reason.message
-                        : 'Не удалось сохранить товар.',
+                        : 'Не удалось сохранить изделие.',
                 );
         } finally {
             if (!confirmed) operation.current = null;

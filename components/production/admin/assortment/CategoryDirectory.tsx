@@ -27,7 +27,7 @@ export function CategoryDirectory({ kind, onEdit, onSelect, selectedId, revision
         <div className={styles.assortmentCategoryGrid}>
             {page.items.map(category => <article key={category.id} data-category={category.id} data-selected={selectedId === category.id} data-active={category.is_active}>
                 <button type="button" className={styles.assortmentCategorySelect} aria-pressed={onSelect ? selectedId === category.id : undefined} onClick={() => onSelect ? onSelect(category.id, category.name) : onEdit(category.id)}>
-                    <PiTShirt aria-hidden/><span><strong>{category.name}</strong><small>{category.item_count} {model ? 'моделей' : 'товаров'} · {category.is_active ? 'активна' : 'скрыта'}</small></span>
+                    <PiTShirt aria-hidden/><span><strong>{category.name}</strong><small>{category.item_count} {model ? 'моделей' : 'изделий'} · {category.is_active ? 'активна' : 'скрыта'}</small></span>
                 </button>
                 <button type="button" className={styles.iconButton} aria-label={`Изменить категорию ${category.name}`} onClick={() => onEdit(category.id)}><PiPencilSimple aria-hidden/></button>
             </article>)}

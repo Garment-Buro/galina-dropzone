@@ -8,7 +8,7 @@ test.use({
 
 for (const [screen, path] of [
   ["Конструктор", "/constructor?mode=partner&productId=6"],
-  ["Карточка товара", "/product/atelier-collaba"],
+  ["Карточка изделия", "/product/atelier-collaba"],
 ]) {
   test(`${screen} показывает мерки с фото независимо от индивидуальной посадки`, async ({ page }) => {
     await page.goto(path);
@@ -62,13 +62,13 @@ for (const [screen, path] of [
   });
 }
 
-test("Выбор цвета остаётся на карточке товара, посадка его не меняет", async ({ page }) => {
+test("Выбор цвета остаётся на карточке изделия, посадка его не меняет", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 });
   await page.goto("/product/atelier-collaba");
   const palette = page.getByRole("group", { name: "Цвет ткани" });
   const open = page.getByRole("button", { name: /Размер:/ });
   const modal = page.getByRole("dialog", { name: "Настройка посадки" });
-  const colors = modal.getByRole("radiogroup", { name: "Цвет товара" });
+  const colors = modal.getByRole("radiogroup", { name: "Цвет изделия" });
   await open.click();
   await expect(colors).toHaveCount(0);
   await expect(modal.getByRole("button", { name: "СОХРАНИТЬ" })).toBeInViewport({ ratio: 1 });

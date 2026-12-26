@@ -8,7 +8,7 @@
   gap: 1em;
   overflow-wrap: anywhere;
 }
-.reader > p { line-height: 1.65; }
+.reader > p { white-space: pre-line; line-height: 1.65; }
 .reader > p:last-child { padding-top: .75em; border-top: 1px solid var(--border); }
 
 .meta {

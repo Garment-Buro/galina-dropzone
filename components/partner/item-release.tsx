@@ -63,7 +63,7 @@ export function PartnerItemRelease({id}:{id:string}) {
     return ()=>{active=false;window.removeEventListener("pageshow",load);};
   },[url]);
 
-  if (!release || !data) return <CabinetShell externalRoute title="Карточка вещи" back={{href:routes.partner,label:"К товарам"}} loading={error ? undefined : "standalone"}>
+  if (!release || !data) return <CabinetShell externalRoute title="Карточка вещи" back={{href:routes.partner,label:"К изделиям"}} loading={error ? undefined : "standalone"}>
     {error ? <><p role="alert">{error}</p><Link href={routes.partnerLogin}>Войти в кабинет</Link></> : <Skeleton className="h-96 w-full" />}
   </CabinetShell>;
 
@@ -72,7 +72,7 @@ export function PartnerItemRelease({id}:{id:string}) {
   const approved = sample?.decision==="approved";
   const changes = sample?.decision==="changes";
   const delivered = sample?.stage==="delivered";
-  const state = published ? "В продаже" : changes ? "Правки" : approved ? "Согласовано" : delivered ? "Подтверждение" : sample ? "Образец заказан" : "Черновик";
+  const state = published ? "Приём заказов открыт" : changes ? "Правки" : approved ? "Согласовано" : delivered ? "Подтверждение" : sample ? "Образец заказан" : "Черновик";
   const visits = data.analytics.filter(row=>row.itemId===id).reduce((total,row)=>total+row.visits,0);
   const issue = release.issue;
   const submit = async (input:ReleaseAction)=>{
@@ -104,7 +104,7 @@ export function PartnerItemRelease({id}:{id:string}) {
       </Button>
     )}</li>
   </ul>;
-  return <CabinetShell externalRoute title={product.name} hideTitle back={{href:routes.partner,label:"К товарам"}} section="products" data={data}>
+  return <CabinetShell externalRoute title={product.name} hideTitle back={{href:routes.partner,label:"К изделиям"}} section="products" data={data}>
     <div className={styles.layout}>
       <section>
         <div className={styles.title}>
@@ -132,12 +132,12 @@ export function PartnerItemRelease({id}:{id:string}) {
       <section className={styles.workflow}>
         {published ? <>
           <div className={styles.card} data-tone="dark">
-            <h3><ClipboardCheck/>Продажи открыты</h3>
+            <h3><ClipboardCheck/>Приём заказов открыт</h3>
             <Button className={itemAction} onClick={copyLink}><Copy/>{copy || "Скопировать ссылку"}</Button>
             {fallback && <Input readOnly value={fallback} onFocus={e=>e.target.select()}/>}
             <Button variant="secondary" render={<ProductLink href={routes.product(product.slug)}/>}>Страница покупателя</Button>
           </div>
-          <dl className={styles.row}><div><dt>Просмотры</dt><dd>{visits}</dd></div><div><dt>Продажи</dt><dd>{data.paidOrderCounts.byItem[id] ?? 0}</dd></div></dl>
+          <dl className={styles.row}><div><dt>Просмотры</dt><dd>{visits}</dd></div><div><dt>Заказы</dt><dd>{data.paidOrderCounts.byItem[id] ?? 0}</dd></div></dl>
           {sample && <Button variant="outline" render={<Link href={routes.order(sample.orderId)}/>}>
             {needsPayment ? "Оплатить образец" : "Заказ образца"}</Button>}
           <Button variant="outline" render={<Link href={routes.partnerItemAnalytics(id)}/>}>Подробная статистика</Button>

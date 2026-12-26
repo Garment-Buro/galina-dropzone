@@ -69,7 +69,7 @@ function startingFit(product:Product,size:Size):PurchaseFit {
 }
 
 function batchLabel(batch: ProductBatch) {
-  if (!batch.remaining) return "Партия распродана";
+  if (!batch.remaining) return "Лимит выпуска исчерпан";
   return batch.total === undefined
     ? `Осталось ${batch.remaining} шт.`
     : `Осталось ${batch.remaining} из ${batch.total} шт.`;
@@ -348,7 +348,7 @@ export function ProductDetail({ product, batch, tracking, savedId }: {
                 }} />}
                 {batch && !editing && <span className={styles.batch}>
                   {!sizeConfirmed || leftForSize === undefined || !batch.remaining ? batchLabel(batch)
-                    : leftForSize ? `${size} · осталось ${Math.min(leftForSize, batch.remaining)} шт.` : size + " · распродан"}
+                    : leftForSize ? `${size} · осталось ${Math.min(leftForSize, batch.remaining)} шт.` : size + " · недоступен"}
                 </span>}
               </div>
               {preview.error ? (
@@ -364,7 +364,7 @@ export function ProductDetail({ product, batch, tracking, savedId }: {
                 <div className={styles.notice}>
                   {error && <p className={styles.error} role="alert">{error}</p>}
                   {restoring && <p role="status">Загружаем конфигурацию…</p>}
-                  {restoreError && <p className={styles.error} role="alert">{restoreError} <ProductLink href={routes.product(product.slug)}>Открыть товар</ProductLink></p>}
+                  {restoreError && <p className={styles.error} role="alert">{restoreError} <ProductLink href={routes.product(product.slug)}>Открыть изделие</ProductLink></p>}
                 </div>
               )}
               {restoreError ? restoreNeedsLogin && (
@@ -379,7 +379,7 @@ export function ProductDetail({ product, batch, tracking, savedId }: {
                   <div className={styles.purchaseActions}>
                     <Button className={styles.buy} loading={adding || navigating} disabled={buyDisabled} onClick={event => sizeConfirmed ? void buy() : openFit(event.currentTarget)} aria-haspopup="dialog" data-cart-entry>
                       <StorefrontIcon name="bag" className="size-5 opacity-100" />
-                      {!quantityLimit ? (batch?.remaining ? "Размер распродан" : "Партия распродана") : !sizeConfirmed ? "Выбрать размер" : missingField === -1 ? "Купить" : "Ввести текст"}
+                      {!quantityLimit ? (batch?.remaining ? "Размер недоступен" : "Лимит выпуска исчерпан") : !sizeConfirmed ? "Выбрать размер" : missingField === -1 ? "Изготовить" : "Ввести текст"}
                     </Button>
                     <WardrobeButton ref={saveTrigger} wardrobe={wardrobe}
                       disabled={!sizeConfirmed || editingLocked || (previewPending && !wardrobe.saved)}

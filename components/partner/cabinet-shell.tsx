@@ -46,7 +46,7 @@ export function CabinetIcon({ name, className }: { name: CabinetAsset; className
 }
 
 const partnerTabs = [
-  { section: "products", label: "Товары", href: routes.partner },
+  { section: "products", label: "Изделия", href: routes.partner },
   { section: "analytics", label: "Аналитика", href: routes.partnerAnalytics },
   { section: "finance", label: "Финансы", href: routes.partnerFinance },
 ] as const;

@@ -115,7 +115,7 @@ export function SizeFitModal({
                     className={`${styles.swiper} size-fit-swiper`}
                 >
                     <SwiperSlide>
-                        <span className={styles.visuallyHidden}>Фото товара</span>
+                        <span className={styles.visuallyHidden}>Фото изделия</span>
                         <div className={styles.slide}>
                             <div className={styles.sizeCaption}>
                                 <p>{photo?.name ? `${photo.name} · размер` : "На фото размер"} {photoSize || "Единый"}</p>
@@ -124,7 +124,7 @@ export function SizeFitModal({
                             <div className={styles.photo}>
                                 {renderPreview ? renderPreview(draftColor, imageSrc) : <Image
                                     src={imageSrc}
-                                    alt={product?.title || "Фото товара"}
+                                    alt={product?.title || "Фото изделия"}
                                     width={290}
                                     height={245}
                                     unoptimized
@@ -151,7 +151,7 @@ export function SizeFitModal({
                 </Swiper>
             </div>
 
-            <div className={styles.sizes} role="group" aria-label="Размер товара">
+            <div className={styles.sizes} role="group" aria-label="Размер изделия">
                 {sizeOptions.map(({ size }) => {
                     const stock = constructorSelectionStock(product, { size, color: draftColor });
                     const isActive = chosen && draftFit.selectedSize === size;

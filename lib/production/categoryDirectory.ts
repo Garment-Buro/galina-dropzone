@@ -19,6 +19,6 @@ export function readModelCategory(value: unknown): GarmentModelCategory {
 export function readProductCategory(value: unknown): ProductCategory {
     const row = value as ProductCategory;
     if (!row || !isReferenceId(row.id) || !isReferenceId(row.version) || typeof row.name !== 'string' || typeof row.slug !== 'string' || typeof row.is_active !== 'boolean' || !(row.description === null || typeof row.description === 'string'))
-        throw new Error('Сервер вернул неполную категорию товара.');
+        throw new Error('Сервер вернул неполную категорию изделия.');
     return row;
 }

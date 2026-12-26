@@ -44,7 +44,7 @@ test("Пример на худи начинает меняться через с
   await expect(example).toHaveText("Добавить текст");
 });
 
-test("В пустом кабинете окно появляется при каждом входе в товары, но не при обновлении данных", async ({ page }) => {
+test("В пустом кабинете окно появляется при каждом входе в изделия, но не при обновлении данных", async ({ page }) => {
   await mockDashboard(page);
   await page.goto("/partner");
   await expect(offer(page).getByRole("heading")).toBeFocused();
@@ -59,7 +59,7 @@ test("В пустом кабинете окно появляется при ка
   await expect(offer(page)).toBeHidden();
   await page.getByRole("link", { name: "Финансы" }).click();
   await expect(page.getByText("Доход", { exact: true })).toBeVisible();
-  await page.getByRole("link", { name: "Товары", exact: true }).click();
+  await page.getByRole("link", { name: "Изделия", exact: true }).click();
   await offer(page).getByRole("button", { name: "Закрыть" }).click();
   await page.getByRole("link", { name: "Аналитика", exact: true }).click();
   await expect(page.getByText("Твой заработок")).toBeVisible();
@@ -113,7 +113,7 @@ test("Черновик и опубликованная вещь по отдел�
   }
 });
 
-test("Повтор загрузки товаров не подменяет профиль гостевым кабинетом", async ({ page }) => {
+test("Повтор загрузки изделий не подменяет профиль гостевым кабинетом", async ({ page }) => {
   await mockDashboard(page, [draft]);
   await page.route("**/api/partner/dashboard", route => route.fulfill({ status: 503, json: { error: "Ошибка загрузки" } }));
   await page.goto("/partner");
@@ -182,7 +182,7 @@ test("Смена аккаунта во время сохранения не пе
   expect(saves).toBe(1);
 });
 
-test("Цвет кнопок профиля и реквизитов совпадает с товарами, тёмные блоки финансов — с аналитикой", async ({ page }, testInfo) => {
+test("Цвет кнопок профиля и реквизитов совпадает с изделиями, тёмные блоки финансов — с аналитикой", async ({ page }, testInfo) => {
   await mockDashboard(page, [draft]);
   await page.goto("/partner");
   const action = page.getByRole("link", { name: "Заполнить данные партнёра" });
@@ -221,7 +221,7 @@ test("График анимирует смену показателя и пер�
   await expect(bars.locator("li")).toHaveCount(7);
   const panelRadius = await page.locator('main [data-tone="dark"]').first().evaluate(node => getComputedStyle(node).borderRadius);
   const statRadius = await page.locator('main dl > div').first().evaluate(node => getComputedStyle(node).borderRadius);
-  for (const label of ["Переходы","30 дней","Всё время","7 дней","Продажи"]) {
+  for (const label of ["Переходы","30 дней","Всё время","7 дней","Заказы"]) {
     const previous = await bars.elementHandle();
     await page.locator("fieldset label").getByText(label,{exact:true}).click();
     await previous.waitForElementState("hidden");
@@ -245,7 +245,7 @@ test("Назад из вещи возвращает в аналитику с п�
   const source = "/partner/analytics/sample?period=month";
   await page.goto("/partner");
   await page.getByRole("link", { name: "Аналитика", exact: true }).click();
-  await page.getByRole("combobox", { name: "Товар" }).selectOption("sample");
+  await page.getByRole("combobox", { name: "Изделие" }).selectOption("sample");
   await page.locator("fieldset label").getByText("30 дней", { exact: true }).click();
   await expect(page).toHaveURL(source);
   const open = page.getByRole("link", { name: /Открыть вещь/ });

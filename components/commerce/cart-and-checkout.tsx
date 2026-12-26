@@ -559,7 +559,7 @@ function CheckoutForm({ overlay, expired, onExpired }: CartProps & { expired: bo
         </section>
         <section className={styles.totals} aria-label="Стоимость заказа">
           <dl>
-            <CheckoutCostRow label="Товар" value={formatMoney(quote?.subtotal ?? productsTotal)} />
+            <CheckoutCostRow label="Изделия" value={formatMoney(quote?.subtotal ?? productsTotal)} />
             <CheckoutCostRow label="Доставка" value={!hasActiveItems ? "—" : deliveryPrice == null ? "Уточняется" : deliveryPrice ? formatMoney(deliveryPrice) : "Бесплатно"} />
             <CheckoutCostRow label="Итого" value={total == null ? "—" : formatMoney(total)} total />
           </dl>
@@ -570,12 +570,16 @@ function CheckoutForm({ overlay, expired, onExpired }: CartProps & { expired: bo
             </label>}
             <CheckoutConsent checkbox={consentOffer} name="Согласие с публичной офертой" checked={offerAccepted} visible={policy === "offer"}
               onChange={(checked) => { setOfferAccepted(checked); setError(""); }} onToggle={() => setPolicy(policy === "offer" ? null : "offer")}
-              prefix="Я соглашаюсь с условиями" link="публичной оферты" />
+              prefix="Я соглашаюсь с условиями" link="оферты на индивидуальный пошив" />
             <CheckoutConsent checkbox={consentPrivacy} name="Согласие с политикой конфиденциальности" checked={privacyAccepted} visible={policy === "privacy"}
               onChange={(checked) => { setPrivacyAccepted(checked); setError(""); }} onToggle={() => setPolicy(policy === "privacy" ? null : "privacy")}
               prefix="Я принимаю" link="политику конфиденциальности" />
           </div>
-          {policy && <div className={styles.policy}><h3>{checkoutPolicies[policy].title}</h3><p>{checkoutPolicies[policy].text}</p></div>}
+          <div className="mt-3 grid gap-2 text-sm underline">
+            <a href="/legal/personal-data" target="_blank" rel="noopener">Согласие на обработку персональных данных</a>
+            <a href="/legal/cookies" target="_blank" rel="noopener">Согласие на обработку данных с помощью cookie</a>
+          </div>
+          {policy && <div className={styles.policy}><h3>{checkoutPolicies[policy].title}</h3><p className="whitespace-pre-line break-words">{checkoutPolicies[policy].text}</p></div>}
         </section>
       </fieldset>
     </form>
@@ -604,10 +608,17 @@ function CheckoutForm({ overlay, expired, onExpired }: CartProps & { expired: bo
   ) : hasEntries && (
     <footer className={styles.footer}>
       {error && <p role="alert" className={styles.error}>{error}</p>}
+      {hasCustomer && hasActiveItems && total != null && (
+        <p className={styles.hint}>
+          {delivery.mode !== "live" ? "Тестовая оплата. Деньги не спишутся."
+            : payment === "sbp" ? "Через СБП деньги спишутся сразу, без резервирования."
+            : "Банк зарезервирует сумму на карте. Спишем её после подтверждения заказа производством. Если заказ не примем, отменим резерв."}
+        </p>
+      )}
       <Button ref={payRef} className={styles.pay} type="submit" form={formId} loading={busy}
         aria-haspopup={hasCustomer === false ? "dialog" : undefined} disabled={!hasActiveItems || hasCustomer === undefined || mixedSample || (hasCustomer && delivery.pending)}>
         <Image src="/storefront/product/buy.svg" className={styles.payIcon} alt="" width={20} height={20} />
-        {!hasCustomer ? "Войти по почте" : !hasActiveItems ? "К оплате" : total == null ? "Выбрать доставку" : "К оплате · " + formatMoney(total)}
+        {!hasCustomer ? "Войти по почте" : !hasActiveItems ? "Оплатить" : total == null ? "Выбрать доставку" : "Оплатить · " + formatMoney(total)}
       </Button>
     </footer>
   );

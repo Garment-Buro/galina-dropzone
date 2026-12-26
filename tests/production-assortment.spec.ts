@@ -236,7 +236,7 @@ test("Лекало совпадает с шириной, длиной, рост�
   expect(productionReferences(model, "XS").files).toEqual([]);
 });
 
-test("Обычные товары витрины привязываются по коду, джинсы используют лекало без рукава", async () => {
+test("Обычные изделия витрины привязываются по коду, джинсы используют лекало без рукава", async () => {
   for (const product of models) {
     const fit = { widthCm: 68, garmentLengthCm: 78, heightCm: 176, sleeveMode: product.id === "rhinestone-denim" ? null : "standard" as const };
     expect(productionReferences(product.id, "M", fit).patternWarning).toContain(product.id);

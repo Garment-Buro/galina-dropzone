@@ -7,7 +7,7 @@ const galleries = [
     ['desktop_card_images', 'Фото для карточки на компьютере'],
     ['desktop_slider_images', 'Галерея на компьютере'],
     ['mobile_slider_images', 'Галерея карточки на телефоне'],
-    ['mobile_product_slider_images', 'Галерея товара на телефоне'],
+    ['mobile_product_slider_images', 'Галерея изделия на телефоне'],
 ] as const;
 
 export function PresetMediaFields({

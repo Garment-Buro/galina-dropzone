@@ -1,10 +1,17 @@
+import tailoring from "./legal/tailoring.json";
+import personalData from "./legal/personal-data.json";
+
 export const pickupPoint = { name: "СДЭК", address: "Москва, ул. Беговая, 38/1" } as const;
 export const courierPrice = 390;
 
 export const checkoutPolicies = {
   offer: {
-    title: "Публичная оферта",
-    text: "Перед оплатой проверьте размер, параметры изделия и данные доставки. Цена товара и стоимость доставки указаны в заказе. Статус изготовления и отправления появится в личном кабинете. По вопросам изменений, отмены и возврата свяжитесь с поддержкой из карточки заказа.",
+    title: "Публичная оферта на индивидуальный пошив",
+    text: tailoring.join("\n\n"),
+  },
+  data: {
+    title: personalData[0],
+    text: personalData.join("\n\n"),
   },
   privacy: {
     title: "Политика конфиденциальности",

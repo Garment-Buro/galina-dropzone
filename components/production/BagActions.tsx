@@ -199,7 +199,7 @@ export function BagActions({
                     </div>
                     {isTechReview && !project.tech_approved && !reviewReady && (
                         <p className={styles.reviewHint}>
-                            Сначала подтвердите техкарты и лекала всех товаров.
+                            Сначала подтвердите техкарты и лекала всех изделий.
                         </p>
                     )}
                     {isTechReview && issueOpen && (
@@ -211,7 +211,7 @@ export function BagActions({
                             }}
                         >
                             <label>
-                                Товар
+                                Изделие
                                 <select
                                     required
                                     value={issueUnit}
@@ -236,7 +236,7 @@ export function BagActions({
                                     maxLength={1000}
                                     value={issueNote}
                                     disabled={busy}
-                                    placeholder="Опишите проблему по товару"
+                                    placeholder="Опишите проблему по изделию"
                                     onChange={(event) =>
                                         setIssueNote(event.target.value)
                                     }

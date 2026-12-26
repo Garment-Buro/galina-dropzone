@@ -221,7 +221,7 @@ export function PartnerOffer({ choosingModel }: { choosingModel: boolean }) {
                 </div>
               </div>
               <div className={styles.calculator}>
-                <p id={salesId} className={styles.salesHeading}>А если продать…</p>
+                <p id={salesId} className={styles.salesHeading}>Если закажут…</p>
                 <fieldset className={styles.quantities} aria-labelledby={salesId} onFocus={revealQuantity}>
                   {quantities.map((count) => (
                     <label key={count}>

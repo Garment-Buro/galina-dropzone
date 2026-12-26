@@ -104,6 +104,6 @@ export function requireBatchStock(lines:Iterable<StockLine>, exclude?:string) {
   }
   for (const {line,count,limit,variant} of requests.values()) {
     const left = remaining(line.modelId,limit,exclude,variant ? line : undefined);
-    if (count > left) throw new RequestError(`«${line.name}»${variant ? " · "+line.size : ""}. ${left ? "Осталось "+left+" шт." : "Партия распродана."} Обновите корзину.`,409);
+    if (count > left) throw new RequestError(`«${line.name}»${variant ? " · "+line.size : ""}. ${left ? "Осталось "+left+" шт." : "Лимит выпуска исчерпан."} Обновите корзину.`,409);
   }
 }

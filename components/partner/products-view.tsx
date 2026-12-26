@@ -42,7 +42,7 @@ function ProductTile({ item, onManage }: {
         </div>
       </Link>
       <Button
-        variant="secondary" className={styles.tileMenu} aria-label={"Изменить товар " + item.name}
+        variant="secondary" className={styles.tileMenu} aria-label={"Изменить изделие " + item.name}
         aria-haspopup="dialog" onClick={event => onManage(item, event.currentTarget)}
       ><Pencil aria-hidden="true" />Изменить</Button>
     </article>
@@ -54,7 +54,7 @@ export function ProductActions({ item, onCreateLink, copyButton, copyFallbackFie
   return (
       <>
         <div className={styles.tileActions}>
-          <Button variant="outline" render={<Link href={routes.partnerItem(item.id)} />}><PenLine aria-hidden="true" /> {published ? "Карточка товара" : "Карточка и публикация"}</Button>
+          <Button variant="outline" render={<Link href={routes.partnerItem(item.id)} />}><PenLine aria-hidden="true" /> {published ? "Карточка изделия" : "Карточка и публикация"}</Button>
           {!published && <Button variant="outline" render={<Link href={routes.editItem(item.id)} />}><Shirt aria-hidden="true" />Изменить дизайн</Button>}
           <Button variant="outline" render={<CabinetLink href={routes.partnerItemAnalytics(item.id)} />}><ChartNoAxesColumnIncreasing aria-hidden="true" /> Аналитика</Button>
           {published && <Button variant="outline" render={<ProductLink href={routes.product(item.slug)} />}>Открыть вещь <ArrowUpRight aria-hidden="true" /></Button>}
@@ -85,9 +85,9 @@ export function PartnerProducts({ data, loadError, onManage }:
       <CabinetPanel tone="dark" className={styles.salesBanner}>
         <div className={styles.salesSummary}>
           <div>
-            <h2>{data && !needsProfileDetails ? "Продажи открыты" : "Открой продажи"}</h2>
-            <p>{needsProfileDetails ? "Сохраняй вещи в черновиках. Заполни профиль, чтобы открыть продажи."
-              : data ? "Публикуй товары и получай вознаграждение за продажи." : "Зарегистрируйся, чтобы публиковать товары и получать доход."}</p>
+            <h2>{data && !needsProfileDetails ? "Приём заказов открыт" : "Открой приём заказов"}</h2>
+            <p>{needsProfileDetails ? "Сохраняй вещи в черновиках. Заполни профиль, чтобы открыть приём заказов."
+              : data ? "Публикуй изделия и получай вознаграждение за использование дизайна." : "Зарегистрируйся, чтобы публиковать изделия и получать вознаграждение."}</p>
           </div>
           <CabinetIcon name="open-sales" />
         </div>
@@ -113,7 +113,7 @@ export function PartnerProducts({ data, loadError, onManage }:
           />
         ))}
       </div>
-      {!data?.items.length && <p className={styles.emptyCopy}>Здесь появятся твои черновики и опубликованные товары.</p>}
+      {!data?.items.length && <p className={styles.emptyCopy}>Здесь появятся твои черновики и опубликованные изделия.</p>}
     </div>
   );
 }
