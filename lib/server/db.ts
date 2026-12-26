@@ -253,6 +253,45 @@ export function database() {
     `);
     db.exec("BEGIN IMMEDIATE");
     try {
+      if (!db.prepare("PRAGMA table_info(partner_payout_accounts)").all().some(c => c.name === "sealed")) {
+        db.exec("ALTER TABLE partner_payout_accounts ADD COLUMN sealed TEXT");
+      }
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS payout_batches (
+          id TEXT PRIMARY KEY, cycle TEXT NOT NULL, created_at INTEGER NOT NULL,
+          sealed_body TEXT NOT NULL, registry_id TEXT UNIQUE,
+          state TEXT NOT NULL CHECK(state IN ('submitting','processing','paid','review')),
+          checked_at INTEGER, issue TEXT
+        ) STRICT;
+        CREATE INDEX IF NOT EXISTS payout_pending ON payout_batches(state,checked_at);
+        CREATE TABLE IF NOT EXISTS payout_transfers (
+          id INTEGER PRIMARY KEY AUTOINCREMENT, batch_id TEXT NOT NULL REFERENCES payout_batches(id),
+          partner_id TEXT NOT NULL REFERENCES partners(identity_id), cycle TEXT NOT NULL,
+          amount INTEGER NOT NULL CHECK(amount>0), last4 TEXT NOT NULL,
+          status TEXT NOT NULL CHECK(status IN ('processing','paid','review')), paid_at INTEGER,
+          UNIQUE(partner_id,cycle), UNIQUE(id,partner_id)
+        ) STRICT;
+        CREATE TABLE IF NOT EXISTS payout_drafts (
+          batch_id TEXT PRIMARY KEY REFERENCES payout_batches(id),
+          request_id TEXT UNIQUE NOT NULL, sealed_link TEXT,
+          bank_status TEXT NOT NULL CHECK(bank_status IN ('WaitingForCreate','Created','Paid','Canceled','Rejected'))
+        ) STRICT;
+        CREATE VIEW IF NOT EXISTS payout_overview AS
+          SELECT t.id,t.batch_id,t.partner_id,t.cycle,t.amount,t.last4,t.paid_at,
+            CASE WHEN t.status='processing' AND d.bank_status='WaitingForCreate' THEN 'awaiting_signature'
+              ELSE t.status END AS status
+          FROM payout_transfers t LEFT JOIN payout_drafts d ON d.batch_id=t.batch_id;
+        CREATE TABLE IF NOT EXISTS payout_allocations (
+          order_id TEXT NOT NULL, partner_id TEXT NOT NULL, transfer_id INTEGER NOT NULL,
+          PRIMARY KEY(order_id,partner_id),
+          FOREIGN KEY(order_id,partner_id) REFERENCES commissions(order_id,partner_id),
+          FOREIGN KEY(transfer_id,partner_id) REFERENCES payout_transfers(id,partner_id)
+        ) STRICT;
+        CREATE TABLE IF NOT EXISTS payout_checks (
+          partner_id TEXT PRIMARY KEY REFERENCES partners(identity_id) ON DELETE CASCADE,
+          cycle TEXT NOT NULL, retry_at INTEGER NOT NULL, reason TEXT NOT NULL
+        ) STRICT;
+      `);
       const partnerColumns = db.prepare("PRAGMA table_info(partners)").all();
       if (!partnerColumns.some(({ name }) => name === "verified_email")) {
         db.exec("ALTER TABLE partners ADD COLUMN verified_email TEXT");
@@ -287,6 +326,9 @@ export function database() {
         db.exec("ALTER TABLE partner_items ADD COLUMN lettering TEXT");
       }
       const columns = db.prepare("PRAGMA table_info(order_items)").all();
+      if (!columns.some(({ name }) => name === "unit_cost")) {
+        db.exec("ALTER TABLE order_items ADD COLUMN unit_cost INTEGER CHECK(unit_cost>0)");
+      }
       if (!columns.some(({ name }) => name === "lettering")) {
         db.exec("ALTER TABLE order_items ADD COLUMN lettering TEXT");
       }

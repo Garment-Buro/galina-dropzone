@@ -10,3 +10,9 @@ test-results
 next-env.d.ts
 .DS_Store
 **/.DS_Store
+
+*.jwt
+*.key
+*private*.pem
+*.p12
+*.pfx

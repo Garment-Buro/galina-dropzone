@@ -2,10 +2,10 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
 import type { PartnerAgreement, PartnerProfile, PartnerTaxIdentity } from "@/lib/contracts";
-import { partnerAge, partnerToday } from "@/lib/partner-account";
+import { partnerVatOptions } from "@/lib/contracts";
+import { partnerAge, partnerToday, payoutAccountIssue } from "@/lib/partner-account";
 import { documents } from "@/lib/partner-documents";
-import { demoCommissionRate } from "@/lib/contracts";
-import { transaction } from "./db";
+import { database, transaction } from "./db";
 import { RequestError } from "./errors";
 import { partnerEmailCodeSecret } from "./partner-email";
 
@@ -65,9 +65,21 @@ function proofDigest(id: string, input: PartnerTaxIdentity, stamp: string) {
     .digest("hex");
 }
 
-export const signedDocuments = JSON.stringify({
-  offer: documents.offer, signing: documents.signing, data: documents.data, commission: demoCommissionRate,
-});
+const agreementCopy = {
+  offer: documents.offer, signing: documents.signing, data: documents.data, commission: "sale-minus-unit-cost", payoutDays: 7,
+};
+export const signedDocuments = JSON.stringify(agreementCopy);
+
+// The VAT declaration is part of the SMS-confirmed snapshot. A tax lookup
+// establishes NPD status but cannot tell us an ordinary entrepreneur's VAT rate.
+export function agreementDocuments(input: PartnerAgreement, npd: boolean) {
+  if (input.taxStatus === "ip" && !npd) {
+    if (!input.vat || !partnerVatOptions.includes(input.vat)) throw new RequestError("Укажи НДС по своим услугам.");
+    return JSON.stringify({ ...agreementCopy, vat: input.vat });
+  }
+  if (input.vat !== undefined) throw new RequestError("Для НПД ставка НДС не указывается.");
+  return signedDocuments;
+}
 
 function limitTaxChecks(id: string) {
   transaction(db => {
@@ -83,6 +95,12 @@ export async function verifyTaxStatus(partner: PartnerProfile, input: PartnerTax
   if (!partner.verifiedEmail) throw new RequestError("Подтверди почту.", 403);
   checkAge(input);
   limitTaxChecks(partner.identityId);
+  const npd = await checkPayoutTax(input);
+  const stamp = Date.now() + "." + Number(npd);
+  return { npd, proof: stamp + "." + proofDigest(partner.identityId, input, stamp) };
+}
+
+export async function checkPayoutTax(input: PartnerTaxIdentity) {
   const signal = AbortSignal.timeout(15000);
   try {
     if (input.taxStatus === "ip") await checkBusiness(input, signal);
@@ -92,8 +110,7 @@ export async function verifyTaxStatus(partner: PartnerProfile, input: PartnerTax
     if (!npd && input.taxStatus === "self") {
       throw new RequestError("Статус самозанятого не подтверждён. Проверь ИНН и регистрацию в «Мой налог».");
     }
-    const stamp = Date.now() + "." + Number(npd);
-    return { npd, proof: stamp + "." + proofDigest(partner.identityId, input, stamp) };
+    return npd;
   } catch (error) {
     if (error instanceof RequestError) throw error;
     throw new RequestError(unavailable, 503);
@@ -113,10 +130,29 @@ export function requireTaxProof(partner: PartnerProfile, input: PartnerAgreement
 }
 
 export function signingScope(partner: PartnerProfile, input: PartnerAgreement) {
-  requireTaxProof(partner, input);
+  const copy = agreementDocuments(input, requireTaxProof(partner, input));
+  if ((partner.payoutAccountCount ?? 0) > 1 && partner.payoutAgreement && (partner.taxStatus !== input.taxStatus ||
+      partner.name !== input.name || !database().prepare("SELECT 1 FROM partner_tax_details WHERE partner_id=? AND inn=?").get(partner.identityId, input.inn))) {
+    throw new RequestError("Перед сменой получателя удали дополнительные счета в профиле.");
+  }
+  if (input.payoutDetails) {
+    const issue = payoutAccountIssue(input.taxStatus, input.payoutDetails.accountNumber);
+    if (issue) throw new RequestError(issue);
+  } else if (!partner.payoutReady || partner.taxStatus !== input.taxStatus || partner.name !== input.name ||
+      !database().prepare("SELECT 1 FROM partner_tax_details WHERE partner_id=? AND inn=?").get(partner.identityId, input.inn)) {
+    throw new RequestError("Введи реквизиты для этого получателя заново.");
+  }
+  const phone = signingNumber(partner.identityId);
+  if (phone && input.signingPhone !== phone) throw new RequestError("Укажи номер, с которым подписывал договор. Для смены номера обратись в поддержку.", 403);
   if ((partner.offerAcceptedAt ?? undefined) !== input.expectedOfferAcceptedAt) {
     throw new RequestError("Данные уже изменились. Открой профиль заново.", 409);
   }
-  return JSON.stringify(["partner-agreement-sms", signedDocuments, input.signingPhone, partner.identityId, input.email, input.expectedOfferAcceptedAt,
+  return JSON.stringify(["partner-agreement-sms", copy, input.signingPhone, partner.identityId, input.email, input.expectedOfferAcceptedAt,
     input.proof, input.payoutDetails?.bankBik, input.payoutDetails?.accountNumber]);
+}
+
+export function signingNumber(partnerId: string) {
+  const row = database().prepare(`SELECT s.phone FROM partner_signatures s JOIN partners p
+    ON p.identity_id=s.partner_id AND p.offer_accepted_at=s.accepted_at WHERE p.identity_id=?`).get(partnerId);
+  return row ? String(row.phone) : null;
 }

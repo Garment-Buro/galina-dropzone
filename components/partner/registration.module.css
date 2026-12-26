@@ -420,6 +420,20 @@
 .detailRow[data-success] > svg { color: #75934d; fill: #75934d24; }
 .detailRow strong { display: block; font-size: .9375em; font-weight: 650; line-height: 1.35; }
 .detailRow p { margin-top: .2em; color: var(--muted-foreground); font-size: .875em; line-height: 1.4; }
+.vatSelect {
+  width: 100%;
+  min-width: 0;
+  min-height: 2.75rem;
+  margin-top: .3em;
+  padding-inline: .7em;
+  border: 1px solid var(--border);
+  border-radius: .65em;
+  background: var(--background);
+  color: var(--foreground);
+  font-size: max(1rem, 1em);
+}
+.vatSelect:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.vatHint { margin-top: .3em; font-size: .8125em; line-height: 1.4; color: var(--muted-foreground); }
 .accountCard { gap: .85em; border-radius: 1.25em; }
 .accountCard .inlineField { gap: .4em; }
 .accountCard .inlineField + .inlineField { margin: 0; padding: 0; border: 0; }
@@ -430,7 +444,7 @@
 :is(.accountCard, .phoneInput) .inlineControl [data-slot="input"] { min-block-size: 2.75rem; padding-inline: .7em; }
 
 .metric { display: flex; flex-wrap: wrap; align-items: baseline; gap: .65em; }
-.metric strong { font-size: 2.375em; line-height: 1.125; color: var(--foreground); }
+.metric strong { font-size: 1.3em; line-height: 1.125; color: var(--foreground); }
 .rewardCard { min-height: 7.75em; gap: .35em; padding-block: .9em; justify-content: center; }
 .rewardCard > p { font-size: .875em; line-height: 1.4; }
 .rewardCard > p:last-child { font-size: .8125em; }

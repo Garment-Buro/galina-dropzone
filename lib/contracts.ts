@@ -125,6 +125,8 @@ export interface PartnerProfile extends ProfileAppearance {
   parentConsent: boolean;
   selfEmployedVerified: boolean;
   payoutLast4: string | null;
+  payoutReady?: boolean;
+  payoutAgreement?: boolean;
   payoutAccountCount?: number;
 }
 
@@ -185,6 +187,7 @@ export interface PartnerPayoutAccount {
   id: string;
   last4: string;
   primary: boolean;
+  complete?: boolean;
 }
 
 export type PartnerPayoutChange =
@@ -199,7 +202,18 @@ export interface PartnerTaxIdentity {
   taxStatus: RegistrationTaxStatus;
 }
 
+export const partnerVatOptions = ["none", "5", "7", "22", "review"] as const;
+export type PartnerVat = typeof partnerVatOptions[number];
+export const partnerVatLabels: Record<PartnerVat, string> = {
+  none: "Без НДС",
+  "5": "Включён НДС 5%",
+  "7": "Включён НДС 7%",
+  "22": "Включён НДС 22%",
+  review: "Другой вариант или нужна сверка",
+};
+
 export interface PartnerAgreement extends PartnerTaxIdentity {
+  vat?: PartnerVat;
   signingPhone: string;
   email: string;
   proof: string;
@@ -290,6 +304,17 @@ export interface NotificationUpdate {
 }
 
 export interface PartnerDashboard {
+  signedTexts?: Partial<Record<"offer" | "signing" | "data", string>>;
+  payouts?: {
+    enabled: boolean;
+    next: string;
+    ready: number;
+    awaitingSignature: number;
+    processing: number;
+    paid: number;
+    review: number;
+    history: { date: string; amount: number; last4: string; status: "paid" | "review" | "processing" | "awaiting_signature" }[];
+  };
   partner: PartnerProfile;
   unreadNotificationCount?: number;
   notifications?: AccountNotification[];
@@ -429,6 +454,3 @@ export const routes = {
   checkout: "/checkout",
   order: (id: string) => `/checkout/${encodeURIComponent(id)}`,
 } as const;
-
-export const demoCommissionRate = 0.1;
-

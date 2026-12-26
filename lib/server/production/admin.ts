@@ -1,6 +1,9 @@
 import type { AdminClient, AdminClientDetail, AdminOrder, AdminOrderDetail, AdminStats } from "@/lib/production/adminTypes";
 import type { CheckoutDetails } from "@/lib/checkout";
 import { checkoutMode, checkoutStore } from "../checkout-store";
+import { payoutsEnabled } from "../payout-ledger";
+import { openPayout } from "../payout-crypto";
+import { signingUrl } from "../tochka-payments";
 import { RequestError } from "../errors";
 import { clientTicketCount,problemCount,supportCount,supportForClient } from "../support";
 import { supportDatabase } from "../support-db";
@@ -78,7 +81,9 @@ function stats(items:Order[]):AdminStats {
       clients_count:[...clients.values()].filter(group=>group.at(-1)!.created_at>=lastWeek).length,
       employees_count:people.filter(p=>utc(p.created_at)>=lastWeek).length,
       support_open_count:Number(counts.find(row=>row.kind==="support")?.n ?? 0),problems_open_count:Number(counts.find(row=>row.kind==="production_problem")?.n ?? 0)},
-    order_states:[...Map.groupBy(items,o=>o.status)].map(([status,group])=>({status,count:group.length})),payout_states:[]};
+    order_states:[...Map.groupBy(items,o=>o.status)].map(([status,group])=>({status,count:group.length})),payout_states:checkoutStore().prepare(
+      "SELECT status,COUNT(*) AS count,CAST(SUM(amount) AS TEXT) AS amount FROM payout_overview GROUP BY status"
+    ).all() as AdminStats["payout_states"]};
 }
 function page(items:object[],params:URLSearchParams) {
   const q=params.get("q")?.trim().toLowerCase().replace(/^[#№]\s*/,"");
@@ -87,7 +92,7 @@ function page(items:object[],params:URLSearchParams) {
   const sign=params.get("direction")==="asc" ? 1 : -1;
   const offset=Math.max(0,Number(params.get("offset"))||0),limit=Math.min(100,Math.max(1,Number(params.get("limit"))||30));
   const rows=(items as Record<string,unknown>[]).filter(row=>{
-    if (q && !["id","reference","user_id","email","phone","name","last_order_id"].some(key=>String(row[key] ?? "").toLowerCase().includes(q))) return false;
+    if (q && !["id","reference","partner","partner_id","user_id","email","phone","name","last_order_id"].some(key=>String(row[key] ?? "").toLowerCase().includes(q))) return false;
     for (const key of ["status","availability"]) if (params.get(key) && row[key]!==params.get(key)) return false;
     const station=params.get("station");
     if (station && !(station==="manager" ? row.is_production_admin : (row.stations as string[])?.includes(station))) return false;
@@ -95,7 +100,72 @@ function page(items:object[],params:URLSearchParams) {
   }).sort((a,b)=>sign*String(a[field] ?? "").localeCompare(String(b[field] ?? ""),"ru",{numeric:true}));
   return {items:rows.slice(offset,offset+limit),next_offset:offset+limit<rows.length ? offset+limit : null};
 }
+// Recheck at click time, including returns started after creation of the draft.
+const orderChanged = `EXISTS (
+  SELECT 1 FROM payout_allocations a
+  JOIN orders o ON o.id=a.order_id
+  LEFT JOIN order_fulfillment f ON f.order_id=o.id
+  WHERE a.transfer_id=t.id AND (o.status!='paid' OR f.stage IS NOT 'delivered'
+    OR EXISTS (SELECT 1 FROM checkout_refunds r WHERE r.order_id=o.id AND r.status!='canceled')
+    OR EXISTS (SELECT 1 FROM checkout_cancellations x WHERE x.order_id=o.id))
+)`;
+const canSign = `(t.status='awaiting_signature' AND b.state='processing' AND b.issue IS NULL
+  AND d.sealed_link IS NOT NULL AND NOT ${orderChanged})`;
+
+export function payoutSigningLink(id:number,staff:Staff) {
+  if (staff.role!=="admin") throw new RequestError("Нет доступа к выплатам.",403);
+  const row=checkoutStore().prepare(`SELECT t.batch_id,d.request_id,d.sealed_link
+    FROM payout_overview t JOIN payout_batches b ON b.id=t.batch_id JOIN payout_drafts d ON d.batch_id=b.id
+    WHERE t.id=? AND ${canSign}`).get(id);
+  if (row) {
+    const requestId=String(row.request_id);
+    const link=signingUrl(openPayout(["sign",String(row.batch_id),requestId],String(row.sealed_link)),requestId);
+    if (link) return link;
+  }
+  throw new RequestError("Переход недоступен. Обновите список выплат и проверьте состояние заказа.",409);
+}
+
 export function adminData([section,id]:string[],params:URLSearchParams,staff:Staff) {
+  if (section==="payouts" && staff.role==="admin") {
+    const transfers=checkoutStore().prepare(`
+      SELECT t.id,p.rowid AS partner_id,c.name AS partner,CAST(t.amount AS TEXT) AS amount,t.status,
+        CASE d.bank_status WHEN 'Canceled' THEN 'canceled' WHEN 'Rejected' THEN 'rejected'
+          WHEN 'WaitingForCreate' THEN 'awaiting_signature' WHEN 'Created' THEN 'processing'
+          WHEN 'Paid' THEN 'paid' ELSE 'unknown' END AS bank_state, ${canSign} AS can_sign,
+        strftime('%Y-%m-%dT%H:%M:%SZ',b.created_at/1000,'unixepoch') AS created_at,
+        NULL AS reviewed_at,strftime('%Y-%m-%dT%H:%M:%SZ',t.paid_at/1000,'unixepoch') AS paid_at,
+        'Счёт •• '||t.last4||' · [DZ-'||t.id||']'||
+        CASE WHEN ${orderChanged} THEN ' · Заказ изменился. Приостановите выплату и сверьте сумму в Точке.'
+          WHEN b.issue='status_unavailable' THEN ' · Нет ответа о статусе. Ожидаем обновления.'
+          WHEN b.issue='check_payment' THEN ' · Проверьте платёж и выписку в Точке.'
+          WHEN b.issue='access_denied' THEN ' · Проверьте права ключа Точки.'
+          WHEN b.issue='invalid_payment' THEN ' · Банк не принял данные платёжки.'
+          WHEN t.status='review' THEN ' · Сверьте платёж с Точкой до повторной выплаты.'
+          WHEN t.status='awaiting_signature' AND d.sealed_link IS NULL THEN ' · Найдите платёж в Точке по метке DZ.'
+          ELSE '' END AS note
+      FROM payout_overview t JOIN payout_batches b ON b.id=t.batch_id LEFT JOIN payout_drafts d ON d.batch_id=b.id
+      JOIN partners p ON p.identity_id=t.partner_id JOIN partner_credentials c ON c.partner_id=t.partner_id
+    `).all();
+    const holds = checkoutStore().prepare(`
+      SELECT DISTINCT p.rowid AS id,COALESCE(pc.name,p.display_name,'Партнёр') AS partner,
+        CASE WHEN EXISTS (SELECT 1 FROM checkout_refunds r WHERE r.order_id=o.id AND r.status!='canceled')
+          THEN 'Возврат по заказу №'||o.rowid||'. Сверьте вознаграждение.'
+          WHEN h.reason='details' THEN 'Нужно обновить договор или реквизиты.'
+          WHEN h.reason='vat' THEN 'Уточните НДС по услугам ИП и проверьте документы до выплаты.'
+          WHEN h.reason='tax' THEN 'Проверьте налоговый статус и обновите данные партнёра.'
+          ELSE 'Проверка данных не прошла. Повторим автоматически.' END AS reason
+      FROM commissions c JOIN partners p ON p.identity_id=c.partner_id
+      JOIN orders o ON o.id=c.order_id AND json_extract(o.checkout,'$.mode')='live'
+      LEFT JOIN partner_credentials pc ON pc.partner_id=c.partner_id
+      LEFT JOIN payout_checks h ON h.partner_id=c.partner_id
+      LEFT JOIN payout_allocations a ON a.order_id=c.order_id AND a.partner_id=c.partner_id
+      WHERE (h.partner_id IS NOT NULL AND a.order_id IS NULL) OR EXISTS (
+        SELECT 1 FROM checkout_refunds r WHERE r.order_id=o.id AND r.status!='canceled'
+        AND (a.order_id IS NOT NULL OR r.amount<o.total))
+      ORDER BY id
+    `).all();
+    return { ...page(transfers,params), holds, payoutsEnabled: payoutsEnabled() };
+  }
   if (section==="employees") return page(employees(),params);
   const items=orders();
   if (section==="stats") return stats(items);

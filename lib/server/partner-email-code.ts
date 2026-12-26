@@ -39,11 +39,11 @@ export function requestPartnerEmailCode(email: string, address: string | null) {
   return requestCode(email, address, "partner-email-code");
 }
 
-export function requestSigningSms(email: string, address: string | null, scope: string, phone: string) {
-  return requestCode("sms:" + email, address, scope, phone);
+export function requestSigningSms(email: string, address: string | null, scope: string, phone: string, payout = false) {
+  return requestCode("sms:" + email, address, scope, phone, payout);
 }
 
-async function requestCode(email: string, address: string | null, scope: string, phone?: string) {
+async function requestCode(email: string, address: string | null, scope: string, phone?: string, payout = false) {
 
   const secret = partnerEmailCodeSecret();
   const ip = ipKey(secret, address);
@@ -73,7 +73,7 @@ async function requestCode(email: string, address: string | null, scope: string,
   });
 
   try {
-    if (phone) await sendSigningSms(phone, code);
+    if (phone) await sendSigningSms(phone, code, payout);
     else await sendPartnerEmailCode(email, code);
   } catch {
     database().prepare("UPDATE partner_email_codes SET status = 'closed', code_digest = '', delivery_failed = 1 WHERE id = ?")

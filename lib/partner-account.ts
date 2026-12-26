@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { registrationTaxStatuses, type PartnerProfile } from "@/lib/contracts";
+import { registrationTaxStatuses } from "@/lib/contracts";
 
 export const partnerPasswordMinLength = 12;
 export const partnerPasswordMaxLength = 128;
@@ -62,13 +62,17 @@ export const taxIdentitySchema = z.strictObject({
 export const payoutDetailsSchema = z.strictObject({
   bankBik: z.string().regex(/^[0-9]{9}$/, "Проверь 9 цифр БИК банка."),
   accountNumber: z.string().regex(/^[0-9]{20}$/, "Введи 20 цифр номера счёта. Номер карты не подходит."),
+}).refine(({ bankBik, accountNumber }) => validSettlementAccount(bankBik, accountNumber), {
+  path: ["accountNumber"], message: "Номер счёта не соответствует БИК. Проверь реквизиты в банке.",
 });
 
-export function getPayoutRegistrationIdentity(partner: PartnerProfile) {
-  const { email, name, birthDate, taxStatus, verificationMethod, offerAcceptedAt, parentConsent, selfEmployedVerified } = partner;
-  if (!partner.profileComplete || !partner.verifiedEmail || !offerAcceptedAt
-    || !email || !name || !birthDate || !taxStatus || taxStatus === "person" || !verificationMethod
-    || (taxStatus === "self" && !selfEmployedVerified)) return;
+export function validSettlementAccount(bik: string, account: string) {
+  if (!/^\d{9}$/.test(bik) || !/^\d{20}$/.test(account) || /^0+$/.test(bik) || /^0+$/.test(account)) return false;
+  return [...(bik.slice(-3) + account)].reduce((sum, digit, index) =>
+    sum + Number(digit) * [7, 1, 3][index % 3], 0) % 10 === 0;
+}
 
-  return { email, name, birthDate, taxStatus, verificationMethod, offerAcceptedAt, parentConsent, selfEmployedVerified, payoutLast4: partner.payoutLast4 };
+export function payoutAccountIssue(status: string | null, account: string) {
+  if (status === "ip" && !account.startsWith("40802810")) return "Для ИП укажи рублёвый расчётный счёт ИП (40802).";
+  if (status === "self" && !account.startsWith("40817810")) return "Укажи рублёвый личный счёт (40817).";
 }

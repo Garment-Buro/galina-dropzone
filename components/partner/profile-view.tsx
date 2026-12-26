@@ -213,7 +213,7 @@ export function PartnerProfileView({ partner, loadError, onProfileSaved }: {
             <PayoutDetailsAction key={partner.identityId} partner={partner} from="profile" onSaved={onProfileSaved}
               variant="ghost" className={styles.actionRow} disabled={pending} descriptionId={payoutStatusId}>
               <ActionRowContent icon={CreditCard} label="Реквизиты для выплат"
-                detail={partner.payoutLast4 ? `Счёт •• ${partner.payoutLast4}` : "Реквизиты не добавлены"} detailId={payoutStatusId} chevron
+                detail={partner.payoutLast4 && (partner.payoutReady === false || partner.payoutAgreement === false) ? "Обнови реквизиты" : partner.payoutLast4 ? `Счёт •• ${partner.payoutLast4}` : "Реквизиты не добавлены"} detailId={payoutStatusId} chevron
               />
             </PayoutDetailsAction>
             <Button variant="ghost" className={styles.actionRow} render={<CabinetLink href={routes.partnerNotifications} />}>

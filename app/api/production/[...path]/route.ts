@@ -3,7 +3,7 @@ import { captureApprovedOrder } from "@/lib/server/checkout-payment";
 import { jobFile,productionFile,storeFile } from "@/lib/server/production/files";
 import { findWork } from "@/lib/server/production/projects";
 import { downloadWaybill } from "@/lib/server/shipping";
-import { adminData } from "@/lib/server/production/admin";
+import { adminData,payoutSigningLink } from "@/lib/server/production/admin";
 import type { NextRequest } from "next/server";
 import { z } from "zod";
 import { database } from "@/lib/server/db";
@@ -32,6 +32,12 @@ async function dispatch(request:NextRequest,path:string[]):Promise<Response> {
   if (section==="me" && method==="GET") return json(staff);
   if (section==="admin") {
     if (!admin && !(staff.role==="manager" && ["orders","problems"].includes(resource))) throw new RequestError("Нет доступа к разделу.",403);
+    if (resource==="payouts" && sub==="sign" && path.length===4 && method==="GET") {
+      if (!/^[1-9]\d*$/.test(part)) throw new RequestError("Проверьте номер выплаты.");
+      return new Response(null,{status:302,headers:{
+        Location:payoutSigningLink(Number(part),staff),"Referrer-Policy":"no-referrer",
+      }});
+    }
     if (resource==="employees" && (method==="POST" || method==="PUT")) {
       const reset = sub==="code" && method==="POST";
       if ((part && !/^[1-9]\d*$/.test(part)) || (part && !reset && method!=="PUT") || (!part && method!=="POST")) throw new RequestError("Проверьте сотрудника.");

@@ -13,10 +13,10 @@ import { Button } from "@/components/ui/button";
 import { Drawer } from "@/components/ui/drawer";
 import { api, ApiRequestError } from "@/lib/api";
 import {
-  demoCommissionRate, routes, type PartnerAgreement, type PartnerPayoutDetails, type PartnerProfile,
+  partnerVatOptions, partnerVatLabels, type PartnerVat, routes, type PartnerAgreement, type PartnerPayoutDetails, type PartnerProfile,
   type PartnerTaxIdentity, type RegistrationTaxStatus,
 } from "@/lib/contracts";
-import { type getPayoutRegistrationIdentity, partnerAge, payoutDetailsSchema, taxIdentitySchema } from "@/lib/partner-account";
+import { partnerAge, payoutAccountIssue, payoutDetailsSchema, taxIdentitySchema } from "@/lib/partner-account";
 import { documents } from "@/lib/partner-documents";
 import { ConsentField, PlainAction, PrimaryAction } from "./partner-ui";
 import {
@@ -28,8 +28,7 @@ import styles from "./registration.module.css";
 const stages = ["status", "details", "payout", "terms", "complete"] as const;
 type Stage = typeof stages[number];
 type EditingProfile = Pick<PartnerProfile, "name" | "birthDate" | "taxStatus" | "payoutLast4">
-  & { offerAcceptedAt: string; inn?: string; ogrnip?: string | null };
-type PayoutSetup = NonNullable<ReturnType<typeof getPayoutRegistrationIdentity>>;
+  & { offerAcceptedAt: string; inn?: string; ogrnip?: string | null; vat?: PartnerVat };
 type Verified = { identity: PartnerTaxIdentity; proof: string; npd: boolean };
 const sheetTitles = {
   status: "Как стать партнёром?",
@@ -66,21 +65,20 @@ type RegistrationProps = {
   backHref: string;
   email: string;
   editProfile?: EditingProfile;
-  setupPayout?: PayoutSetup;
 };
 
 export function PartnerRegistration(props: RegistrationProps) {
   return <RegistrationForm {...props} />;
 }
 
-function RegistrationForm({ backHref, email, editProfile, setupPayout, previewEdit }: RegistrationProps & {
+function RegistrationForm({ backHref, email, editProfile, previewEdit }: RegistrationProps & {
   previewEdit?: (profile: EditingProfile) => void;
 }) {
   preload("/ui-kit/InterVariable.woff2", { as: "font", type: "font/woff2", crossOrigin: "anonymous" });
 
   const preview = Boolean(previewEdit);
-  const profile = setupPayout ?? editProfile;
-  const [stage, setStage] = useState<Stage>(setupPayout ? "payout" : "status");
+  const profile = editProfile;
+  const [stage, setStage] = useState<Stage>("status");
   // Keep the content mounted until the drawer finishes sliding out.
   const [sheet, setSheet] = useState<Sheet>("status");
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -94,6 +92,8 @@ function RegistrationForm({ backHref, email, editProfile, setupPayout, previewEd
   const [ogrnip, setOgrnip] = useState(editProfile?.ogrnip ?? "");
   const [candidate, setCandidate] = useState<PartnerTaxIdentity | null>(null);
   const [verified, setVerified] = useState<Verified | null>(null);
+  const [vat, setVat] = useState<PartnerVat | "">("");
+  const needsVat = verified?.identity.taxStatus === "ip" && !verified.npd;
   const [account, setAccount] = useState(emptyAccount);
   const [offer, setOffer] = useState(false);
   const [signing, setSigning] = useState(false);
@@ -117,7 +117,6 @@ function RegistrationForm({ backHref, email, editProfile, setupPayout, previewEd
   const busy = useRef(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const previousStage = useRef(stage);
-  const payoutId = useRef<string | null>(null);
   const completionHref = profile ? backHref : routes.partner;
   const statusLabel = taxStatus === "ip" && verified?.npd ? "ИП на НПД" : taxStatus && partnerStatusOptions[taxStatus].title;
   const last4 = account.accountNumber.slice(-4) || editProfile?.payoutLast4;
@@ -159,6 +158,7 @@ function RegistrationForm({ backHref, email, editProfile, setupPayout, previewEd
   function invalidate(identity = false) {
     if (identity) {
       setAccount(emptyAccount);
+      setVat("");
       setCandidate(null);
       setVerified(null);
     }
@@ -232,6 +232,8 @@ function RegistrationForm({ backHref, email, editProfile, setupPayout, previewEd
         ? { proof: "", npd: candidate.taxStatus === "self" }
         : await api.verifyPartnerTax(candidate);
       setVerified({ identity: candidate, ...result });
+      setVat(candidate.taxStatus === "ip" && !result.npd && candidate.inn === editProfile?.inn &&
+        candidate.ogrnip === editProfile.ogrnip ? editProfile.vat ?? "" : "");
       setName(candidate.name);
       setSheet("verified");
     });
@@ -253,23 +255,20 @@ function RegistrationForm({ backHref, email, editProfile, setupPayout, previewEd
       const issue = result.error.issues[0];
       return showError(event.currentTarget, String(issue.path[0]), issue.message);
     }
-    if (!setupPayout || preview) return go("terms");
-    void run(async () => {
-      payoutId.current ??= crypto.randomUUID();
-      const saved = await api.changePayoutAccount({ ...result.data, action: "add", id: payoutId.current });
-      finish(saved.partner);
-    });
+    const issue = payoutAccountIssue(taxStatus, result.data.accountNumber);
+    if (issue) return showError(event.currentTarget, "accountNumber", issue);
+    go("terms");
   }
 
   function updateAccount(field: keyof PartnerPayoutDetails, value: string) {
     invalidate();
-    payoutId.current = null;
     setAccount({ ...account, [field]: value.replace(/\s/g, "").slice(0, 21) });
   }
 
   function agreement(): PartnerAgreement | null {
-    if (!normalizedPhone || !verified || accepted !== 3) return null;
+    if (!normalizedPhone || !verified || accepted !== 3 || (needsVat && !vat)) return null;
     return {
+      ...(needsVat && vat ? { vat } : {}),
       ...verified.identity, email, signingPhone: normalizedPhone, proof: verified.proof,
       offerConsent: offer, signingConsent: signing, dataConsent: data,
       ...(account.accountNumber ? { payoutDetails: account } : {}),
@@ -391,8 +390,8 @@ function RegistrationForm({ backHref, email, editProfile, setupPayout, previewEd
         </div>
       </>;
       case "calculation": return <>
-        <p>Вознаграждение составляет {demoCommissionRate * 100}% от цены вещи до налогов. Доставка в расчёт не входит.</p>
-        <p>При возврате заказа сумму пересчитаем по условиям оферты.</p>
+        <p>Ты назначаешь цену. Из неё вычитаем себестоимость вещи. Разница — твой доход до налогов. Доставка в расчёт не входит.</p>
+        <p>Раз в 7 дней по понедельникам формируем выплаты за оплаченные и доставленные заказы. При возврате сверяем сумму отдельно.</p>
       </>;
       case "offer":
       case "signing":
@@ -421,7 +420,7 @@ function RegistrationForm({ backHref, email, editProfile, setupPayout, previewEd
     details: editProfile ? "Измени данные партнёра" : "Проверь данные",
     payout: "Куда переводить заработок?",
     terms: "Договор партнёрства",
-    complete: setupPayout ? "Реквизиты добавлены" : editProfile ? "Данные обновлены" : "Ты в команде!",
+    complete: editProfile ? "Данные обновлены" : "Ты в команде!",
   }[stage];
   const navigation = { status: "", details: "Данные партнёра", payout: "Выплаты", terms: "Партнёрство", complete: "" }[stage];
   const step = stages.indexOf(stage);
@@ -431,14 +430,14 @@ function RegistrationForm({ backHref, email, editProfile, setupPayout, previewEd
       <div className={styles.container}>
         <main className={styles.surface}>
           <header className={styles.top}>
-            {navigation && !setupPayout && (
+            {navigation && (
               <Button variant="ghost" size="icon-lg" className={styles.back} onClick={() => go(stages[step - 1])} aria-label="Назад">
                 <ChevronLeft aria-hidden />
               </Button>
             )}
             {navigation && <span>{navigation}</span>}
             <Button variant="secondary" size="icon-lg" className={styles.close}
-              aria-label={setupPayout ? "Закрыть ввод реквизитов" : editProfile ? "Закрыть изменение данных" : "Закрыть регистрацию"}
+              aria-label={editProfile ? "Закрыть изменение данных" : "Закрыть регистрацию"}
               render={<Link href={stage === "complete" ? completionHref : backHref} />}>
               <X aria-hidden />
             </Button>
@@ -454,7 +453,7 @@ function RegistrationForm({ backHref, email, editProfile, setupPayout, previewEd
               <RegistrationFooter>
                 {previewEdit && verified ? (
                   <PrimaryAction className={styles.primary} onClick={() => previewEdit({
-                    ...verified.identity, payoutLast4: partner?.payoutLast4 ?? null, offerAcceptedAt: new Date().toISOString(),
+                    ...verified.identity, vat: vat || undefined, payoutLast4: partner?.payoutLast4 ?? null, offerAcceptedAt: new Date().toISOString(),
                   })}>Изменить данные партнёра</PrimaryAction>
                 ) : (
                   <>
@@ -471,7 +470,7 @@ function RegistrationForm({ backHref, email, editProfile, setupPayout, previewEd
             <div className={styles.layout} data-stage={stage} key={stage}>
               <Image className={styles.art} src={"/partner/registration-" + stage + ".svg"} alt="" width={323} height={205} unoptimized />
               <div className={styles.panel}>
-                {!setupPayout && <RegistrationProgress step={step} fraction={progress} />}
+                <RegistrationProgress step={step} fraction={progress} />
                 <div className={styles.intro}>
                   <h1 ref={heading} tabIndex={-1}>{title}</h1>
                   {stage === "status" && <p>{editProfile
@@ -522,9 +521,9 @@ function RegistrationForm({ backHref, email, editProfile, setupPayout, previewEd
                     <PlainAction onClick={() => open("help")}>Помощь</PlainAction>
                   }>
                     <PrimaryAction className={styles.primary} type="submit" disabled={pending}>
-                      {setupPayout ? "Сохранить счёт" : "К условиям договора"}
+                      К условиям договора
                     </PrimaryAction>
-                    {editProfile?.payoutLast4 && <PlainAction onClick={() => {
+                    {editProfile?.payoutLast4 && editProfile.taxStatus === taxStatus && editProfile.name === name && editProfile.inn === inn && <PlainAction onClick={() => {
                       if (account.bankBik || account.accountNumber) invalidate();
                       setAccount(emptyAccount);
                       go("terms");
@@ -543,7 +542,7 @@ function RegistrationForm({ backHref, email, editProfile, setupPayout, previewEd
                 )}
                 {stage === "terms" && (
                   <RegistrationStep footer={<RegistrationFooter>
-                    <PrimaryAction className={styles.primary} disabled={!normalizedPhone || accepted !== 3 || pending}
+                    <PrimaryAction className={styles.primary} disabled={!normalizedPhone || accepted !== 3 || pending || (needsVat && !vat)}
                       onClick={() => challenge ? open("code") : requestCode()}>
                       {accepted === 3 ? (challenge ? "Ввести код из СМС" : "Получить код по СМС") : accepted === 2 ? "Подтверди ещё один пункт" : "Подтверди условия"}
                     </PrimaryAction>
@@ -553,8 +552,8 @@ function RegistrationForm({ backHref, email, editProfile, setupPayout, previewEd
                         <p>Твоё вознаграждение</p>
                         <PlainAction onClick={() => open("calculation")}>Как рассчитано?</PlainAction>
                       </div>
-                      <div className={styles.metric}><strong>{demoCommissionRate * 100}%</strong> от цены вещи</div>
-                      <p>4 000 ₽ → тебе {4000 * demoCommissionRate} ₽ до налогов</p>
+                      <div className={styles.metric}><strong>Цена − себестоимость</strong></div>
+                      <p>Пример за одну вещь. Продажа за 4 000 ₽ при себестоимости 3 600 ₽ принесёт тебе 400 ₽ до налогов. Выплаты раз в 7 дней.</p>
                     </RegistrationCard>
                     <div className={styles.documents}>
                       <button className={styles.row} onClick={() => open("review")}>
@@ -568,6 +567,24 @@ function RegistrationForm({ backHref, email, editProfile, setupPayout, previewEd
                         <RegistrationDetailRow icon={ShieldCheck} title={documents.signing.title} /><ChevronRight aria-hidden />
                       </button>
                     </div>
+                    {needsVat && (
+                      <div className={styles.inlineField}>
+                        <label htmlFor="partner-vat">НДС в твоём вознаграждении</label>
+                        <select className={styles.vatSelect} id="partner-vat" name="vat" value={vat}
+                          aria-describedby="vat-help" disabled={pending} required
+                          onChange={event => {
+                            invalidate();
+                            setVat(event.target.value as PartnerVat | "");
+                          }}>
+                          <option value="" disabled>Выбери по своим документам</option>
+                          {partnerVatOptions.map(value => <option key={value} value={value}>{partnerVatLabels[value]}</option>)}
+                        </select>
+                        <p id="vat-help" className={styles.vatHint}>
+                          {vat === "review" ? "Выплату проверит ателье. Платёжка не будет создана автоматически."
+                            : "Если НДС входит в сумму, выбери ставку. Если он начисляется сверху, выбери другой вариант."}
+                        </p>
+                      </div>
+                    )}
                     <RegistrationField label="Телефон для подписи" type="tel" className={styles.phoneInput} name="signingPhone" autoComplete="tel"
                       placeholder="+7 (___) ___-__-__" maxLength={32} required disabled={pending} value={phone}
                       hint={preview ? "СМС не отправляется." : "Пришлём код по СМС. Номер для доставки останется прежним."}

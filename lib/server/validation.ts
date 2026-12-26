@@ -2,7 +2,7 @@ import { signingPhone } from "@/lib/signing-phone";
 import { z } from "zod";
 import { getModel } from "@/lib/catalog";
 import { isCheckoutPhone, isRecipientName, paymentMethodIds } from "@/lib/checkout";
-import { sizes, garmentColors, inscriptionLimit, orderQuantityLimit, type GarmentDesign } from "@/lib/contracts";
+import { partnerVatOptions, sizes, garmentColors, inscriptionLimit, orderQuantityLimit, type GarmentDesign } from "@/lib/contracts";
 import { SIZE_FIT_RANGES } from "@/lib/gb-constructor/constants";
 import { fieldStylesSchema, letteringSchema } from "@/lib/lettering-schema";
 import { credentialsSchema, taxIdentitySchema, partnerEmailSchema, payoutDetailsSchema } from "@/lib/partner-account";
@@ -34,6 +34,7 @@ export const utmSchema = z.object({
 });
 
 export const agreementSchema = taxIdentitySchema.safeExtend({
+  vat: z.enum(partnerVatOptions).optional(),
   signingPhone: z.string().max(32).transform(signingPhone).pipe(z.string().min(1)),
   email: partnerEmailSchema,
   proof: z.string().max(128),
@@ -51,12 +52,14 @@ const signedAgreement = agreementSchema.safeExtend({
 export const activationSchema = signedAgreement.safeExtend({ expectedOfferAcceptedAt: z.undefined().optional() });
 export const partnerDetailsUpdateSchema = signedAgreement.safeExtend({ expectedOfferAcceptedAt: z.iso.datetime() });
 
-export const profileUpdateSchema = z.strictObject({ action: z.literal("payout") });
-
 export const partnerPayoutChangeSchema = z.discriminatedUnion("action", [
-  payoutDetailsSchema.extend({ action: z.enum(["add", "edit"]), id: uuidSchema }),
+  payoutDetailsSchema.safeExtend({ action: z.enum(["add", "edit"]), id: uuidSchema }),
   z.strictObject({ action: z.enum(["primary", "delete"]), id: uuidSchema }),
 ]);
+
+export const confirmedPayoutChangeSchema = z.strictObject({
+  change: partnerPayoutChangeSchema, challengeId: z.uuidv4(), code: z.string().regex(/^[0-9]{6}$/),
+});
 
 export const itemSchema = designSchema.extend({
   id: uuidSchema.optional(),

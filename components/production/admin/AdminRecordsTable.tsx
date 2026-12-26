@@ -270,18 +270,18 @@ export function AdminRecordsTable({
                 <>
                     <thead>
                         <tr>
-                            <th>Заявка</th>
+                            <th>Выплата</th>
                             <th>Партнёр</th>
                             <th>Сумма</th>
                             <th>Состояние</th>
-                            <th>Решение</th>
+                            <th>Действие</th>
                         </tr>
                     </thead>
                     <tbody>
                         {(items as AdminPayout[]).map((row) => (
                             <tr key={row.id}>
                                 <td
-                                    data-label="Заявка"
+                                    data-label="Выплата"
                                     data-primary="true"
                                     data-field="payout"
                                 >
@@ -306,25 +306,18 @@ export function AdminRecordsTable({
                                 </td>
                                 <td data-label="Состояние" data-field="state">
                                     <Status value={row.status} />
-                                    <small>
-                                        {row.bank_state
-                                            ? `Банк: ${statusLabels[row.bank_state] || row.bank_state}`
-                                            : 'Не передана в банк'}
-                                    </small>
+                                    {row.bank_state !== row.status && (
+                                        <small>Банк — {statusLabels[row.bank_state] || row.bank_state}</small>
+                                    )}
                                     {row.note && <small>{row.note}</small>}
                                 </td>
                                 <td
-                                    data-label="Решение"
+                                    data-label="Действие"
                                     data-action="true"
                                     data-field="action"
                                 >
                                     <button onClick={() => onPayout(row)}>
-                                        {!row.bank_state &&
-                                        ['requested', 'approved'].includes(
-                                            row.status,
-                                        )
-                                            ? 'Рассмотреть'
-                                            : 'Посмотреть'}
+                                        {row.can_sign ? 'К подписи' : 'Посмотреть'}
                                     </button>
                                 </td>
                             </tr>

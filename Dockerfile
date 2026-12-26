@@ -21,6 +21,7 @@ COPY --from=build --chown=node:node /app/.next/standalone ./
 COPY --from=build --chown=node:node /app/.next/static ./.next/static
 COPY --from=build --chown=node:node /app/public ./public
 COPY --from=build --chown=node:node /app/assets/fonts ./assets/fonts
+COPY --from=build --chown=node:node /app/assets/tochka-root.pem ./assets/tochka-root.pem
 RUN install -d -o node -g node -m 0750 /app/data /app/.next/cache \
     && install -o node -g node -m 0640 /dev/null /app/data/.keep
 

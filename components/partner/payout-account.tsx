@@ -99,7 +99,8 @@ function PayoutAccounts({ partner, from, heading, saving, onSaved }: {
   const [pending, setPending] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const active = useRef(false);
-  const canEdit = partner.verifiedEmail && partner.profileComplete;
+  const [confirmation, setConfirmation] = useState<{ change: PartnerPayoutChange; challengeId: string }>();
+  const canEdit = partner.verifiedEmail && partner.profileComplete && partner.payoutAgreement !== false;
 
   useEffect(() => {
     active.current = true;
@@ -123,16 +124,23 @@ function PayoutAccounts({ partner, from, heading, saving, onSaved }: {
 
   function showEditor(next: AccountEditor | null) {
     setError("");
+    setConfirmation(undefined);
     setEditor(next);
   }
 
-  async function save(change: PartnerPayoutChange) {
+  async function save(change: PartnerPayoutChange, code?: string) {
     if (!canEdit || saving.current) return;
     saving.current = true;
     setPending(true);
     setError("");
     try {
-      const { accounts, partner } = await api.changePayoutAccount(change);
+      if (!confirmation || !code) {
+        const { challengeId } = await api.requestPayoutCode(change);
+        if (active.current) setConfirmation({ change, challengeId });
+        return;
+      }
+      const { accounts, partner } = await api.changePayoutAccount({ ...confirmation, code });
+      setConfirmation(undefined);
       if (!active.current) return;
       setAccounts(accounts);
       setEditor(null);
@@ -171,19 +179,34 @@ function PayoutAccounts({ partner, from, heading, saving, onSaved }: {
 
   const deleting = editor?.kind === "delete";
   const replacement = deleting && editor.account.primary
-    ? accounts?.find(({ id }) => id !== editor.account.id)
+    ? accounts?.find(a => a.id !== editor.account.id && a.complete !== false) ?? accounts?.find(a => a.id !== editor.account.id)
     : undefined;
   const title = editor ? { add: "Добавить счёт", edit: "Изменить счёт", delete: "Удалить счёт?" }[editor.kind]
     : "Реквизиты для выплат";
 
   return (
-    <SettingsPanel title={title} heading={heading} description={
+    <SettingsPanel title={confirmation ? "Подтверди изменение" : title} heading={heading} description={
+      confirmation ? "Код отправлен на номер, с которым ты подписал договор." :
       deleting ? <>Счёт •• {editor.account.last4}.{replacement && ` Основным станет счёт •• ${replacement.last4}.`}</>
         : editor?.kind === "edit" ? `Замена счёта •• ${editor.account.last4}.`
         : editor ? "Укажи счёт на своё имя." : undefined
     }>
       <div className={storefrontStyles.aboutAuthForm}>
-        {editor ? (
+        {confirmation ? (
+          <form className="grid gap-3" onSubmit={event => {
+            event.preventDefault();
+            void save(confirmation.change, String(new FormData(event.currentTarget).get("code")));
+          }}>
+            <label className="grid gap-1">Код из СМС
+              <Input nativeInput name="code" autoComplete="one-time-code" inputMode="numeric"
+                pattern="[0-9]{6}" maxLength={6} required autoFocus />
+            </label>
+            {error && <p className={styles.error} role="alert">{error}</p>}
+            <Button type="submit" loading={pending}>Подтвердить</Button>
+            <Button type="button" variant="link" disabled={pending} onClick={() => void save(confirmation.change)}>Получить новый код</Button>
+            <Button type="button" variant="ghost" disabled={pending} onClick={() => showEditor(null)}>Отмена</Button>
+          </form>
+        ) : editor ? (
           <form className="grid gap-3" onSubmit={submit}>
             {!deleting && <fieldset className="grid gap-3" disabled={pending}>
               <label className="grid gap-1">
@@ -206,6 +229,10 @@ function PayoutAccounts({ partner, from, heading, saving, onSaved }: {
           </form>
         ) : (
           <>
+            {partner.payoutAgreement === false && partner.profileComplete &&
+              <p>{partner.payoutReady && partner.taxStatus === "ip"
+                ? "Обнови данные ИП и укажи НДС по своим услугам. Сохранённый счёт можно оставить."
+                : "Подтверди договор и реквизиты для еженедельных выплат. Из старых счетов сохранились только последние четыре цифры."}</p>}
             {accounts && accounts.length > 0 && (
               <ul className="grid gap-2">
                 {accounts.map((account) => (
@@ -213,7 +240,7 @@ function PayoutAccounts({ partner, from, heading, saving, onSaved }: {
                     <span className="grid size-10 place-items-center rounded-lg bg-popover @max-[19rem]:hidden"><CreditCard aria-hidden="true" className="size-5" /></span>
                     <div className="min-w-0">
                       <strong className="block tabular-nums">Счёт •• {account.last4}</strong>
-                      {account.primary ? <p className={styles.muted}>Основной</p> : canEdit && (
+                      {account.complete === false ? <p className={styles.muted}>Введи заново</p> : account.primary ? <p className={styles.muted}>Основной</p> : canEdit && (
                         <Button type="button" variant="link" className={primaryAction} disabled={pending}
                           onClick={() => void save({ action: "primary", id: account.id })}>
                           {primaryLabel}
@@ -248,8 +275,8 @@ function PayoutAccounts({ partner, from, heading, saving, onSaved }: {
               </Button>
             ) : (
               <Button className={cn(storefrontStyles.aboutAuthSubmit, partner.verifiedEmail && cabinetStyles.orangeAction)}
-                render={<Link href={partner.verifiedEmail ? `${routes.register}?from=${from}` : partnerEmailHref("profile")} />}>
-                <Plus aria-hidden="true" /> {partner.verifiedEmail ? "Заполнить данные партнёра" : "Подтвердить почту"}
+                render={<Link href={partner.verifiedEmail ? `${routes.register}?from=${from}&edit=1` : partnerEmailHref("profile")} />}>
+                <Plus aria-hidden="true" /> {partner.verifiedEmail ? partner.profileComplete ? "Обновить данные партнёра" : "Заполнить данные партнёра" : "Подтвердить почту"}
               </Button>
             ))}
           </>

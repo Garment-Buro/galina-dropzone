@@ -440,7 +440,9 @@ export function PartnerDashboardView() {
     case "documents":
       title = pageTitle;
       content = selectedDocument
-        ? <PartnerDocumentReader entry={selectedDocument} legacy={!data.partner.email} />
+        ? <PartnerDocumentReader entry={selectedDocument} legacy={!data.partner.email}
+            signedText={selectedDocument.id === "offer" || selectedDocument.id === "data" || selectedDocument.id === "signing"
+              ? data.signedTexts?.[selectedDocument.id] : undefined} />
         : <PartnerDocumentsView entries={documentEntries} />;
       break;
     case "notifications":

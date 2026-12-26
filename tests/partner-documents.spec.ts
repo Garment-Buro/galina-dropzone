@@ -30,7 +30,7 @@ test("Из профиля открывается список по катего�
   await expect(accepted.getByRole("link")).toHaveCount(4);
   await expect(policies.getByRole("link")).toHaveCount(2);
   await expect(accepted.locator("time")).toHaveText(["11 декабря 2026 г.", "11 декабря 2026 г.", "12 декабря 2026 г.", "12 декабря 2026 г."]);
-  await expect(policies.locator("time")).toHaveText(["9 декабря 2026 г.", "10 декабря 2026 г."]);
+  await expect(policies.locator("time")).toHaveText(["20 декабря 2026 г.", "10 декабря 2026 г."]);
   await expect(reader).toHaveCount(0);
   await expect(page.getByRole("combobox")).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath("directory.png") });
@@ -40,6 +40,8 @@ test("Из профиля открывается список по катего�
   await expect(directory).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Партнёрская оферта", level: 1 })).toBeVisible();
   await expect(reader).toContainText("Партнёр оказывает услуги");
+  await expect(reader).toContainText("разнице между ценой продажи и себестоимостью");
+  await expect(reader).toContainText("раз в 7 дней");
   await expect(reader.getByRole("link", { name: "Скачать PDF" })).toHaveAttribute("href", "/api/partner/documents/offer");
   await expect(page.getByRole("navigation", { name: "Разделы кабинета" })).toBeInViewport();
   await page.screenshot({ path: testInfo.outputPath("reader.png") });
@@ -62,7 +64,7 @@ test("Прямая ссылка показывает доступный доку
   await page.screenshot({ path: testInfo.outputPath("directory-desktop.png") });
   await page.getByRole("link", { name: "Политика конфиденциальности" }).click();
   await page.reload();
-  await expect(page.getByRole("article")).toContainText("В локальной базе");
+  await expect(page.getByRole("article")).toContainText("БИК и полный номер счёта храним в зашифрованном виде");
   await expect(page.getByRole("link", { name: "Скачать PDF" })).toHaveCount(0);
   await expect(page.getByRole("navigation", { name: "Список документов" })).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath("policy-desktop.png") });

@@ -1,93 +1,53 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect } from 'react';
 import { PiBank, PiCalendar, PiUserCircle, PiWallet, PiX } from 'react-icons/pi';
-import { productionAdminApi } from '@/lib/api/production';
 import {
     type AdminPayout,
     date,
     money,
     statusLabels,
 } from '@/lib/production/adminTypes';
-import { useProductionAuthStore } from '@/store/productionAuthStore';
 import styles from './ProductionAdmin.module.css';
 
 export function AdminPayoutReview({
     payout,
-    onDone,
     onClose,
 }: {
     payout: AdminPayout;
-    onDone: () => void;
     onClose: () => void;
 }) {
-    const [note, setNote] = useState(payout.note || '');
-    const [status, setStatus] = useState<'approved' | 'rejected'>(
-        payout.status === 'requested' ? 'approved' : 'rejected',
-    );
-    const [busy, setBusy] = useState(false);
-    const [error, setError] = useState('');
-    const locked = useRef(false);
-    const run = useProductionAuthStore((state) => state.runAuthenticated);
-    const canReview =
-        !payout.bank_state && ['requested', 'approved'].includes(payout.status);
-
     useEffect(() => {
         const closeOnEscape = (event: KeyboardEvent) => {
-            if (event.key === 'Escape' && !busy) onClose();
+            if (event.key === 'Escape') onClose();
         };
         window.addEventListener('keydown', closeOnEscape);
         return () => window.removeEventListener('keydown', closeOnEscape);
-    }, [busy, onClose]);
+    }, [onClose]);
 
     return (
         <div
             className={styles.modalBackdrop}
             role="presentation"
             onMouseDown={(event) => {
-                if (event.target === event.currentTarget && !busy) onClose();
+                if (event.target === event.currentTarget) onClose();
             }}
         >
-            <form
+            <div
                 className={styles.payoutDialog}
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby="payout-review-title"
-                onSubmit={async (event) => {
-                    event.preventDefault();
-                    if (locked.current || !canReview) return;
-                    locked.current = true;
-                    setBusy(true);
-                    setError('');
-                    try {
-                        await run(() =>
-                            productionAdminApi.reviewPayout(payout.id, {
-                                expected_status: payout.status,
-                                status,
-                                note: note.trim(),
-                            }),
-                        );
-                        onDone();
-                    } catch (failure) {
-                        setError(
-                            `${failure instanceof Error ? failure.message : 'Ошибка сохранения'}. При потере связи сначала обновите список и проверьте результат.`,
-                        );
-                    } finally {
-                        locked.current = false;
-                        setBusy(false);
-                    }
-                }}
             >
                 <div className={styles.dialogHeading}>
                     <div>
-                        <span className={styles.eyebrow}>ЗАЯВКА НА ВЫПЛАТУ</span>
+                        <span className={styles.eyebrow}>ВЫПЛАТА ПАРТНЁРУ</span>
                         <h2 id="payout-review-title">№{payout.id}</h2>
                     </div>
                     <button
                         type="button"
                         className={styles.iconButton}
-                        aria-label="Закрыть заявку"
+                        aria-label="Закрыть выплату"
                         title="Закрыть"
-                        disabled={busy}
                         onClick={onClose}
                     >
                         <PiX aria-hidden />
@@ -126,86 +86,23 @@ export function AdminPayoutReview({
                     </dl>
                 </div>
 
-                {canReview ? (
-                    <>
-                        <p className={styles.payoutNotice}>
-                            Решение меняет статус заявки, но не переводит деньги
-                            и не подписывает платёж в банке.
-                        </p>
-                        <div className={styles.payoutFormGrid}>
-                            <label>
-                                Решение
-                                <select
-                                    disabled={busy}
-                                    value={status}
-                                    onChange={(event) =>
-                                        setStatus(
-                                            event.target.value as
-                                                | 'approved'
-                                                | 'rejected',
-                                        )
-                                    }
-                                >
-                                    {payout.status === 'requested' && (
-                                        <option value="approved">
-                                            Одобрить
-                                        </option>
-                                    )}
-                                    <option value="rejected">Отклонить</option>
-                                </select>
-                            </label>
-                            <label>
-                                Комментарий к решению
-                                <textarea
-                                    disabled={busy}
-                                    required
-                                    minLength={3}
-                                    maxLength={500}
-                                    rows={4}
-                                    placeholder="Почему заявка одобрена или отклонена"
-                                    value={note}
-                                    onChange={(event) =>
-                                        setNote(event.target.value)
-                                    }
-                                />
-                            </label>
-                        </div>
-                    </>
-                ) : (
-                    <div className={styles.payoutNotice}>
-                        <strong>Заявка доступна только для просмотра</strong>
-                        <p>
-                            {payout.bank_state
-                                ? `Состояние в банке: ${statusLabels[payout.bank_state] || payout.bank_state}.`
-                                : 'Решение по этой заявке уже завершено.'}
-                        </p>
-                        {payout.note && <p>Комментарий: {payout.note}</p>}
+                <div className={styles.payoutNotice}>
+                    {payout.note && <p>{payout.note}</p>}
+                    {payout.bank_state !== payout.status && <p>Банк — {statusLabels[payout.bank_state] || payout.bank_state}</p>}
+                    {!!payout.can_sign && (
+                        <p>Сверьте получателя, счёт и сумму. Подпишите платёж в Точке без редактирования.
+                            Если данные неверны, отклоните платёж и проверьте начисление.</p>
+                    )}
+                </div>
+                {!!payout.can_sign && (
+                    <div className={styles.actions}>
+                        <a className={styles.primaryButton} target="_blank" rel="noopener noreferrer"
+                            href={`/api/production/admin/payouts/${payout.id}/sign`}>
+                            Открыть в Точке
+                        </a>
                     </div>
                 )}
-                {error && (
-                    <p role="alert" className={styles.error}>
-                        {error}
-                    </p>
-                )}
-                {canReview && (
-                    <div className={styles.editorActions}>
-                        <button
-                            type="button"
-                            disabled={busy}
-                            onClick={onClose}
-                        >
-                            Отмена
-                        </button>
-                        <button
-                            className={styles.primaryButton}
-                            type="submit"
-                            disabled={busy || note.trim().length < 3}
-                        >
-                            {busy ? 'Сохраняем…' : 'Подтвердить решение'}
-                        </button>
-                    </div>
-                )}
-            </form>
+            </div>
         </div>
     );
 }

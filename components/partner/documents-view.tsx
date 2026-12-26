@@ -45,7 +45,7 @@ export function PartnerDocumentsView({ entries }: { entries: ProfileDocument[] }
   );
 }
 
-export function PartnerDocumentReader({ entry, legacy }: { entry: ProfileDocument; legacy: boolean }) {
+export function PartnerDocumentReader({ entry, legacy, signedText }: { entry: ProfileDocument; legacy: boolean; signedText?: string }) {
   return (
     <article className={styles.reader} aria-label={documents[entry.id].title}>
       <div className={styles.meta}>
@@ -61,7 +61,7 @@ export function PartnerDocumentReader({ entry, legacy }: { entry: ProfileDocumen
           </Button>
         )}
       </div>
-      <DemoDocument document={entry.id} legacy={legacy} />
+      {signedText ? <p>{signedText}</p> : <DemoDocument document={entry.id} legacy={legacy} />}
     </article>
   );
 }

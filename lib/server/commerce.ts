@@ -8,7 +8,7 @@ import { buyerOrderEvents } from "./order-events";
 import { addPartnerSaleNotification } from "./notifications";
 import { checkProductionFiles, prepareUnits } from "./unit-spec";
 import { currentConstructorDesign } from "./partner-constructor";
-import { designDocument, publicationSettings } from "./products";
+import { designDocument } from "./products";
 import { createHash, randomUUID } from "node:crypto";
 import { getModel } from "@/lib/catalog";
 import { defaultLettering } from "@/lib/lettering-options";
@@ -16,7 +16,7 @@ import { confirmDelivery } from "@/lib/server/cdek";
 import { checkoutStore } from "@/lib/server/checkout-store";
 import { rememberCheckout } from "@/lib/server/customer";
 import {
-  demoCommissionRate, type CartDisplay, type CustomerOrder, type FulfillmentStage, type GarmentColor,
+  type CartDisplay, type CustomerOrder, type FulfillmentStage, type GarmentColor,
   type Lettering, type Order, type OrderInput, type PurchaseFit, type PurchaseSelection, type Size, type Utm, type VisitInput,
 } from "@/lib/contracts";
 import { requireBatchStock, reservationMinutes, activeOrder } from "@/lib/server/batches";
@@ -277,7 +277,7 @@ function orderLine({ selection, quantity }: OrderInput["items"][number], shopper
     const model = requireModel(design);
     return {
       ...design, ...emptyUtm, quantity, fields:null, sample:null, name: model.name, image: model.image, price: model.price,
-      productSlug: null, constructorDesignId: null, lettering: null, fit: null, partnerId: null, itemId: null, visitId: null, linkId: null, commission: 0,
+      productSlug: null, constructorDesignId: null, lettering: null, fit: null, partnerId: null, itemId: null, visitId: null, linkId: null, unitCost: null, commission: 0,
     };
   }
 
@@ -308,8 +308,11 @@ function orderLine({ selection, quantity }: OrderInput["items"][number], shopper
   const fit = sample && product.constructorDesignId
     ? designDocument(product.constructorDesignId).customization.fit : selection.fit;
   const item = product.source === "partner" && !sample ? findPublishedItem(product.slug)! : null;
-  const cost = item && currentConstructorDesign(item.id)?.price;
-  const margin = item && cost != null && publicationSettings(item.id, cost) ? product.price - cost : undefined;
+  // Older catalogue items without a custom selling price have no markup.
+  const unitCost = item ? currentConstructorDesign(item.id)?.price ?? getModel(item.model_id)?.price : null;
+  if (unitCost === undefined || (unitCost !== null && (unitCost <= 0 || unitCost > product.price))) {
+    throw new RequestError("Проверьте цену вещи. Обновите корзину.", 409);
+  }
   let visit: VisitRow | undefined;
   if (selection.visitId) {
     visit = item && shopper ? database().prepare("SELECT * FROM visits WHERE id = ? AND item_id = ? AND shopper_id = ?")
@@ -327,7 +330,7 @@ function orderLine({ selection, quantity }: OrderInput["items"][number], shopper
     inscription: render ? Object.values(unpackFields(render.fields).fields).join(" · ") : lettering ? lettering.map(({ text }) => text).join(" · ") : product.inscription,
     lettering: lettering?.length && !render ? JSON.stringify(lettering) : null, fit: fit ? JSON.stringify(fit) : null, quantity,
     partnerId: item?.partner_id ?? null, itemId: item?.id ?? null, visitId: visit?.id ?? null,
-    linkId: visit?.link_id ?? null, commission: item ? Math.round((margin ?? product.price * demoCommissionRate) * quantity) : 0,
+    linkId: visit?.link_id ?? null, unitCost, commission: unitCost === null ? 0 : (product.price - unitCost) * quantity,
   };
 }
 
@@ -382,14 +385,14 @@ export function createOrder(input: OrderInput, shopper?: string, buyerPartnerId?
 
     const insertLine = db.prepare(`
       INSERT INTO order_items (order_id, product_slug, model_id, name, image, color, size, inscription, lettering, quantity, price,
-        partner_id, partner_item_id, visit_id, link_id, utm_source, utm_medium, utm_campaign, commission, constructor_design_id, fit, design_fields, sample)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        partner_id, partner_item_id, visit_id, link_id, utm_source, utm_medium, utm_campaign, commission, constructor_design_id, fit, design_fields, sample, unit_cost)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     for (const line of lines) {
       insertLine.run(
         id, line.productSlug, line.modelId, line.name, line.image, line.color, line.size, line.inscription, line.lettering,
         line.quantity, line.price, line.partnerId, line.itemId, line.visitId, line.linkId,
-        line.utm_source, line.utm_medium, line.utm_campaign, line.commission, line.constructorDesignId, line.fit, line.fields, line.sample ? 1 : 0,
+        line.utm_source, line.utm_medium, line.utm_campaign, line.commission, line.constructorDesignId, line.fit, line.fields, line.sample ? 1 : 0, line.unitCost,
       );
       if (line.sample) db.prepare("INSERT INTO sample_orders(order_id,item_id,revision) VALUES(?,?,?)")
         .run(id,line.sample.id,line.sample.revision);

@@ -182,7 +182,8 @@ export interface AdminPayout {
     partner: string;
     amount: string;
     status: string;
-    bank_state: string | null;
+    bank_state: string;
+    can_sign: number;
     note: string | null;
     created_at: string;
     reviewed_at: string | null;
@@ -238,7 +239,7 @@ export interface AdminStats {
 export const sectionLabels: Record<AdminSection, string> = {
     stats: 'Статистика',
     orders: 'Все заказы',
-    payouts: 'Заявки на выплаты',
+    payouts: 'Выплаты партнёрам',
     employees: 'Сотрудники',
     clients: 'Клиенты',
     assortment: 'Модели и склад',
@@ -248,6 +249,7 @@ export const sectionLabels: Record<AdminSection, string> = {
 };
 export const systemAdminSections: AdminSection[] = [
     'stats',
+    'payouts',
     'employees',
     'assortment',
     'presets',
@@ -278,6 +280,7 @@ export const statusLabels: Record<string, string> = {
     archived:'Архив',
     new: 'Новый',
     processing: 'В обработке',
+    review: 'На сверке',
     pending: 'Ожидает оплаты',
     paid: 'Оплачено',
     failed: 'Ошибка оплаты',

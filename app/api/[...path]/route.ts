@@ -17,18 +17,18 @@ import { cdekMode, checkoutMode, checkoutStore } from "@/lib/server/checkout-sto
 import { recheckDelivery } from "@/lib/server/cdek";
 import { checkPaymentSettings } from "@/lib/server/checkout-payment";
 import { quoteOrderLines } from "@/lib/server/commerce";
-import { taxIdentitySchema } from "@/lib/partner-account";
-import { signingScope, verifyTaxStatus } from "@/lib/server/partner-tax";
+import { payoutAccountIssue, taxIdentitySchema } from "@/lib/partner-account";
+import { signingNumber, signingScope, verifyTaxStatus } from "@/lib/server/partner-tax";
 import { requestPartnerEmailCode, requestSigningSms, verifyPartnerEmailCode, verifySigningCode } from "@/lib/server/partner-email-code";
 import { getCustomerAccount, getStorefrontProfile } from "@/lib/server/storefront-profile";
 import {
   activatePartner, createPartnerLink, getDashboard, getLegacyProfiles, getPartner, getPartnerPayoutAccounts, loginLegacyPartner, loginPartner, logoutPartner,
-  connectPayout, partnerSessionCookie, requirePartner, savePartnerItem, sessionMaxAge, updatePartnerDetails, updatePartnerPayoutAccounts, updateProfileAppearance,
+  partnerSessionCookie, requirePartner, savePartnerItem, sessionMaxAge, updatePartnerDetails, updatePartnerPayoutAccounts, updateProfileAppearance,
 } from "@/lib/server/partners";
 import {
   activationSchema, agreementSchema, customerAddressSchema, customerConfigurationSchema, customerPaymentChangeSchema, customerPreferencesSchema, emailCodeRequestSchema,
   emailCodeVerifySchema, itemSchema, linkSchema, loginSchema, notificationUpdateSchema, orderSchema,
-  partnerDetailsUpdateSchema, partnerPayoutChangeSchema, profileUpdateSchema, uuidSchema, visitSchema,
+  partnerDetailsUpdateSchema, partnerPayoutChangeSchema, confirmedPayoutChangeSchema, uuidSchema, visitSchema,
 } from "@/lib/server/validation";
 import { getNotifications, updateNotifications } from "@/lib/server/notifications";
 
@@ -172,15 +172,29 @@ async function handle(request: NextRequest, context: RouteContext) {
       case "DELETE partner/session":
         logoutPartner(token);
         return withCookie({ ok: true }, partnerCookie, "", 0);
-      case "POST partner/profile": {
-        const partner = requirePartner(token);
-        await read(request, profileUpdateSchema);
-        return json({ partner: connectPayout(partner) });
-      }
       case "GET partner/payout-accounts":
         return json({ accounts: getPartnerPayoutAccounts(requirePartner(token).identityId) });
-      case "POST partner/payout-accounts":
-        return json(await updatePartnerPayoutAccounts(await read(request, partnerPayoutChangeSchema), token));
+      case "POST partner/payout-code":
+      case "POST partner/payout-accounts": {
+        const partner = requirePartner(token);
+        const phone = signingNumber(partner.identityId);
+        if (!phone || !partner.verifiedEmail || !partner.email || !partner.payoutAgreement) {
+          throw new RequestError("Подтверди данные партнёра и обнови договор в профиле.", 403);
+        }
+        const address = publicOrigin ? request.headers.get("x-real-ip") : null;
+        const scope = (change: unknown) => JSON.stringify(["payout", partner.identityId, partner.offerAcceptedAt, change]);
+        if (key === "POST partner/payout-code") {
+          const change = await read(request, partnerPayoutChangeSchema);
+          if ("accountNumber" in change) {
+            const issue = payoutAccountIssue(partner.taxStatus, change.accountNumber);
+            if (issue) throw new RequestError(issue);
+          }
+          return json(await requestSigningSms(partner.email, address, scope(change), phone, true));
+        }
+        const input = await read(request, confirmedPayoutChangeSchema);
+        verifySigningCode(input.challengeId, input.code, address, scope(input.change), partner.email);
+        return json(updatePartnerPayoutAccounts(input.change, token));
+      }
       case "GET partner/dashboard":
         return json(getDashboard(requirePartner(token)));
       case "GET partner/notifications":

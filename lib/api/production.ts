@@ -113,8 +113,6 @@ export const productionAdminApi = {
         requestJson<T>(`/production/admin/${path}`, { cache: 'no-store', signal }),
     updateInboxItem: (section: string, id: number, body: unknown) =>
         requestJson<AdminInboxItem & TicketDetail>(`/production/admin/${section}/${id}`, json('PATCH', body)),
-    reviewPayout: (id: number, body: unknown) =>
-        requestJson(`/production/admin/payouts/${id}/review`, json('POST', body)),
     saveEmployee: (id: number | null, body: AdminEmployeeWrite) =>
         requestJson<AdminEmployeeCodeResponse>(
             id ? `/production/admin/employees/${id}` : '/production/admin/employees',

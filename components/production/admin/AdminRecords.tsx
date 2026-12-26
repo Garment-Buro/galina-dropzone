@@ -43,7 +43,7 @@ const filters: Record<Section, string[]> = {
         'cancel_pending',
         'attention',
     ],
-    payouts: ['requested', 'approved', 'paid', 'rejected', 'canceled'],
+    payouts: ['awaiting_signature', 'processing', 'paid', 'review'],
     employees: ['active', 'blocked'],
     clients: [],
     problems: ['new', 'in_progress', 'resolved', 'closed'],
@@ -186,7 +186,7 @@ export function AdminRecords({
     const [sort, direction] = sorting.split(':');
     params.set('sort', sort);
     params.set('direction', direction);
-    const { data, loading, error, reload } = useAdminResource<Page<RecordRow>>(
+    const { data, loading, error, reload } = useAdminResource<Page<RecordRow> & { payoutsEnabled?: boolean; holds?: { id: number; partner: string; reason: string }[] }>(
         `${section}?${params}`,
         30_000,
     );
@@ -303,7 +303,7 @@ export function AdminRecords({
                         maxLength={100}
                         placeholder={
                             section === 'payouts'
-                                ? 'Номер заявки или партнёр'
+                                ? 'Номер выплаты или партнёр'
                                 : isInbox
                                   ? 'Номер, тема, текст или автор'
                                 : section === 'employees'
@@ -339,9 +339,16 @@ export function AdminRecords({
             </form>
             {section === 'payouts' && (
                 <p className={styles.muted}>
-                    Одобрение заявки не отправляет деньги. Создание платёжки и
-                    подпись в Точке выполняются отдельно.
+                    {data?.payoutsEnabled === false
+                        ? 'Автоматическое создание платёжек выключено. Уже созданные поручения остаются в Точке.'
+                        : 'По понедельникам в 12:00 МСК формируем платёжки за доставленные заказы. Подпишите их в Точке.'}
                 </p>
+            )}
+            {section === 'payouts' && !!data?.holds?.length && (
+                <details className={styles.muted}>
+                    <summary>Требуют проверки · {data.holds.length}</summary>
+                    {data.holds.map(row => <p key={row.id + row.reason}>№{row.id} · {row.partner} — {row.reason}</p>)}
+                </details>
             )}
             {isInbox && (
                 <div className={styles.inboxQueues} role="group" aria-label="Очередь">
@@ -490,11 +497,6 @@ export function AdminRecords({
                     key={payout.id}
                     payout={payout}
                     onClose={() => setPayout(null)}
-                    onDone={() => {
-                        setPayout(null);
-                        setNotice('Решение сохранено. Деньги не отправлены.');
-                        reload();
-                    }}
                 />
             )}
             {employeeEditor !== undefined && (

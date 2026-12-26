@@ -136,10 +136,10 @@ export const api = {
     notifyStorefrontSessionChange();
     return response;
   },
-  connectPayout: () => request<{ partner: PartnerProfile }>("partner/profile", { action: "payout" }),
+  requestPayoutCode: (change: PartnerPayoutChange) => request<{ challengeId: string }>("partner/payout-code", change),
   payoutAccounts: (signal?: AbortSignal) =>
     request<{ accounts: PartnerPayoutAccount[] }>("partner/payout-accounts", undefined, "GET", signal),
-  changePayoutAccount: (input: PartnerPayoutChange) =>
+  changePayoutAccount: (input: { change: PartnerPayoutChange; challengeId: string; code: string }) =>
     request<{ accounts: PartnerPayoutAccount[]; partner: PartnerProfile }>("partner/payout-accounts", input),
   dashboard: () => request<PartnerDashboard>("partner/dashboard"),
   partnerNotifications: (signal?: AbortSignal) =>
