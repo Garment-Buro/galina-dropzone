@@ -123,7 +123,7 @@ function CabinetBottomNav({ active, tabs, useCabinetHistory, children }: {
 
 type CabinetBack = { href: string; label: string };
 
-export function CabinetNotifications({ unreadCount = 0, notifications = [], href, audience, onUnreadCountChange, children }: {
+export function CabinetNotifications({ unreadCount = 0, notifications, href, audience, onUnreadCountChange, children }: {
   unreadCount?: number;
   notifications?: AccountNotification[];
   href: string;
@@ -166,14 +166,13 @@ export function CabinetNotifications({ unreadCount = 0, notifications = [], href
           <DrawerTitle ref={heading} tabIndex={-1} className="text-xl leading-tight font-extrabold tracking-tight">
             Уведомления
           </DrawerTitle>
-          {!items.length && !children && <DrawerDescription>
+          {!items?.length && !children && <DrawerDescription className="sr-only">
             {hasUnread ? `Непрочитано ${unread}` : "Пока уведомлений нет"}
-
           </DrawerDescription>}
         </DrawerHeader>
         {children ? <DrawerPanel>{children}</DrawerPanel> : (
           <DrawerPanel>
-            <NotificationPreview notifications={items} href={href} update={update} />
+            <NotificationPreview notifications={items ?? []} href={href} update={update} />
           </DrawerPanel>
         )}
       </DrawerPopup>
