@@ -7,7 +7,7 @@ import { POST as payments } from "@/app/api/payments/[action]/route";
 import type { CheckoutInput, DeliveryTarget } from "@/lib/checkout";
 import type { OrderInput } from "@/lib/contracts";
 import { cities, calculateDelivery, pointsForCity, recheckDelivery } from "@/lib/server/cdek";
-import { acceptLatePayment, cancelAuthorization, captureApprovedOrder, paymentInfo, refundPayment, refreshPayment, startPayment } from "@/lib/server/checkout-payment";
+import { acceptLatePayment, cancelAuthorization, captureApprovedOrder, customerCardLast4, paymentInfo, refundPayment, refreshPayment, startPayment } from "@/lib/server/checkout-payment";
 import { createOrder, getCustomerOrder, quoteOrderLines } from "@/lib/server/commerce";
 import { getCustomerSettings, saveCustomerAddress } from "@/lib/server/customer";
 import { database } from "@/lib/server/db";
@@ -179,6 +179,7 @@ test("СДЭК и ЮKassa · расчёт, подтверждение, свер�
     phase = "succeeded";
     await Promise.all([notify(), notify()]);
     expect(getCustomerOrder(order.id, owner).status).toBe("paid");
+    expect(await customerCardLast4(order.id, owner)).toBeNull();
 
     await expect(createShipment(order.id)).rejects.toThrow();
     expect(shipmentInfo(order.id)?.status).toBe("attention");
@@ -456,6 +457,16 @@ test("ЮKassa · карта, холд, согласования цеха, спи
       expect(stock()).toBe(initial - 2);
       printed.send(tech, "release");
       expect(getCustomerOrder(printed.id, owner).fulfillment.stage).toBe("in_production");
+    });
+    await test.step("Только владелец видит последние четыре цифры сверенного платежа", async () => {
+      const before = calls.length;
+      await expect(customerCardLast4(printed.id, other)).rejects.toThrow();
+      expect(calls).toHaveLength(before);
+      expect(await customerCardLast4(printed.id, owner)).toBe("1234");
+      printed.p.returnedCustomer = "another-customer";
+      expect(await customerCardLast4(printed.id, owner)).toBeNull();
+      printed.p.returnedCustomer = undefined;
+      expect(actions("capture")).toHaveLength(1);
     });
     await test.step("Повторная покупка без принта сохраняет идентификатор клиента и требует только технолога", async () => {
       const plain = await begin(signIn(), false);

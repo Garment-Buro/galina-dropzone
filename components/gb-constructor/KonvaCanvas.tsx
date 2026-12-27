@@ -12,8 +12,9 @@ import { AppIcon } from '@/components/gb-constructor/AppIcon';
 import { CanvasGrid } from './CanvasGrid';
 import styles from './KonvaCanvas.module.css';
 
-export const KonvaCanvas: React.FC<KonvaCanvasProps> = (props) => {
+export const KonvaCanvas: React.FC<KonvaCanvasProps & { dotPattern: React.RefObject<HTMLDivElement | null> }> = (props) => {
     const {
+        dotPattern,
         selectedModel,
         activeImageSrc,
         modelBounds = DEFAULT_CONSTRUCTOR_MODEL_BOUNDS,
@@ -28,7 +29,7 @@ export const KonvaCanvas: React.FC<KonvaCanvasProps> = (props) => {
         stagePos,
         stageScale,
         gridOrigin,
-        workFrame,
+        dotsX, dotsY, zoom,
         cancelDelete,
         handleClick,
         handlePointerDown,
@@ -36,6 +37,14 @@ export const KonvaCanvas: React.FC<KonvaCanvasProps> = (props) => {
         finishPointer,
         resetCamera,
     } = useKonvaCanvasController(props);
+
+    React.useLayoutEffect(() => {
+        const style = dotPattern.current?.style;
+        if (!style) return;
+        style.setProperty("--zoom", String(zoom));
+        style.setProperty("--x", `${dotsX}px`);
+        style.setProperty("--y", `${dotsY}px`);
+    }, [dotPattern, dotsX, dotsY, zoom]);
 
     const stageTransform = `translate(${stagePos.x}px, ${stagePos.y}px) scale(${stageScale})`;
     const garmentSrc = activeImageSrc || selectedModel?.src;
@@ -70,17 +79,6 @@ export const KonvaCanvas: React.FC<KonvaCanvasProps> = (props) => {
                     </defs>
                 </svg>
             )}
-            {selectedModel && <div
-                aria-hidden="true"
-                data-work-frame
-                className={styles.workFrame}
-                style={{
-                    left: workFrame.left,
-                    top: workFrame.top,
-                    width: workFrame.width,
-                    height: workFrame.height,
-                }}
-            ><span>РАБОЧАЯ ОБЛАСТЬ</span></div>}
             {selectedModel && <div
                 data-camera
                 className={styles.scene}

@@ -7,10 +7,16 @@
   overflow-wrap: anywhere;
 }
 .thread { gap: 10px; }
-.intro { align-items: flex-start; }
-.supportIcon { flex: none; width: 21px; height: 21px; margin: 2px 2px 0 0; color: var(--primary); }
+.supportIcon { align-self: flex-start; flex: none; width: 21px; height: 21px; margin: 2px 2px 0 0; color: var(--primary); }
 .description { margin: 4px 0 0; color: var(--muted-foreground); font-size: .86em; line-height: 1.5; }
-.panel button.newTicketButton { min-height: 46px; height: auto; justify-content: center; border-radius: 11px; }
+.panel button.newTicketButton {
+  width: 100%;
+  min-height: 46px;
+  height: auto;
+  padding-block: 10px;
+  border-radius: 11px;
+  white-space: normal;
+}
 .continueButton {
   min-width: 0;
   height: auto;

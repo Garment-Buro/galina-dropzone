@@ -15,7 +15,7 @@ import { loadPartnerConstructor, partnerConstructorPreview, savePartnerConstruct
 import { RequestError } from "@/lib/server/errors";
 import { cdekMode, checkoutMode, checkoutStore } from "@/lib/server/checkout-store";
 import { recheckDelivery } from "@/lib/server/cdek";
-import { checkPaymentSettings } from "@/lib/server/checkout-payment";
+import { checkPaymentSettings, customerCardLast4 } from "@/lib/server/checkout-payment";
 import { quoteOrderLines } from "@/lib/server/commerce";
 import { payoutAccountIssue, taxIdentitySchema } from "@/lib/partner-account";
 import { signingNumber, signingScope, verifyTaxStatus } from "@/lib/server/partner-tax";
@@ -282,6 +282,11 @@ async function handle(request: NextRequest, context: RouteContext) {
       const partner = requirePartner(token);
       const { downloadPartnerDocument } = await import("@/lib/server/partner-document-pdf");
       return await downloadPartnerDocument(partner, path[2]);
+    }
+
+    if (method === "GET" && path[0] === "customer" && path[1] === "orders" && path[3] === "card" && path.length === 4) {
+      const id = uuidSchema.safeParse(path[2]).data;
+      if (id) return json({ last4: await customerCardLast4(id, requireCustomerId(token)) });
     }
 
     if (path[0] === "customer" && path.length === 3) {

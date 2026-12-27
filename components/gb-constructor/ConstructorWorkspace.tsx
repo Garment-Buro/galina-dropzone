@@ -24,6 +24,7 @@ import { AppIcon } from '@/components/gb-constructor/AppIcon';
 import styles from './ConstructorWorkspace.module.css';
 
 export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPageController }) => {
+    const dotPattern = useRef<HTMLDivElement>(null);
     const saveTrigger = useRef<HTMLButtonElement>(null);
     const {
         selectedSize,
@@ -92,10 +93,6 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
     const tourTarget = isInstructionMounted ? (product ? steps[tourIndex].target : "base") : null;
     const overlay = isExitPopupOpen ? "exit" : isSizeModalOpen ? "size" : controller.editingText ? "text"
         : controller.signInOpen ? "login" : isInstructionMounted ? "guide" : undefined;
-    const [settlingBase, setSettlingBase] = useState(false);
-    useLayoutEffect(() => {
-        if (isPanelExpanded) setSettlingBase(false);
-    }, [isPanelExpanded]);
     useLayoutEffect(() => {
         if (overlay || publication) return;
         // Focusing a dialog field can scroll the document into the extra
@@ -124,7 +121,6 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
     const details = gridVisible ? placedItemDetails.find(({ item }) => item.uid === selectedItemUid) : undefined;
     const notice = controller.uploadingPhotos ? "Загружаем фото…" : saving ? "Сохраняем черновик…" : saveNotice ?? (saved
         ? "Черновик сохранён."
-        : product && !controller.sizeConfirmed ? "Выберите размер"
         : product && !controller.selectionAvailable ? "Выберите доступную основу, ткань и размер."
         : item ? "Есть несохранённые изменения." : null);
     const activeText = showFonts && !tourTarget ? controller.selectedText : undefined;
@@ -156,10 +152,10 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
             inert={saving || controller.renderingText}
             data-gb-constructor
             data-overlay={overlay}
-            data-settling-base={settlingBase && !isPanelExpanded || undefined}
             data-side-panel={controller.sidePanel || undefined}
             className={styles.workspace}
         >
+            <div className={styles.dots} ref={dotPattern} data-constructor-dots aria-hidden="true" />
             <div className={`${styles.screen} constructorVisibleViewport`}>
 
                 <div inert={publication}>
@@ -197,6 +193,7 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
                 <div className={styles.canvasLayer} inert={publication}>
                     {!product ? !choosingModel && <EmptyStage open={openBasePicker} /> : <KonvaCanvas
                         key={publication ? "preview" : "edit"}
+                        dotPattern={dotPattern}
                         selectedModel={selectedModel}
                         activeImageSrc={displayActiveImageSrc || undefined}
                         modelBounds={modelBounds}
@@ -285,9 +282,7 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
                             <PublicationPanel controller={controller} saveTrigger={saveTrigger} />
                         </div>
                     ) : <div
-                        onTransitionEnd={event => {
-                            if (event.target === event.currentTarget && event.propertyName === "height") setSettlingBase(false);
-                        }}
+                        data-expanded={isPanelExpanded || undefined}
                         data-tour-rail
                         data-models={choosingModel || undefined}
                         data-print-panel={expandableCards || undefined}
@@ -314,11 +309,8 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
 
                         {choosingModel ? (
                             <ModelPickerPanel catalog={controller.catalog} currentId={product?.id}
-                                onSelect={id => {
-                                    setSettlingBase(true);
-                                    controller.selectBase(id);
-                                }} close={() => setIsPanelExpanded(false)} />
-                        ) : <div className={styles.panelContent} data-panel-content data-expanded={isPanelExpanded || undefined}>
+                                onSelect={controller.selectBase} close={() => setIsPanelExpanded(false)} />
+                        ) : <div className={styles.panelContent} data-panel-content>
                         <div ref={categories} className={`${styles.categories} scrollbar-hide`}>
                             <div className={styles.categoryList}>
                                 <button type="button" aria-pressed={showBase} onClick={() => controller.setRail("base")}
@@ -369,7 +361,7 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
                             >
                                 {pinnedAction}
                                 <div
-                                    key={activeText ? "text" : selectedCategory + (expandedDecorations ? "-expanded" : "")}
+                                    key={activeText ? "text" : selectedCategory}
                                     ref={decorationsScrollerRef}
                                     data-decoration-scroller
                                     className={`${activeText ? styles.decorationRow : styles.printScroller} scrollbar-hide`}

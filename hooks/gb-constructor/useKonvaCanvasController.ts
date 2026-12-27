@@ -5,7 +5,6 @@ import type { KonvaCanvasProps, PlacedHardware } from "@/lib/gb-constructor/type
 import {
     CANVAS_SIZE,
     CONSTRUCTOR_WORK_CONTENT_RATIO,
-    CONSTRUCTOR_WORK_FRAME_RATIO,
     DEFAULT_CONSTRUCTOR_MODEL_BOUNDS,
 } from "@/lib/gb-constructor/constants";
 import { fitCamera, moveCamera, project, type Camera, type Point } from "@/lib/gb-constructor/utils/camera";
@@ -48,22 +47,21 @@ export function useKonvaCanvasController({
     const cancelDelete = useRef(false);
     const pendingTextEdit = useRef<string | null>(null);
     const lastTap = useRef<{ uid: string; time: number; point: Point } | null>(null);
-    const [viewport, setViewport] = useState({ width: 0, height: 0 });
+    const [viewport, setViewport] = useState({ width: 0, height: 0, left: 0, top: 0 });
     const [view, setView] = useState<Camera | null>(null);
     const screenCenter = {
         x: Math.max(1, viewport.width) / 2,
         y: Math.max(1, viewport.height - bottomInset) / 2,
     };
     const fit = fitCamera(modelBounds, screenCenter, CONSTRUCTOR_WORK_CONTENT_RATIO);
-    const availableHeight = Math.max(1, viewport.height - bottomInset);
-    const workFrame = {
-        left: (viewport.width * (1 - CONSTRUCTOR_WORK_FRAME_RATIO)) / 2,
-        top: (availableHeight * (1 - CONSTRUCTOR_WORK_FRAME_RATIO)) / 2,
-        width: viewport.width * CONSTRUCTOR_WORK_FRAME_RATIO,
-        height: availableHeight * CONSTRUCTOR_WORK_FRAME_RATIO,
-    };
     const camera = view ? { center: view.center, scale: Math.max(view.scale, fit.scale) } : fit;
     const stagePos = project(camera, screenCenter, { x: 0, y: 0 });
+    const gridOrigin = project(camera, screenCenter, fit.center);
+    // The dot layer starts at the workspace edge. Translate in unscaled pixels
+    // so the fitted model centre tracks the same point during a pinch or pan.
+    const zoom = camera.scale / fit.scale;
+    const dotsX = (viewport.left + gridOrigin.x) / zoom - (viewport.left + screenCenter.x);
+    const dotsY = (viewport.top + gridOrigin.y) / zoom - (viewport.top + screenCenter.y);
     const selected = placedItems.find(item => item.uid === selectedHardwareUid);
 
     function cancelGesture() {
@@ -76,7 +74,10 @@ export function useKonvaCanvasController({
 
     useLayoutEffect(() => {
         const node = containerRef.current!;
-        const measure = () => setViewport({ width: node.clientWidth, height: node.clientHeight });
+        const measure = () => {
+            const { left, top } = node.getBoundingClientRect();
+            setViewport({ width: node.clientWidth, height: node.clientHeight, left, top });
+        };
         const observer = new ResizeObserver(measure);
         observer.observe(node);
         measure();
@@ -262,8 +263,8 @@ export function useKonvaCanvasController({
         handleClick,
         stagePos,
         stageScale: camera.scale,
-        gridOrigin: project(camera, screenCenter, fit.center),
-        workFrame,
+        gridOrigin,
+        dotsX, dotsY, zoom,
         cancelDelete,
         handlePointerDown,
         handlePointerMove,

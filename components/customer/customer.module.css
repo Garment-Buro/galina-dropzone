@@ -147,10 +147,10 @@
 .summaryLink .thumbnail { order: 2; }
 .thumbnail { position: relative; display: block; width: 4.7em; aspect-ratio: 1; border-radius: .65em; background: var(--card); overflow: hidden; }
 .historyLink .thumbnail { width: 3.5em; background: var(--cabinet-control-surface); }
-.orderIntro, .summaryCopy { display: grid; min-width: 0; gap: .3em; }
-.orderIntro { grid-template-columns: minmax(0, 1fr) auto; align-items: center; padding: .8em; }
+.summaryCopy { display: grid; min-width: 0; gap: .3em; }
+.orderTitle { padding: .65em .75em .55em; font-weight: 750; letter-spacing: -.025em; }
 .orderNumber { font-size: 1em; font-weight: 750; letter-spacing: -.025em; overflow-wrap: anywhere; }
-.orderIntro .orderNumber, .summaryLink .orderNumber { font-size: 1.2em; }
+.orderTitle, .summaryLink .orderNumber { font-size: 1.2em; }
 .orderCaption { font-size: .75em; line-height: 1.35; overflow-wrap: anywhere; }
 .orderHighlight { background: var(--cabinet-nav-active); }
 .orderHighlight > section { padding-bottom: .8em; }
@@ -204,9 +204,69 @@
 .detailPanel h2 { margin-block-end: .45em; font-size: 1em; font-weight: 750; }
 .facts { display: grid; gap: .5em; }
 .facts > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); align-items: baseline; gap: .6em; font-size: .8125em; }
+.orderCard .facts > div, .fit .facts > div { grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); }
+.orderTitle + section .stepLabel { font-size: .6875em; }
 .facts dt { color: var(--muted-foreground); }
 .facts dd { text-align: end; overflow-wrap: anywhere; }
 .facts a { text-decoration: underline; }
+.tracking { display: flex; align-items: center; justify-content: flex-end; gap: .25em; }
+.tracking :is(a, span) { min-width: 0; user-select: text; -webkit-user-select: text; }
+.copyTracking {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  margin: -6px -6px -6px 0;
+  border-radius: .65em;
+  cursor: pointer;
+}
+.copyTracking svg { width: 1.35em; height: 1.35em; stroke-width: 1.75; }
+.copyTracking:is(:hover, :focus-visible), .fit summary:hover { background: var(--cabinet-control-surface); }
+.copyError { display: block; margin-top: .5em; color: var(--destructive-foreground); }
+
+.orderItems > li {
+  display: grid;
+  grid-template-columns: min(28%, 5.75em) minmax(0, 1fr);
+  align-items: start;
+  gap: .5em .8em;
+  padding-block: .9em;
+  border-bottom: 1px solid var(--border);
+}
+.orderItems > li:first-child { padding-top: .35em; }
+.orderItems .thumbnail { width: 100%; background: var(--cabinet-control-surface); }
+.zoomItem { width: 100%; border-radius: .65em; cursor: zoom-in; }
+.itemCopy { display: grid; gap: .35em; overflow-wrap: anywhere; }
+.itemCopy h3 { font-weight: 650; font-size: .9375em; line-height: 1.3; letter-spacing: -.015em; }
+.itemOptions, .itemInscription, .itemPrice { font-size: .8125em; line-height: 1.4; color: var(--muted-foreground); }
+.itemOptions, .itemPrice, .orderTotal { display: flex; align-items: baseline; flex-wrap: wrap; gap: .2em .8em; }
+.itemOptions span { display: inline-flex; gap: .38em; align-items: center; }
+.itemOptions i { width: .84em; height: .84em; border-radius: 50%; box-shadow: inset 0 0 0 1px #0001; }
+.itemPrice, .orderTotal { justify-content: space-between; font-variant-numeric: tabular-nums; }
+.itemPrice strong { font-size: 1.16em; font-weight: 650; color: var(--foreground); }
+.itemPrice strong, .orderTotal strong { white-space: nowrap; }
+.fit { grid-column: 1 / -1; }
+.fit summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 40px;
+  padding: .5em .8em;
+  font-size: .8125em;
+  font-weight: 550;
+  border-radius: .7em;
+  background: color-mix(in srgb, var(--cabinet-control-surface) 60%, transparent);
+  cursor: pointer;
+  list-style: none;
+}
+.fit summary::-webkit-details-marker { display: none; }
+.fit svg { width: 1.25em; height: 1.25em; }
+.fit[open] svg { transform: rotate(180deg); }
+.fit .facts { margin: .65em .65em 0; }
+.orderTotal { padding-top: .75em; font-weight: 650; }
+.orderTotal strong { font-weight: 750; font-size: 1.1em; }
+.orderTotal + .facts { margin-top: .5em; }
+
 .detailAction { min-height: 44px; align-self: start; }
 .loginCopy { display: grid; justify-items: start; padding: 1em; gap: .75em; }
 .loginCopy p { max-width: 34ch; }

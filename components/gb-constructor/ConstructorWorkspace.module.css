@@ -38,27 +38,40 @@
         /* Safari can show document content beyond 100dvh, but clips fixed
            backgrounds there. Keep the extra texture out of the editor layout. */
         height: calc(100dvh + var(--constructor-extension));
-        background: #e6e7e7 url("/gb-constructor/constructor_bg.webp") center / cover no-repeat;
+        background: #f5f5f5;
         position: relative;
         width: 100%;
         touch-action: none;
         overflow: hidden;
     }
 
+    .dots {
+        /* One extra tile covers the edges as the offset wraps during panning. */
+        --step: 24px;
+        position: absolute;
+        inset: 0 calc(-1 * var(--step)) calc(-1 * var(--step)) 0;
+        pointer-events: none;
+        background: radial-gradient(circle, #b9b9b9 1px, transparent 2px) 0 0 / var(--step) var(--step);
+        transform-origin: 0 0;
+        transform: scale(var(--zoom, 1)) translate(
+            mod(var(--x, 0px), calc(-1 * var(--step))),
+            mod(var(--y, 0px), calc(-1 * var(--step)))
+        );
+    }
+
     @media (prefers-reduced-motion: no-preference) {
-        .workspace[data-settling-base] {
-            --panel-motion: 800ms cubic-bezier(.36, 0, .2, 1);
+        .workspace:has(.panel:not([data-expanded])) {
+            --panel-motion: 520ms cubic-bezier(.3, .06, .2, 1);
         }
-        .workspace[data-settling-base] .panel {
-            transition: height var(--panel-motion), background-color 450ms ease;
-        }
-        .workspace[data-settling-base] .panelContent {
-            animation: revealBase 500ms ease-out both;
+
+        /* The compact controls mount afresh when leaving the model picker. */
+        .panelContent {
+            animation: revealBase 340ms ease-out;
         }
     }
 
     @keyframes revealBase {
-        from { opacity: 0; transform: translateY(14px); }
+        from { opacity: 0; transform: translateY(8px); }
         to { opacity: 1; transform: translateY(0); }
     }
 
@@ -181,13 +194,13 @@
     .panel {
         position: absolute;
         inset: auto 0 0;
-        height: var(--panel-height, auto);
+        height: min(100cqh, var(--panel-height));
         max-height: 100%;
         pointer-events: auto;
         overflow: hidden;
         border-radius: 15px;
         background-color: #fff;
-        transition: height var(--panel-motion);
+        transition: height var(--panel-motion), background-color 300ms ease;
     }
 
     .panel[data-models] {
@@ -304,9 +317,9 @@
 
     .details {
         overflow: hidden;
-        flex: 1 0 calc(136px * var(--large));
-        margin: calc(12px * var(--large)) clamp(20px, 8cqw, 40px) 0;
-        opacity: var(--large);
+        flex: 1 0 calc(136px * var(--print-large));
+        margin: calc(12px * var(--print-large)) clamp(20px, 8cqw, 40px) 0;
+        opacity: var(--print-large);
     }
 
     .detailsSheet {
@@ -597,6 +610,12 @@
     initial-value: 0;
 }
 
+@property --print-large {
+    syntax: "<integer>";
+    inherits: true;
+    initial-value: 0;
+}
+
 /* Keep the handle outside the fade. All other controls share one timeline
    so the layout switches only when the entire sheet is transparent. */
 .panel:has(> .panelContent) {
@@ -605,21 +624,21 @@
     scrollbar-width: none;
     overscroll-behavior-y: contain;
     .panelHandle { flex: none; }
-    &:has(> [data-expanded]):not([data-dragging]) { overflow-y: auto; }
+    &[data-expanded]:not([data-dragging]) { overflow-y: auto; }
 }
 .panelContent {
     display: flex;
     flex-direction: column;
     flex: 1 0 auto;
     --print-progress: round(nearest, var(--print-target, 0), 1);
-    --large: round(nearest, var(--print-progress), 1);
+    --print-large: round(nearest, var(--print-progress), 1);
     transition: --print-progress 260ms linear;
     opacity: clamp(0, (max(var(--print-progress), 1 - var(--print-progress)) - .54) * 3, 1);
     & > :not(.details) { flex-shrink: 0; }
     .detailsScrollSpaced { padding-top: 12px; }
     .panelActions { position: sticky; bottom: 0; }
 }
-.panel:not([data-print-panel]) .panelContent[data-expanded] { --print-target: 1; }
+.panel[data-expanded]:not([data-print-panel]) .panelContent { --print-target: 1; }
 
 .panel[data-print-panel] {
     --print-target: 0;
@@ -630,7 +649,7 @@
     --compact-inset: 25px;
     --pinned-width: 65px;
     .decorations {
-        padding-left: calc(var(--compact-inset) + (var(--decoration-gap) - var(--compact-inset)) * var(--large));
+        padding-left: calc(var(--compact-inset) + (var(--decoration-gap) - var(--compact-inset)) * var(--print-large));
         gap: 0;
     }
 }
@@ -646,22 +665,22 @@
     --decoration-panel-height: min(100cqh, max(500px, calc(360px + 2 * var(--square))));
     .printPage:only-child:not(:has(> :nth-child(3))) { height: var(--row-height); }
     .decorations {
-        --decoration-size: calc(50px + (var(--square) - 50px) * var(--large));
+        --decoration-size: calc(50px + (var(--square) - 50px) * var(--print-large));
         --compact-gap: calc(var(--pinned-width) - 50px);
-        gap: calc(var(--compact-gap) + (var(--decoration-gap) - var(--compact-gap)) * var(--large));
+        gap: calc(var(--compact-gap) + (var(--decoration-gap) - var(--compact-gap)) * var(--print-large));
         padding-left: var(--compact-inset);
     }
 }
 
 .uploadSlot {
-    flex: 0 0 calc(var(--pinned-width) * (1 - var(--large)));
+    flex: 0 0 calc(var(--pinned-width) * (1 - var(--print-large)));
     min-width: 0;
     overflow: hidden;
 }
 
 .printScroller {
-    --decoration-size: calc(50px + (var(--square) - 50px) * var(--large));
-    --gap: calc(15px + (var(--decoration-gap) - 15px) * var(--large));
+    --decoration-size: calc(50px + (var(--square) - 50px) * var(--print-large));
+    --gap: calc(15px + (var(--decoration-gap) - 15px) * var(--print-large));
     --row-height: calc(var(--decoration-size) + var(--caption-height, 27px));
     flex: 1;
     min-width: 0;
@@ -675,7 +694,7 @@
 .printPage {
     display: grid;
     flex: none;
-    grid-template-columns: repeat(calc(4 - 2 * var(--large)), var(--decoration-size));
+    grid-template-columns: repeat(calc(4 - 2 * var(--print-large)), var(--decoration-size));
     grid-auto-rows: var(--row-height);
     gap: 10px var(--gap);
     scroll-snap-align: start;
@@ -683,7 +702,11 @@
 .panel[data-expanded-decorations] {
     --print-target: 1;
     &[data-variants]:not([data-dragging]) .printScroller { scroll-snap-type: x mandatory; }
-    &:not([data-variants]) .printScroller {
+}
+
+/* Switch scroll axes along with the card sizes, halfway through the fade. */
+@container style(--print-large: 1) {
+    .panel[data-print-panel]:not([data-variants]) .printScroller {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
         --decoration-size: var(--square);

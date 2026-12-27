@@ -92,6 +92,8 @@ export const api = {
     request<{ notifications: AccountNotification[]; unreadCount: number }>("customer/notifications", input),
   customerOrder: (id: string, signal?: AbortSignal) =>
     request<{ order: CustomerOrder }>(`customer/orders/${encodeURIComponent(id)}`, undefined, "GET", signal),
+  customerOrderCard: (id: string, signal?: AbortSignal) =>
+    request<{ last4: string | null }>(`customer/orders/${encodeURIComponent(id)}/card`, undefined, "GET", signal),
   customerSettings: (signal?: AbortSignal) =>
     request<{ settings: CustomerSettings }>("customer/settings", undefined, "GET", signal),
   saveCustomerAddress: (input: CustomerAddressInput) =>

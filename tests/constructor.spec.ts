@@ -177,30 +177,45 @@ test("Пример посадки и просмотр спинки работа�
   await expect(gallery.getByAltText("Вид спереди")).toBeInViewport({ ratio: 0.9 });
 });
 
-test("После выбора основы панель плавно опускается до компактной высоты", async ({ page }) => {
+test("Панель плавно сворачивается после выбора основы и касания за её пределами", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.goto("/constructor?mode=partner");
-  await page.getByRole("button", { name: /^Выберите основу/ }).click();
   const panel = page.locator("[data-tour-rail]");
+  async function checkCollapse() {
+    const motion = await panel.evaluate(element => {
+      const transition = element.getAnimations().find(a => a instanceof CSSTransition && a.transitionProperty === "height");
+      if (!transition) return null;
+      const duration = Number(transition.effect!.getTiming().duration);
+      transition.pause();
+      const heights = [0, .25, .5, .75, 1].map(t => {
+        transition.currentTime = duration * t;
+        return element.getBoundingClientRect().height;
+      });
+      transition.play();
+      return { duration, heights };
+    });
+    expect(motion?.duration).toBeGreaterThanOrEqual(400);
+    expect(motion!.duration).toBeLessThan(700);
+    const heights = motion!.heights;
+    expect(heights.every((h, i) => !i || h < heights[i - 1])).toBe(true);
+    expect(heights[3] - heights[4]).toBeLessThan(heights[1] - heights[2]);
+    await expect(panel).toHaveCSS("height", "202px");
+  }
+  await page.getByRole("button", { name: /^Выберите основу/ }).click();
   await expect(panel).toHaveCSS("height", "500px");
   await panel.getByText("Прямое худи на молнии").click();
-  const motion = await panel.evaluate(async element => {
-    const transition = element.getAnimations().find(a => a instanceof CSSTransition && a.transitionProperty === "height");
-    if (!transition) return null;
-    const duration = Number(transition.effect!.getTiming().duration);
-    transition.pause();
-    const heights = [0, .25, .5, .75, 1].map(t => {
-      transition.currentTime = duration * t;
-      return element.getBoundingClientRect().height;
-    });
-    transition.play();
-    return { duration, heights };
-  });
-  expect(motion?.duration).toBeGreaterThanOrEqual(700);
-  const heights = motion!.heights;
-  expect(heights[1]).toBeGreaterThan(400);
-  expect(heights.every((h, i) => !i || h < heights[i - 1])).toBe(true);
-  await expect(panel).toHaveCSS("height", "202px");
+  await checkCollapse();
+  await panel.getByRole("button", { name: /^Основа/ }).click();
+  await expect(panel).toHaveCSS("height", "500px");
+  await page.mouse.click(100, 160);
+  await checkCollapse();
+  await panel.getByText("Принты", { exact: true }).click();
+  await panel.locator("[data-panel-handle]").click();
+  await expect(panel.locator("[data-decoration-scroller]")).toHaveCSS("touch-action", "pan-y");
+  await panel.evaluate(async el => { await Promise.all(el.getAnimations().map(a => a.finished)); });
+  await page.mouse.click(100, 160);
+  await checkCollapse();
+  await expect(panel.locator("[data-decoration-scroller]")).toHaveCSS("touch-action", "pan-x");
 });
 
 test("Основа применяется сразу, после сворачивания видны прежние кнопки и выбранная модель", async ({ page }) => {
@@ -413,11 +428,6 @@ test.describe("Безопасные зоны конструктора", () => {
       return { top, bottom };
     };
     await expect(page.locator('[data-tour="save"]')).toBeInViewport({ ratio: 1 });
-    await page.evaluate(async () => {
-      const texture = new Image();
-      texture.src = "/gb-constructor/constructor_bg.webp";
-      await texture.decode();
-    });
     const initial = await capture();
     expect(initial.top.every(value => value === 255)).toBe(true);
     expect(initial.bottom.some(value => value < 210)).toBe(true);

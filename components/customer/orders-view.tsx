@@ -1,8 +1,9 @@
-import { CalendarDays, Check, ChevronRight, MessageCircle, Package, Truck } from "lucide-react";
+import { CalendarDays, Check, ChevronDown, ChevronRight, Copy, MessageCircle, Package, Truck } from "lucide-react";
 import Link from "next/link";
-import type { CSSProperties } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { GarmentPhoto } from "@/components/commerce/garment-photo";
-import { OrderLines } from "@/components/commerce/order-lines";
+import { DesignViewer } from "@/components/commerce/design-viewer";
+import { api } from "@/lib/api";
 import { CabinetLink, navigateCabinet } from "@/components/partner/cabinet-link";
 import { CabinetPanel } from "@/components/partner/cabinet-shell";
 import { Button } from "@/components/ui/button";
@@ -71,41 +72,42 @@ function itemSize(item: CartItem) {
   return item.selection.kind === "product" ? item.selection.size : item.selection.design.size;
 }
 
-function OrderIntro({ order, link }: { order: CustomerOrder; link?: boolean }) {
+function OrderIntro({ order }: { order: CustomerOrder }) {
   const [first, ...others] = order.items;
   const number = customerOrderShortNumber(order.id);
-  const content = (
-    <>
+  return (
+    <Link href={routes.customerOrder(order.id)} className={styles.summaryLink}>
       <div className={styles.summaryCopy}>
         <strong className={styles.orderNumber}>№ {number}</strong>
         {first && <p className={styles.orderCaption}>{first.name} · {customerGarmentColor(first)} · {itemSize(first)}</p>}
         {others.length > 0 && <p className={styles.orderCaption}>Других позиций {others.length}</p>}
       </div>
       {first && <CustomerGarment item={first} />}
-    </>
+    </Link>
   );
-  return link ? <Link href={routes.customerOrder(order.id)} className={styles.summaryLink}>{content}</Link>
-    : <div className={styles.orderIntro}>{content}</div>;
 }
 
-function OrderProgress({ order }: { order: CustomerOrder }) {
+function OrderProgress({ order, detail = false }: { order: CustomerOrder; detail?: boolean }) {
   const stage = order.fulfillment.stage;
   const active = customerOrderSteps.findIndex((step) => step.stage === stage);
   const label = stage === "awaiting_payment" && order.fulfillment.paymentReview ? "Платёж на сверке" :
     order.fulfillment.paymentHeld ? "Сумма зарезервирована" :
     stage === "awaiting_payment" && order.fulfillment.reservationExpired ? "Резерв истёк" : customerOrderStatusLabels[stage];
 
+  if (detail && stage === "awaiting_payment" && !order.fulfillment.reservationExpired) return null;
   return (
     <section aria-label={`Статус заказа: ${label}`}>
-      <p className={styles.statusText}>{label}</p>
+      {(!detail || active < 0) && <p className={styles.statusText}>{label}</p>}
       {active >= 0 && (
         <ol className={styles.steps}>
           {customerOrderSteps.map(({ stage, label }, index) => {
+            const caption = detail && stage === "confirmed" ? "Принят"
+              : detail && stage === "in_production" ? "Пошив" : label;
             const step = index < active ? "complete" : index === active ? "current" : "upcoming";
             return (
               <li key={stage} data-step={step} aria-current={step === "current" ? "step" : undefined}>
                 <span className={styles.stepDot} aria-hidden="true">{step === "complete" && <Check />}</span>
-                <span className={styles.stepLabel}>{label}{step === "complete" && <span className="sr-only"> — завершено</span>}</span>
+                <span className={styles.stepLabel}>{caption}{step === "complete" && <span className="sr-only"> — завершено</span>}</span>
               </li>
             );
           })}
@@ -178,7 +180,7 @@ export function CustomerOrdersView({ orders, history }: { orders: CustomerOrder[
               {history ? <HistoryOrder order={order} /> : (
                 <CabinetPanel className={styles.orderCard}>
                   <div className={styles.orderHighlight}>
-                    <OrderIntro order={order} link />
+                    <OrderIntro order={order} />
                     <OrderProgress order={order} />
                   </div>
                   <OrderLinks order={order} />
@@ -199,34 +201,142 @@ export function CustomerOrdersView({ orders, history }: { orders: CustomerOrder[
   );
 }
 
+function OrderPaymentMethod({ order }: { order: CustomerOrder }) {
+  const [last4, setLast4] = useState<string | null>(null);
+  const method = order.checkout?.payment;
+  const showCard = method === "card" && order.checkout?.mode !== "demo"
+    && (order.status === "paid" || order.fulfillment.paymentHeld);
+  useEffect(() => {
+    if (!showCard) return;
+    const controller = new AbortController();
+    // Skip a discarded render before starting an external provider lookup.
+    queueMicrotask(async () => {
+      if (controller.signal.aborted) return;
+      try {
+        const { last4 } = await api.customerOrderCard(order.id, controller.signal);
+        if (!controller.signal.aborted) setLast4(last4);
+      } catch {
+        // The saved payment method remains available if YooKassa is offline.
+      }
+    });
+    return () => controller.abort();
+  }, [order.id, showCard]);
+
+  if (showCard && last4) return <>Карта *{last4}</>;
+  return method ? paymentMethods[method] : "—";
+}
+
+function Tracking({ number, url }: { number?: string; url?: string }) {
+  const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
+  useEffect(() => {
+    if (state !== "copied") return;
+    const timer = window.setTimeout(() => setState("idle"), 2000);
+    return () => window.clearTimeout(timer);
+  }, [state]);
+
+  async function copy() {
+    if (!number) return;
+    try {
+      await navigator.clipboard.writeText(number);
+      setState("copied");
+    } catch {
+      setState("failed");
+    }
+  }
+
+  return (
+    <dd>
+      <span className={styles.tracking}>
+        {url ? <a href={url} target="_blank" rel="noreferrer">{number || "Отследить отправление"}</a>
+          : <span>{number || "Трек-номер пока не указан"}</span>}
+        {number && (
+          <button type="button" className={styles.copyTracking} onClick={copy} aria-label="Скопировать трек-номер">
+            {state === "copied" ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
+          </button>
+        )}
+      </span>
+      <span role="status" className={state === "failed" ? styles.copyError : "sr-only"}>
+        {state === "copied" ? "Трек-номер скопирован" : state === "failed" ? "Не удалось скопировать. Выделите номер вручную." : ""}
+      </span>
+    </dd>
+  );
+}
+
+function OrderContents({ order }: { order: CustomerOrder }) {
+  const { fulfillment, checkout } = order;
+  return (
+    <CabinetPanel className={styles.detailPanel}>
+      <h2>Состав заказа</h2>
+      <ul className={styles.orderItems}>
+        {order.items.map(item => {
+          const fit = item.selection.kind === "product" ? item.selection.fit : undefined;
+          const color = garmentColors.find(candidate => candidate.id === item.color);
+          return (
+            <li key={item.id}>
+              <DesignViewer image={item.image} name={item.name} className={styles.zoomItem}>
+                <CustomerGarment item={item} />
+              </DesignViewer>
+              <div className={styles.itemCopy}>
+                <h3>{item.name}</h3>
+                <p className={styles.itemOptions}>
+                  <span>Размер {itemSize(item)}</span>
+                  {color && <span><i style={{ backgroundColor: color.hex }} />{color.name}</span>}
+                </p>
+                {item.inscription && <p className={styles.itemInscription}>Надпись «{item.inscription}»</p>}
+                <p className={styles.itemPrice}>
+                  <span>{item.quantity} шт.{item.quantity > 1 && ` × ${formatMoney(item.price)}`}</span>
+                  <strong>{formatMoney(item.price * item.quantity)}</strong>
+                </p>
+              </div>
+              {fit && (
+                <details className={styles.fit}>
+                  <summary>Параметры пошива <ChevronDown aria-hidden="true" /></summary>
+                  <dl className={styles.facts}>
+                    <div><dt>Рост</dt><dd>{fit.lengthCm} см</dd></div>
+                    {fit.garmentLengthCm != null && <div><dt>Длина изделия</dt><dd>{fit.garmentLengthCm} см</dd></div>}
+                    <div><dt>Ширина</dt><dd>{fit.widthCm} см</dd></div>
+                    {!models.some(model => model.id === "rhinestone-denim" && model.image === item.image) && (
+                      <div><dt>Рукава</dt><dd>{fit.sleeveMode === "height" ? "Под рост" : "Стандартные"}</dd></div>
+                    )}
+                  </dl>
+                </details>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      <div className={styles.orderTotal}>
+        <span>{checkout?.deliveryPrice ? "Итого с доставкой" : "Итого"}</span>
+        <strong>{formatMoney(order.total)}</strong>
+      </div>
+      {(!!fulfillment.refunded || !!fulfillment.refundPending) && <dl className={styles.facts}>
+        {!!fulfillment.refunded && <div><dt>Возвращено</dt><dd>{formatMoney(fulfillment.refunded)}</dd></div>}
+        {!!fulfillment.refundPending && <div><dt>Возврат в обработке</dt><dd>{formatMoney(fulfillment.refundPending)}</dd></div>}
+      </dl>}
+    </CabinetPanel>
+  );
+}
+
 export function CustomerOrderView({ order }: { order: CustomerOrder }) {
   const { checkout, fulfillment } = order;
+  const updatedAt = fulfillment.updatedAt ?? order.createdAt;
   const canPay = fulfillment.stage === "awaiting_payment" && !fulfillment.paymentHeld && !fulfillment.paymentReview && !fulfillment.reservationExpired;
   return (
     <div className={styles.flow}>
       <CabinetPanel className={styles.orderCard}>
         <div className={styles.orderHighlight}>
-          <OrderIntro order={order} />
-          <OrderProgress order={order} />
+          <h2 className={styles.orderTitle}>№ {customerOrderShortNumber(order.id)}</h2>
+          <OrderProgress order={order} detail />
         </div>
         <div className={styles.detailPanel}>
           <dl className={styles.facts}>
-            <div><dt>Полный номер</dt><dd>{order.id}</dd></div>
             <div><dt>Оформлен</dt><dd><time dateTime={order.createdAt}>{formatCustomerDate(order.createdAt)}</time></dd></div>
-            {fulfillment.updatedAt && <div><dt>Статус обновлён</dt><dd><time dateTime={fulfillment.updatedAt}>{formatCustomerDate(fulfillment.updatedAt)}</time></dd></div>}
-            <div><dt>Сумма заказа</dt><dd><strong>{formatMoney(order.total)}</strong></dd></div>
+            <div><dt>Статус обновлён</dt><dd><time dateTime={updatedAt}>{formatCustomerDate(updatedAt)}</time></dd></div>
             <div><dt>Оплата</dt><dd>{order.status === "paid" ? "Подтверждена" : fulfillment.paymentReview ? "На сверке" : fulfillment.paymentHeld ? "Сумма зарезервирована" : "Не оплачено"}</dd></div>
-            {Boolean(fulfillment.refunded) && <div><dt>Возвращено</dt><dd>{formatMoney(fulfillment.refunded!)}</dd></div>}
-            {Boolean(fulfillment.refundPending) && <div><dt>Возврат в обработке</dt><dd>{formatMoney(fulfillment.refundPending!)}</dd></div>}
-            {order.paidAt && <div><dt>Дата оплаты</dt><dd><time dateTime={order.paidAt}>{formatCustomerDate(order.paidAt)}</time></dd></div>}
-            {checkout && <div><dt>Способ оплаты</dt><dd>{paymentMethods[checkout.payment]}</dd></div>}
+            <div><dt>Способ оплаты</dt><dd><OrderPaymentMethod key={order.id} order={order} /></dd></div>
           </dl>
           {canPay && <Button className={cn(styles.detailAction, "mt-3")} render={<Link href={routes.order(order.id)} />}>Перейти к оплате</Button>}
         </div>
-      </CabinetPanel>
-      <CabinetPanel className={styles.detailPanel}>
-        <h2>Состав заказа</h2>
-        <OrderLines items={order.items} />
       </CabinetPanel>
       <CabinetPanel className={styles.detailPanel}>
         <h2 id="delivery" tabIndex={-1}>Доставка</h2>
@@ -242,14 +352,13 @@ export function CustomerOrderView({ order }: { order: CustomerOrder }) {
           {fulfillment.deliveredAt && <div><dt>Получен</dt><dd><time dateTime={fulfillment.deliveredAt}>{formatCustomerDate(fulfillment.deliveredAt)}</time></dd></div>}
           <div>
             <dt>Отслеживание</dt>
-            <dd>{fulfillment.trackingUrl ? (
-              <a href={fulfillment.trackingUrl} target="_blank" rel="noreferrer">{fulfillment.trackingNumber || "Отследить отправление"}</a>
-            ) : fulfillment.trackingNumber || "Трек-номер пока не указан"}</dd>
+            <Tracking key={fulfillment.trackingNumber} number={fulfillment.trackingNumber} url={fulfillment.trackingUrl} />
           </div>
           {fulfillment.carrierStatus && <div><dt>Статус СДЭК</dt><dd>{fulfillment.carrierStatus}</dd></div>}
         </dl>
         {!checkout && <p className={cn(styles.muted, "mt-2")}>Адрес и получатель для этого заказа не сохранены.</p>}
       </CabinetPanel>
+      <OrderContents order={order} />
       <Button variant="outline" className={cn(styles.detailAction, "justify-self-start")} render={<Link href={routes.customerOrderHelp(order.id)} />}>
         <MessageCircle aria-hidden="true" /> Поддержка по заказу
       </Button>

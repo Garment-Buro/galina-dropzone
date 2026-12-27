@@ -267,7 +267,20 @@ test("Обращение «Другое» без заказа можно отк�
   const buyer = await fixture(openTestDb(), page.context());
   try {
     await page.goto("/account/support");
-    await page.getByRole("button", { name: "Создать обращение" }).click();
+    const create = page.getByRole("button", { name: "Создать обращение" });
+    for (const width of [320, 1024, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      const bounds = await create.evaluate(button => {
+        const card = button.parentElement!.getBoundingClientRect();
+        const intro = button.previousElementSibling!.getBoundingClientRect();
+        const rect = button.getBoundingClientRect();
+        return { left: rect.left - card.left, right: card.right - rect.right, gap: rect.top - intro.bottom, height: rect.height };
+      });
+      expect(Math.abs(bounds.left - bounds.right)).toBeLessThan(1);
+      expect(bounds.gap).toBeGreaterThanOrEqual(12);
+      expect(bounds.height).toBeGreaterThanOrEqual(44);
+    }
+    await create.click();
     const intake = page.getByRole("region", { name: "Новое обращение в поддержку" });
     await intake.getByRole("button", { name: "Другое" }).click();
     await intake.getByRole("button", { name: "Без заказа" }).click();

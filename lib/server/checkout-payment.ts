@@ -82,6 +82,30 @@ async function yookassa(path: string, request?: string, key?: string) {
   }));
 }
 
+const cardPayment = paymentData.extend({
+  payment_method: z.object({
+    type: z.literal("bank_card"),
+    card: z.object({ last4: z.string().regex(/^\d{4}$/) }),
+  }),
+});
+
+// Read only on the owner's order page. Keep card data out of storage and
+// avoid running payment reconciliation just to display a masked number.
+export async function customerCardLast4(orderId: string, owner: string) {
+  const { order } = checkoutOrder(orderId, owner);
+  const mode = checkoutMode();
+  if (mode === "demo" || mode !== order.checkout?.mode || order.checkout.payment !== "card"
+    || (order.status !== "paid" && !order.fulfillment.paymentHeld)) return null;
+  const row = current(orderId);
+  if (!row?.provider_id || !["held", "capturing", "paid"].includes(row.status)) return null;
+  const data = cardPayment.safeParse(await yookassa("/payments/" + row.provider_id)).data;
+  if (!data?.paid || !["succeeded", "waiting_for_capture"].includes(data.status)
+    || data.id !== row.provider_id || data.metadata.order_id !== orderId || data.test !== (mode === "sandbox")
+    || data.amount.value !== order.total.toFixed(2)
+    || (data.merchant_customer_id !== undefined && data.merchant_customer_id !== JSON.parse(row.request).merchant_customer_id)) return null;
+  return data.payment_method.card.last4;
+}
+
 // YooKassa retains idempotency keys for 24 hours. An ambiguous timeout never
 // authorizes a fresh payment or a fresh refund after that window.
 function retryable(started: number) {

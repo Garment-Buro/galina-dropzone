@@ -96,7 +96,7 @@ export function CustomerSupport({ orders, orderId }: { orders: readonly Customer
               <ChevronRight />
             </Button>
           )}
-          <CabinetPanel className={profile.panel}>
+          <CabinetPanel className={styles.panel}>
             <div className={styles.intro}>
               <LifeBuoy aria-hidden className={styles.supportIcon} />
               <div>
