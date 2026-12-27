@@ -38,25 +38,11 @@
         /* Safari can show document content beyond 100dvh, but clips fixed
            backgrounds there. Keep the extra texture out of the editor layout. */
         height: calc(100dvh + var(--constructor-extension));
-        background: #f5f5f5;
+        background: #f5f5f5 radial-gradient(circle, #cdd0d2 .8px, transparent 1.15px) center / 20px 20px;
         position: relative;
         width: 100%;
         touch-action: none;
         overflow: hidden;
-    }
-
-    .dots {
-        /* One extra tile covers the edges as the offset wraps during panning. */
-        --step: 24px;
-        position: absolute;
-        inset: 0 calc(-1 * var(--step)) calc(-1 * var(--step)) 0;
-        pointer-events: none;
-        background: radial-gradient(circle, #b9b9b9 1px, transparent 2px) 0 0 / var(--step) var(--step);
-        transform-origin: 0 0;
-        transform: scale(var(--zoom, 1)) translate(
-            mod(var(--x, 0px), calc(-1 * var(--step))),
-            mod(var(--y, 0px), calc(-1 * var(--step)))
-        );
     }
 
     @media (prefers-reduced-motion: no-preference) {

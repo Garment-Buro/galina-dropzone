@@ -7,7 +7,7 @@ import { routes, type PartnerDashboard, type PartnerDayMetrics, type PartnerProf
 import { formatMoney } from "@/lib/utils";
 import { CabinetIcon, CabinetPanel, CabinetSectionHeading, CabinetStat } from "./cabinet-shell";
 import { count, formatCabinetDate, insidePeriod, percent, periods, readCabinetPeriod, summarizeDays, trendBuckets, type CabinetPeriod } from "./cabinet-metrics";
-import { PayoutDetailsAction } from "./payout-account";
+import { payoutAccountLabel, PayoutDetailsAction } from "./payout-account";
 import { CabinetLink } from "./cabinet-link";
 import styles from "./cabinet.module.css";
 import partnerStyles from "./partner.module.css";
@@ -75,7 +75,7 @@ export function PartnerFinance({ data, loadError, onProfileSaved }: {
               <div>
                 <p>Начислено</p>
                 <strong>{formatMoney(accrued.commission)}</strong>
-                <p>{partner.payoutLast4 && (partner.payoutReady === false || partner.payoutAgreement === false) ? "Обнови реквизиты для выплат" : partner.payoutLast4 ? "Счёт •• " + partner.payoutLast4 : "Реквизиты не добавлены"}</p>
+                <p>{payoutAccountLabel(partner)}</p>
               </div>
               <CabinetIcon name="coins" />
             </div>
@@ -111,10 +111,10 @@ export function PartnerFinance({ data, loadError, onProfileSaved }: {
           <CabinetSectionHeading title="Выплаты" id="finance-payout-title" />
           <p className={styles.emptyCopy}>{payouts.enabled
             ? "Ближайший расчёт · " + formatCabinetDate(payouts.next.slice(0, 10)) + ", 12:00 МСК"
-            : "Расчёт раз в 7 дней. Подготовка платёжек пока отключена."}</p>
+            : "Автоматические выплаты пока отключены."}</p>
           <ul className={styles.historyRows}>
             <li>За доставленные заказы<strong>{formatMoney(payouts.ready)}</strong></li>
-            <li>На подписи у ателье<strong>{formatMoney(payouts.awaitingSignature)}</strong></li>
+            <li>Ждёт подписи ателье<strong>{formatMoney(payouts.awaitingSignature)}</strong></li>
             <li>В обработке<strong>{formatMoney(payouts.processing)}</strong></li>
             {payouts.review > 0 && <li>На сверке<strong>{formatMoney(payouts.review)}</strong></li>}
             <li>Выплачено<strong>{formatMoney(payouts.paid)}</strong></li>

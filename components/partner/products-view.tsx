@@ -78,7 +78,7 @@ export function PartnerProducts({ data, loadError, onManage }:
   | { data: PartnerDashboard; loadError: string; onManage: (item: PartnerItem, trigger: HTMLButtonElement) => void }
   | { data?: undefined; loadError?: undefined; onManage?: undefined }
 ) {
-  const hasPayout = Boolean(data?.partner.payoutLast4);
+  const hasPayout = Boolean(data?.partner.payoutLast4 && data.partner.payoutReady !== false && data.partner.payoutAgreement !== false);
   const needsProfileDetails = Boolean(data?.partner.verifiedEmail && !data.partner.profileComplete);
   return (
     <div className={styles.products}>

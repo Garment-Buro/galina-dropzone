@@ -1,12 +1,14 @@
 "use client";
 
-import { ArrowRight, ChevronRight, CreditCard, UserRound, X } from "lucide-react";
+import { ChevronRight, CreditCard, UserRound, X } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type CSSProperties, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { CheckoutItems } from "@/components/commerce/checkout-items";
 import { CustomerSignIn } from "@/components/customer/sign-in";
+import { CatalogInvitation } from "@/components/storefront/catalog-invitation";
+import invitation from "@/components/storefront/catalog-invitation.module.css";
 import { StorefrontWave } from "@/components/storefront/storefront-wave";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -484,7 +486,7 @@ function CheckoutForm({ overlay, expired, onExpired }: CartProps & { expired: bo
   const sampleItem = items?.[0]?.sampleItemId;
   const titleText = isEmpty ? "Корзина" : sampleItem ? "Заказ образца" : "Оформление заказа";
   const titleClass = isEmpty ? `${styles.title} sr-only` : styles.title;
-  const illustration = isEmpty && <StorefrontWave graphic="cart" className={styles.emptyWave} playing={!closing} />;
+  const illustration = isEmpty && <StorefrontWave graphic="cart" className={invitation.emptyWave} playing={!closing} />;
   const closeIcon = <X className={styles.closeIcon} size={17} strokeWidth={1.75} aria-hidden />;
   const title = overlay ? (
     <DrawerHeader className={styles.header} data-empty={isEmpty || undefined}>
@@ -503,15 +505,8 @@ function CheckoutForm({ overlay, expired, onExpired }: CartProps & { expired: bo
     <CartSkeleton />
   ) : items.length === 0 ? (
     busy ? <p role="status" className={styles.empty}>Открываем оплату…</p> : (
-      <div className={styles.emptyCart}>
-        <div className={styles.emptyCopy}>
-          <h2>Пока пусто</h2>
-          <p>Выбери вещь из каталога, с надписью или без.</p>
-        </div>
-        <Button className={styles.emptyAction} render={<Link href={routes.home} ref={emptyActionRef} />}>
-          Перейти в каталог <ArrowRight aria-hidden="true" />
-        </Button>
-      </div>
+      <CatalogInvitation title="Пока пусто" description="Выбери вещь из каталога, с надписью или без."
+        action="Перейти в каталог" actionRef={emptyActionRef} />
     )
   ) : (
     <form id={formId} className={styles.form} noValidate onSubmit={createOrder}>

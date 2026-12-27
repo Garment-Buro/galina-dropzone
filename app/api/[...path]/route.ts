@@ -23,7 +23,7 @@ import { requestPartnerEmailCode, requestSigningSms, verifyPartnerEmailCode, ver
 import { getCustomerAccount, getStorefrontProfile } from "@/lib/server/storefront-profile";
 import {
   activatePartner, createPartnerLink, getDashboard, getLegacyProfiles, getPartner, getPartnerPayoutAccounts, loginLegacyPartner, loginPartner, logoutPartner,
-  partnerSessionCookie, requirePartner, savePartnerItem, sessionMaxAge, updatePartnerDetails, updatePartnerPayoutAccounts, updateProfileAppearance,
+  partnerSessionCookie, removeLegacyPayoutMask, requirePartner, savePartnerItem, sessionMaxAge, updatePartnerDetails, updatePartnerPayoutAccounts, updateProfileAppearance,
 } from "@/lib/server/partners";
 import {
   activationSchema, agreementSchema, customerAddressSchema, customerConfigurationSchema, customerPaymentChangeSchema, customerPreferencesSchema, emailCodeRequestSchema,
@@ -287,6 +287,11 @@ async function handle(request: NextRequest, context: RouteContext) {
     if (method === "GET" && path[0] === "customer" && path[1] === "orders" && path[3] === "card" && path.length === 4) {
       const id = uuidSchema.safeParse(path[2]).data;
       if (id) return json({ last4: await customerCardLast4(id, requireCustomerId(token)) });
+    }
+
+    if (method === "DELETE" && path.length === 3 && path[0] === "partner" && path[1] === "payout-masks") {
+      const id = uuidSchema.safeParse(path[2]).data;
+      if (id) return json(removeLegacyPayoutMask(id, token));
     }
 
     if (path[0] === "customer" && path.length === 3) {

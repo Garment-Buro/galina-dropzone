@@ -17,6 +17,13 @@ import { cn } from "@/lib/utils";
 import cabinetStyles from "./cabinet.module.css";
 import styles from "./partner.module.css";
 
+export function payoutAccountLabel(partner: PartnerProfile) {
+  if (!partner.payoutLast4) return "Реквизиты не добавлены";
+  if (partner.payoutReady === false) return "Данные счёта неполные";
+  if (partner.payoutAgreement === false) return "Нужно обновить договор";
+  return `Счёт •• ${partner.payoutLast4}`;
+}
+
 export function PayoutDetailsAction({ partner, from, onSaved, children, className, variant, disabled, descriptionId }: {
   partner: PartnerProfile;
   from: "profile" | "finance";
@@ -101,6 +108,9 @@ function PayoutAccounts({ partner, from, heading, saving, onSaved }: {
   const active = useRef(false);
   const [confirmation, setConfirmation] = useState<{ change: PartnerPayoutChange; challengeId: string }>();
   const canEdit = partner.verifiedEmail && partner.profileComplete && partner.payoutAgreement !== false;
+  const canRemoveMask = (account: PartnerPayoutAccount) =>
+    partner.verifiedEmail && partner.payoutAgreement === false && account.complete === false &&
+    (!account.primary || accounts?.every(item => item.complete === false));
 
   useEffect(() => {
     active.current = true;
@@ -129,23 +139,28 @@ function PayoutAccounts({ partner, from, heading, saving, onSaved }: {
   }
 
   async function save(change: PartnerPayoutChange, code?: string) {
-    if (!canEdit || saving.current) return;
+    const mask = change.action === "delete" && accounts?.find(item => item.id === change.id && canRemoveMask(item));
+    if ((!canEdit && !mask) || saving.current) return;
     saving.current = true;
     setPending(true);
     setError("");
     try {
-      if (!confirmation || !code) {
+      let result;
+      if (mask) {
+        result = await api.removeLegacyPayoutMask(mask.id);
+      } else if (!confirmation || !code) {
         const { challengeId } = await api.requestPayoutCode(change);
         if (active.current) setConfirmation({ change, challengeId });
         return;
+      } else {
+        result = await api.changePayoutAccount({ ...confirmation, code });
       }
-      const { accounts, partner } = await api.changePayoutAccount({ ...confirmation, code });
       setConfirmation(undefined);
       if (!active.current) return;
-      setAccounts(accounts);
+      setAccounts(result.accounts);
       setEditor(null);
       heading.current?.focus({ preventScroll: true });
-      onSaved(partner);
+      onSaved(result.partner);
     } catch (reason) {
       if (active.current) {
         setError(reason instanceof Error ? reason.message
@@ -179,17 +194,21 @@ function PayoutAccounts({ partner, from, heading, saving, onSaved }: {
 
   const deleting = editor?.kind === "delete";
   const replacement = deleting && editor.account.primary
-    ? accounts?.find(a => a.id !== editor.account.id && a.complete !== false) ?? accounts?.find(a => a.id !== editor.account.id)
+    ? accounts?.find(a => a.id !== editor.account.id && a.complete !== false)
+    : undefined;
+  const setupHint = partner.payoutAgreement === false && partner.profileComplete && partner.verifiedEmail
+    ? !partner.payoutReady ? "Для выплат нужны БИК и номер счёта."
+      : partner.taxStatus === "ip" ? "Укажи НДС в данных ИП." : "Обнови договор для выплат."
     : undefined;
   const title = editor ? { add: "Добавить счёт", edit: "Изменить счёт", delete: "Удалить счёт?" }[editor.kind]
     : "Реквизиты для выплат";
 
   return (
     <SettingsPanel title={confirmation ? "Подтверди изменение" : title} heading={heading} description={
-      confirmation ? "Код отправлен на номер, с которым ты подписал договор." :
+      confirmation ? "Код отправлен на номер из договора." :
       deleting ? <>Счёт •• {editor.account.last4}.{replacement && ` Основным станет счёт •• ${replacement.last4}.`}</>
         : editor?.kind === "edit" ? `Замена счёта •• ${editor.account.last4}.`
-        : editor ? "Укажи счёт на своё имя." : undefined
+        : editor ? "Укажи счёт на своё имя." : setupHint
     }>
       <div className={storefrontStyles.aboutAuthForm}>
         {confirmation ? (
@@ -229,10 +248,6 @@ function PayoutAccounts({ partner, from, heading, saving, onSaved }: {
           </form>
         ) : (
           <>
-            {partner.payoutAgreement === false && partner.profileComplete &&
-              <p>{partner.payoutReady && partner.taxStatus === "ip"
-                ? "Обнови данные ИП и укажи НДС по своим услугам. Сохранённый счёт можно оставить."
-                : "Подтверди договор и реквизиты для еженедельных выплат. Из старых счетов сохранились только последние четыре цифры."}</p>}
             {accounts && accounts.length > 0 && (
               <ul className="grid gap-2">
                 {accounts.map((account) => (
@@ -240,17 +255,17 @@ function PayoutAccounts({ partner, from, heading, saving, onSaved }: {
                     <span className="grid size-10 place-items-center rounded-lg bg-popover @max-[19rem]:hidden"><CreditCard aria-hidden="true" className="size-5" /></span>
                     <div className="min-w-0">
                       <strong className="block tabular-nums">Счёт •• {account.last4}</strong>
-                      {account.complete === false ? <p className={styles.muted}>Введи заново</p> : account.primary ? <p className={styles.muted}>Основной</p> : canEdit && (
+                      {account.complete === false ? <p className={styles.muted}>Неполные данные</p> : account.primary ? <p className={styles.muted}>Основной</p> : canEdit && (
                         <Button type="button" variant="link" className={primaryAction} disabled={pending}
                           onClick={() => void save({ action: "primary", id: account.id })}>
                           {primaryLabel}
                         </Button>
                       )}
                     </div>
-                    {canEdit && (
+                    {(canEdit || canRemoveMask(account)) && (
                       <div className="flex">
-                        <Button type="button" size="icon-lg" variant="ghost" disabled={pending} aria-label={`Изменить счёт •• ${account.last4}`}
-                          onClick={() => showEditor({ kind: "edit", account })}><PencilLine aria-hidden="true" /></Button>
+                        {canEdit && <Button type="button" size="icon-lg" variant="ghost" disabled={pending} aria-label={`Изменить счёт •• ${account.last4}`}
+                          onClick={() => showEditor({ kind: "edit", account })}><PencilLine aria-hidden="true" /></Button>}
                         <Button type="button" size="icon-lg" variant="ghost" disabled={pending} aria-label={`Удалить счёт •• ${account.last4}`}
                           className="text-destructive-foreground hover:text-destructive-foreground"
                           onClick={() => showEditor({ kind: "delete", account })}><Trash2 aria-hidden="true" /></Button>
@@ -276,7 +291,7 @@ function PayoutAccounts({ partner, from, heading, saving, onSaved }: {
             ) : (
               <Button className={cn(storefrontStyles.aboutAuthSubmit, partner.verifiedEmail && cabinetStyles.orangeAction)}
                 render={<Link href={partner.verifiedEmail ? `${routes.register}?from=${from}&edit=1` : partnerEmailHref("profile")} />}>
-                <Plus aria-hidden="true" /> {partner.verifiedEmail ? partner.profileComplete ? "Обновить данные партнёра" : "Заполнить данные партнёра" : "Подтвердить почту"}
+                {partner.verifiedEmail ? partner.profileComplete ? "Обновить данные партнёра" : "Заполнить данные партнёра" : "Подтвердить почту"}
               </Button>
             ))}
           </>

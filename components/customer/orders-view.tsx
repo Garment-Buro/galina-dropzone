@@ -134,12 +134,18 @@ function OrderLinks({ order }: { order: CustomerOrder }) {
         <span><strong>Доставка</strong><small>Адрес и отслеживание</small></span>
         <ChevronRight className={styles.chevron} aria-hidden="true" />
       </Link>
-      <Link href={routes.customerOrderHelp(order.id)} className={styles.orderRow}>
-        <MessageCircle aria-hidden="true" />
-        <span><strong>Поддержка по заказу</strong></span>
-        <ChevronRight className={styles.chevron} aria-hidden="true" />
-      </Link>
+      <OrderSupportLink orderId={order.id} />
     </div>
+  );
+}
+
+function OrderSupportLink({ orderId }: { orderId: string }) {
+  return (
+    <Link href={routes.customerOrderHelp(orderId)} className={styles.orderRow}>
+      <MessageCircle aria-hidden="true" />
+      <strong>Поддержка по заказу</strong>
+      <ChevronRight className={styles.chevron} aria-hidden="true" />
+    </Link>
   );
 }
 
@@ -359,9 +365,9 @@ export function CustomerOrderView({ order }: { order: CustomerOrder }) {
         {!checkout && <p className={cn(styles.muted, "mt-2")}>Адрес и получатель для этого заказа не сохранены.</p>}
       </CabinetPanel>
       <OrderContents order={order} />
-      <Button variant="outline" className={cn(styles.detailAction, "justify-self-start")} render={<Link href={routes.customerOrderHelp(order.id)} />}>
-        <MessageCircle aria-hidden="true" /> Поддержка по заказу
-      </Button>
+      <CabinetPanel className={styles.orderLinks}>
+        <OrderSupportLink orderId={order.id} />
+      </CabinetPanel>
     </div>
   );
 }

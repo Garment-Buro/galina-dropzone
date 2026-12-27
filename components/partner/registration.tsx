@@ -474,7 +474,7 @@ function RegistrationForm({ backHref, email, editProfile, previewEdit }: Registr
                 <div className={styles.intro}>
                   <h1 ref={heading} tabIndex={-1}>{title}</h1>
                   {stage === "status" && <p>{editProfile
-                    ? "Проверь статус. Чтобы сохранить изменения, подпиши документы заново."
+                    ? "После изменения данных нужно заново подписать документы."
                     : "Выбери свой статус для договора и выплат."}</p>}
                 </div>
                 {!sheetOpen && alert}
@@ -580,7 +580,7 @@ function RegistrationForm({ backHref, email, editProfile, previewEdit }: Registr
                           {partnerVatOptions.map(value => <option key={value} value={value}>{partnerVatLabels[value]}</option>)}
                         </select>
                         <p id="vat-help" className={styles.vatHint}>
-                          {vat === "review" ? "Выплату проверит ателье. Платёжка не будет создана автоматически."
+                          {vat === "review" ? "Ателье проверит выплату вручную."
                             : "Если НДС входит в сумму, выбери ставку. Если он начисляется сверху, выбери другой вариант."}
                         </p>
                       </div>

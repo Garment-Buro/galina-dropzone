@@ -43,6 +43,28 @@
 
 .cabinet[data-cabinet-standalone] .frame { padding-block-end: max(1.2em, var(--cabinet-bottom-inset)); }
 
+/* Keep the actual cabinet header and fit just the conversation above the keyboard. */
+.frame:has([data-cabinet-chat]) {
+  position: fixed;
+  inset: var(--chat-viewport-top, 0px) var(--page-right-inset) auto var(--page-left-inset);
+  max-width: calc(100% - var(--page-left-inset) - var(--page-right-inset));
+  height: var(--chat-viewport-height, 100dvh);
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 0;
+  overflow: hidden;
+}
+.frame:has([data-cabinet-chat]) .main {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+}
+.frame:has([data-cabinet-chat]) .header { flex: none; }
+.frame:has([data-cabinet-chat]) .pageTitle,
+.frame:has([data-cabinet-chat]) + .nav { display: none; }
+
 .header {
   min-height: 3.25em;
   display: flex;

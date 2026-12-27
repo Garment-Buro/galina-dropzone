@@ -12,9 +12,8 @@ import { AppIcon } from '@/components/gb-constructor/AppIcon';
 import { CanvasGrid } from './CanvasGrid';
 import styles from './KonvaCanvas.module.css';
 
-export const KonvaCanvas: React.FC<KonvaCanvasProps & { dotPattern: React.RefObject<HTMLDivElement | null> }> = (props) => {
+export const KonvaCanvas: React.FC<KonvaCanvasProps> = (props) => {
     const {
-        dotPattern,
         selectedModel,
         activeImageSrc,
         modelBounds = DEFAULT_CONSTRUCTOR_MODEL_BOUNDS,
@@ -29,7 +28,6 @@ export const KonvaCanvas: React.FC<KonvaCanvasProps & { dotPattern: React.RefObj
         stagePos,
         stageScale,
         gridOrigin,
-        dotsX, dotsY, zoom,
         cancelDelete,
         handleClick,
         handlePointerDown,
@@ -37,14 +35,6 @@ export const KonvaCanvas: React.FC<KonvaCanvasProps & { dotPattern: React.RefObj
         finishPointer,
         resetCamera,
     } = useKonvaCanvasController(props);
-
-    React.useLayoutEffect(() => {
-        const style = dotPattern.current?.style;
-        if (!style) return;
-        style.setProperty("--zoom", String(zoom));
-        style.setProperty("--x", `${dotsX}px`);
-        style.setProperty("--y", `${dotsY}px`);
-    }, [dotPattern, dotsX, dotsY, zoom]);
 
     const stageTransform = `translate(${stagePos.x}px, ${stagePos.y}px) scale(${stageScale})`;
     const garmentSrc = activeImageSrc || selectedModel?.src;

@@ -29,7 +29,7 @@ for (const npd of [false, true]) {
       else {
         await expect(vat).toHaveValue("");
         await vat.selectOption("review");
-        await expect(page.getByText(/Выплату проверит ателье/)).toBeVisible();
+        await expect(page.getByText(/Ателье проверит выплату вручную/)).toBeVisible();
         await vat.selectOption("7");
       }
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);

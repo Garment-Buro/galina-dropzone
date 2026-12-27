@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo } from 'react';
+import { formatMoney } from '@/lib/utils';
 import { DEFAULT_DECORATION_CATALOG } from '@/lib/gb-constructor/config/defaultDecorations';
 import { constructorQuote, customDecorationBasePrice } from '@/lib/gb-constructor/pricing';
 
@@ -102,7 +103,8 @@ export const useConstructorDerivedState = ({
         });
         return map;
     }, [customDecorations]);
-    const pricing = { quote: product ? constructorQuote(product, [...placedItemsByView.front, ...placedItemsByView.back]) : null };
+    const placements = useMemo(() => [...placedItemsByView.front, ...placedItemsByView.back], [placedItemsByView]);
+    const pricing = useMemo(() => ({ quote: product ? constructorQuote(product, placements) : null }), [product, placements]);
     const decorationPrices = useMemo(() => Object.fromEntries(pricing.quote?.decorations.map(d => [d.uid, d.price]) || []), [pricing.quote]);
     const customizationPrice = pricing.quote?.customizationPrice ?? 0;
     const totalPrice = pricing.quote?.totalPrice ?? 0;
@@ -125,16 +127,17 @@ export const useConstructorDerivedState = ({
     ), [hardwareMap, placedItemsByView, geometry.pixelsPerCm, decorationPrices]);
     // Each swipe advances two columns of two decorations, excluding the pinned upload.
     const decorationPages = useMemo(() => chunkArray(currentVariants, 4), [currentVariants]);
-    const getDecorationPanelPrice = (variant: HardwareVariant) => {
-        const placedCustomItems = Object.values(placedItemsByView).flat().filter((item) => item.variantId === variant.id);
-        const selectedPlacedItem = selectedItemUid
-            ? placedCustomItems.find((item) => item.uid === selectedItemUid)
-            : null;
-        const priceSource = selectedPlacedItem || placedCustomItems[0];
-        if (!pricing.quote) return '…';
-        const price = priceSource ? decorationPrices[priceSource.uid] : variant.price || customDecorationBasePrice;
-        return `${price.toLocaleString('ru-RU')} ₽`;
-    };
+    // Index the selected or first placement once for the whole print strip.
+    const panelPrices = useMemo(() => {
+        const prices = new Map<string, number>();
+        for (const { uid, variantId } of placements) {
+            if (uid === selectedItemUid || !prices.has(variantId)) prices.set(variantId, decorationPrices[uid]);
+        }
+        return prices;
+    }, [placements, selectedItemUid, decorationPrices]);
+    const getDecorationPanelPrice = (variant: HardwareVariant) => pricing.quote
+        ? formatMoney(panelPrices.get(variant.id) ?? (variant.price || customDecorationBasePrice))
+        : '…';
 
     return {
         frontImage,

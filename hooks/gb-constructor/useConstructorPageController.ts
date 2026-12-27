@@ -245,7 +245,7 @@ export const useConstructorPageController = ({ catalog, restored, guestDraft, gu
     const canvasBottomInset = sidePanel ? ROTATE_CONTROLS_HEIGHT + 10
         : COLLAPSED_PANEL_BASE_HEIGHT + ROTATE_PANEL_GAP + ROTATE_CONTROLS_HEIGHT;
 
-    const handleAddHardware = (variantId: string, newHardware?: HardwareVariant) => {
+    const handleAddHardware = useCallback((variantId: string, newHardware?: HardwareVariant) => {
         const hardware = newHardware || hardwareMap[variantId];
         if (!hardware) return;
         setAreDecorationCaptionsVisible(true);
@@ -272,7 +272,7 @@ export const useConstructorPageController = ({ catalog, restored, guestDraft, gu
             }],
         }));
         setSelectedItemUid(newItemUid);
-    };
+    }, [hardwareMap, modelBounds, modelView, placedItems.length, setIsPanelExpanded]);
 
     const selectedTextItem = placedItems.find((item) => item.uid === selectedItemUid && hardwareMap[item.variantId]?.text);
     const editingTextItem = placedItems.find((item) => item.uid === editingTextUid);

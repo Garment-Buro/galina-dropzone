@@ -2,6 +2,7 @@
 
 import { TextColor } from "@/components/gb-constructor/TextColor";
 
+import { memo } from "react";
 import Image from "next/image";
 import { Plus } from "lucide-react";
 
@@ -26,7 +27,7 @@ export const getCaptionTransition = (captionsVisible: boolean) => (
     `transition-[opacity,translate] duration-500 ease-out motion-reduce:duration-0 ${captionsVisible ? styles.captionVisible : styles.captionHidden}`
 );
 
-export function DecorationOptionCard({
+export const DecorationOptionCard = memo(function DecorationOptionCard({
     decoration,
     priceLabel,
     captionsVisible = true,
@@ -61,7 +62,7 @@ export function DecorationOptionCard({
             </span>
         </button>
     );
-}
+});
 
 export function UploadDecorationCard({
     captionsVisible = true,

@@ -108,11 +108,13 @@ test.describe("Переход между панелями", () => {
     const box = (await handle.boundingBox())!;
     await page.mouse.move(box.x + 26, box.y + 10);
     await page.mouse.down();
-    await page.mouse.move(box.x + 26, box.y - 60, { steps: 6 });
-    const edge = (await handle.boundingBox())!.y;
-    expect(edge).toBe(box.y);
+    // A short pull springs back. A second full swipe opens the cart directly.
+    await page.mouse.move(box.x + 26, box.y - 10, { steps: 6 });
+    expect((await handle.boundingBox())!.y).toBeLessThan(box.y);
     await page.mouse.up();
     await expect(handle).toHaveAttribute("aria-expanded", "true");
+    await expect.poll(async () => (await handle.boundingBox())!.y).toBeCloseTo(box.y, 0);
+    const edge = (await handle.boundingBox())!.y;
     await page.getByRole("button", { name: "Изготовить" }).click();
     const cart = page.locator("[data-cart-from-product]");
     await expect(cart).toBeVisible();
@@ -198,6 +200,7 @@ test("Сохранённая версия открывается с посадк
 test("Адреса, способы оплаты и реквизиты показывают только заголовок и основное действие", async ({ page }) => {
   let loads = 0;
   await page.route("**/api/customer", route => route.fulfill({ json: { customer: account } }));
+  await page.route("**/api/customer/notifications", route => route.fulfill({ json: { notifications: [], unreadCount: 0 } }));
   await page.route("**/api/customer/settings", route => {
     loads++;
     return route.fulfill({ json: { settings } });
@@ -317,4 +320,23 @@ test("Обложка со спины и персонализация партн�
     db.prepare("DELETE FROM partner_items WHERE id=?").run(revision);
     buyer.dispose();
   }
+});
+
+test("Краткий текст способов оплаты и приглашение выбрать модель в разделе о приложении", async ({ page }, info) => {
+  await page.route("**/api/customer", route => route.fulfill({ json: { customer: account } }));
+  await page.route("**/api/customer/notifications", route => route.fulfill({ json: { notifications: [], unreadCount: 0 } }));
+  await page.route("**/api/customer/settings", route => route.fulfill({ json: { settings: { ...settings, paymentWidget: true } } }));
+  await page.goto("/account");
+  await page.getByRole("button", { name: "Способы оплаты" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByText("Способы оплаты пока не добавлены.")).toBeVisible();
+  await expect(dialog.getByText(/ЮKassa/)).toHaveCount(0);
+  await page.screenshot({ path: info.outputPath("payments.png") });
+  await page.keyboard.press("Escape");
+  await page.getByRole("link", { name: "О приложении" }).click();
+  await expect(page.getByRole("heading", { name: "Сошьём по-твоему" })).toBeVisible();
+  const link = page.getByRole("link", { name: "Выбрать модель" });
+  await expect(link).toHaveAttribute("href", "/");
+  await expect(link).toBeInViewport();
+  await page.screenshot({ path: info.outputPath("about.png") });
 });

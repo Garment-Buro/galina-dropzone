@@ -294,3 +294,46 @@ test("Обращение «Другое» без заказа можно отк�
     expect((await (await page.request.get("/api/support")).json()).items[0].order_id).toBeNull();
   } finally { buyer.dispose(); }
 });
+
+test("Список и переписка используют одну шапку и одинаковый статус без точки", async ({ page }, info) => {
+  const db = openTestDb();
+  const buyer = await fixture(db, page.context());
+  try {
+    for (const [subject, status] of [["Доставка", "closed"], ["Возврат или обмен", "resolved"],
+      ["Размер изделия", "new"], ["Вопрос по заказу", "in_progress"]]) {
+      const response = await page.request.post("/api/support", { data: {
+        subject, message: "Подскажите, когда отправите заказ?", order_id: buyer.order,
+      } });
+      expect(response.status()).toBe(201);
+      const { id } = await response.json();
+      db.prepare("UPDATE support_tickets SET status=? WHERE id=?").run(status, id);
+    }
+    await page.goto("/account/support");
+    const row = page.getByRole("button", { name: /Вопрос по заказу/ });
+    const badge = row.getByText("В работе");
+    await expect(badge).toBeVisible();
+    const color = await badge.evaluate(el => getComputedStyle(el).backgroundColor);
+    expect(color).not.toBe("rgba(0, 0, 0, 0)");
+    expect(await badge.evaluate(el => getComputedStyle(el, "::before").content)).toBe("none");
+    const label = page.getByText("Личный кабинет", { exact: true });
+    for (const width of [320, 390, 1024]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.evaluate(() => document.fonts.ready);
+      const before = await label.boundingBox();
+      const bounds = (await row.boundingBox())!;
+      expect(bounds.height).toBeLessThan(96);
+      const arrow = (await row.locator("svg").boundingBox())!;
+      expect(Math.abs(arrow.y + arrow.height / 2 - bounds.y - bounds.height / 2)).toBeLessThan(1);
+      await page.screenshot({ path: info.outputPath("list-" + width + ".png") });
+      await row.click();
+      const chat = page.getByRole("region", { name: /Переписка/ });
+      await expect(chat.getByText("В работе")).toHaveCSS("background-color", color);
+      await expect(chat.getByRole("heading", { name: "Вопрос по заказу" })).toBeVisible();
+      await expect(chat.getByRole("textbox")).toBeInViewport();
+      expect(await label.boundingBox()).toEqual(before);
+      await page.screenshot({ path: info.outputPath("chat-" + width + ".png") });
+      await page.getByRole("button", { name: "Назад" }).click();
+      await expect(row).toBeVisible();
+    }
+  } finally { buyer.dispose(); }
+});

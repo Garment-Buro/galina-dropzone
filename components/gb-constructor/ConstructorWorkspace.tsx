@@ -24,7 +24,6 @@ import { AppIcon } from '@/components/gb-constructor/AppIcon';
 import styles from './ConstructorWorkspace.module.css';
 
 export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPageController }) => {
-    const dotPattern = useRef<HTMLDivElement>(null);
     const saveTrigger = useRef<HTMLButtonElement>(null);
     const {
         selectedSize,
@@ -155,7 +154,6 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
             data-side-panel={controller.sidePanel || undefined}
             className={styles.workspace}
         >
-            <div className={styles.dots} ref={dotPattern} data-constructor-dots aria-hidden="true" />
             <div className={`${styles.screen} constructorVisibleViewport`}>
 
                 <div inert={publication}>
@@ -193,7 +191,6 @@ export const ConstructorWorkspace = ({ controller }: { controller: ConstructorPa
                 <div className={styles.canvasLayer} inert={publication}>
                     {!product ? !choosingModel && <EmptyStage open={openBasePicker} /> : <KonvaCanvas
                         key={publication ? "preview" : "edit"}
-                        dotPattern={dotPattern}
                         selectedModel={selectedModel}
                         activeImageSrc={displayActiveImageSrc || undefined}
                         modelBounds={modelBounds}

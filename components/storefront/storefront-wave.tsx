@@ -42,6 +42,9 @@ const graphicArtwork = {
       <path d="m182 28 15.4 12.2a4.2 4.2 0 0 0 5.2 0L218 28" />
     </>
   ),
+  shirt: (
+    <path d="M192 23l-13 6 5 10 5-2v20h22V37l5 2 5-10-13-6a8 8 0 0 1-16 0Z" />
+  ),
   cart: (
     <>
       <path d="M179 23h5.5l6.9 23.2a3.3 3.3 0 0 0 3.2 2.4h20.9" />
@@ -105,7 +108,7 @@ function waveFrame(graphic: StorefrontGraphic, phase: number) {
   }
 
   const restingY = waveY(center, restingPhase);
-  const halfGap = graphic === "cart" || graphic === "mail" ? 31 : 25;
+  const halfGap = graphic === "cart" || graphic === "shirt" || graphic === "mail" ? 31 : 25;
   return {
     left: wavePath(-4, center - halfGap, phase),
     right: wavePath(center + halfGap, width + 4, phase),

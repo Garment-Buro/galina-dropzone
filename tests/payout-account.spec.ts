@@ -1,4 +1,4 @@
-import { randomInt } from "node:crypto";
+import { randomInt, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { baseURL, fixture, isolated, openTestDb } from "./account-fixture";
@@ -180,6 +180,57 @@ test("Число строк в профиле обновляется при до
     db.prepare("DELETE FROM partner_email_codes WHERE email=?").run("sms:" + user.identity + "@example.test");
     db.prepare("DELETE FROM partner_payout_accounts WHERE partner_id=?").run(user.identity);
     db.prepare("DELETE FROM partner_credentials WHERE partner_id=?").run(user.identity);
+    user.dispose();
+  }
+});
+
+test("Старые неполные счета удаляются без нового договора, полные и чужие защищены", async ({ page, browser, request }, info) => {
+  test.skip(!isolated, "Нужна отдельная база кабинета");
+  const db = openTestDb();
+  const user = await fixture(db, page.context());
+  const foreign = await browser.newContext({ baseURL });
+  const other = await fixture(openTestDb(), foreign);
+  const primary = randomUUID(), extra = randomUUID();
+  const path = "/api/partner/payout-masks/" + primary;
+  try {
+    db.prepare(`UPDATE partners SET offer_accepted_at=CURRENT_TIMESTAMP, data_accepted_at=CURRENT_TIMESTAMP,
+      tax_status='self', payout_last4='1020' WHERE identity_id=?`).run(user.identity);
+    db.prepare(`INSERT INTO partner_credentials (partner_id, email, name, birth_date, password_hash)
+      VALUES (?, ?, 'Автор', '1990-10-10', 'disabled:email-code')`).run(user.identity, user.identity + "@example.test");
+    const insert = db.prepare("INSERT INTO partner_payout_accounts(id,partner_id,last4,is_primary) VALUES(?,?,?,?)");
+    insert.run(primary, user.identity, "1020", 1);
+    insert.run(extra, user.identity, "3040", 0);
+    expect((await request.delete(path)).status()).toBe(401);
+    expect((await foreign.request.delete(path)).status()).toBe(404);
+    db.prepare("UPDATE partner_payout_accounts SET sealed='protected' WHERE id=?").run(extra);
+    expect((await page.request.delete(path)).status()).toBe(404);
+    expect((await page.request.delete("/api/partner/payout-masks/" + extra)).status()).toBe(404);
+    db.prepare("UPDATE partner_payout_accounts SET sealed=NULL WHERE id=?").run(extra);
+    await page.setViewportSize({ width: 375, height: 812 });
+    const trigger = page.getByRole("button", { name: "Реквизиты для выплат" });
+    const sheet = page.getByRole("dialog");
+    for (const [view, digits] of [["profile", "1020"], ["finance", "3040"]]) {
+      await page.goto("/partner/" + view);
+      await trigger.click();
+      const remove = sheet.getByRole("button", { name: "Удалить счёт •• " + digits });
+      await expect(remove).toBeVisible();
+      await expect(sheet.getByText(/Введи заново|Подтверди договор/)).toHaveCount(0);
+      await page.screenshot({ path: info.outputPath(view + "-accounts.png") });
+      await remove.click();
+      await sheet.getByRole("button", { name: "Отмена" }).click();
+      await remove.click();
+      await sheet.getByRole("button", { name: "Удалить", exact: true }).click();
+      await expect(sheet.getByRole("heading", { name: "Реквизиты для выплат" })).toBeVisible();
+      await expect(remove).toHaveCount(0);
+      const partner = (await (await page.request.get("/api/partner/dashboard")).json()).partner;
+      expect(partner.payoutLast4).toBe(view === "profile" ? "3040" : null);
+      expect(partner.payoutReady).toBe(false);
+    }
+  } finally {
+    db.prepare("DELETE FROM partner_payout_accounts WHERE partner_id=?").run(user.identity);
+    db.prepare("DELETE FROM partner_credentials WHERE partner_id=?").run(user.identity);
+    other.dispose();
+    await foreign.close();
     user.dispose();
   }
 });

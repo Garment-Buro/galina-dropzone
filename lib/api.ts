@@ -141,6 +141,8 @@ export const api = {
   requestPayoutCode: (change: PartnerPayoutChange) => request<{ challengeId: string }>("partner/payout-code", change),
   payoutAccounts: (signal?: AbortSignal) =>
     request<{ accounts: PartnerPayoutAccount[] }>("partner/payout-accounts", undefined, "GET", signal),
+  removeLegacyPayoutMask: (id: string) =>
+    request<{ accounts: PartnerPayoutAccount[]; partner: PartnerProfile }>(`partner/payout-masks/${encodeURIComponent(id)}`, undefined, "DELETE"),
   changePayoutAccount: (input: { change: PartnerPayoutChange; challengeId: string; code: string }) =>
     request<{ accounts: PartnerPayoutAccount[]; partner: PartnerProfile }>("partner/payout-accounts", input),
   dashboard: () => request<PartnerDashboard>("partner/dashboard"),

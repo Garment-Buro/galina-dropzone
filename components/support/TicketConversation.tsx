@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDown, ArrowUp, LockKeyhole, MessageCircle } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronLeft, LockKeyhole, MessageCircle } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import type { TicketThread } from "@/hooks/support/useTicketThread";
@@ -28,7 +28,24 @@ export function TicketStatus({ status }: { status: string }) {
 
 const emptyDraft = { message: "", files: [] as File[] };
 
-export function TicketConversation({ id, thread }: { id: number; thread: TicketThread }) {
+export function TicketHeader({ onBack, busy, title, detail, status }: {
+  onBack: () => void; busy: boolean; title: string; detail?: string; status?: string;
+}) {
+  return (
+    <header className={styles.ticketHeader}>
+      <Button variant="ghost" size="icon-lg" aria-label="Назад" disabled={busy} onClick={onBack}>
+        <ChevronLeft aria-hidden />
+      </Button>
+      <div>
+        {detail && <small>{detail}</small>}
+        <h2 className={styles.title}>{title}</h2>
+      </div>
+      {status && <TicketStatus status={status} />}
+    </header>
+  );
+}
+
+export function TicketConversation({ id, thread, onBack }: { id: number; thread: TicketThread; onBack?: () => void }) {
   const { mode, data, api, save, busy, loadError, reload } = thread;
   const [writing, setWriting] = useState(mode !== "production");
   const [internal, setInternal] = useState(mode === "production");
@@ -104,19 +121,19 @@ export function TicketConversation({ id, thread }: { id: number; thread: TicketT
 
   return (
     <section className={styles.thread} data-mode={mode} aria-label={`Переписка по тикету ${id}`}>
-      <div className={styles.heading}>
+      {onBack ? (
+        <TicketHeader onBack={onBack} busy={busy} title={data?.subject ?? "Обращение"} status={data?.status}
+          detail={`№${id}` + (data?.order_reference ? ` · Заказ №${customerOrderShortNumber(data.order_reference)}` : "")} />
+      ) : (
         <div className={styles.meta}>
           {data && <TicketStatus status={data.status} />}
-          {mode === "customer" && <small>№{id}{data?.order_reference &&
-            ` · Заказ №${customerOrderShortNumber(data.order_reference)}`}</small>}
           {mode === "production" && <small>Только для администраторов</small>}
         </div>
-      </div>
+      )}
       {loadError && <p className={styles.error} role="alert">{loadError} <Button variant="outline" size="sm" onClick={reload}>Повторить</Button></p>}
       {!data && !loadError && <p role="status">Загружаем переписку…</p>}
       {data && (
         <>
-          {mode === "customer" && <h2 className={styles.title}>{data.subject}</h2>}
           <ol className={styles.messages} ref={history} aria-label="История сообщений" tabIndex={0}
             onScroll={event => {
               const el = event.currentTarget;

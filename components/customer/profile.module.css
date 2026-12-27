@@ -73,3 +73,10 @@
 .document > summary:hover { background: var(--background); }
 .document[open] > summary > svg:last-child { transform: rotate(90deg); }
 .document > p { padding: .3em .4em .8em; color: var(--muted-foreground); font-size: .875em; line-height: 1.55; }
+
+.about.about {
+  container-type: inline-size;
+  overflow: hidden;
+  padding: clamp(24px, 7svh, 64px) 0;
+}
+.about > div { padding-inline: 16px; }

@@ -11,6 +11,7 @@ import { fitCamera, moveCamera, project, type Camera, type Point } from "@/lib/g
 
 type Drag = {
     start: Point;
+    origin: Point;
     camera: Camera;
     target?: PlacedHardware;
     selected?: PlacedHardware;
@@ -47,7 +48,7 @@ export function useKonvaCanvasController({
     const cancelDelete = useRef(false);
     const pendingTextEdit = useRef<string | null>(null);
     const lastTap = useRef<{ uid: string; time: number; point: Point } | null>(null);
-    const [viewport, setViewport] = useState({ width: 0, height: 0, left: 0, top: 0 });
+    const [viewport, setViewport] = useState({ width: 0, height: 0 });
     const [view, setView] = useState<Camera | null>(null);
     const screenCenter = {
         x: Math.max(1, viewport.width) / 2,
@@ -57,11 +58,6 @@ export function useKonvaCanvasController({
     const camera = view ? { center: view.center, scale: Math.max(view.scale, fit.scale) } : fit;
     const stagePos = project(camera, screenCenter, { x: 0, y: 0 });
     const gridOrigin = project(camera, screenCenter, fit.center);
-    // The dot layer starts at the workspace edge. Translate in unscaled pixels
-    // so the fitted model centre tracks the same point during a pinch or pan.
-    const zoom = camera.scale / fit.scale;
-    const dotsX = (viewport.left + gridOrigin.x) / zoom - (viewport.left + screenCenter.x);
-    const dotsY = (viewport.top + gridOrigin.y) / zoom - (viewport.top + screenCenter.y);
     const selected = placedItems.find(item => item.uid === selectedHardwareUid);
 
     function cancelGesture() {
@@ -74,10 +70,7 @@ export function useKonvaCanvasController({
 
     useLayoutEffect(() => {
         const node = containerRef.current!;
-        const measure = () => {
-            const { left, top } = node.getBoundingClientRect();
-            setViewport({ width: node.clientWidth, height: node.clientHeight, left, top });
-        };
+        const measure = () => setViewport({ width: node.clientWidth, height: node.clientHeight });
         const observer = new ResizeObserver(measure);
         observer.observe(node);
         measure();
@@ -144,11 +137,6 @@ export function useKonvaCanvasController({
         return () => node.removeEventListener("wheel", handle);
     }, []);
 
-    function pointInCanvas(event: PointerEvent<HTMLDivElement>) {
-        const rect = event.currentTarget.getBoundingClientRect();
-        return { x: event.clientX - rect.left, y: event.clientY - rect.top };
-    }
-
     function handlePointerDown(event: PointerEvent<HTMLDivElement>) {
         pendingTextEdit.current = null;
         if (!selectedModel || event.button !== 0) return;
@@ -156,7 +144,8 @@ export function useKonvaCanvasController({
         const remove = node.closest("[data-remove]");
         const decoration = node.closest<HTMLElement>("[data-hardware-uid]");
         const target = placedItems.find(item => item.uid === decoration?.dataset.hardwareUid);
-        const point = pointInCanvas(event);
+        const { left, top } = event.currentTarget.getBoundingClientRect();
+        const point = { x: event.clientX - left, y: event.clientY - top };
         const contacts = pointers.current;
         // Captured clicks are retargeted to this element. Preserve the button's
         // native click and keep double taps on a layer out of the camera reset.
@@ -165,7 +154,7 @@ export function useKonvaCanvasController({
         if (contacts.size === 1) {
             cancelDelete.current = false;
             drag.current = {
-                start: point, camera, target, selected, moved: false,
+                start: point, origin: { x: left, y: top }, camera, target, selected, moved: false,
                 action: remove ? "delete" : node.closest("[data-rotate]") ? "rotate"
                     : selected ? "move" : "pan",
             };
@@ -190,7 +179,8 @@ export function useKonvaCanvasController({
         const gesture = drag.current;
         const contacts = pointers.current;
         if (!gesture || !contacts.has(event.pointerId)) return;
-        const point = pointInCanvas(event);
+        // The captured stage stays fixed throughout the drag. Avoid a layout read on every move.
+        const point = { x: event.clientX - gesture.origin.x, y: event.clientY - gesture.origin.y };
         contacts.set(event.pointerId, point);
         const { start, selected: item, action, pinch: initial } = gesture;
         if (initial) {
@@ -264,7 +254,6 @@ export function useKonvaCanvasController({
         stagePos,
         stageScale: camera.scale,
         gridOrigin,
-        dotsX, dotsY, zoom,
         cancelDelete,
         handlePointerDown,
         handlePointerMove,

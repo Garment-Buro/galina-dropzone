@@ -51,6 +51,9 @@ test("Карточка заказа показывает этап один ра�
     value: { writeText: async (value: string) => { document.body.dataset.copied = value; } },
   }));
   await open(page, order, "1234");
+  const help = page.getByRole("link", { name: "Поддержка по заказу" });
+  await expect(help).toHaveAttribute("href", "/account/support?order=" + order.id);
+  expect((await help.boundingBox())!.width).toBeGreaterThan(300);
   await expect(page.getByText("Карта *1234")).toBeVisible();
   await expect(page.getByText(/Полный номер|В доставке|Дата оплаты|Сумма заказа/)).toHaveCount(0);
   await expect(page.getByText(order.id)).toHaveCount(0);

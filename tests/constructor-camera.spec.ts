@@ -75,15 +75,17 @@ for (const [width, height] of [[320, 640], [390, 844], [844, 390], [1280, 850]])
 test("Сантиметровая сетка следует за камерой, модель и украшение остаются в координатах макета", async ({ page }) => {
     const scene = await open(page);
     const image = scene.locator(":scope > img");
-    const dots = () => page.locator("[data-constructor-dots]").evaluate(pattern => {
-        const { a, e, f } = new DOMMatrix(getComputedStyle(pattern).transform);
-        return { x: e, y: f, scale: a };
+    const dots = () => page.locator("[data-gb-constructor]").evaluate(pattern => {
+        const style = getComputedStyle(pattern);
+        return [style.backgroundImage, style.backgroundPosition, style.backgroundSize];
     });
+    const background = await dots();
+    expect(background[0]).toContain("radial-gradient");
     const toggle = page.getByRole("button", { name: "Сетка", exact: true });
     const grid = page.locator("[data-canvas-grid]");
     await expect(page.locator("[data-work-frame]")).toHaveCount(0);
     await expect(page.getByText("Выберите размер", { exact: true })).toHaveCount(0);
-    expect(await dots()).toEqual({ x: 0, y: 0, scale: 1 });
+    expect(await dots()).toEqual(background);
     await page.getByRole("button", { name: /Принт 01/ }).click();
     const print = scene.locator("[data-hardware-uid]");
     const layout = () => Promise.all([image.getAttribute("style"), print.getAttribute("style")]);
@@ -113,22 +115,14 @@ test("Сантиметровая сетка следует за камерой, 
     await checkGrid();
     await page.mouse.wheel(0, -180);
     await expect.poll(async () => (await scene.boundingBox())!.width).toBeCloseTo(initialWidth * 1.1, 1);
-    const zoomed = await dots();
-    expect(zoomed.scale).toBeCloseTo(1.1);
-    expect(zoomed.x).toBeCloseTo(74 * (1 - zoomed.scale), 1);
-    expect(zoomed.y).toBeCloseTo(205 * (1 - zoomed.scale), 1);
+    expect(await dots()).toEqual(background);
     const before = await center(image);
     await page.mouse.down();
     await page.mouse.move(110, 229, { steps: 4 });
     await page.mouse.up();
     await expect.poll(async () => (await center(image)).x).toBeCloseTo(before.x + 36, 1);
     expect((await center(image)).y).toBeCloseTo(before.y + 24, 1);
-    const panned = await dots();
-    // The repeating tile wraps twice horizontally and once vertically.
-    const step = 24 * zoomed.scale;
-    expect(panned.x + 2 * step).toBeCloseTo(zoomed.x + 36, 1);
-    expect(panned.y + step).toBeCloseTo(zoomed.y + 24, 1);
-    expect(panned.scale).toEqual(zoomed.scale);
+    expect(await dots()).toEqual(background);
     await checkGrid();
     expect(await layout()).toEqual(initial);
     await print.dblclick();
@@ -136,7 +130,7 @@ test("Сантиметровая сетка следует за камерой, 
     expect((await scene.boundingBox())!.width).toBeCloseTo(initialWidth * 1.1, 1);
     await page.mouse.dblclick(80, 204);
     await expect.poll(async () => (await scene.boundingBox())!.width).toBeCloseTo(initialWidth, 1);
-    expect(await dots()).toEqual({ x: 0, y: 0, scale: 1 });
+    expect(await dots()).toEqual(background);
     await toggle.click();
     await expect(grid).toHaveCount(0);
 });

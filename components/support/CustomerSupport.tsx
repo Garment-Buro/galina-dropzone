@@ -2,7 +2,7 @@
 
 import { ChevronLeft, ChevronRight, LifeBuoy, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
-import { CabinetChatHeader, CabinetPanel } from "@/components/partner/cabinet-shell";
+import { CabinetPanel } from "@/components/partner/cabinet-shell";
 import { Button } from "@/components/ui/button";
 import profile from "@/components/ui/profile.module.css";
 import { useTicketApi } from "@/hooks/support/useTicketApi";
@@ -12,16 +12,15 @@ import type { TicketPage } from "@/lib/api/support";
 import type { CustomerOrder } from "@/lib/contracts";
 import { customerOrderShortNumber, formatCustomerDate } from "@/lib/customer-orders";
 import { NewTicketChat } from "./NewTicketChat";
-import { TicketConversation, ticketDate } from "./TicketConversation";
+import { TicketConversation, TicketStatus, ticketDate } from "./TicketConversation";
 import styles from "./Tickets.module.css";
 
 function CustomerThread({ id, onBack }: { id: number; onBack: () => void }) {
   const thread = useTicketThread(id, "customer");
   const pane = useChatViewport();
   return (
-    <div ref={pane} className={styles.chatPane}>
-      <CabinetChatHeader disabled={thread.busy} onBack={onBack} />
-      <TicketConversation id={id} thread={thread} />
+    <div ref={pane} data-cabinet-chat className={styles.chatPane}>
+      <TicketConversation id={id} thread={thread} onBack={onBack} />
     </div>
   );
 }
@@ -91,7 +90,7 @@ export function CustomerSupport({ orders, orderId }: { orders: readonly Customer
       <div hidden={selected !== null}>
         <div className={profile.layout}>
           {related && (
-            <Button className={styles.continueButton} variant="outline" onClick={() => openThread(related.id)}>
+            <Button className={styles.continueButton} variant="ghost" onClick={() => openThread(related.id)}>
               <span>Продолжить переписку по заказу<strong>{related.subject}</strong></span>
               <ChevronRight />
             </Button>
@@ -101,46 +100,41 @@ export function CustomerSupport({ orders, orderId }: { orders: readonly Customer
               <LifeBuoy aria-hidden className={styles.supportIcon} />
               <div>
                 <h2 className={styles.title}>Нужна помощь?</h2>
-                <p className={styles.description}>Создай обращение в чате — подскажем по заказу, доставке и другим вопросам.</p>
+                <p className={styles.description}>Напиши нам о заказе, доставке или возврате.</p>
               </div>
             </div>
             <Button className={styles.newTicketButton} onClick={() => setSelected("new")}>
               <Plus aria-hidden /> Создать обращение
             </Button>
           </CabinetPanel>
-          <CabinetPanel className={profile.panel}>
+          <CabinetPanel className={styles.ticketList}>
             <div className={styles.heading}>
               <h2 className={styles.title}>Мои обращения</h2>
               {page && page.total !== undefined && <small className={styles.total}>{page.total} всего</small>}
             </div>
             {error && <p role="alert" className={styles.error}>{error}</p>}
-            {loading && <p role="status" className={profile.empty}>Загружаем обращения…</p>}
+            {loading && !page && <p role="status" className={profile.empty}>Загружаем обращения…</p>}
             {!loading && page && !page.items.length && <p className={profile.empty}>Здесь появятся твои вопросы и ответы поддержки.</p>}
             <ul className={styles.ticketCards}>
-              {page?.items.map(item => {
-                const closed = item.status === "closed" || item.status === "resolved";
-                const unread = Boolean(item.has_unread);
-                return (
-                  <li key={item.id}>
-                    <button type="button" className={styles.ticketCard} data-unread={unread} onClick={() => openThread(item.id)}>
-                      <span className={styles.ticketCardTop}>
-                        <span className={styles.ticketNumber}>Обращение №{item.id}</span>
+              {page?.items.map(item => (
+                <li key={item.id}>
+                  <button type="button" className={styles.ticketCard} onClick={() => openThread(item.id)}>
+                    <span className={styles.ticketCopy}>
+                      <span className={styles.ticketMeta}>
+                        <span><span className="sr-only">Обращение </span>№{item.id}</span>
+                        {item.order_reference && <span>Заказ №{customerOrderShortNumber(item.order_reference)}</span>}
                         <time dateTime={item.updated_at}>{ticketDate(item.updated_at)}</time>
                       </span>
-                      <strong className={styles.ticketSubject}>{item.subject}</strong>
-                      <span className={styles.ticketCardBottom}>
-                        <span className={styles.ticketContext}>{item.order_reference
-                          ? `Заказ №${customerOrderShortNumber(item.order_reference)}` : "Поддержка"}</span>
-                        <span className={styles.ticketState} data-state={unread ? "unread" : closed ? "closed" : "active"}>
-                          {unread ? (closed ? "Новый ответ · завершено" : "Новый ответ")
-                            : item.status === "new" ? "Ждёт поддержки" : closed ? "Завершено" : "В работе"}
-                        </span>
+                      <span className={styles.ticketLine}>
+                        <span className={styles.ticketSubject}>{item.subject}</span>
+                        <TicketStatus status={item.status} />
                       </span>
-                      <ChevronRight aria-hidden size={17} />
-                    </button>
-                  </li>
-                );
-              })}
+                      {item.has_unread && <span className={styles.unread}>Новый ответ</span>}
+                    </span>
+                    <ChevronRight aria-hidden size={17} />
+                  </button>
+                </li>
+              ))}
             </ul>
             {page && page.total !== undefined && page.total > 8 && (
               <nav className={styles.pagination} aria-label="Страницы обращений">

@@ -317,6 +317,29 @@ export function getPartnerPayoutAccounts(partnerId: string): PartnerPayoutAccoun
   return rows.map(({ id, last4, is_primary, complete }) => ({ id, last4, primary: Boolean(is_primary), complete: Boolean(complete) }));
 }
 
+// Migrated rows hold four digits only. Removing one must never change a payout destination.
+export function removeLegacyPayoutMask(id: string, token?: string) {
+  return transaction((db) => {
+    const { identityId, verifiedEmail, payoutAgreement } = requirePartner(token);
+    if (!verifiedEmail || payoutAgreement) throw new RequestError("Проверь данные профиля.", 403);
+    const removed = db.prepare(`
+      DELETE FROM partner_payout_accounts WHERE partner_id = ? AND id = ? AND sealed IS NULL
+        AND (is_primary = 0 OR NOT EXISTS (
+          SELECT 1 FROM partner_payout_accounts WHERE partner_id = ? AND sealed IS NOT NULL
+        ))
+      RETURNING is_primary
+    `).get(identityId, id, identityId);
+    if (!removed) throw new RequestError("Счёт не найден или уже изменён. Обнови список.", 404);
+    if (removed.is_primary) {
+      db.prepare(`UPDATE partner_payout_accounts SET is_primary = 1 WHERE id = (
+        SELECT id FROM partner_payout_accounts WHERE partner_id = ? AND sealed IS NULL ORDER BY rowid LIMIT 1
+      )`).run(identityId);
+      updatePrimaryPayoutSummary(db, identityId);
+    }
+    return { accounts: getPartnerPayoutAccounts(identityId), partner: partnerByIdentity(identityId)! };
+  });
+}
+
 export function updatePartnerPayoutAccounts(change: PartnerPayoutChange, token?: string) {
   return transaction((db) => {
     const { identityId, verifiedEmail, profileComplete, payoutAccountCount } = requirePartner(token);

@@ -168,19 +168,6 @@ export function CabinetNotifications({ unreadCount = 0, notifications, audience,
   );
 }
 
-export function CabinetChatHeader({ onBack, disabled = false }: { onBack: () => void; disabled?: boolean }) {
-  return (
-    <header className={styles.header}>
-      <Button variant="ghost" size="icon-lg" className={styles.headerAction} aria-label="Назад" disabled={disabled} onClick={onBack}>
-        <ChevronLeft aria-hidden="true" />
-      </Button>
-      <div className={styles.headerText}>
-        <Link className={styles.brand} href={routes.home}>Ателье Коллаба</Link>
-      </div>
-    </header>
-  );
-}
-
 function CabinetHeader({ customer, back, backLink: BackLink = Link, actions, loading }: {
   back?: CabinetBack;
   customer: boolean;

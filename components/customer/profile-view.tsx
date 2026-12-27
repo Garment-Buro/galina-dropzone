@@ -1,12 +1,15 @@
 "use client";
 
 import {
-  ArrowLeftRight, ArrowRight, Bell, FileText, Info, LifeBuoy, LogOut,
+  ArrowLeftRight, Bell, FileText, Info, LifeBuoy, LogOut,
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
 import { useId, useState, type FormEvent, type ReactNode } from "react";
 import { CabinetPanel } from "@/components/partner/cabinet-shell";
+import { CatalogInvitation } from "@/components/storefront/catalog-invitation";
+import invitation from "@/components/storefront/catalog-invitation.module.css";
+import { StorefrontWave } from "@/components/storefront/storefront-wave";
 import { CustomerSupport } from "@/components/support/CustomerSupport";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -192,17 +195,12 @@ function Legal() {
 
 function About() {
   return (
-    <div className={styles.settings}>
-      <ProfileSection title="Ателье Коллаба">
-        <p className={styles.muted}>
-          В ателье Garment Buro можно выбрать одежду, настроить вещь под себя и оформить тестовый заказ.
-          В личном кабинете видны статусы заказов и сохранённые вещи.
-        </p>
-        <Button variant="outline" className={styles.actionButton} render={<Link href={routes.catalog} />}>
-          Открыть витрину <ArrowRight aria-hidden="true" />
-        </Button>
-      </ProfileSection>
-    </div>
+    <CabinetPanel className={styles.about}>
+      <StorefrontWave graphic="shirt" className={invitation.emptyWave} playing />
+      <CatalogInvitation title="Сошьём по-твоему"
+        description="Выбери модель, настрой посадку и добавь свою надпись. Мы сошьём вещь для тебя."
+        action="Выбрать модель" />
+    </CabinetPanel>
   );
 }
 

@@ -4,10 +4,9 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useChatViewport } from "@/hooks/support/useChatViewport";
 import { useTicketApi } from "@/hooks/support/useTicketApi";
-import { CabinetChatHeader } from "@/components/partner/cabinet-shell";
 import styles from "./Tickets.module.css";
 import { AttachFiles } from "./TicketFiles";
-import { TicketChatSendButton } from "./TicketConversation";
+import { TicketChatSendButton, TicketHeader } from "./TicketConversation";
 
 const topics = ["Вопрос по заказу", "Доставка", "Возврат или обмен", "Другое"];
 
@@ -55,13 +54,9 @@ export function NewTicketChat({
   const orderLabel = orderOptions.find(option => String(option.id) === order)?.label;
 
   return (
-    <div ref={pane} className={`${styles.chatPane} ${styles.newTicketPane}`}>
-      <CabinetChatHeader disabled={busy} onBack={onBack} />
-      <section className={`${styles.thread} ${styles.newTicketThread}`} aria-label="Новое обращение в поддержку">
-        <header className={styles.newTicketHeader}>
-          <span className={styles.supportAvatar} aria-hidden>АК</span>
-          <div><strong>Ателье Коллаба</strong><small>Создание обращения</small></div>
-        </header>
+    <div ref={pane} data-cabinet-chat className={styles.chatPane}>
+      <section className={styles.thread} aria-label="Новое обращение в поддержку">
+        <TicketHeader busy={busy} onBack={onBack} title="Новое обращение" />
         <ol className={`${styles.messages} ${styles.intakeMessages}`} aria-label="Создание обращения">
           <li><p>Привет! Помогу передать вопрос команде поддержки. С чего начнём?</p></li>
           {topic ? <li data-own="true"><p>{topic}</p></li> : (
@@ -87,7 +82,7 @@ export function NewTicketChat({
           </>}
           {topic && orderChosen && <li><p>Расскажи, пожалуйста, подробнее. Можно сразу приложить фото или файл.</p></li>}
         </ol>
-        {topic && orderChosen && <form className={`${styles.form} ${styles.newTicketForm}`} onSubmit={event => void submit(event)}>
+        {topic && orderChosen && <form className={styles.form} onSubmit={event => void submit(event)}>
           <div className={styles.actions}>
             <AttachFiles compact files={files} disabled={busy} onChange={setFiles} />
             <textarea required minLength={3} maxLength={5000} rows={1} readOnly={busy}
